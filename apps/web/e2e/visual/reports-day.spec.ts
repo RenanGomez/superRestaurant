@@ -7,8 +7,8 @@ import { expect, test } from "@playwright/test";
 import { assertBranchState, expectAuthenticated, expectFinalRoute } from "../helpers.ts";
 import { assertVisualUi, trackVisualUi } from "./assert-ui.ts";
 
-// Resumen del día en escritorio y móvil, incluida la descarga del CSV. Gated por E2E_VISUAL=1
-// porque necesita el stack local y la sesión guardada con `pnpm e2e:auth`.
+// Reportes por periodo y detalle del día en escritorio y móvil, incluidas las descargas CSV.
+// Gated por E2E_VISUAL=1 porque necesita el stack local y la sesión guardada con `pnpm e2e:auth`.
 test.skip(!process.env.E2E_VISUAL, "requiere E2E_VISUAL=1 y entorno local");
 
 const ROUTE = "/app/reports/day";
@@ -25,7 +25,7 @@ const VIEWPORTS: Readonly<Record<string, ProjectViewport>> = {
   mobile: { width: 390, height: 844 },
 };
 
-test("resumen del día: totales, descarga CSV y consola/red limpias", async ({ page }) => {
+test("reportes: periodo, tabla por día, detalle y descargas CSV limpias", async ({ page }) => {
   const project = test.info().project.name;
   const viewport = VIEWPORTS[project];
   test.skip(viewport === undefined, `el proyecto ${project} no mide esta pantalla`);
@@ -39,17 +39,28 @@ test("resumen del día: totales, descarga CSV y consola/red limpias", async ({ p
   expectFinalRoute(page, ROUTE);
   await assertBranchState(page, ROUTE);
 
-  await expect(page.getByRole("heading", { level: 1, name: /Resumen del día/u })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Reportes · /u })).toBeVisible();
+
+  const selector = page.getByRole("region", { name: "Selector de periodo", exact: true });
+  await expect(selector).toBeVisible();
+  for (const preset of ["Hoy", "Ayer", "Últimos 7 días", "Mes en curso"]) {
+    await expect(selector.getByRole("link", { name: preset, exact: true })).toBeVisible();
+  }
+  await expect(selector.getByText("Rango explícito", { exact: true })).toBeVisible();
+
   const totals = page.getByRole("region", { name: "Totales", exact: true });
   await expect(totals).toBeVisible();
-  for (const card of ["Ventas", "Propinas", "Envíos", "Canceladas"]) {
+  for (const card of ["Ventas", "Propinas", "Envíos", "Canceladas", "Ticket promedio"]) {
     await expect(totals.getByText(card, { exact: true })).toBeVisible();
   }
 
-  const exportButton = page.getByRole("button", { name: "Descargar CSV", exact: true });
-  await expect(exportButton).toBeVisible();
-  await expect(exportButton).toBeEnabled();
-  await expect(exportButton).toHaveClass(/\bmin-h-11\b/u);
+  const byDay = page.getByRole("region", { name: "Resumen por día", exact: true });
+  await expect(byDay).toBeVisible();
+
+  const rangeExportButton = page.getByRole("button", { name: "Descargar CSV del periodo", exact: true });
+  await expect(rangeExportButton).toBeVisible();
+  await expect(rangeExportButton).toBeEnabled();
+  await expect(rangeExportButton).toHaveClass(/\bmin-h-11\b/u);
 
   // Antes de hacer clic: el auditor enfoca con Tab desde el cuerpo, así no cae en el overlay de devtools.
   const captureDir = resolve(REPO_ROOT, CAPTURE_DIR);
@@ -57,11 +68,36 @@ test("resumen del día: totales, descarga CSV y consola/red limpias", async ({ p
   await page.screenshot({ path: resolve(captureDir, `reports-day-${project}.png`), fullPage: true });
   await assertVisualUi(page, `reports-day-${project}`, { captureDir: CAPTURE_DIR });
 
-  const [download] = await Promise.all([
+  const [rangeDownload] = await Promise.all([
     page.waitForEvent("download", { timeout: 30_000 }),
-    exportButton.click(),
+    rangeExportButton.click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^day-summary_.+\.csv$/u);
+  expect(rangeDownload.suggestedFilename()).toMatch(/^range-summary_.+\.csv$/u);
   // No se escribe el archivo en el repo: cancel() descarta la descarga temporal del navegador.
-  await download.cancel();
+  await rangeDownload.cancel();
+
+  // Si la tabla por día tiene filas, navegamos al detalle de ese día y verificamos el CSV diario;
+  // si está vacía, la prueba sigue verde sin este paso.
+  const firstDayLink = byDay.locator("tbody a").first();
+  if (await firstDayLink.count() > 0) {
+    const dayHref = await firstDayLink.getAttribute("href");
+    expect(dayHref).toMatch(/^\/app\/reports\/day\?date=\d{4}-\d{2}-\d{2}$/u);
+    await firstDayLink.click();
+    await page.waitForURL(/\/app\/reports\/day\?date=\d{4}-\d{2}-\d{2}/u);
+    expectAuthenticated(page, dayHref ?? ROUTE);
+    expectFinalRoute(page, ROUTE);
+    await assertBranchState(page, dayHref ?? ROUTE);
+
+    await expect(page.getByRole("link", { name: "Volver al periodo", exact: true })).toBeVisible();
+    const dayExportButton = page.getByRole("button", { name: "Descargar CSV", exact: true });
+    await expect(dayExportButton).toBeVisible();
+    await expect(dayExportButton).toBeEnabled();
+
+    const [dayDownload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30_000 }),
+      dayExportButton.click(),
+    ]);
+    expect(dayDownload.suggestedFilename()).toMatch(/^day-summary_.+\.csv$/u);
+    await dayDownload.cancel();
+  }
 });

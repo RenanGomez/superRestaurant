@@ -1,15 +1,26 @@
+import type { BranchDaySummaryV1, BranchScope } from "@super-restaurant/shared-types";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { Field } from "../../../../components/field-hint";
 import { getServerEnv } from "../../../../env";
-import { readBranchTimeZone } from "../../../../lib/deliveries";
 import { buildDaySummaryView, isCalendarDate, todayInZone, type DaySummaryRow } from "../../../../lib/day-summary";
+import { readBranchTimeZone } from "../../../../lib/deliveries";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../../lib/memberships";
-import { readDaySummary } from "../../../../lib/reports";
-import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../../lib/request-context";
-import { selectSummaryDateAction } from "./actions";
+import {
+  buildRangeView,
+  detectRangePreset,
+  presetRange,
+  rangeHref,
+  rangeQuery,
+  type NamedRangePreset,
+  type RangePreset,
+} from "../../../../lib/range-summary";
+import { readBranchRangeSummary, readDaySummary } from "../../../../lib/reports";
+import { getRequestAuthorizedBranch, getRequestMemberships, getRequestSession } from "../../../../lib/request-context";
+import { selectSummaryDateAction, selectSummaryRangeAction } from "./actions";
+import { RangeExportButton } from "./range-export-button";
 import { ReportExportButton } from "./report-export-button";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +30,13 @@ interface PageProps {
 }
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const RANGE_LIMIT_MESSAGE = "El periodo máximo es de 31 días y el archivo de 50 000 filas.";
+const PRESET_OPTIONS: readonly { readonly id: NamedRangePreset; readonly label: string }[] = [
+  { id: "today", label: "Hoy" },
+  { id: "yesterday", label: "Ayer" },
+  { id: "last7", label: "Últimos 7 días" },
+  { id: "month", label: "Mes en curso" },
+];
 
 export default async function DaySummaryPage({ searchParams }: PageProps): Promise<ReactNode> {
   const session = await getRequestSession();
@@ -31,50 +49,254 @@ export default async function DaySummaryPage({ searchParams }: PageProps): Promi
   if (membership === undefined || await getRequestAuthorizedBranch(session.access_token, scope.restaurantId, scope.branchId) === undefined) {
     redirect("/app?branchError=not_authorized");
   }
+
   const params = await searchParams;
   const rawDate = typeof params.date === "string" ? params.date : undefined;
-  const invalidDate = params.error === "invalid_date" || (rawDate !== undefined && !isCalendarDate(rawDate));
+  const isDayDetail = rawDate !== undefined || params.error === "invalid_date";
+
+  if (isDayDetail) {
+    return renderDayDetail({
+      apiBaseUrl: env.apiBaseUrl,
+      branchName: membership.branchName,
+      errorParam: typeof params.error === "string" ? params.error : undefined,
+      rawDate,
+      scope,
+      token: session.access_token,
+    });
+  }
+
+  const rawFrom = typeof params.from === "string" ? params.from : undefined;
+  const rawTo = typeof params.to === "string" ? params.to : undefined;
+  const timeZone = await readBranchTimeZone(session.access_token, env.apiBaseUrl, scope);
+
+  const shell = (children: ReactNode, headerAction?: ReactNode, selector?: ReactNode): ReactNode => (
+    <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">Reportes</p>
+          <h1 className="break-words font-heading text-[22px] font-bold text-text">Reportes · {membership.branchName}</h1>
+        </div>
+        {headerAction}
+      </div>
+      {selector}
+      {children}
+    </div>
+  );
+
+  if (timeZone === undefined) {
+    return shell(
+      <AlertCard
+        title="No se pudo cargar la sucursal"
+        body="No se obtuvo la zona horaria. No se registró ningún cambio."
+        retryHref="/app/reports/day"
+      />,
+    );
+  }
+
+  const today = todayInZone(new Date(), timeZone);
+  const hasExplicitRange = rawFrom !== undefined || rawTo !== undefined;
+  const invalidRangeParam = params.error === "invalid_range"
+    || (hasExplicitRange && (rawFrom === undefined || rawTo === undefined || !isCalendarDate(rawFrom) || !isCalendarDate(rawTo)));
+  const defaultRange = presetRange("today", today);
+  const from = !invalidRangeParam && rawFrom !== undefined ? rawFrom : defaultRange.from;
+  const to = !invalidRangeParam && rawTo !== undefined ? rawTo : defaultRange.to;
+  const activePreset: RangePreset = invalidRangeParam ? "custom" : detectRangePreset(from, to, today);
+
+  const selector = <PeriodSelector activePreset={activePreset} from={from} to={to} today={today} />;
+
+  if (invalidRangeParam) {
+    return shell(
+      <AlertCard
+        title="Periodo no válido"
+        body={`Elige fechas válidas. ${RANGE_LIMIT_MESSAGE}`}
+        retryHref="/app/reports/day"
+      />,
+      undefined,
+      selector,
+    );
+  }
+
+  const result = await readBranchRangeSummary(session.access_token, env.apiBaseUrl, scope, from, to);
+  if (result.status === "unauthorized") {
+    return shell(
+      <AlertCard
+        title="Sin permiso de reportes"
+        body="Tu rol actual no puede ver los reportes en esta sucursal."
+      />,
+      undefined,
+      selector,
+    );
+  }
+  if (result.status === "invalid") {
+    return shell(
+      <AlertCard
+        title="Periodo fuera de límite"
+        body={RANGE_LIMIT_MESSAGE}
+      />,
+      undefined,
+      selector,
+    );
+  }
+  if (result.status !== "ok") {
+    return shell(
+      <AlertCard
+        title="No se pudo cargar el periodo"
+        body="El servicio no respondió con datos válidos. Reintenta en un momento."
+        retryHref={rangeQuery({ from, to })}
+      />,
+      undefined,
+      selector,
+    );
+  }
+
+  const view = buildRangeView(result.value);
+
+  return shell(
+    <>
+      <p className="text-[13px] text-text-muted">Periodo {from} a {to} · zona {result.value.timeZone}</p>
+      {view.empty && (
+        <p role="status" className="rounded-xl border border-border bg-surface p-4 text-[14px]">
+          Sin movimientos en este periodo
+        </p>
+      )}
+      <section aria-label="Totales" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {view.cards.map((card) => (
+          <div key={card.key} className="rounded-2xl border border-border bg-surface p-4">
+            <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">{card.label}</p>
+            <p className="mt-1 font-heading text-[26px] font-bold text-text">{card.value}</p>
+            <p className="mt-1 text-[12px] text-text-muted">{card.detail}</p>
+          </div>
+        ))}
+      </section>
+      <section aria-label="Resumen por día" className="rounded-2xl border border-border bg-surface p-4">
+        <h2 className="font-heading text-[16px] font-semibold">Por día</h2>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[360px] text-left text-[13px]">
+            <thead className="text-text-muted">
+              <tr>
+                <th scope="col" className="py-2 pr-3 font-semibold">Fecha</th>
+                <th scope="col" className="py-2 pr-3 text-right font-semibold">Pagos</th>
+                <th scope="col" className="py-2 pr-3 text-right font-semibold">Ventas</th>
+                <th scope="col" className="py-2 text-right font-semibold">Propinas en efectivo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.days.map((day) => (
+                <tr key={day.date} className="border-t border-border">
+                  <th scope="row" className="py-1 pr-3 font-medium">
+                    <a
+                      href={day.href}
+                      className={`inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 ${FOCUS}`}
+                    >
+                      {day.date}
+                    </a>
+                  </th>
+                  <td className="py-2 pr-3 text-right">{day.payments}</td>
+                  <td className="py-2 pr-3 text-right">{day.sales}</td>
+                  <td className="py-2 text-right">{day.cashTips}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>,
+    <RangeExportButton from={from} to={to} />,
+    selector,
+  );
+}
+
+interface DayDetailArgs {
+  readonly apiBaseUrl: string;
+  readonly branchName: string;
+  readonly errorParam: string | undefined;
+  readonly rawDate: string | undefined;
+  readonly scope: BranchScope;
+  readonly token: string;
+}
+
+async function renderDayDetail({
+  apiBaseUrl,
+  branchName,
+  errorParam,
+  rawDate,
+  scope,
+  token,
+}: DayDetailArgs): Promise<ReactNode> {
+  const invalidDate = errorParam === "invalid_date" || (rawDate !== undefined && !isCalendarDate(rawDate));
   const [timeZone, requestedSummary] = await Promise.all([
-    readBranchTimeZone(session.access_token, env.apiBaseUrl, scope),
-    rawDate !== undefined && isCalendarDate(rawDate) ? readDaySummary(session.access_token, env.apiBaseUrl, scope, rawDate) : undefined,
+    readBranchTimeZone(token, apiBaseUrl, scope),
+    rawDate !== undefined && isCalendarDate(rawDate) ? readDaySummary(token, apiBaseUrl, scope, rawDate) : undefined,
   ]);
-  const date = rawDate !== undefined && isCalendarDate(rawDate) ? rawDate : timeZone === undefined ? undefined : todayInZone(new Date(), timeZone);
+  const date = rawDate !== undefined && isCalendarDate(rawDate)
+    ? rawDate
+    : timeZone === undefined ? undefined : todayInZone(new Date(), timeZone);
 
   const shell = (children: ReactNode, allowExport = true): ReactNode => (
     <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">Reportes</p>
-          <h1 className="break-words font-heading text-[22px] font-bold text-text">Resumen del día · {membership.branchName}</h1>
+          <h1 className="break-words font-heading text-[22px] font-bold text-text">Reportes · {branchName}</h1>
         </div>
-        <form action={selectSummaryDateAction} className="flex items-end gap-2">
-          <Field id="day-summary-date" className="flex flex-col gap-1 text-[12px] font-semibold text-text-muted" hint="Día del que quieres ver el resumen de ventas, en la zona horaria del restaurante." label="Fecha"><input id="day-summary-date" type="date" name="date" required defaultValue={date ?? ""} className={`min-h-11 rounded-xl border border-border bg-surface px-3 text-[14px] text-text ${FOCUS}`} /></Field>
-          <button type="submit" className={`min-h-11 rounded-xl bg-accent px-4 text-[14px] font-semibold text-white ${FOCUS}`}>Ver</button>
-        </form>
-        {date !== undefined && allowExport && <ReportExportButton date={date} />}
+        <div className="flex flex-wrap items-end gap-2">
+          <a
+            href="/app/reports/day"
+            className={`inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold text-text ${FOCUS}`}
+          >
+            Volver al periodo
+          </a>
+          <form action={selectSummaryDateAction} className="flex items-end gap-2">
+            <Field id="day-summary-date" className="flex flex-col gap-1 text-[12px] font-semibold text-text-muted" hint="Día del que quieres ver el resumen de ventas, en la zona horaria del restaurante." label="Fecha">
+              <input id="day-summary-date" type="date" name="date" required defaultValue={date ?? ""} className={`min-h-11 rounded-xl border border-border bg-surface px-3 text-[14px] text-text ${FOCUS}`} />
+            </Field>
+            <button type="submit" className={`min-h-11 rounded-xl bg-accent px-4 text-[14px] font-semibold text-white ${FOCUS}`}>Ver</button>
+          </form>
+          {date !== undefined && allowExport && <ReportExportButton date={date} />}
+        </div>
       </div>
       {invalidDate && <p role="alert" className="rounded-xl border border-border bg-error-bg p-3 text-[13px]">La fecha no es válida. Elige otra.</p>}
       {children}
     </div>
   );
-  const message = (title: string, body: string, retry = true, allowExport = true): ReactNode => shell(
-    <div role="alert" className="rounded-2xl border border-border bg-surface p-6">
-      <p className="font-heading text-[16px] font-semibold">{title}</p>
-      <p className="mt-1 text-[13px] text-text-muted">{body}</p>
-      {retry && <a href={date === undefined ? "/app/reports/day" : `/app/reports/day?date=${date}`} className={`mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white ${FOCUS}`}>Reintentar</a>}
-    </div>,
-    allowExport,
-  );
 
-  if (date === undefined) return message("No se pudo cargar la sucursal", "No se obtuvo la zona horaria. No se registró ningún cambio.");
-  const result = requestedSummary ?? await readDaySummary(session.access_token, env.apiBaseUrl, scope, date);
-  if (result.status === "unauthorized") return message("Sin permiso de reportes", "Tu rol actual no puede ver el resumen del día en esta sucursal.", false, false);
-  if (result.status !== "ok") return message("No se pudo cargar el resumen", "El servicio no respondió con datos válidos. Reintenta en un momento.");
-  const view = buildDaySummaryView(result.value);
+  if (date === undefined) {
+    return shell(
+      <AlertCard
+        title="No se pudo cargar la sucursal"
+        body="No se obtuvo la zona horaria. No se registró ningún cambio."
+        retryHref="/app/reports/day"
+      />,
+      false,
+    );
+  }
+  const result = requestedSummary ?? await readDaySummary(token, apiBaseUrl, scope, date);
+  if (result.status === "unauthorized") {
+    return shell(
+      <AlertCard
+        title="Sin permiso de reportes"
+        body="Tu rol actual no puede ver el resumen del día en esta sucursal."
+      />,
+      false,
+    );
+  }
+  if (result.status !== "ok") {
+    return shell(
+      <AlertCard
+        title="No se pudo cargar el resumen"
+        body="El servicio no respondió con datos válidos. Reintenta en un momento."
+        retryHref={`/app/reports/day?date=${date}`}
+      />,
+    );
+  }
+  return shell(<DaySummaryDetail date={date} summary={result.value} />);
+}
 
-  return shell(
+function DaySummaryDetail({ date, summary }: { readonly date: string; readonly summary: BranchDaySummaryV1 }): ReactNode {
+  const view = buildDaySummaryView(summary);
+  return (
     <>
-      <p className="text-[13px] text-text-muted">Día {date} · zona {result.value.timeZone}</p>
+      <p className="text-[13px] text-text-muted">Día {date} · zona {summary.timeZone}</p>
       {view.empty && <p role="status" className="rounded-xl border border-border bg-surface p-4 text-[14px]">Sin movimientos este día: no hay pagos, turnos ni cancelaciones.</p>}
       <section aria-label="Totales" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {view.cards.map((card) => (
@@ -110,7 +332,70 @@ export default async function DaySummaryPage({ searchParams }: PageProps): Promi
           </div>
         )}
       </section>
-    </>,
+    </>
+  );
+}
+
+function PeriodSelector({
+  activePreset,
+  from,
+  to,
+  today,
+}: {
+  readonly activePreset: RangePreset;
+  readonly from: string;
+  readonly to: string;
+  readonly today: string;
+}): ReactNode {
+  return (
+    <section aria-label="Selector de periodo" className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+      <nav aria-label="Periodos rápidos" className="flex flex-wrap gap-2">
+        {PRESET_OPTIONS.map((option) => {
+          const active = activePreset === option.id;
+          return (
+            <a
+              key={option.id}
+              href={rangeHref(option.id, today)}
+              aria-current={active ? "page" : undefined}
+              className={`inline-flex min-h-11 items-center rounded-xl border px-4 text-[14px] font-semibold ${active ? "border-accent bg-accent text-white" : "border-border bg-bg text-text"} ${FOCUS}`}
+            >
+              {option.label}
+            </a>
+          );
+        })}
+      </nav>
+      <form
+        action={selectSummaryRangeAction}
+        aria-label="Rango explícito"
+        aria-current={activePreset === "custom" ? "page" : undefined}
+        className="flex flex-wrap items-end gap-2 border-t border-border pt-3"
+      >
+        <p className="w-full text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">Rango explícito</p>
+        <Field id="range-from" className="flex flex-col gap-1 text-[12px] font-semibold text-text-muted" hint="Fecha inicial del periodo en la zona horaria del restaurante." label="Desde">
+          <input id="range-from" type="date" name="from" required defaultValue={from} className={`min-h-11 rounded-xl border border-border bg-bg px-3 text-[14px] text-text ${FOCUS}`} />
+        </Field>
+        <Field id="range-to" className="flex flex-col gap-1 text-[12px] font-semibold text-text-muted" hint="Fecha final del periodo (máximo 31 días)." label="Hasta">
+          <input id="range-to" type="date" name="to" required defaultValue={to} className={`min-h-11 rounded-xl border border-border bg-bg px-3 text-[14px] text-text ${FOCUS}`} />
+        </Field>
+        <button type="submit" className={`min-h-11 rounded-xl bg-accent px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
+          Ver periodo
+        </button>
+      </form>
+    </section>
+  );
+}
+
+function AlertCard({ title, body, retryHref }: { readonly title: string; readonly body: string; readonly retryHref?: string }): ReactNode {
+  return (
+    <div role="alert" className="rounded-2xl border border-border bg-surface p-6">
+      <p className="font-heading text-[16px] font-semibold">{title}</p>
+      <p className="mt-1 text-[13px] text-text-muted">{body}</p>
+      {retryHref !== undefined && (
+        <a href={retryHref} className={`mt-4 inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
+          Reintentar
+        </a>
+      )}
+    </div>
   );
 }
 

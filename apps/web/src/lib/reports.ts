@@ -1,7 +1,10 @@
 import {
   parseBranchDaySummaryRequestV1,
   parseBranchDaySummaryV1,
+  parseBranchRangeSummaryRequestV1,
+  parseBranchRangeSummaryV1,
   type BranchDaySummaryV1,
+  type BranchRangeSummaryV1,
   type BranchScope,
 } from "@super-restaurant/shared-types";
 
@@ -34,6 +37,39 @@ export async function readDaySummary(
     const value = parseBranchDaySummaryV1(await response.json());
     return value !== undefined && value.date === date && value.scope.restaurantId === scope.restaurantId
       && value.scope.branchId === scope.branchId ? Object.freeze({ status: "ok", value }) : failure("unavailable");
+  } catch {
+    return failure("unavailable");
+  }
+}
+
+/** Read-only: the server aggregates the range; this client only validates and displays. */
+export async function readBranchRangeSummary(
+  token: string,
+  baseUrl: string,
+  scope: BranchScope,
+  from: string,
+  to: string,
+): Promise<ReportsApiResult<BranchRangeSummaryV1>> {
+  const body = parseBranchRangeSummaryRequestV1({ from, schemaVersion: 1, scope, to });
+  if (body === undefined) return failure("invalid");
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1/reports/branch-range`, {
+      body: JSON.stringify(body),
+      cache: "no-store",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      method: "POST",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return failure("unavailable");
+  }
+  if (!response.ok) return failure(statusFailure(response.status));
+  try {
+    const value = parseBranchRangeSummaryV1(await response.json());
+    return value !== undefined && value.from === from && value.to === to
+      && value.scope.restaurantId === scope.restaurantId && value.scope.branchId === scope.branchId
+      ? Object.freeze({ status: "ok", value }) : failure("unavailable");
   } catch {
     return failure("unavailable");
   }
