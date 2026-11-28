@@ -1,3 +1,8 @@
+## Planificación de las Olas 9 y 10 — 2026-11-30 (nivel D, orquestador)
+
+- Plan nuevo `docs/plans/plan-2026-11-30-ola9-ola10-dashboard-y-crm.md`: Ola 9 (dashboard operativo y gerencial, dos cortes) y Ola 10 (CRM: segmentos y consentimiento, dos cortes), con contratos, migración única por corte, reparto por motor y fases de lanzamiento. Sin código.
+- Se abre solo tras el corte 2 de la Ola 8. Decisiones D9-1, D10-1 y D10-2 registradas en `DECISIONS_PENDING.md` (#8–#10); sin ellas avanzan los datos del dashboard y los segmentos, no `dash-web-*` ni `crm-consent*`.
+
 ## Ola 8, primer corte — el periodo de punta a punta, el spike fiscal y dos deudas cerradas — 2026-11-29 (nivel A/B/C/D, gemini + dsh + codex)
 
 - **Fusionado en `main`:** #168 `spike-report-tax-sources` + **ADR-015** (#172), #169 `o7-p3-items-42501`, #170 `fix-csv-ticket-null`, #171 `rep-range-summary`, #173 `rep-export-range-csv`, #174 `rep-range-endpoint` y #175 `rep-screen-range`. `main` en `0cca0a80`. CI verde (Verify, PostgreSQL, Playwright) en los ocho. La migración `20261129000100` está **aplicada a dev**.

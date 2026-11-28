@@ -26,3 +26,12 @@ una bloquea un corte concreto; mientras falte, la tarea no se abre.
    `o5-compras-ui-read`, que lleva dos cortes en REVIEW.
 7. **Prueba del operador** (D1–D7, T1–T4, seis pestañas de inventario). Sin ella ninguna fila de «Día
    operable» pasa a DONE.
+
+## Bloquean las Olas 9 y 10 (`docs/plans/plan-2026-11-30-ola9-ola10-dashboard-y-crm.md` §1)
+
+8. **D9-1 — Dashboard:** ¿bloque «Hoy» en `/app` más vista gerencial en `/app/reports/dashboard`, o solo ruta
+   propia? ¿Qué ve un `viewer`: todo lo de `reports.read` o solo cantidades sin dinero? Bloquea `dash-web-*`
+   (los datos del corte 1 avanzan sin esta decisión).
+9. **D10-1 — CRM:** ¿consentimiento explícito para marketing (texto versionado) o solo preferencias de
+   contacto? ¿Se enviará algo algún día? Bloquea `crm-consent*` (segmentos y ficha avanzan sin ella).
+10. **D10-2 — Preferencias:** ¿se derivan del historial o se guardan por cliente? Bloquea `crm-preferences`.
