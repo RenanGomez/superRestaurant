@@ -65,9 +65,8 @@ export function daySummaryRows(summary: BranchDaySummaryV1): readonly (readonly 
 }
 
 function averageTicket(summary: BranchDaySummaryV1): string {
-  // `averageMinor` llega con sql-average-ticket; mientras no exista el campo, la celda va vacía.
-  const averageMinor = (summary.ordersPaid as { readonly averageMinor?: number }).averageMinor;
-  return averageMinor === undefined ? "" : String(averageMinor);
+  const averageMinor = summary.ordersPaid.averageMinor;
+  return averageMinor === undefined || averageMinor === null ? "" : String(averageMinor);
 }
 
 function escapeField(value: string): string {
