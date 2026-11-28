@@ -185,6 +185,23 @@ test("a day without payments keeps the header and has no channel or method rows"
   assert.equal(rows.some((row) => row[0] === "canal" || row[0] === "metodo"), false);
 });
 
+test("a null averageMinor leaves the ticket cell empty, never the literal null", () => {
+  const rows = daySummaryRows(parsed({
+    ...(emptySummary() as Record<string, unknown>),
+    ordersPaid: { amountMinor: 0, averageMinor: null, count: 0 },
+  }));
+  assert.deepEqual(rows[2], ["ordenes", "pagadas", "", "MXN", "0", "0", "ticket="]);
+});
+
+test("a paid day writes the average ticket in minor units", () => {
+  const rows = daySummaryRows(parsed({
+    ...(richSummary() as Record<string, unknown>),
+    ordersPaid: { amountMinor: 15000, averageMinor: 15000, count: 3 },
+  }));
+  assert.deepEqual(rows[2], ["ordenes", "pagadas", "", "MXN", "15000", "3", "ticket=15000"]);
+  assert.ok(rows.every((row) => row.length === 7));
+});
+
 test("bom is off by default, on with bom:true, every row ends in CRLF and empty fields keep their comma", () => {
   assert.equal(serializeRfc4180([]), "");
   assert.equal(serializeRfc4180([], { bom: true }), "\uFEFF");
