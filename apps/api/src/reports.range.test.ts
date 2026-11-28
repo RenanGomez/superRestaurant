@@ -106,10 +106,11 @@ test("POST /reports/branch-range rejects 32 days or from > to without calling se
   const { controller } = setup(async () => { calls += 1; return summary; });
   const request = await authenticatedRequest(ReportsController.prototype.rangeSummary);
   for (const invalid of [
-    { ...body, from: "2026-10-01", to: "2026-11-01" },
-    { ...body, from: "2026-10-10", to: "2026-10-05" },
+    { body: { ...body, from: "2026-10-01", to: "2026-11-01" }, from: "2026-10-01", to: "2026-11-01" },
+    { body: { ...body, from: "2026-10-10", to: "2026-10-05" }, from: "2026-10-10", to: "2026-10-05" },
+    { body: { schemaVersion: 1 as const, scope, to: "2026-10-09" }, from: null, to: "2026-10-09" },
   ]) {
-    await assert.rejects(controller.rangeSummary(request, invalid), (error: unknown) =>
+    await assert.rejects(controller.rangeSummary(request, invalid.body), (error: unknown) =>
       error instanceof BadRequestException
       && error.getStatus() === 400
       && JSON.stringify(code(error)) === JSON.stringify({
@@ -177,6 +178,23 @@ test("GET /reports/branch-range/export rejects invalid date without calling serv
     && JSON.stringify(code(error)) === JSON.stringify({
       code: "REPORT_RANGE_REJECTED",
       from: "2026-02-30",
+      to: summary.to,
+      maxDays: 31,
+    }));
+  assert.equal(calls, 0);
+});
+
+test("GET /reports/branch-range/export rejects missing from with explicit null", async () => {
+  let calls = 0;
+  const { controller, response } = setup(async () => { calls += 1; return summary; });
+  const request = await authenticatedRequest(ReportsController.prototype.exportRangeSummary);
+  const withoutFrom = { restaurantId: scope.restaurantId, branchId: scope.branchId, to: summary.to, format: "csv" };
+  await assert.rejects(controller.exportRangeSummary(request, withoutFrom, response), (error: unknown) =>
+    error instanceof BadRequestException
+    && error.getStatus() === 400
+    && JSON.stringify(code(error)) === JSON.stringify({
+      code: "REPORT_RANGE_REJECTED",
+      from: null,
       to: summary.to,
       maxDays: 31,
     }));

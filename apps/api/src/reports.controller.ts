@@ -154,8 +154,8 @@ export class ReportsController {
 function rangeRejected(from: unknown, to: unknown): BadRequestException {
   return new BadRequestException({
     code: "REPORT_RANGE_REJECTED",
-    from,
-    to,
+    from: from ?? null,
+    to: to ?? null,
     maxDays: BRANCH_RANGE_SUMMARY_MAX_DAYS,
   });
 }
