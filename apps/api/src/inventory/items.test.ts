@@ -220,10 +220,26 @@ test("createItem: a database foreign key violation is a conflict", async () => {
 
 test("createItem: an authorization SQLSTATE becomes an authorization error", async () => {
   const handler: Handler = () => {
-    throw Object.assign(new Error("actor forbidden"), { code: "42501" });
+    throw Object.assign(new Error("INVENTORY_ACTOR_FORBIDDEN"), { code: "42501" });
   };
   const { service } = serviceFor({ handler });
   await assert.rejects(service.createItem(principal, validItemInput), code("authorization"));
+});
+
+test("createItem: a 42501 permission-denied from the engine is unavailable, not authorization", async () => {
+  const handler: Handler = () => {
+    throw Object.assign(new Error("permission denied for function app_private.create_inventory_item"), { code: "42501" });
+  };
+  const { service } = serviceFor({ handler });
+  await assert.rejects(service.createItem(principal, validItemInput), code("unavailable"));
+});
+
+test("createItem: a 42501 without a message is unavailable", async () => {
+  const handler: Handler = () => {
+    throw Object.assign({}, { code: "42501" });
+  };
+  const { service } = serviceFor({ handler });
+  await assert.rejects(service.createItem(principal, validItemInput), code("unavailable"));
 });
 
 test("createItem: a manager without catalog.manage is denied", async () => {

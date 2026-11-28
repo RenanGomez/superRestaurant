@@ -299,7 +299,10 @@ export class ItemsService {
       const state = sqlState(error);
       if (state === "23505" || state === "23503") throw new InventoryApplicationError("conflict");
       if (state === "22000" || state === "23514") throw new InventoryApplicationError("request");
-      if (state === "42501") throw new InventoryApplicationError("authorization");
+      if (state === "42501") {
+        if (sqlMessage(error) === "INVENTORY_ACTOR_FORBIDDEN") throw new InventoryApplicationError("authorization");
+        throw unavailable();
+      }
       throw unavailable();
     }
   }
@@ -481,6 +484,12 @@ function sqlState(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null) return undefined;
   const code = (error as { code?: unknown }).code;
   return typeof code === "string" ? code : undefined;
+}
+
+function sqlMessage(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const message = (error as { message?: unknown }).message;
+  return typeof message === "string" ? message : undefined;
 }
 
 function requestError(): InventoryApplicationError {
