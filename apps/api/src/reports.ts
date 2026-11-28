@@ -2,8 +2,12 @@ import { Inject, Injectable } from "@nestjs/common";
 import {
   parseBranchDaySummaryRequestV1,
   parseBranchDaySummaryV1,
+  parseBranchRangeSummaryRequestV1,
+  parseBranchRangeSummaryV1,
   type BranchDaySummaryRequestV1,
   type BranchDaySummaryV1,
+  type BranchRangeSummaryRequestV1,
+  type BranchRangeSummaryV1,
 } from "@super-restaurant/shared-types";
 
 import type { AuthenticatedPrincipal } from "./auth/authentication.js";
@@ -11,9 +15,10 @@ import { MembershipAuthorizationService } from "./auth/membership-authorization.
 import { DATABASE_CLIENT, type DatabaseClientPort } from "./database.js";
 
 const daySummarySql = "select app_private.read_branch_day_summary($1::uuid, $2::jsonb) as result";
+const rangeSummarySql = "select app_private.read_branch_range_summary($1::uuid, $2::jsonb) as result";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
-export type ReportsErrorCode = "authorization" | "request" | "unavailable";
+export type ReportsErrorCode = "authorization" | "range" | "request" | "unavailable";
 
 export class ReportsError extends Error {
   public constructor(public readonly code: ReportsErrorCode) {
@@ -24,6 +29,7 @@ export class ReportsError extends Error {
 
 export interface BranchDaySummaryPort {
   daySummary(actorId: string, request: BranchDaySummaryRequestV1): Promise<unknown>;
+  rangeSummary?(actorId: string, request: BranchRangeSummaryRequestV1): Promise<unknown>;
 }
 
 export const BRANCH_DAY_SUMMARY_PORT = Symbol("BRANCH_DAY_SUMMARY_PORT");
@@ -35,9 +41,19 @@ export class PostgresBranchDaySummary implements BranchDaySummaryPort {
   public async daySummary(actorId: string, input: BranchDaySummaryRequestV1): Promise<unknown> {
     const request = parseBranchDaySummaryRequestV1(input);
     if (!UUID_PATTERN.test(actorId) || request === undefined) throw new ReportsError("unavailable");
+    return this.readSummary(daySummarySql, actorId, request);
+  }
+
+  public async rangeSummary(actorId: string, input: BranchRangeSummaryRequestV1): Promise<unknown> {
+    const request = parseBranchRangeSummaryRequestV1(input);
+    if (!UUID_PATTERN.test(actorId) || request === undefined) throw new ReportsError("unavailable");
+    return this.readSummary(rangeSummarySql, actorId, request);
+  }
+
+  private async readSummary(sql: string, actorId: string, request: unknown): Promise<unknown> {
     let rows: readonly unknown[];
     try {
-      rows = (await this.database.query(daySummarySql, [actorId, JSON.stringify(request)])).rows;
+      rows = (await this.database.query(sql, [actorId, JSON.stringify(request)])).rows;
     } catch { throw new ReportsError("unavailable"); }
     if (rows.length !== 1) throw new ReportsError("unavailable");
     const row = rows[0];
@@ -74,6 +90,32 @@ export class ReportsService {
     const summary = parseBranchDaySummaryV1(raw);
     // Defence in depth: the answer must be about exactly the Branch and day that were asked for.
     if (summary === undefined || summary.date !== request.date
+      || summary.scope.restaurantId !== request.scope.restaurantId
+      || summary.scope.branchId !== request.scope.branchId) throw new ReportsError("unavailable");
+    return summary;
+  }
+
+  /** `reports.read` in the exact Branch; the SQL reader revalidates membership, role and range bounds. */
+  public async rangeSummary(principal: AuthenticatedPrincipal, input: unknown): Promise<BranchRangeSummaryV1> {
+    const request = parseBranchRangeSummaryRequestV1(input);
+    if (request === undefined) throw new ReportsError("range");
+    let actorId: string;
+    try {
+      const authorized = await this.authorization.authorizeBranch(principal, request.scope, "reports.read");
+      actorId = authorized.principal.actorId;
+    } catch { throw new ReportsError("authorization"); }
+    let raw: unknown;
+    try {
+      if (this.summaries.rangeSummary === undefined) throw new ReportsError("unavailable");
+      raw = await this.summaries.rangeSummary(actorId, request);
+    } catch { throw new ReportsError("unavailable"); }
+    const status = statusOf(raw);
+    if (status === "denied") throw new ReportsError("authorization");
+    if (status === "rejected") throw new ReportsError("range");
+    if (status !== undefined) throw new ReportsError("unavailable");
+    const summary = parseBranchRangeSummaryV1(raw);
+    // Defence in depth: the answer must be about exactly the Branch and range that were asked for.
+    if (summary === undefined || summary.from !== request.from || summary.to !== request.to
       || summary.scope.restaurantId !== request.scope.restaurantId
       || summary.scope.branchId !== request.scope.branchId) throw new ReportsError("unavailable");
     return summary;

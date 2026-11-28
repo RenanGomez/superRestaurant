@@ -14,11 +14,17 @@ import {
   Req,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { parseBranchDaySummaryRequestV1, type BranchDaySummaryV1 } from "@super-restaurant/shared-types";
+import {
+  BRANCH_RANGE_SUMMARY_MAX_DAYS,
+  parseBranchDaySummaryRequestV1,
+  parseBranchRangeSummaryRequestV1,
+  type BranchDaySummaryV1,
+  type BranchRangeSummaryV1,
+} from "@super-restaurant/shared-types";
 
 import { getAuthenticatedPrincipal } from "./auth/authentication.js";
 import { ReportsError, ReportsService } from "./reports.js";
-import { daySummaryRows, serializeRfc4180 } from "./reports/export/csv.js";
+import { daySummaryRows, rangeSummaryRows, serializeRfc4180 } from "./reports/export/csv.js";
 
 @Controller("reports")
 export class ReportsController {
@@ -50,35 +56,114 @@ export class ReportsController {
     if (parseBranchDaySummaryRequestV1(input) === undefined) {
       throw new BadRequestException({ code: "REPORTS_REQUEST_REJECTED" });
     }
+    return this.exportCsv(
+      () => this.map(() => this.reports.daySummary(getAuthenticatedPrincipal(request), input)),
+      daySummaryRows,
+      `day-summary_${query.branchId}_${query.date}`,
+      query.bom === "1",
+      response,
+    );
+  }
+
+  @Post("branch-range")
+  @Header("Cache-Control", "private, no-store")
+  public async rangeSummary(@Req() request: unknown, @Body() body: unknown): Promise<BranchRangeSummaryV1> {
+    const parsed = parseBranchRangeSummaryRequestV1(body);
+    if (parsed === undefined) {
+      throw rangeRejected(rawRangeField(body, "from"), rawRangeField(body, "to"));
+    }
+    return this.map(
+      () => this.reports.rangeSummary(getAuthenticatedPrincipal(request), parsed),
+      { from: parsed.from, to: parsed.to },
+    );
+  }
+
+  @Get("branch-range/export")
+  @Header("Cache-Control", "private, no-store")
+  @Header("Content-Type", "text/csv; charset=utf-8")
+  public async exportRangeSummary(
+    @Req() request: unknown,
+    @Query() query: Record<string, string | undefined>,
+    @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void },
+  ): Promise<string> {
+    if (query.format !== "csv") throw new BadRequestException({ code: "REPORT_EXPORT_FORMAT_REJECTED" });
+    const input = {
+      schemaVersion: 1,
+      scope: { restaurantId: query.restaurantId, branchId: query.branchId },
+      from: query.from,
+      to: query.to,
+    };
+    const parsed = parseBranchRangeSummaryRequestV1(input);
+    if (parsed === undefined) {
+      throw rangeRejected(query.from, query.to);
+    }
+    return this.exportCsv(
+      () => this.map(
+        () => this.reports.rangeSummary(getAuthenticatedPrincipal(request), parsed),
+        { from: query.from, to: query.to },
+      ),
+      rangeSummaryRows,
+      `range-summary_${parsed.scope.branchId}_${parsed.from}_${parsed.to}`,
+      query.bom === "1",
+      response,
+    );
+  }
+
+  private async exportCsv<T>(
+    load: () => Promise<T>,
+    toRows: (summary: T) => readonly (readonly string[])[],
+    filenamePrefix: string,
+    bom: boolean,
+    response: { setHeader(name: string, value: string): void },
+  ): Promise<string> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let summary: BranchDaySummaryV1;
+    let summary: T;
     try {
       summary = await Promise.race([
-        this.map(() => this.reports.daySummary(getAuthenticatedPrincipal(request), input)),
+        load(),
         new Promise<never>((_resolve, reject) => {
-          timer = setTimeout(() => reject(new HttpException({ code: "REPORT_EXPORT_TIMEOUT" }, HttpStatus.GATEWAY_TIMEOUT)), 30_000);
+          timer = setTimeout(
+            () => reject(new HttpException({ code: "REPORT_EXPORT_TIMEOUT" }, HttpStatus.GATEWAY_TIMEOUT)),
+            30_000,
+          );
         }),
       ]);
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
-    const rows = daySummaryRows(summary);
+    const rows = toRows(summary);
     assertExportSize(rows.length, 0);
-    const csv = serializeRfc4180(rows, { bom: query.bom === "1" });
+    const csv = serializeRfc4180(rows, { bom });
     assertExportSize(rows.length, Buffer.byteLength(csv, "utf8"));
     const timestamp = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
-    response.setHeader("Content-Disposition", `attachment; filename="day-summary_${query.branchId}_${query.date}_${timestamp}.csv"`);
+    response.setHeader("Content-Disposition", `attachment; filename="${filenamePrefix}_${timestamp}.csv"`);
     return csv;
   }
 
-  private async map<T>(operation: () => Promise<T>): Promise<T> {
+  private async map<T>(operation: () => Promise<T>, range?: { from: unknown; to: unknown }): Promise<T> {
     try { return await operation(); } catch (error: unknown) {
       if (!(error instanceof ReportsError)) throw unavailable();
       if (error.code === "request") throw new BadRequestException({ code: "REPORTS_REQUEST_REJECTED" });
+      if (error.code === "range") throw rangeRejected(range?.from, range?.to);
       if (error.code === "authorization") throw new ForbiddenException({ code: "ACTION_NOT_AUTHORIZED" });
       throw unavailable();
     }
   }
+}
+
+function rangeRejected(from: unknown, to: unknown): BadRequestException {
+  return new BadRequestException({
+    code: "REPORT_RANGE_REJECTED",
+    from,
+    to,
+    maxDays: BRANCH_RANGE_SUMMARY_MAX_DAYS,
+  });
+}
+
+function rawRangeField(input: unknown, key: "from" | "to"): unknown {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const descriptor = Object.getOwnPropertyDescriptor(input, key);
+  return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
 }
 
 function unavailable(): ServiceUnavailableException {
