@@ -43,6 +43,14 @@ const READER_SQL = `select
   has_function_privilege('anon','${READER_SIGNATURE}','EXECUTE') as "readerAnon",
   has_function_privilege('service_role','${READER_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
 
+const RANGE_SIGNATURE = "app_private.read_branch_range_summary(uuid,jsonb)";
+const RANGE_SQL = `select
+  to_regprocedure('${RANGE_SIGNATURE}') is not null as "hasReader",
+  has_function_privilege('app_api','${RANGE_SIGNATURE}','EXECUTE') as "readerApi",
+  has_function_privilege('authenticated','${RANGE_SIGNATURE}','EXECUTE') as "readerAuthenticated",
+  has_function_privilege('anon','${RANGE_SIGNATURE}','EXECUTE') as "readerAnon",
+  has_function_privilege('service_role','${RANGE_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
+
 function executable(name: string): string {
   const path = realpathSync(join(binaries, `${name}.exe`));
   if (!path.toLowerCase().startsWith(`${realpathSync(cache).toLowerCase()}\\`)) throw new Error("LOCAL_BINARY_PATH_REJECTED");
@@ -114,9 +122,16 @@ try {
   const averageTicketMigrationPath = join(migrations, "20261128000100_branch_day_summary_average_ticket.sql");
   if (!existsSync(averageTicketMigrationPath)) throw new Error("LOCAL_AVERAGE_TICKET_MIGRATION_MISSING");
   const averageTicketSql = readFileSync(averageTicketMigrationPath, "utf8");
+  const rangeSummaryMigrationPath = join(migrations, "20261129000100_branch_range_summary.sql");
+  if (!existsSync(rangeSummaryMigrationPath)) throw new Error("LOCAL_RANGE_SUMMARY_MIGRATION_MISSING");
+  const rangeSummarySql = readFileSync(rangeSummaryMigrationPath, "utf8");
   const invariantsSql = readFileSync(join(root, "supabase", "tests", "branch_day_summary_invariants.sql"), "utf8");
   const averageTicketInvariantsSql = readFileSync(
     join(root, "supabase", "tests", "branch_day_summary_average_ticket_invariants.sql"),
+    "utf8",
+  );
+  const rangeSummaryInvariantsSql = readFileSync(
+    join(root, "supabase", "tests", "branch_range_summary_invariants.sql"),
     "utf8",
   );
   // Regression: the payment and cash reports that share the tables are untouched by this additive candidate.
@@ -134,9 +149,13 @@ try {
     await admin.query(extractMigrationBody(invariantsSql));
     await admin.query("ROLLBACK TO SAVEPOINT invariant_file");
     await admin.query(extractMigrationBody(averageTicketSql));
+    await admin.query(extractMigrationBody(rangeSummarySql));
     migrated = (await admin.query(SUMMARY_SQL)).rows[0];
-    // Only app_api executes the new reader; nobody else (and no client role) can.
+    // Only app_api executes the day and range readers; nobody else (and no client role) can.
     assert.deepEqual((await admin.query(READER_SQL)).rows[0], {
+      hasReader: true, readerApi: true, readerAuthenticated: false, readerAnon: false, readerServiceRole: false,
+    });
+    assert.deepEqual((await admin.query(RANGE_SQL)).rows[0], {
       hasReader: true, readerApi: true, readerAuthenticated: false, readerAnon: false, readerServiceRole: false,
     });
     // An unknown actor/scope is denied, never an error or data; the range index the reader relies on exists.
@@ -144,9 +163,15 @@ try {
       "select app_private.read_branch_day_summary($1::uuid,$2::jsonb) as result",
       [actorId, JSON.stringify({ schemaVersion: 1, scope: { restaurantId: actorId, branchId: actorId }, date: "2026-10-05" })]);
     assert.deepEqual(unknown.rows[0]?.result, { status: "denied" });
+    const unknownRange = await admin.query(
+      "select app_private.read_branch_range_summary($1::uuid,$2::jsonb) as result",
+      [actorId, JSON.stringify({
+        schemaVersion: 1, scope: { restaurantId: actorId, branchId: actorId }, from: "2026-10-05", to: "2026-10-07",
+      })]);
+    assert.deepEqual(unknownRange.rows[0]?.result, { status: "denied" });
     assert.equal((await admin.query("select to_regclass('app.payments_branch_captured_idx') is not null as present")).rows[0]?.present, true);
     // Each file defines its own pg_temp helpers: isolate them with a savepoint so names cannot collide.
-    for (const sql of [averageTicketInvariantsSql, ...regressionSql]) {
+    for (const sql of [averageTicketInvariantsSql, rangeSummaryInvariantsSql, ...regressionSql]) {
       await admin.query("SAVEPOINT invariant_file");
       await admin.query(extractMigrationBody(sql));
       await admin.query("ROLLBACK TO SAVEPOINT invariant_file");
@@ -163,9 +188,9 @@ try {
   } finally { await admin.query("ROLLBACK"); }
 
   if (migrationFailure !== undefined) { stage = "migrated"; throw migrationFailure; }
-  // This candidate adds exactly one SECURITY DEFINER function and no table or policy.
+  // The day and range candidates add exactly two SECURITY DEFINER functions and no table or policy.
   assert.deepEqual(baseline, postcheck);
-  assert.deepEqual(migrated, { ...baseline, securityDefinerFunctions: baseline.securityDefinerFunctions + 1 });
+  assert.deepEqual(migrated, { ...baseline, securityDefinerFunctions: baseline.securityDefinerFunctions + 2 });
 
   process.stdout.write(`${JSON.stringify({
     stage: "branch_day_summary_rollback", status: "ok", runId,
