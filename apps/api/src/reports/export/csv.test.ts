@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseBranchDaySummaryV1 } from "@super-restaurant/shared-types";
+import { parseBranchDaySummaryV1, parseBranchRangeSummaryV1 } from "@super-restaurant/shared-types";
 
-import { daySummaryRows, serializeRfc4180 } from "./csv.js";
+import { daySummaryRows, rangeSummaryRows, serializeRfc4180 } from "./csv.js";
 
 const HEADER = ["seccion", "concepto", "zona", "moneda", "importe", "conteo", "detalle"] as const;
 const restaurantId = "1e37ae13-8507-484c-969f-2176f77b7000";
@@ -199,6 +199,111 @@ test("a paid day writes the average ticket in minor units", () => {
     ordersPaid: { amountMinor: 15000, averageMinor: 15000, count: 3 },
   }));
   assert.deepEqual(rows[2], ["ordenes", "pagadas", "", "MXN", "15000", "3", "ticket=15000"]);
+  assert.ok(rows.every((row) => row.length === 7));
+});
+
+const RANGE_HEADER = ["fecha", "seccion", "concepto", "zona", "moneda", "importe", "conteo", "detalle"] as const;
+const ONE_RICH_DAY_TOTALS = {
+  averageMinor: 5000, cashTipsMinor: 500, ordersPaid: 3, ordersPaidAmountMinor: 15000, paymentCount: 3,
+  salesMinor: 15000, tipsMinor: 500,
+};
+const TWO_RICH_DAYS_TOTALS = {
+  averageMinor: 5000, cashTipsMinor: 1000, ordersPaid: 6, ordersPaidAmountMinor: 30000, paymentCount: 6,
+  salesMinor: 30000, tipsMinor: 1000,
+};
+const NO_PAYMENTS_TOTALS = {
+  averageMinor: null, cashTipsMinor: 0, ordersPaid: 0, ordersPaidAmountMinor: 0, paymentCount: 0,
+  salesMinor: 0, tipsMinor: 0,
+};
+
+function dayOf(date: string, kind: "rich" | "empty" = "rich"): unknown {
+  const base = kind === "rich" ? richSummary() : emptySummary();
+  return { ...(base as Record<string, unknown>), date };
+}
+
+function rangeOf(days: readonly unknown[], totals: Record<string, unknown>): unknown {
+  const dates = days.map((day) => (day as Record<string, unknown>).date);
+  const from = dates[0];
+  const to = dates[dates.length - 1];
+  if (typeof from !== "string" || typeof to !== "string") throw new Error("TEST_RANGE_DATES");
+  return {
+    currency: "MXN", days, from, schemaVersion: 1, scope: { branchId, restaurantId },
+    timeZone: "America/Hermosillo", to, totals,
+  };
+}
+
+function parsedRange(value: unknown) {
+  const summary = parseBranchRangeSummaryV1(value);
+  if (summary === undefined) throw new Error("TEST_RANGE_INVALID");
+  return summary;
+}
+
+test("range puts the date first, keeps every day's rows in order and ends with the range block", () => {
+  const summary = parsedRange(rangeOf([dayOf("2026-10-07"), dayOf("2026-10-08", "empty")], ONE_RICH_DAY_TOTALS));
+  const rows = rangeSummaryRows(summary);
+  const firstDay = summary.days[0];
+  const secondDay = summary.days[1];
+  if (firstDay === undefined || secondDay === undefined) throw new Error("TEST_RANGE_DAYS");
+  const dayOne = rows.slice(1, daySummaryRows(firstDay).length);
+  const dayTwo = rows.slice(1 + dayOne.length, rows.length - 1);
+  assert.deepEqual(rows[0], RANGE_HEADER);
+  assert.deepEqual(dayOne, daySummaryRows(firstDay).slice(1).map((row) => ["2026-10-07", ...row]));
+  assert.deepEqual(dayTwo, daySummaryRows(secondDay).slice(1).map((row) => ["2026-10-08", ...row]));
+  assert.ok(dayOne.every((row) => row[0] === "2026-10-07"));
+  assert.ok(dayTwo.every((row) => row[0] === "2026-10-08"));
+  assert.equal(rows[rows.length - 1]?.[0], "rango");
+  assert.ok(rows.every((row) => row.length === 8));
+});
+
+test("range block matches the contract totals exactly", () => {
+  const rows = rangeSummaryRows(parsedRange(rangeOf([dayOf("2026-10-07")], ONE_RICH_DAY_TOTALS)));
+  assert.deepEqual(rows[rows.length - 1], [
+    "rango", "totales", "", "America/Hermosillo", "MXN", "15000", "3",
+    "propinas=500;efectivo=500;ordenes_pagadas=3;ticket=5000",
+  ]);
+});
+
+test("a range with an empty day in the middle sums only the contract day totals", () => {
+  const rows = rangeSummaryRows(parsedRange(rangeOf(
+    [dayOf("2026-11-01"), dayOf("2026-11-02", "empty"), dayOf("2026-11-03")],
+    TWO_RICH_DAYS_TOTALS,
+  )));
+  const daySales = rows.filter((row) => row[0] !== "rango" && row[1] === "totales").map((row) => Number(row[5]));
+  assert.deepEqual(daySales, [15000, 0, 15000]);
+  assert.equal(rows[rows.length - 1]?.[5], String(daySales.reduce((total, value) => total + value, 0)));
+  assert.equal(rows[rows.length - 1]?.[5], "30000");
+});
+
+test("a null averageMinor leaves ticket= empty in the range block, never ticket=null", () => {
+  const rows = rangeSummaryRows(parsedRange(rangeOf(
+    [dayOf("2026-12-01", "empty"), dayOf("2026-12-02", "empty")],
+    NO_PAYMENTS_TOTALS,
+  )));
+  const range = rows[rows.length - 1];
+  assert.ok(range !== undefined);
+  assert.match(range[7] ?? "", /;ticket=$/u);
+  assert.equal((range[7] ?? "").includes("ticket=null"), false);
+  assert.deepEqual(range.slice(0, 7), ["rango", "totales", "", "America/Hermosillo", "MXN", "0", "0"]);
+});
+
+test("serializing range rows still escapes commas and quotes and every row ends in CRLF", () => {
+  const base = richSummary() as Record<string, unknown>;
+  const shifts = base.shifts as Record<string, unknown>[];
+  const first = shifts[0];
+  if (first === undefined) throw new Error("TEST_DAY_NO_SHIFT");
+  const tricky = { ...base, date: "2026-10-07", shifts: [{ ...first, name: 'Turno "A", noche' }, ...shifts.slice(1)] };
+  const rows = rangeSummaryRows(parsedRange(rangeOf([tricky], ONE_RICH_DAY_TOTALS)));
+  const serialized = serializeRfc4180(rows);
+  assert.match(serialized, /nombre=Turno ""A"", noche/u);
+  assert.ok(serialized.endsWith("\r\n"));
+  assert.deepEqual(readCsv(serialized), rows);
+  assert.ok(rows.every((row) => row.length === 8));
+  assert.ok(readCsv(serialized).every((row) => row.length === 8));
+});
+
+test("the daily file keeps its seven columns and its Wave 7 header", () => {
+  const rows = daySummaryRows(parsed(richSummary()));
+  assert.deepEqual(rows[0], HEADER);
   assert.ok(rows.every((row) => row.length === 7));
 });
 

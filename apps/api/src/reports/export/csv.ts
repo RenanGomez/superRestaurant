@@ -1,4 +1,4 @@
-import type { BranchDaySummaryV1 } from "@super-restaurant/shared-types";
+import type { BranchDaySummaryV1, BranchRangeSummaryV1 } from "@super-restaurant/shared-types";
 
 export interface CsvOptions {
   readonly bom?: boolean;
@@ -62,6 +62,25 @@ export function daySummaryRows(summary: BranchDaySummaryV1): readonly (readonly 
     }
   }
   return rows;
+}
+
+const RANGE_HEADER = ["fecha", "seccion", "concepto", "zona", "moneda", "importe", "conteo", "detalle"] as const;
+
+export function rangeSummaryRows(summary: BranchRangeSummaryV1): readonly (readonly string[])[] {
+  const rows: (readonly string[])[] = [RANGE_HEADER];
+  for (const day of summary.days) {
+    for (const row of daySummaryRows(day).slice(1)) rows.push([day.date, ...row]);
+  }
+  rows.push([
+    "rango", "totales", "", summary.timeZone, summary.currency, String(summary.totals.salesMinor),
+    String(summary.totals.paymentCount),
+    `propinas=${summary.totals.tipsMinor};efectivo=${summary.totals.cashTipsMinor};ordenes_pagadas=${summary.totals.ordersPaid};ticket=${rangeTicket(summary.totals.averageMinor)}`,
+  ]);
+  return rows;
+}
+
+function rangeTicket(averageMinor: number | null): string {
+  return averageMinor === null ? "" : String(averageMinor);
 }
 
 function averageTicket(summary: BranchDaySummaryV1): string {
