@@ -2209,10 +2209,10 @@
         "42501 con otro mensaje (permission denied) pasa a unavailable"
       ],
       "etaMin": 20,
-      "attempts": 0,
-      "status": "todo",
+      "attempts": 1,
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 169,
       "parent": "debt",
       "note": "Brief escrito (.agents/briefs/o7-p3-items-42501.md); no se abrió en esta sesión para no mezclar con la ola de reportes."
     },
@@ -2241,9 +2241,9 @@
       ],
       "etaMin": 90,
       "attempts": 0,
-      "status": "todo",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 171,
       "parent": "O8",
       "note": "Contrato fijado en docs/plans/plan-2026-11-29-ola8-rango-y-formatos.md §2.1. Una migración para el corte 1."
     },
@@ -2269,11 +2269,38 @@
       ],
       "etaMin": 60,
       "attempts": 0,
-      "status": "todo",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 174,
       "parent": "O8",
       "note": ""
+    },
+    {
+      "id": "fix-csv-ticket-null",
+      "title": "El CSV escribe ticket=null cuando averageMinor es null",
+      "milestone": "M4",
+      "phase": 5,
+      "level": "B",
+      "lane": "dsh",
+      "paths": [
+        "apps/api/src/reports/export/csv.ts",
+        "apps/api/src/reports/export/csv.test.ts"
+      ],
+      "deps": [
+        "sql-average-ticket"
+      ],
+      "acceptance": [
+        "averageMinor null o undefined deja ticket= vacío",
+        "prueba del caso null y del caso numérico",
+        "el archivo diario sigue con siete columnas"
+      ],
+      "etaMin": 12,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 170,
+      "parent": "O8",
+      "note": "Bug de Ola 7 detectado en el plan de la Ola 8 §2.3; prerrequisito del CSV del rango."
     },
     {
       "id": "rep-export-range-csv",
@@ -2296,9 +2323,9 @@
       ],
       "etaMin": 45,
       "attempts": 0,
-      "status": "todo",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 173,
       "parent": "O8",
       "note": ""
     },
@@ -2323,9 +2350,9 @@
       ],
       "etaMin": 60,
       "attempts": 0,
-      "status": "todo",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 175,
       "parent": "O8",
       "note": "Sin filtros de canal/método: van en el corte 2."
     },
@@ -2347,9 +2374,9 @@
       ],
       "etaMin": 45,
       "attempts": 0,
-      "status": "todo",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 168,
       "parent": "O8",
       "note": "Solo lectura. Sin veredicto no se abre rep-gross-net-tax."
     },
@@ -2429,11 +2456,11 @@
       ],
       "etaMin": 75,
       "attempts": 0,
-      "status": "todo",
+      "status": "blocked",
       "sessionId": null,
       "pr": null,
-      "parent": "O8",
-      "note": "Corte 2; si necesita migración, es la del corte 2."
+      "parent": "O8c2b",
+      "note": "Correccion 2026-11-29: filtrar en servidor exige una migracion nueva (read_branch_day_summary y read_branch_range_summary), y el corte 2 se declaro sin migracion. Se abre como corte 2b despues de XLSX/PDF. No se filtra en el cliente."
     },
     {
       "id": "adr-016-refunds",
@@ -2512,6 +2539,59 @@
       "pr": null,
       "parent": "O8",
       "note": "Bloqueado por la decisión."
+    },
+    {
+      "id": "adr-015-fiscal-tax-report",
+      "title": "ADR-015: reporte fiscal (propuesta bloqueada por decisiones 4 y 5)",
+      "milestone": "M4",
+      "phase": 5,
+      "level": "D",
+      "lane": "orquestador",
+      "paths": [
+        "docs/adr/ADR-015.md"
+      ],
+      "deps": [
+        "spike-report-tax-sources"
+      ],
+      "acceptance": [
+        "documenta el veredicto del spike (faltan datos)",
+        "no decide impuestos ni CFDI"
+      ],
+      "etaMin": 20,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 172,
+      "parent": "O8",
+      "note": "Propuesta escrita y fusionada; la aprobacion sigue bloqueada por DECISIONS_PENDING 4 y 5."
+    },
+    {
+      "id": "rep-gross-net-tax",
+      "title": "Reporte fiscal: venta bruta, neta, descuentos, cortesias e impuestos",
+      "milestone": "M4",
+      "phase": 5,
+      "level": "A",
+      "lane": "codex",
+      "paths": [
+        "supabase/migrations",
+        "packages/shared-types/src/reports.ts",
+        "apps/api/src/reports.ts"
+      ],
+      "deps": [
+        "adr-015-fiscal-tax-report"
+      ],
+      "acceptance": [
+        "implementa lo que decida ADR-015 aprobada",
+        "invariante SUM(taxes[].amountMinor) = totals.taxMinor",
+        "nada recalculado desde catalogo vigente"
+      ],
+      "etaMin": 120,
+      "attempts": 0,
+      "status": "blocked",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O8",
+      "note": "No se abre sin las decisiones 4 y 5 (impuestos incluidos/desglosados y CFDI). El spike confirmo que faltan datos."
     }
   ]
 }

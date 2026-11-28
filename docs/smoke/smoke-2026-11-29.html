@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smoke superRestaurant</title>
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--ink:#1d1d1b;--mute:#6b6a66;--line:#e2e0da;--ok:#1f7a4a;--fail:#b3261e;--skip:#8a6d1f;--pend:#5b5b5b;--acc:#2c5bd6}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#151514;--card:#1f1f1d;--ink:#eceae4;--mute:#a09e97;--line:#34332f;--ok:#5cc28c;--fail:#ff8a80;--skip:#e0c062;--pend:#b5b3ad;--acc:#8fb0ff}}
+:root[data-theme=dark]{--bg:#151514;--card:#1f1f1d;--ink:#eceae4;--mute:#a09e97;--line:#34332f;--ok:#5cc28c;--fail:#ff8a80;--skip:#e0c062;--pend:#b5b3ad;--acc:#8fb0ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 80px}
+h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1.1rem;margin:28px 0 10px}
+.sub{color:var(--mute);margin:0 0 16px}
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.prog{flex:1 1 220px;height:10px;background:var(--line);border-radius:6px;overflow:hidden;display:flex}
+.prog i{display:block;height:100%}
+button,select,input[type=text]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+.tabs button[aria-selected=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.item{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--pend);border-radius:10px;padding:12px 14px;margin:8px 0}
+.item[data-s=ok]{border-left-color:var(--ok)}.item[data-s=fail]{border-left-color:var(--fail)}.item[data-s=skip]{border-left-color:var(--skip)}
+.row{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap}
+.row h3{flex:1 1 300px;font-size:.98rem;margin:0}
+.steps{margin:6px 0 8px 18px;padding:0;color:var(--ink)}.steps li{margin:2px 0}
+.exp{color:var(--mute);font-size:.9rem;margin:4px 0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:36px;padding:6px 10px;font-size:.85rem}
+.seg button[aria-pressed=true][data-v=ok]{background:var(--ok);color:#fff}
+.seg button[aria-pressed=true][data-v=fail]{background:var(--fail);color:#fff}
+.seg button[aria-pressed=true][data-v=skip]{background:var(--skip);color:#fff}
+.seg button[aria-pressed=true][data-v=pend]{background:var(--pend);color:#fff}
+textarea{width:100%;min-height:54px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.tag{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.tag.block{border-color:var(--fail);color:var(--fail)}
+.chg{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:8px 0}
+.chg b{display:block}.chg p{margin:4px 0;color:var(--mute);font-size:.92rem}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.88em;background:var(--line);padding:1px 5px;border-radius:4px}
+.r2{margin:12px 0 0;padding:10px 12px;border:1px dashed var(--line);border-radius:8px;background:var(--bg)}
+.r2 h4{margin:10px 0 4px;font-size:.85rem;color:var(--acc);text-transform:uppercase;letter-spacing:.03em}.r2 h4:first-child{margin-top:0}
+.r2 ul{margin:4px 0 0 18px;padding:0}.r2 li{margin:4px 0;font-size:.92rem}.mut{color:var(--mute)}
+.st{font-size:.72rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}.st.hecho{border-color:var(--ok);color:var(--ok)}.st.accion{border-color:var(--skip);color:var(--skip)}
+.hidden{display:none}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;opacity:0;transition:opacity .2s}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>Smoke superRestaurant · 2026-11-29</h1>
+<p class="sub">Ronda del 2026-11-29 (Ola 8, corte 1: reportes por periodo). Marca cada punto, deja notas y exporta el resultado para pegarlo en la conversación. Se guarda solo en este navegador. La migración del rango SÍ está aplicada en dev; lo marcado como pendiente no se ha probado en navegador por una persona.</p>
+
+<div class="bar">
+  <div class="prog" id="prog" aria-label="Progreso"></div>
+  <span id="count"></span>
+  <select id="filter" aria-label="Filtrar por estado">
+    <option value="all">Todos</option><option value="pend">Pendientes</option><option value="ok">OK</option><option value="fail">Falla</option><option value="skip">Omitido</option>
+  </select>
+  <button id="export">Exportar</button>
+  <button id="import">Importar</button>
+  <button id="reset">Reiniciar</button>
+  <button id="theme" aria-label="Cambiar tema">◐</button>
+</div>
+
+<div class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="smoke">Pruebas</button>
+  <button role="tab" aria-selected="false" data-tab="changes">Cambios recientes</button>
+  <button role="tab" aria-selected="false" data-tab="decisions">Decisiones pendientes</button>
+</div>
+
+<section id="smoke"></section>
+<section id="changes" class="hidden"></section>
+<section id="decisions" class="hidden"></section>
+</main>
+<div id="toast" role="status"></div>
+<input type="file" id="file" accept="application/json" class="hidden">
+
+<script>
+const KEY = "sr-smoke-2026-11-29";
+const SECTIONS = [{"t":"0. Preparación","items":[{"id":"prep-servers","h":"Levantar API y web locales","s":["Ejecuta `tools\\agentic\\local-servers\\playwright-live.ps1` (levanta API :3000 y web :8082 con un SYNC_CURSOR_SECRET efímero; nunca lo imprime)","El API corre desde `apps/api/dist`: si tocaste código del API, `pnpm --filter @super-restaurant/api run build` antes","Construye `shared-types` antes del API: un dist viejo devuelve 503 engañosos","Abre la consola del navegador (F12)"],"e":"API responde 200 en `/api/v1/health` y la web abre `/login` sin errores de consola.","checked":false},{"id":"prep-auth","h":"Sesión de navegador y sucursal","s":["Inicia sesión y elige Sucursal Navojoa","Si la sesión de Playwright tiene más de una hora: `node tools/agentic/local-servers/refresh-e2e-session.mjs`"],"e":"La barra muestra la sucursal activa y no hay redirecciones a /login.","checked":false}]},{"t":"1. Migración y base","items":[{"id":"mig-applied","h":"La migración del rango está en dev","s":["Ejecuta el preflight READ_ONLY con `pnpm --filter @super-restaurant/api run preflight:migrations`","Busca `lastRemote` y `localMissingInRemote`"],"e":"`lastRemote=20261129000100` y `localMissingInRemote` solo `20260908000100` (excluida por historia).","checked":false}]},{"t":"2. Reportes por periodo","items":[{"id":"range-selector","h":"Selector de periodo con cinco opciones","s":["Abre `/app/reports/day`","Comprueba Hoy, Ayer, Últimos 7 días, Mes en curso y el rango explícito con dos fechas","Cambia entre presets"],"e":"La opción activa se marca con `aria-current`, cada preset recarga con sus fechas y los números cambian; el cliente no recalcula nada.","checked":false},{"id":"range-cards","h":"Tarjetas del periodo","s":["Elige «Últimos 7 días»","Compara ventas, propinas y ticket promedio con el detalle de un día concreto"],"e":"Ventas y propinas son la suma del servidor; el ticket promedio sale de `totals.averageMinor` (o «—» si no hay órdenes pagadas). Envíos y Canceladas muestran «—» en periodos de más de un día: el contrato todavía no trae ese total, y por eso la pantalla NO lo suma.","checked":false},{"id":"range-per-day","h":"Tabla por día con enlace al detalle","s":["Elige «Mes en curso»","Pulsa la fecha de un día con movimientos"],"e":"La tabla lista un renglón por día (fecha, pagos, ventas y propinas en efectivo) y abrir la fecha lleva al detalle de ese día.","checked":false},{"id":"range-csv","h":"Descargar el CSV del periodo","s":["Con el periodo elegido, pulsa «Descargar CSV del periodo»","Abre el archivo"],"e":"Baja `range-summary_<sucursal>_<desde>_<hasta>_<sello>.csv`, con `fecha` como primera columna, un bloque por día y una fila final `rango,totales` cuyo importe coincide con la tarjeta de Ventas.","checked":false},{"id":"range-limit","h":"El límite de 31 días se explica, no se recorta","s":["Pide un rango explícito de más de 31 días (por ejemplo 1 de octubre a 15 de noviembre)"],"e":"La pantalla muestra el límite en un aviso accesible y no inventa ni completa el periodo.","checked":false}]},{"t":"3. El detalle del día sigue igual","items":[{"id":"day-detail","h":"Detalle del día intacto, con su CSV","s":["Desde la tabla, abre un día","Pulsa «Descargar CSV»"],"e":"Se ven las tarjetas y las tablas de canal, método y turnos como antes, y baja `day-summary_…csv` con siete columnas y sin `fecha`.","checked":false},{"id":"day-ticket-null","h":"Un día sin órdenes pagadas ya no escribe `ticket=null`","s":["Abre un día del calendario sin pagos","Descarga su CSV y mira la fila `ordenes`"],"e":"La celda queda `ticket=` vacía, nunca el texto `null`.","checked":false}]},{"t":"4. Deuda cerrada en esta ronda","items":[{"id":"items-42501","h":"Un permiso real del motor ya no se disfraza de 403","s":["No hace falta provocarlo: es comportamiento de servidor","Si tienes la suite a mano, `node apps/api/.test-dist/inventory/items.test.js`"],"e":"Solo el mensaje `INVENTORY_ACTOR_FORBIDDEN` es 403; cualquier otro `permission denied` del motor responde 503 y deja de parecer «no tienes permiso».","checked":false}]},{"t":"5. Lo que sigue pendiente","items":[{"id":"pending-operator","h":"Prueba única del operador (D1–D7, T1–T4)","s":["Sigue sin registrarse en `docs/runbooks/guia-de-pruebas-operador.md`"],"e":"Ninguna fila de «Día operable» pasa a DONE en esta ola.","checked":false},{"id":"pending-viewer","h":"Cuenta web `viewer`/`auditor` de pruebas","s":["`o5-compras-ui-read` sigue en REVIEW: falta ver la variante de solo lectura en navegador o una decisión registrada"],"e":"Sin cuenta viewer no se puede cerrar esa fila.","checked":false},{"id":"pending-refunds","h":"Reembolsos ejecutados (corte 3)","s":["Siguen bloqueados por las tres preguntas de `DECISIONS_PENDING.md`"],"e":"Sin decisión no hay tabla ni reporte de reembolsos.","checked":false},{"id":"pending-tax","h":"Reporte fiscal (ADR-015)","s":["El spike confirmó que faltan datos; la ADR queda como propuesta","Hacen falta las decisiones de impuesto incluido/desglosado y CFDI"],"e":"`rep-gross-net-tax` no se abre hasta entonces.","checked":false}]}];
+const R2 = {};
+const STL = {hecho:"Hecho", accion:"Acción tuya"};
+const CHANGES = [{"h":"El periodo de punta a punta","p":"Una migración nueva (`20261129000100`) añade `app_private.read_branch_range_summary`: itera día a día la función del resumen diario, suma los totales en SQL y calcula el ticket promedio del periodo con la misma fórmula del día (nunca sobre `salesMinor`). Máximo 31 días inclusivos; sin campo `truncated`. El contrato `BranchRangeSummaryV1` falla cerrado si los días no son consecutivos o si los totales no cuadran."},{"h":"Endpoints del periodo","p":"`POST /reports/branch-range` devuelve el contrato y `GET /reports/branch-range/export` el CSV del periodo, con los mismos límites y códigos que el export del día (403, 413, 504) y un 400 `REPORT_RANGE_REJECTED` que siempre trae `from`, `to` y `maxDays`."},{"h":"CSV del periodo","p":"Se extiende el serializador de la Ola 7: `fecha` como primera columna, las filas de cada día en orden y un bloque final `rango,totales`. El archivo diario no cambia."},{"h":"La pantalla de reportes pide un periodo","p":"`/app/reports/day` abre con selector de periodo (servidor calcula las fechas en la zona del restaurante), tarjetas del rango, tabla por día con enlace al detalle y descarga del CSV del periodo. El detalle del día sigue intacto y el navegador no suma ni promedia nada."},{"h":"Spike fiscal y ADR-015","p":"El mapa `docs/architecture/report-tax-sources.md` concluye que faltan datos: los descuentos no se persisten al confirmar, no hay cortesías y el impuesto solo vive como regla de línea. ADR-015 propone persistir el importe fiscal por línea y agregarlo en SQL, condicionada a las decisiones 4 y 5: `rep-gross-net-tax` no se abre."},{"h":"Dos deudas cerradas","p":"El CSV de un día sin órdenes pagadas ya no escribe `ticket=null`, y un `42501` de privilegios del motor deja de responderse como 403 en inventario: solo el código de negocio es una decisión de permisos."}];
+const DECISIONS = [{"h":"El CSV del rango se fusionó antes del endpoint","p":"El plan los ponía en paralelo, pero el endpoint importa `rangeSummaryRows`, que es el archivo del CSV. Se serializaron para no romper el compilado, con revisión cruzada de cada diff."},{"h":"Codex perdió el ejecutor dos veces","p":"La migración del rango y el primer intento de revisión se quedaron sin actividad y se relevaron a gemini. Se anota como desviación y se reparte igual: los tres motores escribieron código."},{"h":"Un P1 de la revisión se reclasificó a deuda","p":"La revisión de #169 marcó como P1 que un `42501` del lookup de membresía llega como 403; ese camino vive en `auth/` y es previo al diff, así que se registró como P2 con su acción y se fusionó el cambio, que sí está probado."},{"h":"Envíos y canceladas del periodo muestran «—»","p":"El contrato del rango no expone esos totales y el cliente tiene prohibido sumarlos. La pantalla lo dice y enlaza al detalle por día; exponerlos exige otra migración."}];
+const r2html = id => { const r = R2[id]; if (!r) return "";
+  return `<div class="r2"><h4>Cambios realizados</h4><ul>${r.c.map(x => `<li><b>${esc(x[0])}</b> <span class="st ${x[1]}">${STL[x[1]]}</span><br><span class="mut">${esc(x[2])}</span></li>`).join("")}</ul>
+  <h4>Nuevo smoke sugerido</h4><ol class="steps">${r.s.map(x => `<li>${esc(x)}</li>`).join("")}</ol><p class="exp"><b>Esperado:</b> ${esc(r.e)}</p>
+  <h4>Nuevo feedback</h4><textarea data-note="r2-${id}" placeholder="Nuevo feedback de esta ronda: qué viste, qué falta, qué cambiarías">${esc(state["r2-"+id]?.n || "")}</textarea></div>`; };
+const LABELS = {pend:"Pendiente", ok:"OK", fail:"Falla", skip:"Omitido"};
+let state = {};
+try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+const all = () => SECTIONS.flatMap(s => s.items);
+const esc = t => String(t).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function render() {
+  const f = document.getElementById("filter").value;
+  document.getElementById("smoke").innerHTML = SECTIONS.map(sec => {
+    const items = sec.items.filter(it => f === "all" || (state[it.id]?.s || "pend") === f);
+    if (!items.length) return "";
+    return `<h2>${esc(sec.t)}</h2>` + items.map(it => {
+      const st = state[it.id]?.s || "pend", note = state[it.id]?.n || "";
+      return `<div class="item" data-s="${st}"><div class="row"><h3>${esc(it.h)}</h3>${it.block ? '<span class="tag block">Bloqueado</span>' : ""}
+        <div class="seg" role="group" aria-label="Estado">${Object.keys(LABELS).map(v => `<button data-id="${it.id}" data-v="${v}" aria-pressed="${st === v}">${LABELS[v]}</button>`).join("")}</div></div>
+        <ol class="steps">${it.s.map(x => `<li>${esc(x)}</li>`).join("")}</ol>
+        <p class="exp"><b>Esperado:</b> ${esc(it.e)}</p>${it.block ? `<p class="exp"><b>Bloqueo:</b> ${esc(it.block)}</p>` : ""}
+        <textarea data-note="${it.id}" placeholder="Notas: qué hiciste, qué esperabas, qué viste">${esc(note)}</textarea>${r2html(it.id)}</div>`;
+    }).join("");
+  }).join("");
+  const counts = {pend:0, ok:0, fail:0, skip:0};
+  all().forEach(it => counts[state[it.id]?.s || "pend"]++);
+  const n = all().length;
+  document.getElementById("count").textContent = `${counts.ok} OK · ${counts.fail} falla · ${counts.skip} omitido · ${counts.pend} pendiente`;
+  document.getElementById("prog").innerHTML = ["ok","fail","skip"].map(k => `<i style="width:${counts[k]/n*100}%;background:var(--${k})"></i>`).join("");
+}
+document.getElementById("changes").innerHTML = CHANGES.map(c => `<div class="chg"><b>${esc(c.h)}</b><p>${esc(c.p)}</p></div>`).join("");
+document.getElementById("decisions").innerHTML = DECISIONS.map((c, i) => `<div class="chg"><b>${esc(c.h)}</b><p>${esc(c.p)}</p><textarea data-note="dec-${i}" placeholder="Tu respuesta">${esc(state["dec-"+i]?.n || "")}</textarea></div>`).join("");
+
+document.addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-v]");
+  if (b) { state[b.dataset.id] = {...state[b.dataset.id], s: b.dataset.v, t: new Date().toISOString()}; save(); render(); }
+  const tab = ev.target.closest("[role=tab]");
+  if (tab) {
+    document.querySelectorAll("[role=tab]").forEach(x => x.setAttribute("aria-selected", x === tab));
+    ["smoke","changes","decisions"].forEach(id => document.getElementById(id).classList.toggle("hidden", id !== tab.dataset.tab));
+  }
+});
+document.addEventListener("input", ev => {
+  const id = ev.target.dataset.note;
+  if (id) { state[id] = {...state[id], n: ev.target.value}; save(); }
+});
+document.getElementById("filter").onchange = render;
+function toast(m) { const t = document.getElementById("toast"); t.textContent = m; t.style.opacity = 1; setTimeout(() => t.style.opacity = 0, 1800); }
+document.getElementById("export").onclick = async () => {
+  const lines = ["# Resultado smoke 2026-11-29", ""];
+  SECTIONS.forEach(sec => { lines.push("## " + sec.t); sec.items.forEach(it => {
+    const s = state[it.id]?.s || "pend"; lines.push(`- [${LABELS[s]}] ${it.h}${state[it.id]?.n ? " — " + state[it.id].n.replace(/\n/g, " ") : ""}`); if (state["r2-"+it.id]?.n) lines.push(`  - Nuevo feedback: ${state["r2-"+it.id].n.replace(/\n/g, " ")}`); }); lines.push(""); });
+  lines.push("## Decisiones"); DECISIONS.forEach((d, i) => lines.push(`- ${d.h}: ${state["dec-"+i]?.n || "(sin respuesta)"}`));
+  const md = lines.join("\n");
+  try { await navigator.clipboard.writeText(md); toast("Copiado al portapapeles"); } catch (e) { toast("No se pudo copiar"); }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], {type: "application/json"}));
+  a.download = "smoke-2026-11-29.json"; a.click();
+};
+document.getElementById("import").onclick = () => document.getElementById("file").click();
+document.getElementById("file").onchange = async ev => {
+  try { state = JSON.parse(await ev.target.files[0].text()); save(); render(); toast("Importado"); } catch (e) { toast("Archivo inválido"); }
+};
+document.getElementById("reset").onclick = () => {
+  const b = document.getElementById("reset");
+  if (b.dataset.armed) { state = {}; save(); render(); delete b.dataset.armed; b.textContent = "Reiniciar"; toast("Reiniciado"); }
+  else { b.dataset.armed = 1; b.textContent = "¿Seguro? Toca otra vez"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Reiniciar"; }, 3000); }
+};
+document.getElementById("theme").onclick = () => {
+  const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  r.dataset.theme = dark ? "light" : "dark";
+};
+render();
+</script>
+</body>
+</html>
