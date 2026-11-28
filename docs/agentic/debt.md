@@ -11,6 +11,35 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa — muerde hoy
 
+### Ola 8 (2026-11-29)
+- **P2 — `authorizeBranch` disfraza un `42501` de la búsqueda de membresía como «no autorizado»** —
+  `apps/api/src/auth/membership-authorization.ts:56-60` captura **cualquier** error de
+  `findActiveMembership` y lanza `ScopeAuthorizationRejectedError`. Si se retira el grant de
+  `app_private.find_active_branch_membership`, **todos** los endpoints responden 403 en vez de 503 y el
+  fallo de infraestructura se lee como falta de permiso. Detectado por la revisión de `rev-ola8-api`
+  (PR #169); se clasificó P2 y no P1 porque no lo introduce ese diff y vive en `auth/` (nivel A, todos
+  los endpoints). Dueño: API/auth. Acción: distinguir `42501` del motor en el lookup (503) del rechazo de
+  negocio, con prueba por endpoint o en el propio servicio.
+- **P3 — la revisión de `rev-ola8-api` no pudo ejecutar pruebas** — codex entró en solo lectura y no pudo
+  hacer checkout de las ramas, así que su evidencia fue solo `rg`. Las puertas de #169 y #170 las corrió
+  el orquestador (27/27 y 7/7, typecheck/lint en 0). Dueño: orquestador. Acción: en briefs de revisión,
+  pedir explícitamente `git show <rama>:<archivo>` en vez de checkout, o revisar en un worktree aparte.
+- **P3 — `averageMinor: undefined` explícito y mensajes parecidos a `INVENTORY_ACTOR_FORBIDDEN`** — la
+  clasificación exige coincidencia exacta y no hay prueba de un mensaje que lo contenga
+  (`"INVENTORY_ACTOR_FORBIDDEN extra"`). Dueño: API. Acción: añadir el caso a `items.test.ts` y
+  `csv.test.ts` cuando se toquen otra vez.
+- **P3 — `BranchDaySummaryPort.rangeSummary` es opcional** — para no romper los dobles de prueba que solo
+  implementan `daySummary`, el puerto declara el método con `?` y el servicio responde 503 si falta. Una
+  implementación futura podría omitirlo y compilar. Dueño: API/reportes. Acción: cuando todos los dobles
+  implementen ambos métodos, volverlo obligatorio y quitar el guard.
+- **P3 — el 504 del export del rango no tiene prueba propia de timer** — comparte el helper `exportCsv` con
+  el export del día (ya probado) y solo se cambia la carga. Dueño: API/reportes. Acción: probar el
+  `Promise.race` con temporizadores simulados cuando se toque otra vez.
+- **P3 — el export del rango no prueba la autorización real por sucursal y rol** — el 403 se cubre con el
+  doble del servicio; el guard y `authorizeBranch` ya tienen sus propias pruebas en el export del día.
+  Dueño: API/reportes. Acción: añadir un caso con `principal` de otra sucursal cuando el doble permita
+  ejercitar `MembershipAuthorizationService`.
+
 ### Ola 7 (2026-11-28)
 - **P2 - el mismo `42501` sigue mapeado a 403 en movimientos, compras, recetas y costos** - solo
   `inventory/items.service.ts` distingue `INVENTORY_ACTOR_FORBIDDEN` del `permission denied` real; en los

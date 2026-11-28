@@ -1,0 +1,229 @@
+{
+  "sub": "Ronda del 2026-11-29 (Ola 8, corte 1: reportes por periodo). Marca cada punto, deja notas y exporta el resultado para pegarlo en la conversación. Se guarda solo en este navegador. La migración del rango SÍ está aplicada en dev; lo marcado como pendiente no se ha probado en navegador por una persona.",
+  "sections": [
+    {
+      "t": "0. Preparación",
+      "items": [
+        {
+          "id": "prep-servers",
+          "h": "Levantar API y web locales",
+          "s": [
+            "Ejecuta `tools\\agentic\\local-servers\\playwright-live.ps1` (levanta API :3000 y web :8082 con un SYNC_CURSOR_SECRET efímero; nunca lo imprime)",
+            "El API corre desde `apps/api/dist`: si tocaste código del API, `pnpm --filter @super-restaurant/api run build` antes",
+            "Construye `shared-types` antes del API: un dist viejo devuelve 503 engañosos",
+            "Abre la consola del navegador (F12)"
+          ],
+          "e": "API responde 200 en `/api/v1/health` y la web abre `/login` sin errores de consola.",
+          "checked": false
+        },
+        {
+          "id": "prep-auth",
+          "h": "Sesión de navegador y sucursal",
+          "s": [
+            "Inicia sesión y elige Sucursal Navojoa",
+            "Si la sesión de Playwright tiene más de una hora: `node tools/agentic/local-servers/refresh-e2e-session.mjs`"
+          ],
+          "e": "La barra muestra la sucursal activa y no hay redirecciones a /login.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "1. Migración y base",
+      "items": [
+        {
+          "id": "mig-applied",
+          "h": "La migración del rango está en dev",
+          "s": [
+            "Ejecuta el preflight READ_ONLY con `pnpm --filter @super-restaurant/api run preflight:migrations`",
+            "Busca `lastRemote` y `localMissingInRemote`"
+          ],
+          "e": "`lastRemote=20261129000100` y `localMissingInRemote` solo `20260908000100` (excluida por historia).",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "2. Reportes por periodo",
+      "items": [
+        {
+          "id": "range-selector",
+          "h": "Selector de periodo con cinco opciones",
+          "s": [
+            "Abre `/app/reports/day`",
+            "Comprueba Hoy, Ayer, Últimos 7 días, Mes en curso y el rango explícito con dos fechas",
+            "Cambia entre presets"
+          ],
+          "e": "La opción activa se marca con `aria-current`, cada preset recarga con sus fechas y los números cambian; el cliente no recalcula nada.",
+          "checked": false
+        },
+        {
+          "id": "range-cards",
+          "h": "Tarjetas del periodo",
+          "s": [
+            "Elige «Últimos 7 días»",
+            "Compara ventas, propinas y ticket promedio con el detalle de un día concreto"
+          ],
+          "e": "Ventas y propinas son la suma del servidor; el ticket promedio sale de `totals.averageMinor` (o «—» si no hay órdenes pagadas). Envíos y Canceladas muestran «—» en periodos de más de un día: el contrato todavía no trae ese total, y por eso la pantalla NO lo suma.",
+          "checked": false
+        },
+        {
+          "id": "range-per-day",
+          "h": "Tabla por día con enlace al detalle",
+          "s": [
+            "Elige «Mes en curso»",
+            "Pulsa la fecha de un día con movimientos"
+          ],
+          "e": "La tabla lista un renglón por día (fecha, pagos, ventas y propinas en efectivo) y abrir la fecha lleva al detalle de ese día.",
+          "checked": false
+        },
+        {
+          "id": "range-csv",
+          "h": "Descargar el CSV del periodo",
+          "s": [
+            "Con el periodo elegido, pulsa «Descargar CSV del periodo»",
+            "Abre el archivo"
+          ],
+          "e": "Baja `range-summary_<sucursal>_<desde>_<hasta>_<sello>.csv`, con `fecha` como primera columna, un bloque por día y una fila final `rango,totales` cuyo importe coincide con la tarjeta de Ventas.",
+          "checked": false
+        },
+        {
+          "id": "range-limit",
+          "h": "El límite de 31 días se explica, no se recorta",
+          "s": [
+            "Pide un rango explícito de más de 31 días (por ejemplo 1 de octubre a 15 de noviembre)"
+          ],
+          "e": "La pantalla muestra el límite en un aviso accesible y no inventa ni completa el periodo.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "3. El detalle del día sigue igual",
+      "items": [
+        {
+          "id": "day-detail",
+          "h": "Detalle del día intacto, con su CSV",
+          "s": [
+            "Desde la tabla, abre un día",
+            "Pulsa «Descargar CSV»"
+          ],
+          "e": "Se ven las tarjetas y las tablas de canal, método y turnos como antes, y baja `day-summary_…csv` con siete columnas y sin `fecha`.",
+          "checked": false
+        },
+        {
+          "id": "day-ticket-null",
+          "h": "Un día sin órdenes pagadas ya no escribe `ticket=null`",
+          "s": [
+            "Abre un día del calendario sin pagos",
+            "Descarga su CSV y mira la fila `ordenes`"
+          ],
+          "e": "La celda queda `ticket=` vacía, nunca el texto `null`.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "4. Deuda cerrada en esta ronda",
+      "items": [
+        {
+          "id": "items-42501",
+          "h": "Un permiso real del motor ya no se disfraza de 403",
+          "s": [
+            "No hace falta provocarlo: es comportamiento de servidor",
+            "Si tienes la suite a mano, `node apps/api/.test-dist/inventory/items.test.js`"
+          ],
+          "e": "Solo el mensaje `INVENTORY_ACTOR_FORBIDDEN` es 403; cualquier otro `permission denied` del motor responde 503 y deja de parecer «no tienes permiso».",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "5. Lo que sigue pendiente",
+      "items": [
+        {
+          "id": "pending-operator",
+          "h": "Prueba única del operador (D1–D7, T1–T4)",
+          "s": [
+            "Sigue sin registrarse en `docs/runbooks/guia-de-pruebas-operador.md`"
+          ],
+          "e": "Ninguna fila de «Día operable» pasa a DONE en esta ola.",
+          "checked": false
+        },
+        {
+          "id": "pending-viewer",
+          "h": "Cuenta web `viewer`/`auditor` de pruebas",
+          "s": [
+            "`o5-compras-ui-read` sigue en REVIEW: falta ver la variante de solo lectura en navegador o una decisión registrada"
+          ],
+          "e": "Sin cuenta viewer no se puede cerrar esa fila.",
+          "checked": false
+        },
+        {
+          "id": "pending-refunds",
+          "h": "Reembolsos ejecutados (corte 3)",
+          "s": [
+            "Siguen bloqueados por las tres preguntas de `DECISIONS_PENDING.md`"
+          ],
+          "e": "Sin decisión no hay tabla ni reporte de reembolsos.",
+          "checked": false
+        },
+        {
+          "id": "pending-tax",
+          "h": "Reporte fiscal (ADR-015)",
+          "s": [
+            "El spike confirmó que faltan datos; la ADR queda como propuesta",
+            "Hacen falta las decisiones de impuesto incluido/desglosado y CFDI"
+          ],
+          "e": "`rep-gross-net-tax` no se abre hasta entonces.",
+          "checked": false
+        }
+      ]
+    }
+  ],
+  "r2": {},
+  "changes": [
+    {
+      "h": "El periodo de punta a punta",
+      "p": "Una migración nueva (`20261129000100`) añade `app_private.read_branch_range_summary`: itera día a día la función del resumen diario, suma los totales en SQL y calcula el ticket promedio del periodo con la misma fórmula del día (nunca sobre `salesMinor`). Máximo 31 días inclusivos; sin campo `truncated`. El contrato `BranchRangeSummaryV1` falla cerrado si los días no son consecutivos o si los totales no cuadran."
+    },
+    {
+      "h": "Endpoints del periodo",
+      "p": "`POST /reports/branch-range` devuelve el contrato y `GET /reports/branch-range/export` el CSV del periodo, con los mismos límites y códigos que el export del día (403, 413, 504) y un 400 `REPORT_RANGE_REJECTED` que siempre trae `from`, `to` y `maxDays`."
+    },
+    {
+      "h": "CSV del periodo",
+      "p": "Se extiende el serializador de la Ola 7: `fecha` como primera columna, las filas de cada día en orden y un bloque final `rango,totales`. El archivo diario no cambia."
+    },
+    {
+      "h": "La pantalla de reportes pide un periodo",
+      "p": "`/app/reports/day` abre con selector de periodo (servidor calcula las fechas en la zona del restaurante), tarjetas del rango, tabla por día con enlace al detalle y descarga del CSV del periodo. El detalle del día sigue intacto y el navegador no suma ni promedia nada."
+    },
+    {
+      "h": "Spike fiscal y ADR-015",
+      "p": "El mapa `docs/architecture/report-tax-sources.md` concluye que faltan datos: los descuentos no se persisten al confirmar, no hay cortesías y el impuesto solo vive como regla de línea. ADR-015 propone persistir el importe fiscal por línea y agregarlo en SQL, condicionada a las decisiones 4 y 5: `rep-gross-net-tax` no se abre."
+    },
+    {
+      "h": "Dos deudas cerradas",
+      "p": "El CSV de un día sin órdenes pagadas ya no escribe `ticket=null`, y un `42501` de privilegios del motor deja de responderse como 403 en inventario: solo el código de negocio es una decisión de permisos."
+    }
+  ],
+  "decisions": [
+    {
+      "h": "El CSV del rango se fusionó antes del endpoint",
+      "p": "El plan los ponía en paralelo, pero el endpoint importa `rangeSummaryRows`, que es el archivo del CSV. Se serializaron para no romper el compilado, con revisión cruzada de cada diff."
+    },
+    {
+      "h": "Codex perdió el ejecutor dos veces",
+      "p": "La migración del rango y el primer intento de revisión se quedaron sin actividad y se relevaron a gemini. Se anota como desviación y se reparte igual: los tres motores escribieron código."
+    },
+    {
+      "h": "Un P1 de la revisión se reclasificó a deuda",
+      "p": "La revisión de #169 marcó como P1 que un `42501` del lookup de membresía llega como 403; ese camino vive en `auth/` y es previo al diff, así que se registró como P2 con su acción y se fusionó el cambio, que sí está probado."
+    },
+    {
+      "h": "Envíos y canceladas del periodo muestran «—»",
+      "p": "El contrato del rango no expone esos totales y el cliente tiene prohibido sumarlos. La pantalla lo dice y enlaza al detalle por día; exponerlos exige otra migración."
+    }
+  ]
+}

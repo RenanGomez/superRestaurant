@@ -193,6 +193,12 @@ cambios de contrato en la misma migración.
   `readonly methods?: BranchDaySummaryMethodV1[]` en la petición; respuesta igual con `days` filtrados.
 - Hecho cuando: filtrar por `cash` da una suma distinta y coherente, y la pantalla no recalcula nada.
 
+> **Corrección del 2026-11-29 (después del corte 1):** filtrar en servidor exige tocar
+> `read_branch_day_summary` y `read_branch_range_summary`, es decir una **migración nueva**, mientras que la
+> tabla del corte 2 dice «no migración». Por eso `rep-export-filters` **no** entra en el corte 2: se abre como
+> **corte 2b**, con su migración y sus invariantes, después de que XLSX y PDF estén en `main`. No se filtra en
+> el cliente para evitar la migración.
+
 ## 4. Corte 3 — reembolsos ejecutados (bloqueado por decisión)
 
 Antes de abrirlo: decisión de Emmanuel (§1). Después:
