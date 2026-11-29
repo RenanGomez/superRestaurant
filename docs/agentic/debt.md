@@ -13,10 +13,10 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ### Ola 8, corte 2 (2026-11-30)
 - **P3 — maquetación del PDF** — `apps/api/src/reports/export/pdf.ts`: la portada no fuerza salto ni espacio
-  después de `Generado:`, el encabezado de la tabla de un día puede quedar en una página y su primera fila en la
-  siguiente, y `renderRangeTotals` añade página siempre. No afecta al contenido ni a los totales. Dueño: API.
-  Acción: `addPage()` tras la portada, `doc.y` comprobado antes del bloque de encabezado+fila y página solo si
-  falta espacio.
+  después de `Generado:`, así que el primer día empieza pegado a ella, y `renderDay` no comprueba espacio antes
+  del bloque encabezado+fila, que puede partirse entre dos páginas. El bloque de totales sí va en su propia
+  página. No afecta al contenido ni a los totales. Dueño: API. Acción: `addPage()` tras la portada y `doc.y`
+  comprobado antes del encabezado de cada día.
 - **P3 — la prueba del proxy web no cubre la ruta** — el guard de formato se movió a
   `report-export.ts` (`isRangeExportFormat`, con prueba de claves heredadas), pero
   `apps/web/src/app/api/reports/branch-range/export/route.ts` sigue sin prueba de 401, `accept` por formato ni
