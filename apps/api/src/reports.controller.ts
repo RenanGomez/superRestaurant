@@ -8,6 +8,7 @@ import {
   HttpException,
   HttpStatus,
   Inject,
+  Param,
   Post,
   Query,
   Res,
@@ -20,6 +21,7 @@ import {
   parseBranchDaySummaryRequestV1,
   parseBranchRangeSummaryRequestV1,
   type BranchDaySummaryV1,
+  type BranchOperationalDashboardV1,
   type BranchRangeSummaryV1,
 } from "@super-restaurant/shared-types";
 
@@ -32,6 +34,19 @@ import { countRangeXlsxRows, serializeRangeXlsx } from "./reports/export/xlsx.js
 @Controller("reports")
 export class ReportsController {
   public constructor(@Inject(ReportsService) private readonly reports: ReportsService) {}
+
+  @Get("branches/:branchId/dashboard")
+  @Header("Cache-Control", "private, no-store")
+  public dashboard(
+    @Req() request: unknown,
+    @Param("branchId") branchId: string,
+    @Query("restaurantId") restaurantId: string | undefined,
+  ): Promise<BranchOperationalDashboardV1> {
+    if (typeof restaurantId !== "string" || restaurantId.length === 0) {
+      throw new BadRequestException({ code: "REPORTS_REQUEST_REJECTED" });
+    }
+    return this.map(() => this.reports.dashboard(getAuthenticatedPrincipal(request), restaurantId, branchId));
+  }
 
   @Post("day-summary")
   @Header("Cache-Control", "private, no-store")
