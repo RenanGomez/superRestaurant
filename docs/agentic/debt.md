@@ -11,6 +11,16 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
+### Ola 9, corte 1 (2026-11-30)
+- **P3 — el endpoint añade una consulta para la fecha local** — `apps/api/src/reports.ts` resuelve «hoy» con un
+  `select` aparte porque la función exige `date`. El plan pedía una sola ida; la lectura del dashboard sigue
+  siendo una, pero el request hace dos. Dueño: API. Acción: si el coste importa, aceptar `date` ausente en la
+  función en una migración posterior y borrar la consulta.
+- **P3 — la rama `stockAlerts: null` no es alcanzable con los roles actuales** — todos los roles con
+  `reports.read` tienen también `catalog.read`, así que la rama defensiva de la SQL solo se ejerce en el
+  parser. Dueño: API. Acción: si se crea un rol de solo reportes, añadir el invariante con ese rol.
+
+
 ### Ola 8, corte 2 (2026-11-30)
 - **P3 — maquetación del PDF** — `apps/api/src/reports/export/pdf.ts`: la portada no fuerza salto ni espacio
   después de `Generado:`, así que el primer día empieza pegado a ella, y `renderDay` no comprueba espacio antes

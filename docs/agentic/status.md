@@ -1,6 +1,30 @@
 # Estado del loop
 
-Actualizado: 2026-11-30 (Ola 8, corte 2 cerrado: XLSX, PDF y botones por formato)
+Actualizado: 2026-11-30 (Ola 9, corte 1 cerrado: dashboard de datos, sync y observabilidad)
+
+- **Ola 9, corte 1 (PRs #180, #181 y #182):**
+  - `spike-dash-sources` **DONE**: mapa `archivo:línea` de las seis fuentes. `kds_events` permite
+    `sent → ready` por ítem y estación con `received_at`; la caja por `shifts[].registers[]` del resumen del
+    día; las órdenes abiertas exigen un `COUNT(*) GROUP BY status` propio.
+  - `dash-kpi-function` + `dash-kitchen-times` **DONE (#180)**: una migración (`20261130000100`) con
+    `read_branch_operational_dashboard` y `read_branch_kitchen_times`, contrato `BranchOperationalDashboardV1`
+    y parser cerrado. `viewer`/`auditor` reciben `moneyVisible=false`, importes y caja en `null`; sin
+    `catalog.read` el bloque de stock es `null`. Invariantes contra las funciones de origen y benchmark
+    p95 84 ms con 5 000 órdenes.
+  - **Migración aplicada a dev** con §19.6 (`dev-migrations-2026-11-30.md`): sonda rollback-only (11
+    statements), dry-run exacto, apply único, postcheck de funciones/grants/índice e historial, segundo
+    dry-run `upToDate=true`. Sin `pg_dump`: Docker sin motor, migración aditiva y estado previo registrado.
+  - `dash-sync-health` **DONE (#181)**: `buildSyncHealth` sobre el estado que ya expone el runtime, con el
+    aviso de no-líder mandando sobre el resto.
+  - `dash-endpoint` **DONE (#182)**: `GET /reports/branches/:branchId/dashboard`, fecha local por
+    `app.restaurants.time_zone`, `reports.read` exacto, 200/400/403/503 y `Cache-Control: no-store`.
+  - `dash-observability` **DONE (#182)**: log `dashboard.read` con lista blanca de seis campos; la prueba
+    falla si alguien añade PII.
+  - **Ola 10, corte 1 en curso:** `spike-crm-sources` y `adr-017-crm` **DONE (#181)**. El enlace real
+    cliente↔pedido es `order_fulfillment_snapshots.customer_id` (nullable) con `orders` pagadas y `payments`
+    capturados; el residual de 1..N−1 pedidos con historial queda fuera de los tres segmentos (P-1 del ADR).
+  - **Desviaciones:** codex perdió el ejecutor otra vez y no escribió código en esta ola; dsh se cayó dos
+    veces dejando el diff completo. Gemini sostuvo las tareas de datos y API.
 
 - **Ola 8, corte 2 (PR #178 el API; la web en su PR):**
   - `rep-export-xlsx` **DONE**: `GET /reports/branch-range/export?format=xlsx` genera un libro real con

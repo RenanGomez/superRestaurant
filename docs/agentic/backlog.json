@@ -2707,6 +2707,292 @@
       "title": "Filtros por canal y método en servidor (corte 2b)",
       "level": "A",
       "lane": "codex"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "docs/architecture/dashboard-sources.md"
+      ],
+      "deps": [],
+      "acceptance": [],
+      "etaMin": 45,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 181,
+      "parent": "O9",
+      "note": "",
+      "id": "spike-dash-sources",
+      "title": "Mapa verificado de fuentes del dashboard",
+      "level": "B",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "supabase/migrations/20261130000100_branch_operational_dashboard.sql",
+        "packages/shared-types/src/dashboard.ts",
+        "supabase/tests/branch_operational_dashboard_invariants.sql"
+      ],
+      "deps": [],
+      "acceptance": [],
+      "etaMin": 90,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 180,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-kpi-function",
+      "title": "Función SQL del dashboard operativo y tiempos de cocina",
+      "level": "A",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/lib/sync-health.ts",
+        "apps/web/src/components/sync-health-card.tsx"
+      ],
+      "deps": [
+        "dash-endpoint"
+      ],
+      "acceptance": [],
+      "etaMin": 30,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 181,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-sync-health",
+      "title": "Tarjeta de salud de sync",
+      "level": "B",
+      "lane": "dsh"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/api/src/reports.ts",
+        "apps/api/src/reports.controller.ts"
+      ],
+      "deps": [
+        "dash-kpi-function"
+      ],
+      "acceptance": [],
+      "etaMin": 60,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 182,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-endpoint",
+      "title": "GET del dashboard operativo",
+      "level": "B",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/api/src/reports/dashboard-observability.ts"
+      ],
+      "deps": [
+        "dash-endpoint"
+      ],
+      "acceptance": [],
+      "etaMin": 30,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 182,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-observability",
+      "title": "Log estructurado dashboard.read con lista blanca",
+      "level": "B",
+      "lane": "dsh"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "docs/architecture/crm-sources.md"
+      ],
+      "deps": [],
+      "acceptance": [],
+      "etaMin": 45,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 181,
+      "parent": "O9",
+      "note": "",
+      "id": "spike-crm-sources",
+      "title": "Mapa verificado del directorio de clientes",
+      "level": "B",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "docs/adr/ADR-017.md"
+      ],
+      "deps": [
+        "spike-crm-sources"
+      ],
+      "acceptance": [],
+      "etaMin": 30,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 181,
+      "parent": "O9",
+      "note": "",
+      "id": "adr-017-crm",
+      "title": "ADR-017: segmentos, preferencias y consentimiento",
+      "level": "D",
+      "lane": "dsh"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "supabase/migrations",
+        "packages/shared-types/src/customer-segments.ts",
+        "supabase/tests/customer_segments_invariants.sql"
+      ],
+      "deps": [
+        "adr-017-crm"
+      ],
+      "acceptance": [],
+      "etaMin": 90,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O10",
+      "note": "",
+      "id": "crm-segments-sql",
+      "title": "Segmentos de cliente en SQL (nueva, una migración)",
+      "level": "A",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/api/src/customer-segments.controller.ts"
+      ],
+      "deps": [
+        "crm-segments-sql"
+      ],
+      "acceptance": [],
+      "etaMin": 45,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O10",
+      "note": "",
+      "id": "crm-segments-endpoint",
+      "title": "Endpoint de segmentos y filtro por segmento",
+      "level": "B",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/app/app/customers"
+      ],
+      "deps": [
+        "crm-segments-endpoint"
+      ],
+      "acceptance": [],
+      "etaMin": 60,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O10",
+      "note": "",
+      "id": "crm-profile-web",
+      "title": "Filtro por segmento y resumen en la ficha",
+      "level": "C",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "supabase/migrations"
+      ],
+      "deps": [
+        "adr-017-crm"
+      ],
+      "acceptance": [],
+      "etaMin": 90,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O10",
+      "note": "",
+      "id": "crm-consent",
+      "title": "Tabla inmutable de consentimiento y lectores",
+      "level": "A",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/api/src/customer-consents.controller.ts"
+      ],
+      "deps": [
+        "crm-consent"
+      ],
+      "acceptance": [],
+      "etaMin": 45,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O10",
+      "note": "",
+      "id": "crm-consent-endpoint",
+      "title": "Endpoints de consentimiento",
+      "level": "B",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/app/app/customers"
+      ],
+      "deps": [
+        "crm-consent-endpoint"
+      ],
+      "acceptance": [],
+      "etaMin": 60,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O10",
+      "note": "",
+      "id": "crm-consent-web",
+      "title": "UI de consentimiento en la ficha",
+      "level": "C",
+      "lane": "gemini"
     }
   ]
 }
