@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "milestone": "M2/ola-0",
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-01",
   "source": "docs/plans/plan-deepseek-fases-3-8.md",
   "notes": "Ola 8 planificada en docs/plans/plan-2026-11-29-ola8-rango-y-formatos.md: corte 1 (periodo: SQL, contrato, endpoints, CSV y pantalla + spike fiscal), corte 2 (XLSX, PDF y filtros) y corte 3 (reembolsos, bloqueado por DECISIONS_PENDING.md). Ola 7 cerrada (#160-#165) con la migración 20261128000100 aplicada a dev.",
   "items": [
@@ -2874,9 +2874,9 @@
       "acceptance": [],
       "etaMin": 90,
       "attempts": 0,
-      "status": "pending",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 183,
       "parent": "O10",
       "note": "",
       "id": "crm-segments-sql",
@@ -2896,11 +2896,11 @@
       "acceptance": [],
       "etaMin": 45,
       "attempts": 0,
-      "status": "pending",
+      "status": "done",
       "sessionId": null,
-      "pr": null,
+      "pr": 184,
       "parent": "O10",
-      "note": "",
+      "note": "branchId obligatorio; restaurante completo pendiente de authorizeRestaurant",
       "id": "crm-segments-endpoint",
       "title": "Endpoint de segmentos y filtro por segmento",
       "level": "B",
@@ -2993,6 +2993,119 @@
       "title": "UI de consentimiento en la ficha",
       "level": "C",
       "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "packages/shared-types/src/reports.ts",
+        "apps/api/src/reports.ts"
+      ],
+      "deps": [
+        "rep-range-endpoint"
+      ],
+      "acceptance": [],
+      "etaMin": 45,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-range-compare",
+      "title": "Comparación de periodo anterior con delta en servidor (opcional)",
+      "level": "B",
+      "lane": "codex"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/app/app/page.tsx"
+      ],
+      "deps": [
+        "dash-endpoint",
+        "dash-sync-health"
+      ],
+      "acceptance": [],
+      "etaMin": 60,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-web-today",
+      "title": "Bloque «Hoy» en /app con tarjetas del dashboard",
+      "level": "C",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/app/app/reports/dashboard"
+      ],
+      "deps": [
+        "dash-web-today"
+      ],
+      "acceptance": [],
+      "etaMin": 45,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-web-manager",
+      "title": "Vista gerencial en /app/reports/dashboard",
+      "level": "C",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/e2e/visual"
+      ],
+      "deps": [
+        "dash-web-today",
+        "dash-web-manager"
+      ],
+      "acceptance": [],
+      "etaMin": 30,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-visual",
+      "title": "Pase visual del dashboard en 1366x800 y 390x844",
+      "level": "C",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/lib"
+      ],
+      "deps": [
+        "dash-web-today"
+      ],
+      "acceptance": [],
+      "etaMin": 20,
+      "attempts": 0,
+      "status": "pending",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O9",
+      "note": "",
+      "id": "dash-unit-tests",
+      "title": "Pruebas de helpers puros del dashboard y regresión de textos",
+      "level": "B",
+      "lane": "dsh"
     }
   ]
 }

@@ -1,3 +1,10 @@
+## Ola 10, corte 1 — segmentos de cliente — 2026-12-01 (gemini; codex caído)
+
+- **#183 datos:** `20261201000100_customer_segments.sql` con `list_customer_segments`, contrato `CustomerSegmentsV1`, invariantes y verificador. Umbrales del ADR-017, enlace por `order_fulfillment_snapshots.customer_id`, `100001/3 = 33334`, cursor estable, teléfono solo con `customers.read`. p95 194 ms. **Aplicada a dev** con §19.6 (`dev-migrations-2026-11-30b.md`).
+- **#184 endpoint:** `GET /customers/segments` con `reports.read` en la sucursal exacta, 200/400/403/503 y prueba HTTP real. `branchId` obligatorio; la lista de restaurante completo espera `authorizeRestaurant` (deuda).
+- **Pendiente:** `crm-profile-web` (filtro por segmento, columnas y resumen del periodo en la ficha) y el pase visual.
+- **Siguiente sesión (UI):** corte 2 de la Ola 9 (`dash-web-today`, `dash-web-manager`, pase visual) y la ficha de segmentos; después, corte 2 de la Ola 10 (consentimiento). Prompt en `docs/agentic/prompt-siguiente-sesion-2026-12-01-ui.md`.
+
 ## Ola 9, corte 1 — dashboard de datos, sync y observabilidad — 2026-11-30 (gemini + dsh; codex caído)
 
 - **#180 datos:** migración `20261130000100` con `read_branch_operational_dashboard` y `read_branch_kitchen_times`, contrato `BranchOperationalDashboardV1`, invariantes y verificador. `viewer`/`auditor` sin importes; stock `null` sin `catalog.read`. Benchmark p95 84 ms. **Aplicada a dev** con §19.6 (`dev-migrations-2026-11-30.md`).

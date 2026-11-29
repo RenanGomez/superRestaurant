@@ -28,6 +28,12 @@ import { HealthController } from "./health.controller.js";
 import { CapturesController } from "./captures.controller.js";
 import { CustomerDirectoryController } from "./customer-directory.controller.js";
 import { CustomerOrderHistoryController } from "./customer-order-history.controller.js";
+import { CustomerSegmentsController } from "./customer-segments.controller.js";
+import {
+  CUSTOMER_SEGMENTS_PORT,
+  CustomerSegmentsService,
+  PostgresCustomerSegments,
+} from "./customer-segments.js";
 import {
   CUSTOMER_DIRECTORY_READER_PORT, CUSTOMER_DIRECTORY_WRITER_PORT,
   CustomerDirectoryQueryService, CustomerDirectoryService,
@@ -155,6 +161,7 @@ import { CostingService } from "./inventory/costing.service.js";
     SyncReviewController,
     CapturesController,
     CustomerDirectoryController,
+    CustomerSegmentsController,
     CustomerOrderHistoryController,
     SessionController,
     BranchAccessController,
@@ -317,6 +324,9 @@ import { CostingService } from "./inventory/costing.service.js";
     PostgresBranchDaySummary,
     { provide: BRANCH_DAY_SUMMARY_PORT, useExisting: PostgresBranchDaySummary },
     ReportsService,
+    PostgresCustomerSegments,
+    { provide: CUSTOMER_SEGMENTS_PORT, useExisting: PostgresCustomerSegments },
+    CustomerSegmentsService,
     BranchOrderWorkTrayService,
     PostgresCancelledWorkTray,
     { provide: CANCELLED_WORK_TRAY_PORT, useExisting: PostgresCancelledWorkTray },
