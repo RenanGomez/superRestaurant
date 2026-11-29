@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { DATABASE_CLIENT, type DatabaseClientPort } from "./database.js";
 
-type Request = IncomingMessage & { originalUrl: string; path: string; body?: unknown; query?: unknown };
+type Request = IncomingMessage & { originalUrl: string; path: string; body?: unknown; query?: unknown; correlationId?: string };
 type Response = ServerResponse & { json(value: unknown): Response; status(code: number): Response };
 type NextFunction = () => void;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -29,6 +29,7 @@ export function configureApiApp(app: NestExpressApplication): void {
     const supplied = req.headers["x-correlation-id"];
     const correlationId = typeof supplied === "string" && CORRELATION_ID.test(supplied) ? supplied : randomUUID();
     const started = performance.now();
+    req.correlationId = correlationId;
     res.setHeader("x-correlation-id", correlationId);
     res.on("finish", () => {
       const latencyMs = performance.now() - started;

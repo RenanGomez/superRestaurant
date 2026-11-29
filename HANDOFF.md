@@ -1,3 +1,11 @@
+## Ola 9, corte 1 — dashboard de datos, sync y observabilidad — 2026-11-30 (gemini + dsh; codex caído)
+
+- **#180 datos:** migración `20261130000100` con `read_branch_operational_dashboard` y `read_branch_kitchen_times`, contrato `BranchOperationalDashboardV1`, invariantes y verificador. `viewer`/`auditor` sin importes; stock `null` sin `catalog.read`. Benchmark p95 84 ms. **Aplicada a dev** con §19.6 (`dev-migrations-2026-11-30.md`).
+- **#181 docs y sync:** mapas `dashboard-sources.md` y `crm-sources.md`, **ADR-017**, decisiones D9-1/D10-1/D10-2 registradas y tarjeta `dash-sync-health`.
+- **#182 API:** `GET /reports/branches/:branchId/dashboard` y log `dashboard.read` con lista blanca de seis campos.
+- **Hallazgo importante del CRM:** el enlace cliente↔pedido es `order_fulfillment_snapshots.customer_id` (nullable); los pedidos sin captura confirmada no se pueden segmentar. El residual de 1..N−1 pedidos con historial no cae en ningún segmento (P-1 del ADR).
+- **Siguiente:** `crm-segments-sql` (A, una migración nueva tras `20261130000100`) y su endpoint; después, corte 2 de la Ola 9 (pantallas) y de la Ola 10 (consentimiento).
+
 ## Ola 8, corte 2 — XLSX, PDF y botones por formato — 2026-11-30 (nivel B/C, gemini + dsh + codex)
 
 - **API en PR #178** (`harness/rep-export-formats`): `format=xlsx` con `exceljs` (seis hojas, importes enteros en centavos con `moneda` aparte, streaming >2 000 filas), `format=pdf` con `pdfkit` (portada, una tabla por día, totales literales) y `StreamableFile` en ambas ramas. Sin migración; `lastRemote=20261129000100`.

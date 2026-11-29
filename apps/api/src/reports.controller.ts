@@ -8,6 +8,8 @@ import {
   HttpException,
   HttpStatus,
   Inject,
+  Logger,
+  Param,
   Post,
   Query,
   Res,
@@ -20,18 +22,66 @@ import {
   parseBranchDaySummaryRequestV1,
   parseBranchRangeSummaryRequestV1,
   type BranchDaySummaryV1,
+  type BranchOperationalDashboardV1,
   type BranchRangeSummaryV1,
 } from "@super-restaurant/shared-types";
 
 import { getAuthenticatedPrincipal } from "./auth/authentication.js";
 import { ReportsError, ReportsService } from "./reports.js";
+import {
+  buildDashboardReadLog,
+  dashboardOutcome,
+  type DashboardReadOutcome,
+} from "./reports/dashboard-observability.js";
 import { daySummaryRows, rangeSummaryRows, serializeRfc4180 } from "./reports/export/csv.js";
 import { serializeRangePdf } from "./reports/export/pdf.js";
 import { countRangeXlsxRows, serializeRangeXlsx } from "./reports/export/xlsx.js";
 
 @Controller("reports")
 export class ReportsController {
+  private readonly logger = new Logger(ReportsController.name);
+
   public constructor(@Inject(ReportsService) private readonly reports: ReportsService) {}
+
+  @Get("branches/:branchId/dashboard")
+  @Header("Cache-Control", "private, no-store")
+  public async dashboard(
+    @Req() request: unknown,
+    @Param("branchId") branchId: string,
+    @Query("restaurantId") restaurantId: string | undefined,
+  ): Promise<BranchOperationalDashboardV1> {
+    if (typeof restaurantId !== "string" || restaurantId.length === 0) {
+      throw new BadRequestException({ code: "REPORTS_REQUEST_REJECTED" });
+    }
+    const started = performance.now();
+    const correlationId = requestCorrelationId(request);
+    const writeLog = (outcome: DashboardReadOutcome): void => {
+      this.logger.log(JSON.stringify(buildDashboardReadLog({
+        correlationId,
+        restaurantId,
+        branchId,
+        durationMs: performance.now() - started,
+        outcome,
+      })));
+    };
+    let logged = false;
+    try {
+      const dashboard = await this.map(async () => {
+        try {
+          return await this.reports.dashboard(getAuthenticatedPrincipal(request), restaurantId, branchId);
+        } catch (error: unknown) {
+          writeLog(dashboardOutcome(error));
+          logged = true;
+          throw error;
+        }
+      });
+      writeLog("ok");
+      return dashboard;
+    } catch (error: unknown) {
+      if (!logged) writeLog(dashboardOutcome(error));
+      throw error;
+    }
+  }
 
   @Post("day-summary")
   @Header("Cache-Control", "private, no-store")
@@ -188,6 +238,11 @@ export class ReportsController {
       throw unavailable();
     }
   }
+}
+
+function requestCorrelationId(request: unknown): string {
+  const correlationId = (request as { correlationId?: unknown } | null)?.correlationId;
+  return typeof correlationId === "string" && correlationId.length > 0 ? correlationId : "unknown";
 }
 
 function rangeRejected(from: unknown, to: unknown): BadRequestException {
