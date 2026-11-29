@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "milestone": "M2/ola-0",
-  "updatedAt": "2026-11-29",
+  "updatedAt": "2026-11-30",
   "source": "docs/plans/plan-deepseek-fases-3-8.md",
   "notes": "Ola 8 planificada en docs/plans/plan-2026-11-29-ola8-rango-y-formatos.md: corte 1 (periodo: SQL, contrato, endpoints, CSV y pantalla + spike fiscal), corte 2 (XLSX, PDF y filtros) y corte 3 (reembolsos, bloqueado por DECISIONS_PENDING.md). Ola 7 cerrada (#160-#165) con la migración 20261128000100 aplicada a dev.",
   "items": [
@@ -2592,6 +2592,121 @@
       "pr": null,
       "parent": "O8",
       "note": "No se abre sin las decisiones 4 y 5 (impuestos incluidos/desglosados y CFDI). El spike confirmo que faltan datos."
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/api/src/reports/export/xlsx.ts",
+        "apps/api/src/reports/export/xlsx.test.ts",
+        "apps/api/src/reports.controller.ts",
+        "apps/api/package.json"
+      ],
+      "deps": [
+        "rep-range-endpoint"
+      ],
+      "acceptance": [
+        "seis hojas en orden con importes enteros en centavos y moneda aparte",
+        "streaming por encima de 2000 filas",
+        "los totales coinciden con el CSV del mismo periodo"
+      ],
+      "etaMin": 0,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 178,
+      "parent": "O8",
+      "note": "",
+      "id": "rep-export-xlsx",
+      "title": "Exportación XLSX del periodo",
+      "level": "B",
+      "lane": "gemini"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/api/src/reports/export/pdf.ts",
+        "apps/api/src/reports/export/pdf.test.ts",
+        "apps/api/src/reports.controller.ts"
+      ],
+      "deps": [
+        "rep-export-xlsx"
+      ],
+      "acceptance": [
+        "portada con sucursal, rango, zona y fecha; una tabla por día",
+        "totales literales y páginas razonables para 31 días",
+        "StreamableFile y prueba HTTP con bytes %PDF-"
+      ],
+      "etaMin": 0,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": 178,
+      "parent": "O8",
+      "note": "",
+      "id": "rep-export-pdf",
+      "title": "Exportación PDF del periodo",
+      "level": "B",
+      "lane": "dsh"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "apps/web/src/app/app/reports/day/range-export-button.tsx",
+        "apps/web/src/lib/report-export.ts",
+        "apps/web/src/app/api/reports/branch-range/export/route.ts",
+        "apps/web/e2e/visual/reports-day.spec.ts"
+      ],
+      "deps": [
+        "rep-export-xlsx",
+        "rep-export-pdf"
+      ],
+      "acceptance": [
+        "CSV, Excel y PDF con busy y alerta propios; un fallo no bloquea los otros",
+        "pase visual 1366x800 y 390x844 con las tres descargas reales",
+        "guard cerrado de formato en el proxy"
+      ],
+      "etaMin": 0,
+      "attempts": 0,
+      "status": "done",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O8",
+      "note": "PR de la web",
+      "id": "rep-screen-formats",
+      "title": "Tres botones de exportación con estado independiente",
+      "level": "C",
+      "lane": "dsh"
+    },
+    {
+      "milestone": "M4",
+      "phase": 5,
+      "paths": [
+        "supabase/migrations",
+        "packages/shared-types/src/reports.ts",
+        "apps/api/src/reports.ts"
+      ],
+      "deps": [
+        "rep-export-pdf"
+      ],
+      "acceptance": [
+        "channels y methods filtran en SQL y recalculan totals",
+        "invariantes y verificador en verde",
+        "la pantalla no filtra importes"
+      ],
+      "etaMin": 90,
+      "attempts": 0,
+      "status": "blocked",
+      "sessionId": null,
+      "pr": null,
+      "parent": "O8",
+      "note": "Necesita migración nueva sobre read_branch_day_summary y read_branch_range_summary; no entra en el corte 2 sin migración",
+      "id": "rep-export-filters",
+      "title": "Filtros por canal y método en servidor (corte 2b)",
+      "level": "A",
+      "lane": "codex"
     }
   ]
 }

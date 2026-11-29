@@ -9,7 +9,23 @@ de git). Nada se borra sin dejar rastro.
 
 Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ola 4 se marcan con el PR.
 
-## Activa — muerde hoy
+## Activa - muerde hoy
+
+### Ola 8, corte 2 (2026-11-30)
+- **P3 — maquetación del PDF** — `apps/api/src/reports/export/pdf.ts`: la portada no fuerza salto ni espacio
+  después de `Generado:`, el encabezado de la tabla de un día puede quedar en una página y su primera fila en la
+  siguiente, y `renderRangeTotals` añade página siempre. No afecta al contenido ni a los totales. Dueño: API.
+  Acción: `addPage()` tras la portada, `doc.y` comprobado antes del bloque de encabezado+fila y página solo si
+  falta espacio.
+- **P3 — la prueba del proxy web no cubre la ruta** — el guard de formato se movió a
+  `report-export.ts` (`isRangeExportFormat`, con prueba de claves heredadas), pero
+  `apps/web/src/app/api/reports/branch-range/export/route.ts` sigue sin prueba de 401, `accept` por formato ni
+  saneamiento de cabeceras. Dueño: web. Acción: prueba de la ruta con `NextRequest` y un `fetch` doble.
+- **P3 — la revisión del API no pudo ejecutar build ni test** — gemini entró en solo lectura y solo corrió
+  `typecheck` y `lint`; además el XLSX lo revisó la misma familia que lo escribió. Las puertas (build,
+  typecheck, lint, test 11/11 y la prueba HTTP nueva) las corrió el orquestador. Dueño: orquestador. Acción:
+  en briefs de revisión, permitir explícitamente `build`/`test` cuando el revisor tenga el árbol limpio.
+
 
 ### Ola 8 (2026-11-29)
 - **P2 — `authorizeBranch` disfraza un `42501` de la búsqueda de membresía como «no autorizado»** —

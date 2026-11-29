@@ -1,6 +1,28 @@
 # Estado del loop
 
-Actualizado: 2026-11-29 (Ola 8, corte 1 cerrado: reportes por periodo, CSV del rango y spike fiscal)
+Actualizado: 2026-11-30 (Ola 8, corte 2 cerrado: XLSX, PDF y botones por formato)
+
+- **Ola 8, corte 2 (PR #178 el API; la web en su PR):**
+  - `rep-export-xlsx` **DONE**: `GET /reports/branch-range/export?format=xlsx` genera un libro real con
+    `Resumen`, `Por día`, `Canales`, `Métodos`, `Turnos` y `Movimientos`; importes enteros en centavos con
+    `moneda` aparte y sin formato de miles; streaming por encima de 2 000 filas.
+  - `rep-export-pdf` **DONE**: `format=pdf` con portada (sucursal, rango, zona, moneda y fecha), una tabla
+    por día y los totales literales; `pdfkit`, sin navegador headless.
+  - `rep-screen-formats` **DONE**: tres botones CSV/Excel/PDF con estado y alerta independientes; el proxy
+    de la web reenvía el formato y su `accept` con un guard cerrado.
+  - **P1 de la revisión cruzada corregido**: las ramas binarias devuelven `StreamableFile`; un `Buffer`
+    plano lo serializaba Express como `{"type":"Buffer","data":[…]}`. Prueba HTTP real con bytes `PK` y
+    `%PDF-`.
+  - **Pase visual 2/2** (`reports-day.spec.ts`, 1366×800 y 390×844) con descarga real de los tres formatos
+    y auditoría de consola/red repetida tras las descargas; capturas en `docs/agentic/visual-2026-11-28/`.
+    Las capturas usan `caret: "initial"` porque la inyección de `caret-color` de Playwright provocaba un
+    mismatch de hidratación intermitente si la captura ganaba la carrera a React.
+  - **Sin migración.** `lastRemote=20261129000100`; nada nuevo que aplicar.
+  - **Desviaciones:** codex perdió el ejecutor otra vez (shell colgado, sin diff) y su XLSX pasó a gemini,
+    que a su vez había fallado una vez por un backend sin conversación; dsh se cayó dos veces pero dejó el
+    diff completo (pantalla, correcciones y PDF). Los tres motores escribieron código.
+  - **Corte 2b:** `rep-export-filters` (canal y método en servidor) queda **blocked**; exige migración sobre
+    las funciones del día y del rango y no se filtra en el cliente.
 
 - **M1:** cerrado. **M2: cerrado en su alcance técnico.** `o0-purge-wire`, `o0-leader-wire` y
   `o0-device-registry` están fusionados y probados (#138, #147, #148), y la deuda del proxy de sync quedó
