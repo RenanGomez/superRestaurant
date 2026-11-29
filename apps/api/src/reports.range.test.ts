@@ -5,19 +5,25 @@ import {
   ForbiddenException,
   HttpException,
   ServiceUnavailableException,
+  StreamableFile,
   type ExecutionContext,
 } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
+import { Test } from "@nestjs/testing";
 import {
   parseBranchRangeSummaryV1,
   parseBranchScope,
   type BranchRangeSummaryV1,
 } from "@super-restaurant/shared-types";
 
-import { SupabaseAuthGuard, type AuthenticatedPrincipal } from "./auth/authentication.js";
+import { AppModule } from "./app.module.js";
+import { SupabaseAuthGuard, AUTH_PRINCIPAL_VERIFIER, type AuthenticatedPrincipal } from "./auth/authentication.js";
+import { MembershipAuthorizationService } from "./auth/membership-authorization.js";
+import { DATABASE_CLIENT } from "./database.js";
 import { ReportsController, assertExportSize } from "./reports.controller.js";
 import { rangeSummaryRows, serializeRfc4180 } from "./reports/export/csv.js";
 import { PostgresBranchDaySummary, ReportsError, ReportsService } from "./reports.js";
+import { SyncCursor } from "./sync/sync-cursor.js";
 
 const actorId = "aa9a25b7-3c6a-4c0e-8f2e-9e4c5a6b7c8d";
 const scope = parseBranchScope({
@@ -142,7 +148,7 @@ test("GET /reports/branch-range/export rejects unsupported format", async () => 
   let calls = 0;
   const { controller, response } = setup(async () => { calls += 1; return summary; });
   const request = await authenticatedRequest(ReportsController.prototype.exportRangeSummary);
-  await assert.rejects(controller.exportRangeSummary(request, { ...query, format: "xlsx" }, response), (error: unknown) =>
+  await assert.rejects(controller.exportRangeSummary(request, { ...query, format: "xml" }, response), (error: unknown) =>
     error instanceof BadRequestException
     && error.getStatus() === 400
     && JSON.stringify(code(error)) === JSON.stringify({ code: "REPORT_EXPORT_FORMAT_REJECTED" }));
@@ -160,12 +166,29 @@ test("GET /reports/branch-range/export sets download headers and serializes rang
     disposition === `attachment; filename="range-summary_${scope.branchId}_${summary.from}_${summary.to}_${before}.csv"`
     || disposition === `attachment; filename="range-summary_${scope.branchId}_${summary.from}_${summary.to}_${after}.csv"`,
   );
+  assert.equal(headers["content-type"], "text/csv; charset=utf-8");
   const metadata = Reflect.getMetadata("__headers__", ReportsController.prototype.exportRangeSummary) as { name: string; value: string }[];
-  assert.ok(metadata.some((header) => header.name.toLowerCase() === "content-type" && header.value === "text/csv; charset=utf-8"));
   assert.ok(metadata.some((header) => header.name.toLowerCase() === "cache-control" && header.value === "private, no-store"));
+  assert.equal(typeof csv, "string");
   assert.equal(csv, serializeRfc4180(rangeSummaryRows(summary)));
-  assert.ok(!csv.startsWith("\uFEFF"));
-  assert.ok((await controller.exportRangeSummary(request, { ...query, bom: "1" }, response)).startsWith("\uFEFF"));
+  assert.ok(typeof csv === "string" && !csv.startsWith("\uFEFF"));
+  const bomCsv = await controller.exportRangeSummary(request, { ...query, bom: "1" }, response);
+  assert.ok(typeof bomCsv === "string" && bomCsv.startsWith("\uFEFF"));
+});
+
+test("GET /reports/branch-range/export returns an XLSX StreamableFile with type and disposition", async () => {
+  const { controller, response } = setup();
+  const request = await authenticatedRequest(ReportsController.prototype.exportRangeSummary);
+  const before = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+  const xlsx = await controller.exportRangeSummary(request, { ...query, format: "xlsx" }, response);
+  const after = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+  assert.ok(xlsx instanceof StreamableFile);
+  const headers = xlsx.getHeaders();
+  assert.equal(headers.type, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  assert.ok(
+    headers.disposition === `attachment; filename="range-summary_${scope.branchId}_${summary.from}_${summary.to}_${before}.xlsx"`
+    || headers.disposition === `attachment; filename="range-summary_${scope.branchId}_${summary.from}_${summary.to}_${after}.xlsx"`,
+  );
 });
 
 test("GET /reports/branch-range/export rejects invalid date without calling service", async () => {
@@ -206,6 +229,44 @@ test("shared assertExportSize rejects >50000 rows with 413 REPORT_EXPORT_TOO_LAR
     error instanceof HttpException
     && error.getStatus() === 413
     && JSON.stringify(code(error)) === JSON.stringify({ code: "REPORT_EXPORT_TOO_LARGE", rows: 50_001, maxRows: 50_000 }));
+});
+
+test("GET /reports/branch-range/export serves real XLSX and PDF bytes over HTTP and rejects unknown format", async () => {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(SyncCursor).useValue(new SyncCursor("test-cursor-secret-only-for-tests-12345"))
+    .overrideProvider(MembershipAuthorizationService).useValue(new MembershipAuthorizationService({
+      findActiveMembership: async () => ({ roles: ["manager"] as never, scope }),
+    }))
+    .overrideProvider(AUTH_PRINCIPAL_VERIFIER).useValue({ verifyAccessToken: async () => ({ actorId }) })
+    .overrideProvider(DATABASE_CLIENT).useValue({ query: async () => ({ rows: [{ result: rawRange }] }) })
+    .compile();
+  const app = moduleRef.createNestApplication({ logger: false });
+  app.setGlobalPrefix("api/v1");
+  await app.listen(0, "127.0.0.1");
+  const base = `${await app.getUrl()}/api/v1/reports/branch-range/export?restaurantId=${scope.restaurantId}`
+    + `&branchId=${scope.branchId}&from=${summary.from}&to=${summary.to}`;
+  const get = (format: string) =>
+    fetch(`${base}&format=${format}`, { headers: { authorization: "Bearer reports-fixture-token" } });
+  try {
+    const xlsx = await get("xlsx");
+    assert.equal(xlsx.status, 200);
+    assert.equal(xlsx.headers.get("content-type"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    const xlsxBytes = Buffer.from(await xlsx.arrayBuffer());
+    assert.equal(xlsxBytes.subarray(0, 2).toString("latin1"), "PK");
+    assert.notEqual(xlsxBytes.subarray(0, 1).toString("latin1"), "{");
+
+    const pdf = await get("pdf");
+    assert.equal(pdf.status, 200);
+    assert.equal(pdf.headers.get("content-type"), "application/pdf");
+    const pdfBytes = Buffer.from(await pdf.arrayBuffer());
+    assert.equal(pdfBytes.subarray(0, 5).toString("latin1"), "%PDF-");
+
+    const rejected = await get("xml");
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { code: "REPORT_EXPORT_FORMAT_REJECTED" });
+  } finally {
+    await app.close();
+  }
 });
 
 test("PostgresBranchDaySummary.rangeSummary and ReportsService.rangeSummary enforce SQL contract and defense in depth", async () => {
