@@ -167,6 +167,9 @@ jobs:
             if [[ "$file" == *20261129000100_branch_range_summary.sql ]]; then
               run_invariant branch_range_summary_invariants.sql
             fi
+            if [[ "$file" == *20261130000100_branch_operational_dashboard.sql ]]; then
+              run_invariant branch_operational_dashboard_invariants.sql
+            fi
           done
       - name: Run SQL tests
         run: |

@@ -45,6 +45,7 @@ export * from "./deliveries.js";
 export * from "./branch-members.js";
 export * from "./sync.js";
 export * from "./inventory.js";
+export * from "./dashboard.js";
 
 export const MEMBERSHIP_ROLE_CODES = Object.freeze([
   "owner",
