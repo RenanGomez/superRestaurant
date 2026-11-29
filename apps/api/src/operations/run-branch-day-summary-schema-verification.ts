@@ -67,6 +67,14 @@ const KITCHEN_TIMES_SQL = `select
   has_function_privilege('anon','${KITCHEN_TIMES_SIGNATURE}','EXECUTE') as "readerAnon",
   has_function_privilege('service_role','${KITCHEN_TIMES_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
 
+const CUSTOMER_SEGMENTS_SIGNATURE = "app_private.list_customer_segments(uuid,jsonb)";
+const CUSTOMER_SEGMENTS_SQL = `select
+  to_regprocedure('${CUSTOMER_SEGMENTS_SIGNATURE}') is not null as "hasReader",
+  has_function_privilege('app_api','${CUSTOMER_SEGMENTS_SIGNATURE}','EXECUTE') as "readerApi",
+  has_function_privilege('authenticated','${CUSTOMER_SEGMENTS_SIGNATURE}','EXECUTE') as "readerAuthenticated",
+  has_function_privilege('anon','${CUSTOMER_SEGMENTS_SIGNATURE}','EXECUTE') as "readerAnon",
+  has_function_privilege('service_role','${CUSTOMER_SEGMENTS_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
+
 function executable(name: string): string {
   const path = realpathSync(join(binaries, `${name}.exe`));
   if (!path.toLowerCase().startsWith(`${realpathSync(cache).toLowerCase()}\\`)) throw new Error("LOCAL_BINARY_PATH_REJECTED");
@@ -279,10 +287,75 @@ try {
     securityDefinerFunctions: dashboardBaseline.securityDefinerFunctions + 2,
   });
 
+  // Apply migrations up to the customer segments candidate, then verify 20261201000100_customer_segments.sql
+  // in its own rollback transaction (+1 SECURITY DEFINER function, no table or policy).
+  const segmentsCandidateName = "20261201000100_customer_segments.sql";
+  const segmentsCandidateIndex = names.indexOf(segmentsCandidateName);
+  if (segmentsCandidateIndex <= dashboardCandidateIndex) throw new Error("LOCAL_CUSTOMER_SEGMENTS_MIGRATION_MISSING");
+  const segmentsInterveningNames = names.slice(dashboardCandidateIndex, segmentsCandidateIndex);
+  stage = "apply_segments_intervening_migrations";
+  for (const name of segmentsInterveningNames) await admin.query(readFileSync(join(migrations, name), "utf8"));
+
+  stage = "segments_baseline";
+  await admin.query("BEGIN READ ONLY");
+  let segmentsBaseline;
+  try {
+    segmentsBaseline = (await admin.query(SUMMARY_SQL)).rows[0];
+  } finally { await admin.query("ROLLBACK"); }
+
+  const segmentsSql = readFileSync(join(migrations, segmentsCandidateName), "utf8");
+  const segmentsInvariantsSql = readFileSync(
+    join(root, "supabase", "tests", "customer_segments_invariants.sql"),
+    "utf8",
+  );
+
+  stage = "segments_migrated";
+  await admin.query("BEGIN");
+  let segmentsMigrated;
+  let segmentsFailure: unknown;
+  try {
+    await admin.query(extractMigrationBody(segmentsSql));
+    segmentsMigrated = (await admin.query(SUMMARY_SQL)).rows[0];
+    assert.deepEqual((await admin.query(CUSTOMER_SEGMENTS_SQL)).rows[0], {
+      hasReader: true, readerApi: true, readerAuthenticated: false, readerAnon: false, readerServiceRole: false,
+    });
+    const unknownSegments = await admin.query(
+      "select app_private.list_customer_segments($1::uuid,$2::jsonb) as result",
+      [actorId, JSON.stringify({
+        branchId: actorId, from: "2026-10-01", restaurantId: actorId, schemaVersion: 1, to: "2026-10-31",
+      })],
+    );
+    assert.deepEqual(unknownSegments.rows[0]?.result, { status: "denied" });
+    assert.equal(
+      (await admin.query("select to_regclass('app.order_fulfillment_snapshots_restaurant_customer_idx') is not null as present")).rows[0]?.present,
+      true,
+    );
+    await admin.query("SAVEPOINT invariant_file");
+    await admin.query(extractMigrationBody(segmentsInvariantsSql));
+    await admin.query("ROLLBACK TO SAVEPOINT invariant_file");
+  } catch (error: unknown) {
+    segmentsFailure = error;
+  } finally { await admin.query("ROLLBACK"); }
+
+  stage = "segments_postcheck";
+  await admin.query("BEGIN READ ONLY");
+  let segmentsPostcheck;
+  try {
+    segmentsPostcheck = (await admin.query(SUMMARY_SQL)).rows[0];
+  } finally { await admin.query("ROLLBACK"); }
+
+  if (segmentsFailure !== undefined) { stage = "segments_migrated"; throw segmentsFailure; }
+  assert.deepEqual(segmentsBaseline, segmentsPostcheck);
+  assert.deepEqual(segmentsMigrated, {
+    ...segmentsBaseline,
+    securityDefinerFunctions: segmentsBaseline.securityDefinerFunctions + 1,
+  });
+
   process.stdout.write(`${JSON.stringify({
     stage: "branch_day_summary_rollback", status: "ok", runId,
     priorMigrationsApplied: priorNames.length, baseline, migrated, postcheck,
     dashboardBaseline, dashboardMigrated, dashboardPostcheck,
+    segmentsBaseline, segmentsMigrated, segmentsPostcheck,
   })}\n`);
 } catch (error: unknown) {
   failed = true;
