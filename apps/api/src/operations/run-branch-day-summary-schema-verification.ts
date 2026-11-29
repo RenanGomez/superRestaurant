@@ -51,6 +51,22 @@ const RANGE_SQL = `select
   has_function_privilege('anon','${RANGE_SIGNATURE}','EXECUTE') as "readerAnon",
   has_function_privilege('service_role','${RANGE_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
 
+const DASHBOARD_SIGNATURE = "app_private.read_branch_operational_dashboard(uuid,jsonb)";
+const DASHBOARD_SQL = `select
+  to_regprocedure('${DASHBOARD_SIGNATURE}') is not null as "hasReader",
+  has_function_privilege('app_api','${DASHBOARD_SIGNATURE}','EXECUTE') as "readerApi",
+  has_function_privilege('authenticated','${DASHBOARD_SIGNATURE}','EXECUTE') as "readerAuthenticated",
+  has_function_privilege('anon','${DASHBOARD_SIGNATURE}','EXECUTE') as "readerAnon",
+  has_function_privilege('service_role','${DASHBOARD_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
+
+const KITCHEN_TIMES_SIGNATURE = "app_private.read_branch_kitchen_times(uuid,jsonb)";
+const KITCHEN_TIMES_SQL = `select
+  to_regprocedure('${KITCHEN_TIMES_SIGNATURE}') is not null as "hasReader",
+  has_function_privilege('app_api','${KITCHEN_TIMES_SIGNATURE}','EXECUTE') as "readerApi",
+  has_function_privilege('authenticated','${KITCHEN_TIMES_SIGNATURE}','EXECUTE') as "readerAuthenticated",
+  has_function_privilege('anon','${KITCHEN_TIMES_SIGNATURE}','EXECUTE') as "readerAnon",
+  has_function_privilege('service_role','${KITCHEN_TIMES_SIGNATURE}','EXECUTE') as "readerServiceRole"`;
+
 function executable(name: string): string {
   const path = realpathSync(join(binaries, `${name}.exe`));
   if (!path.toLowerCase().startsWith(`${realpathSync(cache).toLowerCase()}\\`)) throw new Error("LOCAL_BINARY_PATH_REJECTED");
@@ -192,9 +208,81 @@ try {
   assert.deepEqual(baseline, postcheck);
   assert.deepEqual(migrated, { ...baseline, securityDefinerFunctions: baseline.securityDefinerFunctions + 2 });
 
+  // Apply all migrations prior to the operational dashboard candidate (including inventory alerts),
+  // then verify 20261130000100_branch_operational_dashboard.sql in its own rollback transaction.
+  const dashboardCandidateName = "20261130000100_branch_operational_dashboard.sql";
+  const dashboardCandidateIndex = names.indexOf(dashboardCandidateName);
+  if (dashboardCandidateIndex <= candidateIndex) throw new Error("LOCAL_DASHBOARD_MIGRATION_MISSING");
+  const interveningNames = names.slice(candidateIndex, dashboardCandidateIndex);
+  stage = "apply_intervening_migrations";
+  for (const name of interveningNames) await admin.query(readFileSync(join(migrations, name), "utf8"));
+
+  stage = "dashboard_baseline";
+  await admin.query("BEGIN READ ONLY");
+  let dashboardBaseline;
+  try {
+    dashboardBaseline = (await admin.query(SUMMARY_SQL)).rows[0];
+  } finally { await admin.query("ROLLBACK"); }
+
+  const dashboardSql = readFileSync(join(migrations, dashboardCandidateName), "utf8");
+  const dashboardInvariantsSql = readFileSync(
+    join(root, "supabase", "tests", "branch_operational_dashboard_invariants.sql"),
+    "utf8",
+  );
+
+  stage = "dashboard_migrated";
+  await admin.query("BEGIN");
+  let dashboardMigrated;
+  let dashboardFailure: unknown;
+  try {
+    await admin.query(extractMigrationBody(dashboardSql));
+    dashboardMigrated = (await admin.query(SUMMARY_SQL)).rows[0];
+    assert.deepEqual((await admin.query(DASHBOARD_SQL)).rows[0], {
+      hasReader: true, readerApi: true, readerAuthenticated: false, readerAnon: false, readerServiceRole: false,
+    });
+    assert.deepEqual((await admin.query(KITCHEN_TIMES_SQL)).rows[0], {
+      hasReader: true, readerApi: true, readerAuthenticated: false, readerAnon: false, readerServiceRole: false,
+    });
+    const unknownDashboard = await admin.query(
+      "select app_private.read_branch_operational_dashboard($1::uuid,$2::jsonb) as result",
+      [actorId, JSON.stringify({ schemaVersion: 1, scope: { restaurantId: actorId, branchId: actorId }, date: "2026-10-07" })],
+    );
+    assert.deepEqual(unknownDashboard.rows[0]?.result, { status: "denied" });
+    const unknownKitchen = await admin.query(
+      "select app_private.read_branch_kitchen_times($1::uuid,$2::jsonb) as result",
+      [actorId, JSON.stringify({ schemaVersion: 1, scope: { restaurantId: actorId, branchId: actorId }, date: "2026-10-07" })],
+    );
+    assert.deepEqual(unknownKitchen.rows[0]?.result, { status: "denied" });
+    assert.equal(
+      (await admin.query("select to_regclass('app.kds_events_branch_received_idx') is not null as present")).rows[0]?.present,
+      true,
+    );
+    await admin.query("SAVEPOINT invariant_file");
+    await admin.query(extractMigrationBody(dashboardInvariantsSql));
+    await admin.query("ROLLBACK TO SAVEPOINT invariant_file");
+  } catch (error: unknown) {
+    dashboardFailure = error;
+  } finally { await admin.query("ROLLBACK"); }
+
+  stage = "dashboard_postcheck";
+  await admin.query("BEGIN READ ONLY");
+  let dashboardPostcheck;
+  try {
+    dashboardPostcheck = (await admin.query(SUMMARY_SQL)).rows[0];
+  } finally { await admin.query("ROLLBACK"); }
+
+  if (dashboardFailure !== undefined) { stage = "dashboard_migrated"; throw dashboardFailure; }
+  // The dashboard candidate adds exactly two SECURITY DEFINER functions and no table or policy.
+  assert.deepEqual(dashboardBaseline, dashboardPostcheck);
+  assert.deepEqual(dashboardMigrated, {
+    ...dashboardBaseline,
+    securityDefinerFunctions: dashboardBaseline.securityDefinerFunctions + 2,
+  });
+
   process.stdout.write(`${JSON.stringify({
     stage: "branch_day_summary_rollback", status: "ok", runId,
     priorMigrationsApplied: priorNames.length, baseline, migrated, postcheck,
+    dashboardBaseline, dashboardMigrated, dashboardPostcheck,
   })}\n`);
 } catch (error: unknown) {
   failed = true;
