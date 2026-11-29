@@ -13,6 +13,7 @@ import {
   Res,
   Req,
   ServiceUnavailableException,
+  StreamableFile,
 } from "@nestjs/common";
 import {
   BRANCH_RANGE_SUMMARY_MAX_DAYS,
@@ -25,6 +26,8 @@ import {
 import { getAuthenticatedPrincipal } from "./auth/authentication.js";
 import { ReportsError, ReportsService } from "./reports.js";
 import { daySummaryRows, rangeSummaryRows, serializeRfc4180 } from "./reports/export/csv.js";
+import { serializeRangePdf } from "./reports/export/pdf.js";
+import { countRangeXlsxRows, serializeRangeXlsx } from "./reports/export/xlsx.js";
 
 @Controller("reports")
 export class ReportsController {
@@ -80,13 +83,14 @@ export class ReportsController {
 
   @Get("branch-range/export")
   @Header("Cache-Control", "private, no-store")
-  @Header("Content-Type", "text/csv; charset=utf-8")
   public async exportRangeSummary(
     @Req() request: unknown,
     @Query() query: Record<string, string | undefined>,
     @Res({ passthrough: true }) response: { setHeader(name: string, value: string): void },
-  ): Promise<string> {
-    if (query.format !== "csv") throw new BadRequestException({ code: "REPORT_EXPORT_FORMAT_REJECTED" });
+  ): Promise<string | StreamableFile> {
+    if (query.format !== "csv" && query.format !== "xlsx" && query.format !== "pdf") {
+      throw new BadRequestException({ code: "REPORT_EXPORT_FORMAT_REJECTED" });
+    }
     const input = {
       schemaVersion: 1,
       scope: { restaurantId: query.restaurantId, branchId: query.branchId },
@@ -97,29 +101,24 @@ export class ReportsController {
     if (parsed === undefined) {
       throw rangeRejected(query.from, query.to);
     }
-    return this.exportCsv(
-      () => this.map(
-        () => this.reports.rangeSummary(getAuthenticatedPrincipal(request), parsed),
-        { from: query.from, to: query.to },
-      ),
-      rangeSummaryRows,
-      `range-summary_${parsed.scope.branchId}_${parsed.from}_${parsed.to}`,
-      query.bom === "1",
-      response,
+    const load = () => this.map(
+      () => this.reports.rangeSummary(getAuthenticatedPrincipal(request), parsed),
+      { from: query.from, to: query.to },
     );
+    const filenamePrefix = `range-summary_${parsed.scope.branchId}_${parsed.from}_${parsed.to}`;
+    if (query.format === "xlsx") {
+      return this.exportXlsx(load, filenamePrefix);
+    }
+    if (query.format === "pdf") {
+      return this.exportPdf(load, filenamePrefix);
+    }
+    return this.exportCsv(load, rangeSummaryRows, filenamePrefix, query.bom === "1", response);
   }
 
-  private async exportCsv<T>(
-    load: () => Promise<T>,
-    toRows: (summary: T) => readonly (readonly string[])[],
-    filenamePrefix: string,
-    bom: boolean,
-    response: { setHeader(name: string, value: string): void },
-  ): Promise<string> {
+  private async loadWithExportTimeout<T>(load: () => Promise<T>): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let summary: T;
     try {
-      summary = await Promise.race([
+      return await Promise.race([
         load(),
         new Promise<never>((_resolve, reject) => {
           timer = setTimeout(
@@ -131,13 +130,53 @@ export class ReportsController {
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }
+  }
+
+  private async exportCsv<T>(
+    load: () => Promise<T>,
+    toRows: (summary: T) => readonly (readonly string[])[],
+    filenamePrefix: string,
+    bom: boolean,
+    response: { setHeader(name: string, value: string): void },
+  ): Promise<string> {
+    const summary = await this.loadWithExportTimeout(load);
     const rows = toRows(summary);
     assertExportSize(rows.length, 0);
     const csv = serializeRfc4180(rows, { bom });
     assertExportSize(rows.length, Buffer.byteLength(csv, "utf8"));
-    const timestamp = new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
-    response.setHeader("Content-Disposition", `attachment; filename="${filenamePrefix}_${timestamp}.csv"`);
+    response.setHeader("Content-Type", "text/csv; charset=utf-8");
+    response.setHeader("Content-Disposition", `attachment; filename="${filenamePrefix}_${exportTimestamp()}.csv"`);
     return csv;
+  }
+
+  private async exportXlsx(
+    load: () => Promise<BranchRangeSummaryV1>,
+    filenamePrefix: string,
+  ): Promise<StreamableFile> {
+    const summary = await this.loadWithExportTimeout(load);
+    const rows = countRangeXlsxRows(summary);
+    assertExportSize(rows, 0);
+    const buffer = await serializeRangeXlsx(summary);
+    assertExportSize(rows, buffer.byteLength);
+    return new StreamableFile(buffer, {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      disposition: `attachment; filename="${filenamePrefix}_${exportTimestamp()}.xlsx"`,
+    });
+  }
+
+  private async exportPdf(
+    load: () => Promise<BranchRangeSummaryV1>,
+    filenamePrefix: string,
+  ): Promise<StreamableFile> {
+    const summary = await this.loadWithExportTimeout(load);
+    const rows = summary.days.length + 1;
+    assertExportSize(rows, 0);
+    const buffer = await serializeRangePdf(summary);
+    assertExportSize(rows, buffer.byteLength);
+    return new StreamableFile(buffer, {
+      type: "application/pdf",
+      disposition: `attachment; filename="${filenamePrefix}_${exportTimestamp()}.pdf"`,
+    });
   }
 
   private async map<T>(operation: () => Promise<T>, range?: { from: unknown; to: unknown }): Promise<T> {
@@ -171,6 +210,10 @@ function unavailable(): ServiceUnavailableException {
 }
 
 const validationScope = { restaurantId: "1e37ae13-8507-484c-969f-2176f77b7000", branchId: "23723e10-c0bf-49fd-9363-4f0e2c60e955" };
+
+function exportTimestamp(): string {
+  return new Date().toISOString().replace(/[-:]/gu, "").replace(/\.\d{3}Z$/u, "Z");
+}
 
 export function assertExportSize(rows: number, bytes: number): void {
   const maxRows = 50_000;
