@@ -11,6 +11,12 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
+### Ola 10, corte 1 (2026-12-01)
+- **P3 — `branchId = null` no está expuesto por el endpoint** — la SQL ya soporta la lista de todo el restaurante
+  (solo `owner`/`admin`), pero el endpoint exige `branchId` porque no existe una `authorizeRestaurant` en
+  `MembershipAuthorizationService`. Dueño: API. Acción: añadir la autorización de restaurante y abrir el parámetro
+  con su prueba de aislamiento.
+
 ### Ola 9, corte 1 (2026-11-30)
 - **P3 — el endpoint añade una consulta para la fecha local** — `apps/api/src/reports.ts` resuelve «hoy» con un
   `select` aparte porque la función exige `date`. El plan pedía una sola ida; la lectura del dashboard sigue

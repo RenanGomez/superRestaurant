@@ -1,6 +1,18 @@
 # Estado del loop
 
-Actualizado: 2026-11-30 (Ola 9, corte 1 cerrado: dashboard de datos, sync y observabilidad)
+Actualizado: 2026-12-01 (Ola 9 corte 1 y datos de la Ola 10 corte 1 cerrados; pantallas pendientes)
+
+- **Ola 10, corte 1 (datos; PRs #181, #183 y #184):**
+  - `spike-crm-sources` y `adr-017-crm` **DONE (#181)**: el enlace real cliente↔pedido es
+    `order_fulfillment_snapshots.customer_id` (nullable); los pedidos sin captura confirmada no se pueden segmentar.
+    El residual de 1..N−1 pedidos con historial no cae en ningún segmento (P-1 del ADR).
+  - `crm-segments-sql` **DONE (#183)**: `list_customer_segments` con `new`/`recurring`/`inactive` según el ADR,
+    `averageMinor` con la fórmula del día (`100001/3 = 33334`), cursor estable, teléfono solo con `customers.read`,
+    `totalsBySegment` sobre todo el conjunto y benchmark p95 194 ms. **Migración aplicada a dev** con §19.6
+    (`dev-migrations-2026-11-30b.md`).
+  - `crm-segments-endpoint` **DONE (#184)**: `GET /customers/segments`, 200/400/403/503 y prueba HTTP real.
+    `branchId` obligatorio en este corte; la lista de todo el restaurante espera autorización de restaurante.
+  - **Pendiente:** `crm-profile-web` (filtro por segmento y resumen en la ficha) y su pase visual.
 
 - **Ola 9, corte 1 (PRs #180, #181 y #182):**
   - `spike-dash-sources` **DONE**: mapa `archivo:línea` de las seis fuentes. `kds_events` permite
