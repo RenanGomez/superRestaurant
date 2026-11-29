@@ -208,6 +208,9 @@ export async function assertVisualUi(
   mkdirSync(directory, { recursive: true });
   const screenshotPath = resolve(directory, `${label}-${snapshot.viewportWidth}.png`);
   mkdirSync(dirname(screenshotPath), { recursive: true });
-  await page.screenshot({ path: screenshotPath, fullPage: true });
+  // `caret: "hide"` (the default) injects `caret-color: transparent` into the DOM; if the capture
+  // races React hydration, that mutation is reported as a hydration mismatch. `initial` leaves the
+  // DOM untouched and the captures are not pixel-diffed.
+  await page.screenshot({ path: screenshotPath, fullPage: true, caret: "initial" });
   assertVisualSnapshot(snapshot);
 }

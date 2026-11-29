@@ -7,7 +7,7 @@ import { expect, test } from "@playwright/test";
 import { assertBranchState, expectAuthenticated, expectFinalRoute } from "../helpers.ts";
 import { assertVisualUi, trackVisualUi } from "./assert-ui.ts";
 
-// Reportes por periodo y detalle del día en escritorio y móvil, incluidas las descargas CSV.
+// Reportes por periodo y detalle del día en escritorio y móvil, incluidas las descargas CSV, Excel y PDF.
 // Gated por E2E_VISUAL=1 porque necesita el stack local y la sesión guardada con `pnpm e2e:auth`.
 test.skip(!process.env.E2E_VISUAL, "requiere E2E_VISUAL=1 y entorno local");
 
@@ -24,6 +24,12 @@ const VIEWPORTS: Readonly<Record<string, ProjectViewport>> = {
   desktop: { width: 1366, height: 800 },
   mobile: { width: 390, height: 844 },
 };
+
+const RANGE_EXPORTS: ReadonlyArray<{ readonly label: string; readonly filename: RegExp }> = [
+  { label: "CSV", filename: /^range-summary_.+\.csv$/u },
+  { label: "Excel", filename: /^range-summary_.+\.xlsx$/u },
+  { label: "PDF", filename: /^range-summary_.+\.pdf$/u },
+];
 
 test("reportes: periodo, tabla por día, detalle y descargas CSV limpias", async ({ page }) => {
   const project = test.info().project.name;
@@ -57,24 +63,32 @@ test("reportes: periodo, tabla por día, detalle y descargas CSV limpias", async
   const byDay = page.getByRole("region", { name: "Resumen por día", exact: true });
   await expect(byDay).toBeVisible();
 
-  const rangeExportButton = page.getByRole("button", { name: "Descargar CSV del periodo", exact: true });
-  await expect(rangeExportButton).toBeVisible();
-  await expect(rangeExportButton).toBeEnabled();
-  await expect(rangeExportButton).toHaveClass(/\bmin-h-11\b/u);
+  const rangeExportGroup = page.getByRole("group", { name: "Exportar periodo", exact: true });
+  await expect(rangeExportGroup).toBeVisible();
+  for (const { label } of RANGE_EXPORTS) {
+    const formatButton = rangeExportGroup.getByRole("button", { name: label, exact: true });
+    await expect(formatButton).toBeVisible();
+    await expect(formatButton).toBeEnabled();
+    await expect(formatButton).toHaveClass(/\bmin-h-11\b/u);
+  }
 
   // Antes de hacer clic: el auditor enfoca con Tab desde el cuerpo, así no cae en el overlay de devtools.
   const captureDir = resolve(REPO_ROOT, CAPTURE_DIR);
   mkdirSync(captureDir, { recursive: true });
-  await page.screenshot({ path: resolve(captureDir, `reports-day-${project}.png`), fullPage: true });
+  await page.screenshot({ path: resolve(captureDir, `reports-day-${project}.png`), fullPage: true, caret: "initial" });
   await assertVisualUi(page, `reports-day-${project}`, { captureDir: CAPTURE_DIR });
 
-  const [rangeDownload] = await Promise.all([
-    page.waitForEvent("download", { timeout: 30_000 }),
-    rangeExportButton.click(),
-  ]);
-  expect(rangeDownload.suggestedFilename()).toMatch(/^range-summary_.+\.csv$/u);
-  // No se escribe el archivo en el repo: cancel() descarta la descarga temporal del navegador.
-  await rangeDownload.cancel();
+  for (const { label, filename } of RANGE_EXPORTS) {
+    const [rangeDownload] = await Promise.all([
+      page.waitForEvent("download", { timeout: 30_000 }),
+      rangeExportGroup.getByRole("button", { name: label, exact: true }).click(),
+    ]);
+    expect(rangeDownload.suggestedFilename()).toMatch(filename);
+    // No se escribe el archivo en el repo: cancel() descarta la descarga temporal del navegador.
+    await rangeDownload.cancel();
+  }
+  // Repite el auditor tras las tres descargas: así una respuesta 4xx de cualquier formato rompe la prueba.
+  await assertVisualUi(page, `reports-day-${project}-descargas`, { captureDir: CAPTURE_DIR });
 
   // Si la tabla por día tiene filas, navegamos al detalle de ese día y verificamos el CSV diario;
   // si está vacía, la prueba sigue verde sin este paso.

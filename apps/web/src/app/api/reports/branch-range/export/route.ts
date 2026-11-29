@@ -3,13 +3,20 @@ import { cookies } from "next/headers";
 import { getServerEnv } from "../../../../../env";
 import { isCalendarDate } from "../../../../../lib/day-summary";
 import { BRANCH_PREFERENCE_COOKIE, parseBranchPreference } from "../../../../../lib/memberships";
+import { isRangeExportFormat, type RangeExportFormat } from "../../../../../lib/report-export";
 import { createServerSupabaseClient } from "../../../../../lib/supabase-server";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Upper bound for one upstream CSV export; the route never hangs on a stalled API. */
+/** Upper bound for one upstream export; the route never hangs on a stalled API. */
 const UPSTREAM_TIMEOUT_MS = 30_000;
+
+const FORMATS: Readonly<Record<RangeExportFormat, string>> = {
+  csv: "text/csv",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pdf: "application/pdf",
+};
 
 /**
  * Same-origin bridge for `GET /api/reports/branch-range/export`.
@@ -33,9 +40,12 @@ export async function GET(request: Request): Promise<Response> {
     return new Response(null, { status: 400 });
   }
 
+  const rawFormat = searchParams.get("format") ?? "csv";
+  if (!isRangeExportFormat(rawFormat)) return new Response(null, { status: 400 });
+
   const query = new URLSearchParams({
     branchId: scope.branchId,
-    format: "csv",
+    format: rawFormat,
     from,
     restaurantId: scope.restaurantId,
     to,
@@ -48,7 +58,7 @@ export async function GET(request: Request): Promise<Response> {
     upstream = await fetch(`${env.apiBaseUrl}/api/v1/reports/branch-range/export?${query.toString()}`, {
       cache: "no-store",
       headers: {
-        accept: "text/csv",
+        accept: FORMATS[rawFormat],
         authorization: `Bearer ${session.access_token}`,
       },
       method: "GET",

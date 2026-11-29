@@ -1,3 +1,12 @@
+## Ola 8, corte 2 — XLSX, PDF y botones por formato — 2026-11-30 (nivel B/C, gemini + dsh + codex)
+
+- **API en PR #178** (`harness/rep-export-formats`): `format=xlsx` con `exceljs` (seis hojas, importes enteros en centavos con `moneda` aparte, streaming >2 000 filas), `format=pdf` con `pdfkit` (portada, una tabla por día, totales literales) y `StreamableFile` en ambas ramas. Sin migración; `lastRemote=20261129000100`.
+- **P1 de la revisión cruzada corregido:** un `Buffer` plano lo serializaba Express como `{"type":"Buffer","data":[…]}`; ahora hay prueba HTTP real con `PK` y `%PDF-` (11/11 en `reports.range.test.ts`).
+- **Web en su PR** (`harness/rep-screen-formats`): tres botones con estado independiente, proxy con guard cerrado de formato, spec visual con las tres descargas y `caret: "initial"` en las capturas para no mutar el DOM antes de hidratar.
+- **Pase visual 2/2** (1366×800 y 390×844) con consola y red limpias; capturas en `docs/agentic/visual-2026-11-28/` y smoke `docs/smoke/smoke-2026-11-30`.
+- **Desviaciones:** codex perdió el ejecutor (shell colgado) y su XLSX pasó a gemini; dsh se cayó dos veces y dejó el diff completo. Codex queda fuera de esta ola.
+- **Siguiente:** Olas 9 y 10 cuando estén resueltas D9-1, D10-1 y D10-2 (`DECISIONS_PENDING.md`); `rep-export-filters` queda como corte 2b con migración propia.
+
 ## Planificación de las Olas 9 y 10 — 2026-11-30 (nivel D, orquestador)
 
 - Plan nuevo `docs/plans/plan-2026-11-30-ola9-ola10-dashboard-y-crm.md`: Ola 9 (dashboard operativo y gerencial, dos cortes) y Ola 10 (CRM: segmentos y consentimiento, dos cortes), con contratos, migración única por corte, reparto por motor y fases de lanzamiento. Sin código.
