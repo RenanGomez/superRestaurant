@@ -27,11 +27,18 @@ una bloquea un corte concreto; mientras falte, la tarea no se abre.
 7. **Prueba del operador** (D1–D7, T1–T4, seis pestañas de inventario). Sin ella ninguna fila de «Día
    operable» pasa a DONE.
 
-## Bloquean las Olas 9 y 10 (`docs/plans/plan-2026-11-30-ola9-ola10-dashboard-y-crm.md` §1)
+## Resueltas el 2026-11-30 (`docs/plans/plan-2026-11-30-ola9-ola10-dashboard-y-crm.md` §1)
 
-8. **D9-1 — Dashboard:** ¿bloque «Hoy» en `/app` más vista gerencial en `/app/reports/dashboard`, o solo ruta
-   propia? ¿Qué ve un `viewer`: todo lo de `reports.read` o solo cantidades sin dinero? Bloquea `dash-web-*`
-   (los datos del corte 1 avanzan sin esta decisión).
-9. **D10-1 — CRM:** ¿consentimiento explícito para marketing (texto versionado) o solo preferencias de
-   contacto? ¿Se enviará algo algún día? Bloquea `crm-consent*` (segmentos y ficha avanzan sin ella).
-10. **D10-2 — Preferencias:** ¿se derivan del historial o se guardan por cliente? Bloquea `crm-preferences`.
+8. **D9-1 — Dashboard:** **resuelta.** Bloque «Hoy» en `/app` más vista gerencial en
+   `/app/reports/dashboard`. El `viewer` ve cantidades y estados; el dinero se oculta a `viewer` y `auditor`
+   **aunque tengan `reports.read`** (los importes salen `null` y `cash: null`), y el bloque de stock se omite
+   (`null`) sin `catalog.read`. Nunca un cero que parezca un dato.
+9. **D10-1 — CRM:** **resuelta.** Consentimiento explícito y versionado (texto, versión y hash) con tabla
+   inmutable aunque hoy no se envíe nada. `crm-consent*` se abre.
+10. **D10-2 — Preferencias:** **resuelta.** Se derivan del historial (180 días, mínimo 5 pedidos); el ADR
+    documenta la alternativa guardada y su costo, pero no se construye.
+
+- **Cuenta `viewer`/`auditor` de pruebas:** se crea en dev ahora, para probar la omisión de dinero con un
+  usuario real y cerrar `o5-compras-ui-read`.
+- **Prueba del operador (D1–D7, T1–T4):** sigue siendo una puerta humana; ninguna fila de «Día operable» pasa a
+  DONE sin ella.

@@ -5,6 +5,10 @@ Ola 8 termina su corte 1 (en `main` hasta #176; migración `20261129000100` apli
 se lanza hasta que el corte 2 de la Ola 8 esté en `main`** (el dashboard reutiliza `BranchRangeSummaryV1` y el
 serializador de exportación) y hasta que Emmanuel resuelva las dos decisiones de §1. No contiene código.
 
+> **Actualización 2026-11-30:** el corte 2 de la Ola 8 está fusionado (#178 y #179) y las decisiones §1 están
+> resueltas (ver `DECISIONS_PENDING.md`): «Hoy» en `/app` + gerencial en `/app/reports/dashboard`, `viewer` sin
+> dinero, consentimiento explícito versionado y preferencias derivadas. El plan queda desbloqueado.
+
 ## 0. Objetivo y alcance
 
 **Ola 9.** Que el encargado vea el turno en una sola pantalla (ventas, órdenes abiertas, cocina, caja, stock,
@@ -41,6 +45,10 @@ Se registran en `DECISIONS_PENDING.md` y HANDOFF. Recomendación del orquestador
 bloque «Hoy» en `/app` más vista gerencial propia, y el `viewer` ve cantidades y estados pero el dinero solo con
 `reports.read`; D10-1 → consentimiento explícito versionado aunque hoy no se envíe nada (barato ahora, caro de
 reconstruir después); D10-2 → derivar.
+
+**Resueltas el 2026-11-30, tal como se recomendaba:** D9-1 = «Hoy» en `/app` + `/app/reports/dashboard`, `viewer`
+sin dinero (bloque omitido como `null`); D10-1 = consentimiento explícito versionado; D10-2 = preferencias
+derivadas (el ADR documenta la alternativa guardada). La cuenta `viewer` de pruebas se crea en dev.
 
 ## 2. Reglas de ejecución (heredan de §2 del plan de etapa)
 
