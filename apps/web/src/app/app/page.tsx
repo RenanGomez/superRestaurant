@@ -6,9 +6,11 @@ import type { ReactNode } from "react";
 import { getServerEnv } from "../../env";
 import type { BranchMembershipSummaryV1, DiningLayoutV1 } from "@super-restaurant/shared-types";
 import { BRANCH_PREFERENCE_COOKIE, encodeScope, findMembership, parseBranchPreference } from "../../lib/memberships";
-import { getRequestMemberships, getRequestSession } from "../../lib/request-context";
+import { readBranchDashboard } from "../../lib/reports";
+import { getRequestAuthorizedBranch, getRequestMemberships, getRequestSession } from "../../lib/request-context";
 import { getDiningLayout } from "../../lib/dining-layout";
 import { selectBranchAction } from "./actions";
+import { DashboardToday } from "./dashboard-today";
 import { FocusRevalidate } from "./focus-revalidate";
 import { DiningZone } from "./dining-zone";
 import { SelectBranchSubmitButton } from "./select-branch-submit-button";
@@ -16,6 +18,7 @@ import { SelectBranchSubmitButton } from "./select-branch-submit-button";
 export const dynamic = "force-dynamic";
 
 const KNOWN_BRANCH_ERRORS = new Set(["invalid_selection", "not_authorized"]);
+const REPORT_ROLES = new Set(["owner", "admin", "manager", "supervisor", "viewer", "auditor"]);
 
 interface AppHomePageProps {
   readonly searchParams: Promise<Readonly<Record<string, string | ReadonlyArray<string> | undefined>>>;
@@ -63,18 +66,46 @@ export default async function AppHomePage({ searchParams }: AppHomePageProps): P
   const current = preference === undefined ? undefined : findMembership(memberships.memberships, preference);
   const wasRevoked = preference !== undefined && current === undefined;
 
-  if (current !== undefined && !forceChange) {
-    if (resolvedSearchParams.edit !== "1") redirect("/app/tables");
-    if (!current.roles.some((role) => role === "owner" || role === "admin" || role === "manager")) redirect("/app/tables");
+  if (current !== undefined && !forceChange && branchError === undefined) {
+    if (resolvedSearchParams.edit === "1") {
+      if (!current.roles.some((role) => role === "owner" || role === "admin" || role === "manager")) redirect("/app/tables");
+      return (
+        <>
+          <FocusRevalidate />
+          <CurrentBranchView
+            membership={current}
+            layout={await getDiningLayout(session.access_token, env.apiBaseUrl, current.scope)}
+            layoutError={typeof resolvedSearchParams.layoutError === "string" ? resolvedSearchParams.layoutError : undefined}
+            layoutStatus={typeof resolvedSearchParams.layoutStatus === "string" ? resolvedSearchParams.layoutStatus : undefined}
+          />
+        </>
+      );
+    }
+
+    if (await getRequestAuthorizedBranch(session.access_token, current.scope.restaurantId, current.scope.branchId) === undefined) {
+      redirect("/app?branchError=not_authorized");
+    }
+
+    const canReadReports = current.roles.some((role) => REPORT_ROLES.has(role));
+    if (!canReadReports) {
+      return (
+        <>
+          <FocusRevalidate />
+          <NoticeState
+            title="Tu rol no incluye el tablero operativo"
+            body="Puedes continuar trabajando en la operación diaria desde Mesas."
+            actionHref="/app/tables"
+            actionLabel="Ir a Mesas"
+          />
+        </>
+      );
+    }
+
+    const result = await readBranchDashboard(session.access_token, env.apiBaseUrl, current.scope);
     return (
       <>
         <FocusRevalidate />
-        <CurrentBranchView
-          membership={current}
-          layout={await getDiningLayout(session.access_token, env.apiBaseUrl, current.scope)}
-          layoutError={typeof resolvedSearchParams.layoutError === "string" ? resolvedSearchParams.layoutError : undefined}
-          layoutStatus={typeof resolvedSearchParams.layoutStatus === "string" ? resolvedSearchParams.layoutStatus : undefined}
-        />
+        <DashboardToday membership={current} result={result} />
       </>
     );
   }
@@ -114,9 +145,19 @@ function CurrentBranchView({ membership, layout, layoutError, layoutStatus }: {
   );
 }
 
-function NoticeState({ title, body }: { readonly title: string; readonly body: string }): ReactNode {
+function NoticeState({
+  title,
+  body,
+  actionHref,
+  actionLabel,
+}: {
+  readonly title: string;
+  readonly body: string;
+  readonly actionHref?: string;
+  readonly actionLabel?: string;
+}): ReactNode {
   return (
-    <div className="flex flex-1 items-center justify-center">
+    <div className="flex flex-1 items-center justify-center p-5">
       <div className="flex max-w-[380px] flex-col items-center gap-3 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-error-bg">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-error" aria-hidden="true">
@@ -127,6 +168,15 @@ function NoticeState({ title, body }: { readonly title: string; readonly body: s
         </div>
         <h1 className="font-heading text-[16px] font-semibold text-text">{title}</h1>
         <p className="text-[13px] leading-relaxed text-text-muted">{body}</p>
+        {actionHref !== undefined && actionLabel !== undefined && (
+          <Link
+            href={actionHref}
+            prefetch
+            className="mt-1 inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {actionLabel}
+          </Link>
+        )}
       </div>
     </div>
   );
