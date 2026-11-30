@@ -102,11 +102,7 @@ export function buildTodayView(dashboard: BranchOperationalDashboardV1): TodayVi
 
   const { today, cash, openOrders, stockAlerts, kitchen } = dashboard;
 
-  const cancellationsNote = today.cancellations.refundPendingMinor === null
-    ? `${plural(today.cancellations.captures, "captura cerrada", "capturas cerradas")} · Devoluciones pendientes: —`
-    : today.cancellations.refundPendingMinor > 0
-      ? `${plural(today.cancellations.captures, "captura cerrada", "capturas cerradas")} · Devoluciones pendientes: ${money(today.cancellations.refundPendingMinor)}`
-      : `${plural(today.cancellations.captures, "captura cerrada", "capturas cerradas")} · Sin devoluciones pendientes`;
+  const cancellationsNote = `${plural(today.cancellations.captures, "captura cerrada", "capturas cerradas")} · Devoluciones pendientes: ${money(today.cancellations.refundPendingMinor)}`;
 
   let cashMetric: TodayMetricCard;
   if (cash === null) {

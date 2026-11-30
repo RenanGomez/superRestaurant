@@ -234,3 +234,21 @@ test("average ticket null with zero paid orders shows — and empty only when no
   assert.equal(paidView.metrics.find((card) => card.key === "cash")?.value, "2 turnos abiertos");
   assertCleanTexts(paidView);
 });
+
+test("refundPendingMinor=0 renders Devoluciones pendientes: $0.00 without comparing amounts", () => {
+  const zeroRefunds = makeDashboard({
+    today: Object.freeze({
+      cancellations: Object.freeze({ captures: 2, orders: 1, refundPendingMinor: 0 }),
+      ordersPaid: Object.freeze({ amountMinor: 120000, averageMinor: 60000, count: 2 }),
+      paymentCount: 3,
+      salesMinor: 125000,
+      tipsMinor: 8500,
+    }),
+  });
+  const view = buildTodayView(zeroRefunds);
+  assert.equal(
+    view.metrics.find((card) => card.key === "cancellations")?.detail,
+    "2 capturas cerradas · Devoluciones pendientes: $0.00",
+  );
+  assertCleanTexts(view);
+});
