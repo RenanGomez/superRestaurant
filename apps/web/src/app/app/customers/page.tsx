@@ -1,3 +1,4 @@
+import { rolesGrantPermission } from "@super-restaurant/shared-types";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -32,12 +33,11 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
   const requestedCustomerId = (await searchParams).customerId;
   const initialCustomerId = typeof requestedCustomerId === "string" && UUID_PATTERN.test(requestedCustomerId)
     ? requestedCustomerId : undefined;
-  const canOperate = membership.roles.some(role => ["owner", "admin", "manager", "supervisor", "cashier", "waiter"].includes(role));
-  const canViewSegmentAmounts = membership.roles.some(role => ["owner", "admin", "manager", "supervisor"].includes(role));
-  const isViewerOrAuditor = !canViewSegmentAmounts && membership.roles.some(role => ["viewer", "auditor"].includes(role));
+  const canOperate = rolesGrantPermission(membership.roles, "customers.update");
+  const canReadSegments = rolesGrantPermission(membership.roles, "reports.read");
 
   let segmentsSection: ReactNode = null;
-  if (canViewSegmentAmounts) {
+  if (canReadSegments) {
     const env = getServerEnv();
     const timeZone = await readBranchTimeZone(session.access_token, env.apiBaseUrl, scope);
     if (timeZone === undefined) {
@@ -61,11 +61,6 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
         timeZone={timeZone}
       />;
     }
-  } else if (isViewerOrAuditor) {
-    segmentsSection = <section aria-label="Segmentos de clientes" className="rounded-xl border border-border bg-surface p-5">
-      <h2 className="font-heading text-lg font-bold">Segmentos de clientes</h2>
-      <p className="mt-1 text-sm text-text-muted">Tu rol no permite consultar los importes de gasto por cliente.</p>
-    </section>;
   }
 
   return <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
