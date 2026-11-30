@@ -2,7 +2,7 @@
 
 Actualizado: 2026-12-01 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la Ola 10 pendiente)
 
-- **Ola 9, corte 2 + ficha de segmentos (PR #186):**
+- **Ola 9, corte 2 + ficha de segmentos (PR #186, fusionado):**
   - `dash-web-today` **DONE**: `/app` deja de redirigir a Mesas y pinta el bloque «Hoy» con el contrato
     `BranchOperationalDashboardV1`; `—` en nulos, vacío real, error `role="alert"` con reintento y tarjeta
     omitida sin `reports.read`; tarjeta de sync reutilizada.
@@ -15,8 +15,9 @@ Actualizado: 2026-12-01 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la
   - **Puertas:** web `test`/`lint`/`typecheck`/`build`/`e2e:typecheck` y api `test`/`lint`/`typecheck`/`build`
     en 0; 10 pruebas nuevas de helpers. Pase visual 6/6 en 1366×800 y 390×844, capturas en
     `docs/agentic/visual-2026-12-01/` y smoke `smoke-2026-12-01`.
-  - **Desviaciones:** dsh falló sin informe y las pruebas pasaron a gemini; codex no se usó (ejecutor caído,
-    §LESSONS). `dash-range-compare` no se aceptó: el delta queda como deuda.
+  - **Desviaciones:** dsh falló sin informe y las pruebas pasaron a gemini. Codex revisó en solo lectura y sus
+    dos P1 (comparación de importe y tarjeta de caja con `cash: null`) se corrigieron antes del merge; el P2
+    (resumen por cliente en la ficha) queda en deuda. `dash-range-compare` no se aceptó: el delta queda como deuda.
 
 - **Ola 10, corte 1 (datos; PRs #181, #183 y #184):**
   - `spike-crm-sources` y `adr-017-crm` **DONE (#181)**: el enlace real cliente↔pedido es
