@@ -4,6 +4,16 @@
  * `order_fulfillment_snapshots.customer_id` without persisting segment tables.
  * Parsers fail closed on any internal inconsistency.
  */
+export const CUSTOMER_SEGMENTS_MONEY_ROLES = Object.freeze(["owner", "admin", "manager", "supervisor"] as const);
+
+export function rolesSeeCustomerSegmentMoney(roles: unknown): boolean {
+  try {
+    return Array.isArray(roles) && roles.some((role: unknown) => typeof role === "string" && (CUSTOMER_SEGMENTS_MONEY_ROLES as readonly string[]).includes(role));
+  } catch {
+    return false;
+  }
+}
+
 export const CUSTOMER_SEGMENTS_SCHEMA_VERSION = 1 as const;
 export const CUSTOMER_SEGMENT_CODES = Object.freeze(["new", "recurring", "inactive"] as const);
 export const CUSTOMER_SEGMENT_CHANNELS = Object.freeze(["table", "counter", "takeout", "delivery"] as const);
@@ -38,7 +48,7 @@ export interface CustomerSegmentItemV1 {
   readonly displayName: string;
   readonly segment: CustomerSegmentCodeV1;
   readonly ordersCount: number;
-  readonly spentMinor: number;
+  readonly spentMinor: number | null;
   readonly averageMinor: number | null;
   readonly lastPurchaseAt: string | null;
   readonly dominantChannel: CustomerSegmentChannelV1 | null;
@@ -51,6 +61,7 @@ export interface CustomerSegmentTotalV1 {
 }
 
 export interface CustomerSegmentsV1 {
+  readonly moneyVisible?: boolean;
   readonly schemaVersion: 1;
   readonly restaurantId: string;
   readonly branchId: string | null;
@@ -64,6 +75,7 @@ export interface CustomerSegmentsV1 {
 }
 
 export interface ParseCustomerSegmentsOptionsV1 {
+  readonly moneyVisible?: boolean;
   /** Set to `false` when the caller lacks `customers.read`; any `phone` field fails closed. */
   readonly allowPhone?: boolean;
   /** Set to `true` when parsing a subsequent page fetched with a non-null request cursor. */
@@ -154,7 +166,7 @@ export function parseCustomerSegmentsV1(
   const allowPhone = options?.allowPhone ?? true;
   const isCursorPage = options?.isCursorPage ?? false;
 
-  const record = exactRecord(value, [
+  const responseKeys = [
     "schemaVersion",
     "restaurantId",
     "branchId",
@@ -165,10 +177,15 @@ export function parseCustomerSegmentsV1(
     "items",
     "totalsBySegment",
     "nextCursor",
-  ]);
+  ] as const;
+  const record = plainRecord(value, responseKeys, [...responseKeys, "moneyVisible"]);
   if (record === undefined || own(record, "schemaVersion") !== CUSTOMER_SEGMENTS_SCHEMA_VERSION) {
     return undefined;
   }
+
+  const rawMoneyVisible = Object.hasOwn(record, "moneyVisible") ? own(record, "moneyVisible") : true;
+  if (typeof rawMoneyVisible !== "boolean" || (options?.moneyVisible !== undefined && options.moneyVisible !== rawMoneyVisible)) return undefined;
+  const moneyVisible = rawMoneyVisible;
 
   const restaurantId = uuid(own(record, "restaurantId"));
   const rawBranch = own(record, "branchId");
@@ -206,7 +223,7 @@ export function parseCustomerSegmentsV1(
   const pageCounts: Record<CustomerSegmentCodeV1, number> = { inactive: 0, new: 0, recurring: 0 };
 
   for (let index = 0; index < rawItems.length; index += 1) {
-    const item = parseSegmentItem(rawItems[index], allowPhone);
+    const item = parseSegmentItem(rawItems[index], allowPhone, moneyVisible);
     if (item === undefined || seenCustomers.has(item.customerId)) return undefined;
     if (index > 0) {
       const prev = items[index - 1] as CustomerSegmentItemV1;
@@ -245,6 +262,7 @@ export function parseCustomerSegmentsV1(
     currency,
     from,
     items: Object.freeze(items),
+    moneyVisible,
     nextCursor,
     restaurantId,
     schemaVersion: CUSTOMER_SEGMENTS_SCHEMA_VERSION,
@@ -281,7 +299,7 @@ const BASE_ITEM_KEYS = [
 ] as const;
 const ITEM_KEYS_WITH_PHONE = [...BASE_ITEM_KEYS, "phone"] as const;
 
-function parseSegmentItem(value: unknown, allowPhone: boolean): CustomerSegmentItemV1 | undefined {
+function parseSegmentItem(value: unknown, allowPhone: boolean, moneyVisible: boolean): CustomerSegmentItemV1 | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) {
     return undefined;
   }
@@ -295,7 +313,8 @@ function parseSegmentItem(value: unknown, allowPhone: boolean): CustomerSegmentI
   const displayName = text(own(record, "displayName"), 1, 120);
   const segment = member(own(record, "segment"), CUSTOMER_SEGMENT_CODES);
   const ordersCount = nonNegInt(own(record, "ordersCount"));
-  const spentMinor = nonNegInt(own(record, "spentMinor"));
+  const rawSpent = own(record, "spentMinor");
+  const spentMinor = rawSpent === null ? null : nonNegInt(rawSpent);
   const rawAverage = own(record, "averageMinor");
   const averageMinor = rawAverage === null ? null : nonNegInt(rawAverage);
   const rawLastPurchase = own(record, "lastPurchaseAt");
@@ -323,12 +342,16 @@ function parseSegmentItem(value: unknown, allowPhone: boolean): CustomerSegmentI
   if (segment === "recurring" && (ordersCount < CUSTOMER_SEGMENTS_MIN_ORDERS_MIN || dominantChannel === null)) {
     return undefined;
   }
-  if (segment === "inactive" && (ordersCount !== 0 || spentMinor !== 0 || averageMinor !== null || dominantChannel !== null)) {
+  if (segment === "inactive" && (ordersCount !== 0 || dominantChannel !== null)) {
     return undefined;
   }
 
   // Half-up integer average coherence check (same formula as branch day/range summary).
-  if (ordersCount === 0) {
+  if (!moneyVisible) {
+    if (spentMinor !== null || averageMinor !== null) return undefined;
+  } else if (spentMinor === null) {
+    return undefined;
+  } else if (ordersCount === 0) {
     if (spentMinor !== 0 || averageMinor !== null) return undefined;
   } else {
     if (spentMinor < 1 || averageMinor === null) return undefined;

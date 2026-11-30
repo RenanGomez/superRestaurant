@@ -348,11 +348,25 @@ test("PostgresCustomerSegments calls app_private.list_customer_segments and vali
   await assert.rejects(badRows.segments(actorId, payload), /CUSTOMER_SEGMENTS_UNAVAILABLE/u);
 });
 
+test("money visibility follows authorized roles without changing SQL request", async () => {
+  const request = await authenticatedRequest(CustomerSegmentsController.prototype.segments);
+  const calls: Record<string, unknown>[] = [];
+  for (const role of ["manager", "viewer", "auditor"]) {
+    const controller = makeController({ segments: async (_actor, payload) => { calls.push(payload); return rawSegmentsWithoutPhone; } }, [role]);
+    const result = await controller.segments(request, baseQuery);
+    assert.equal(result.moneyVisible, role === "manager");
+    assert.equal(result.items[0]?.spentMinor, role === "manager" ? 45000 : null);
+    assert.equal(result.items[0]?.averageMinor, role === "manager" ? 15000 : null);
+  }
+  assert.deepEqual(calls, Array(3).fill({ schemaVersion: 1, ...baseQuery }));
+});
+
 test("GET /api/v1/customers/segments serves 200 with Cache-Control over HTTP through AppModule", async () => {
+  let role = "viewer";
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(SyncCursor).useValue(new SyncCursor("test-cursor-secret-only-for-tests-12345"))
     .overrideProvider(MembershipAuthorizationService).useValue(new MembershipAuthorizationService({
-      findActiveMembership: async () => ({ roles: ["manager"] as never, scope }),
+      findActiveMembership: async () => ({ roles: [role] as never, scope }),
     }))
     .overrideProvider(AUTH_PRINCIPAL_VERIFIER).useValue({ verifyAccessToken: async () => ({ actorId }) })
     .overrideProvider(DATABASE_CLIENT).useValue({ query: async () => ({ rows: [{ result: rawSegmentsWithoutPhone }] }) })
@@ -372,6 +386,15 @@ test("GET /api/v1/customers/segments serves 200 with Cache-Control over HTTP thr
     assert.equal(body.branchId, scope.branchId);
     assert.equal(body.items.length, 1);
     assert.equal(Object.hasOwn(body.items[0] as object, "phone"), false);
+    assert.equal(body.moneyVisible, false);
+    assert.ok(body.items.every((item) => item.spentMinor === null && item.averageMinor === null));
+    role = "owner";
+    const ownerResponse = await fetch(url, { headers: { authorization: "Bearer segments-fixture-token" } });
+    assert.equal(ownerResponse.status, 200);
+    const ownerBody = (await ownerResponse.json()) as CustomerSegmentsV1;
+    assert.equal(ownerBody.moneyVisible, true);
+    assert.equal(ownerBody.items[0]?.spentMinor, 45000);
+    assert.equal(ownerBody.items[0]?.averageMinor, 15000);
   } finally {
     await app.close();
   }

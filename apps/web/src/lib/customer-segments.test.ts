@@ -240,3 +240,9 @@ test("readCustomerSegments strips phone and preserves nextCursor intact", async 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("buildSegmentsView displays hidden amounts as dashes", () => {
+  const page = makePage();
+  const view = buildSegmentsView(makePage({ moneyVisible: false, items: page.items.map((item) => ({ ...item, spentMinor: null, averageMinor: null })) }));
+  assert.ok(view.rows.every((row) => row.spent === "—" && row.average === "—"));
+});

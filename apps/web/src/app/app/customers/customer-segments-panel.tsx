@@ -181,6 +181,10 @@ export function CustomerSegmentsPanel({
         </ul>
       ) : null}
 
+      {page?.moneyVisible === false ? (
+        <p role="note" className="text-sm text-text-muted">Los importes no están disponibles para tu rol.</p>
+      ) : null}
+
       {error !== null ? (
         <div
           role="alert"
