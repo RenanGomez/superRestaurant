@@ -1,0 +1,14 @@
+# dash-endpoint — Informe
+- Estado: done
+- Archivos: `apps/api/src/reports.ts`, `apps/api/src/reports.controller.ts`, `apps/api/src/reports.dashboard.test.ts`, `apps/api/package.json`
+- Cambio: `branchToday` y `dashboard` en `BranchDaySummaryPort`/`PostgresBranchDaySummary`, `ReportsService.dashboard` con validación UUID, `authorizeBranch(..., "reports.read")`, `statusOf`, `parseBranchOperationalDashboardV1` y eco de scope/fecha; `GET /api/v1/reports/branches/:branchId/dashboard` con `Cache-Control: private, no-store` y mapeo 400/403/503 sin detalle SQL.
+- Verificación (todo exit code 0, Node v24.19.0 / pnpm 11.19.0):
+  - `pnpm --filter @super-restaurant/shared-types run build` -> `$ tsc --project tsconfig.build.json` (0)
+  - `pnpm --filter @super-restaurant/api run typecheck` -> `$ tsc --noEmit --project tsconfig.json` (0)
+  - `pnpm --filter @super-restaurant/api run lint` -> `$ eslint --max-warnings=0 --config ../../eslint.config.mjs src` (0)
+  - `pnpm --filter @super-restaurant/api run build` -> `$ tsc --project tsconfig.build.json` (0)
+  - `pnpm --filter @super-restaurant/api run test` -> exit 0; salida real de `node .test-dist/reports.dashboard.test.js`:
+    - `✔ PostgresBranchDaySummary.branchToday and dashboard bind parameters and validate single-key rows (6.993ms)`
+    - `✔ ReportsService.dashboard validates scope, authorization, SQL status and parser invariants (5.1435ms)`
+    - `✔ GET /api/v1/reports/branches/:branchId/dashboard: 200, 400, 403, 503 and parser rejections (1001.4586ms)`
+    - `ℹ tests 3 | ℹ pass 3 | ℹ fail 0`

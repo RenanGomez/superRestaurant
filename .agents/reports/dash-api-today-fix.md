@@ -1,0 +1,11 @@
+# dash-api-today-fix — Informe
+- Estado: done
+- Archivos: `apps/api/src/reports.ts`, `apps/api/src/reports.dashboard.test.ts`
+- Cambio: `branchTodaySql` ahora calcula `today` en SQL usando `app_private.read_branch_operational_context($1::uuid, $2::uuid, $3::uuid) ->> 'timeZone'` (sin consultar `app.restaurants`/`app.branches` directamente) y `PostgresBranchDaySummary.branchToday` pasa `[actorId, scope.restaurantId, scope.branchId]`, conservando la validación de fila de una clave y patrón `YYYY-MM-DD`. Actualizado el test de `branchToday` para verificar el SQL/params nuevos, la aceptación de `{ today: "2026-12-01" }` y el rechazo `{ today: null }` con `REPORTS_UNAVAILABLE`.
+- Verificación (todo exit code 0, Node v24.19.0 / pnpm 11.19.0):
+  - `pnpm --filter @super-restaurant/shared-types run build` -> `$ tsc --project tsconfig.build.json` (0)
+  - `pnpm --filter @super-restaurant/api run typecheck` -> `$ tsc --noEmit --project tsconfig.json` (0)
+  - `pnpm --filter @super-restaurant/api run lint` -> `$ eslint --max-warnings=0 --config ../../eslint.config.mjs src` (0)
+  - `pnpm --filter @super-restaurant/api run test` -> exit 0; línea de `branchToday`:
+    - `✔ PostgresBranchDaySummary.branchToday and dashboard bind parameters and validate single-key rows (5.5614ms)`
+- Notas: sin cambios en contratos, parsers ni pruebas de controlador; sin commit ni push.

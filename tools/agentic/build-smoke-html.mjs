@@ -1,12 +1,13 @@
 // Genera docs/smoke/smoke-<fecha>.html a partir de docs/smoke/smoke-<fecha>.data.json
 // reutilizando la plantilla de docs/smoke/smoke-2026-11-05.html (misma UI, misma exportación).
 // Uso: node tools/agentic/build-smoke-html.mjs 2026-11-21
+// Dos rondas el mismo día se distinguen con sufijo: `2026-11-30b` (AGENTS.md §19.5 conserva la anterior).
 // Regla del proyecto (AGENTS.md §23): tras cada cambio integrado se actualiza el .data.json y se regenera el HTML.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const date = process.argv[2];
-if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) {
-  console.error("uso: node tools/agentic/build-smoke-html.mjs AAAA-MM-DD");
+if (!/^\d{4}-\d{2}-\d{2}[a-z]?$/.test(date ?? "")) {
+  console.error("uso: node tools/agentic/build-smoke-html.mjs AAAA-MM-DD[a-z]");
   process.exit(1);
 }
 const tpl = readFileSync("docs/smoke/smoke-2026-11-05.html", "utf8");

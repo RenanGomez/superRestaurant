@@ -12,7 +12,7 @@ import { assertVisualUi, trackVisualUi } from "./assert-ui.ts";
 test.skip(!process.env.E2E_VISUAL, "requiere E2E_VISUAL=1 y entorno local");
 
 const ROUTE = "/app/customers";
-const CAPTURE_DIR = "docs/agentic/visual-2026-12-01";
+const CAPTURE_DIR = "docs/agentic/visual-2026-11-30";
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 interface ProjectViewport {

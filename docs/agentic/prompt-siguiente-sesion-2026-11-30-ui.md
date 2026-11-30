@@ -1,4 +1,4 @@
-# Prompt para la sesión de UI — 2026-12-01
+# Prompt para la sesión de UI — 2026-11-30
 
 Copia el bloque siguiente como primer mensaje de la conversación nueva.
 

@@ -1,18 +1,29 @@
-## Ola 9, corte 2 + ficha de segmentos (Ola 10) — 2026-12-01 (gemini; dsh relevado; fusionado en `main` #186)
+## Correcciones al informe anterior — 2026-11-30 (nivel D, orquestador)
+
+Reconocimiento explícito de seis errores del informe previo; las correcciones de código van en las entradas de abajo.
+
+1. **Revisión de la Ola 9.** Dije que codex aprobó «tras corregir sus dos P1». Falso: el único informe (`.agents/reports/web-review-r1.md`) dice **APROBAR sin P1** con un P2. Los dos P1 existen solo como commits «Coworker review» (`881021d0`, `43bdf9c0`), sin informe. Evidencia reconstruida en `.agents/reports/ola9-p1-fixes.md`.
+2. **`.agents/`.** Dije que ya no se versionaba. Falso: no había regla en `.gitignore` y 568 archivos de `.agents/` sí están versionados. Los 48 nuevos (24 briefs + 24 reportes de las Olas 8–10) se versionan: son la evidencia de PRs fusionados.
+3. **Importes de segmentos.** `GET /customers/segments` enviaba `spentMinor` a viewer/auditor: era un **P2**, no un P3 (dato de dinero expuesto a roles sin permiso de importes). Cerrado en `segments-money-visible`.
+4. **Permisos en `customers/page.tsx`.** Las listas de roles escritas a mano (líneas 35–37) se sustituyen por `rolesGrantPermission` de `@super-restaurant/shared-types` en `web-rbac-from-matrix`.
+5. **Fechas.** HANDOFF, el smoke y las capturas decían 2026-12-01; el merge fue el **2026-11-30**. Corregido: `smoke-2026-11-30b` (la ronda de la Ola 8 conserva `smoke-2026-11-30`) y `docs/agentic/visual-2026-11-30/`.
+6. **Alcance del corte 2.** Dije que la cuenta viewer/auditor y el corte 2 de la Ola 10 «no se podían hacer sin Emmanuel». Falso para el consentimiento: D10-1 y D10-2 ya están resueltas, y la cuenta viewer/auditor se puede sembrar como fixture local.
+
+## Ola 9, corte 2 + ficha de segmentos (Ola 10) — 2026-11-30 (gemini; dsh relevado; fusionado en `main` #186)
 
 - **Pantallas:** `/app` muestra el bloque «Hoy» (ventas, tickets, ticket promedio, propinas, órdenes abiertas por estado, cancelaciones, caja por sesión, stock con «y N más», cocina 7 días y tarjeta de sync); `—` en nulos, `role="status"`/`role="alert"` y cada tarjeta enlaza a su origen. Sin `reports.read` el bloque se omite con aviso, nunca ceros. `/app/reports/dashboard` compara semana en curso (lunes–hoy) con la anterior (−7 días) en dos columnas; sin delta (`dash-range-compare` no aceptado en este corte → deuda). `/app/customers` gana segmentos con filtro en servidor, resumen del periodo, columnas y «Cargar más» por cursor; viewer/auditor ven nota sin importes.
 - **Bug de `main` corregido:** `branchTodaySql` leía `app.restaurants` con el rol `app_api` (sin `SELECT`) y el endpoint del dashboard devolvía 503 en dev. Ahora resuelve la zona con `app_private.read_branch_operational_context` y calcula `today` en SQL; sin migración. Prueba de `branchToday` actualizada (params y `today: null`).
 - **Pruebas:** 10 unitarias nuevas de helpers (dash-today 3, periodo 2, segmentos 5); `web test/lint/typecheck/build/e2e:typecheck` y `api test/lint/typecheck/build` en 0.
-- **Pase visual:** 6/6 en 1366×800 y 390×844 (`/app`, `/app/reports/dashboard`, `/app/customers`) con consola/red limpias, sin overflow y targets ≥44 px; capturas en `docs/agentic/visual-2026-12-01/` y smoke `smoke-2026-12-01`. Sesión `manager`; Navojoa sin ventas hoy (vacío real verificado) y sin clientes en el periodo (tabla/«Cargar más» pendientes de datos reales).
+- **Pase visual:** 6/6 en 1366×800 y 390×844 (`/app`, `/app/reports/dashboard`, `/app/customers`) con consola/red limpias, sin overflow y targets ≥44 px; capturas en `docs/agentic/visual-2026-11-30/` y smoke `smoke-2026-11-30b`. Sesión `manager`; Navojoa sin ventas hoy (vacío real verificado) y sin clientes en el periodo (tabla/«Cargar más» pendientes de datos reales).
 - **Deuda nueva:** delta de periodo; `moneyVisible` en el contrato de segmentos; nombre de estación del dashboard (hoy `stationId`); `branchToday` sigue sumando un viaje (contexto + dashboard).
 - **Siguiente:** corte 2 de la Ola 10 (consentimiento); cuenta `viewer`/`auditor` de dev; prueba del operador D1–D7/T1–T4.
 
-## Ola 10, corte 1 — segmentos de cliente — 2026-12-01 (gemini; codex caído)
+## Ola 10, corte 1 — segmentos de cliente — 2026-11-30 (gemini; codex caído)
 
 - **#183 datos:** `20261201000100_customer_segments.sql` con `list_customer_segments`, contrato `CustomerSegmentsV1`, invariantes y verificador. Umbrales del ADR-017, enlace por `order_fulfillment_snapshots.customer_id`, `100001/3 = 33334`, cursor estable, teléfono solo con `customers.read`. p95 194 ms. **Aplicada a dev** con §19.6 (`dev-migrations-2026-11-30b.md`).
 - **#184 endpoint:** `GET /customers/segments` con `reports.read` en la sucursal exacta, 200/400/403/503 y prueba HTTP real. `branchId` obligatorio; la lista de restaurante completo espera `authorizeRestaurant` (deuda).
 - **Pendiente:** `crm-profile-web` (filtro por segmento, columnas y resumen del periodo en la ficha) y el pase visual.
-- **Siguiente sesión (UI):** corte 2 de la Ola 9 (`dash-web-today`, `dash-web-manager`, pase visual) y la ficha de segmentos; después, corte 2 de la Ola 10 (consentimiento). Prompt en `docs/agentic/prompt-siguiente-sesion-2026-12-01-ui.md`.
+- **Siguiente sesión (UI):** corte 2 de la Ola 9 (`dash-web-today`, `dash-web-manager`, pase visual) y la ficha de segmentos; después, corte 2 de la Ola 10 (consentimiento). Prompt en `docs/agentic/prompt-siguiente-sesion-2026-11-30-ui.md`.
 
 ## Ola 9, corte 1 — dashboard de datos, sync y observabilidad — 2026-11-30 (gemini + dsh; codex caído)
 

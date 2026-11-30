@@ -309,9 +309,9 @@ Bug SQL candidato corregido y verificado rollback-only: coordenadas de Address/f
 
 ## Fase 5 — Gestión, CRM y personal
 
-- [ ] **TODO · P5** — Implementar dashboard gerencial y operativo reconciliable con órdenes/pagos.
+- [ ] **REVIEW · P5** — Implementar dashboard gerencial y operativo reconciliable con órdenes/pagos. Nota 2026-11-30 (Ola 9, dos cortes, #180–#182 y #186): `GET /reports/branches/:branchId/dashboard` y `read_branch_operational_dashboard` (migración `20261130000100`, aplicada a dev) con `moneyVisible` (viewer/auditor sin importes ni caja); `/app` muestra el bloque «Hoy» y `/app/reports/dashboard` compara semana en curso contra la anterior. `dashboard.read` se audita con lista blanca de seis campos. Queda en REVIEW: falta la prueba visual con viewer/auditor (`dash-visual-viewer`), el delta de periodo (`dash-range-compare`, deuda P3) y el nombre de estación.
 - [~] **IN_PROGRESS · P5** — Reportes con rango y exportación (CSV del día entregado en la Ola 7; XLSX/PDF y filtros en curso). Plan: `docs/plans/plan-2026-11-29-ola8-rango-y-formatos.md`.
-- [ ] **TODO · P5** — Extender clientes con consentimiento, segmentación, preferencias y lealtad sobre el directorio operativo de P2.
+- [ ] **REVIEW · P5** — Extender clientes con consentimiento, segmentación, preferencias y lealtad sobre el directorio operativo de P2. Nota 2026-11-30 (Ola 10, corte 1, #183–#184 y #186): ADR-017 y `20261201000100_customer_segments.sql` (aplicada a dev) con `app_private.list_customer_segments` y `CustomerSegmentsV1`; `/app/customers` gana filtro por segmento, resumen del periodo, columnas y «Cargar más» por cursor. Pendiente: `moneyVisible` en el contrato (`segments-money-visible`), resumen dentro de la ficha del cliente (`crm-profile-summary`), prueba con datos reales, y el **corte 2** (`crm-consent`, `crm-consent-endpoint`, `crm-preferences`, `crm-consent-web`; D10-1 y D10-2 ya resueltas).
 - [ ] **TODO · P5** — Implementar empleados, asistencia, comisiones y desempeño.
 - [ ] **TODO · P5** — Implementar rentabilidad por canal, producto, zona y repartidor.
 

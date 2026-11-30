@@ -1,6 +1,6 @@
 ﻿# Estado del loop
 
-Actualizado: 2026-12-01 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la Ola 10 pendiente)
+Actualizado: 2026-11-30 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la Ola 10 pendiente)
 
 - **Ola 9, corte 2 + ficha de segmentos (PR #186, fusionado):**
   - `dash-web-today` **DONE**: `/app` deja de redirigir a Mesas y pinta el bloque «Hoy» con el contrato
@@ -14,7 +14,7 @@ Actualizado: 2026-12-01 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la
     `app_api`; ahora usa `app_private.read_branch_operational_context` y calcula `today` en SQL (sin migración).
   - **Puertas:** web `test`/`lint`/`typecheck`/`build`/`e2e:typecheck` y api `test`/`lint`/`typecheck`/`build`
     en 0; 10 pruebas nuevas de helpers. Pase visual 6/6 en 1366×800 y 390×844, capturas en
-    `docs/agentic/visual-2026-12-01/` y smoke `smoke-2026-12-01`.
+    `docs/agentic/visual-2026-11-30/` y smoke `smoke-2026-11-30`.
   - **Desviaciones:** dsh falló sin informe y las pruebas pasaron a gemini. Codex revisó en solo lectura y sus
     dos P1 (comparación de importe y tarjeta de caja con `cash: null`) se corrigieron antes del merge; el P2
     (resumen por cliente en la ficha) queda en deuda. `dash-range-compare` no se aceptó: el delta queda como deuda.

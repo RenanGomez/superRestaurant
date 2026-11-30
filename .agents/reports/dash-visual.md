@@ -1,0 +1,11 @@
+# dash-visual — hecha
+- Estado: done
+- Cambios: Eliminada la rama condicional de `role="alert"` en `dashboard.spec.ts` para exigir «Métricas de hoy» siempre tras corregir el 503 del API (`branchTodaySql` vía `app_private.read_branch_operational_context`). Reejecutado el pase visual en 1366×800 y 390×844, actualizado `smoke-2026-12-01.data.json` y regenerado `smoke-2026-12-01.html`.
+- Archivos: `apps/web/e2e/visual/dashboard.spec.ts`, `apps/web/e2e/visual/customers-segments.spec.ts`, `docs/agentic/visual-2026-12-01/` (capturas `dashboard-today-*`, `dashboard-manager-*`, `customers-segments-*` + históricas `dashboard-today-error-*`), `docs/smoke/smoke-2026-12-01.data.json`, `docs/smoke/smoke-2026-12-01.html`.
+- Verificación:
+  - `E2E_VISUAL=1 pnpm --filter @super-restaurant/web exec playwright test e2e/visual/dashboard.spec.ts e2e/visual/customers-segments.spec.ts --project desktop --project mobile` → `6 passed (1.4m)` (exit 0).
+  - `node tools/agentic/build-smoke-html.mjs 2026-12-01` → `docs/smoke/smoke-2026-12-01.html generado (18448 bytes)` (exit 0).
+  - `pnpm --filter @super-restaurant/web exec eslint --max-warnings=0 --config ../../eslint.config.mjs e2e/visual/dashboard.spec.ts e2e/visual/customers-segments.spec.ts` → exit 0.
+- Hallazgos reales: Sesión guardada con rol `manager` (importes visibles en `/app`, `/app/reports/dashboard` y `/app/customers`); Sucursal Navojoa sin ventas hoy (`2026-11-30`), confirmado el aviso real «Aún no hay ventas hoy.»; consola/red limpias, sin overflow horizontal y targets ≥44 px (`assertVisualUi`).
+- Riesgos/pendientes: Tabla de segmentos con filas reales y botón «Cargar más» pendientes (0 clientes en `2026-11-01` a `2026-11-30` en Sucursal Navojoa; filtro «Nuevos» validado sobre estado vacío). `/app` es RSC, por lo que `page.route` no intercepta llamadas servidor→API (evidencia del 503 conservada en `dashboard-today-error-*`).
+- Notas: Sin cambios en código de producto, sin reiniciar servidores, sin commit ni push.
