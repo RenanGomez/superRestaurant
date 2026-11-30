@@ -439,7 +439,13 @@ switch ($Engine) {
       }
       $prompt += "`nTrabaja EXCLUSIVAMENTE en $cwd (worktree en la rama harness/$Id). No hagas commit; el orquestador revisa y fusiona.`n"
     }
-    $args_ = @('exec','--ignore-user-config','--ephemeral','-C',$cwd,'--skip-git-repo-check','-o',$result,
+    # 2026-11-30: el sandbox workspace-write de Windows recorre TODO el root editable; con los caches del repo
+    # (.cache 12 GB, .turbo 1.3 GB, node_modules 1.1 GB) el ejecutor se queda colgado sin producir salida.
+    # Por eso codex escribe SIEMPRE en un worktree limpio (29 MB) y el informe se deja dentro del worktree:
+    # nunca --add-dir del root, que reintroduce el árbol gigante como raíz escribible.
+    $resultArg = $result
+    if ($Write -and $Worktree) { $resultArg = Join-Path $cwd 'result.md' }
+    $args_ = @('exec','--ignore-user-config','--ephemeral','-C',$cwd,'--skip-git-repo-check','-o',$resultArg,
                '-s', $(if ($Write) {'workspace-write'} else {'read-only'}))
     foreach ($o in $cfg.codex.overrides) { $args_ += @('-c',$o) }
     if (-not $Effort -and $cfg.codex.defaultEffort) { $Effort = $cfg.codex.defaultEffort }
@@ -450,7 +456,6 @@ switch ($Engine) {
     }
     if ($m)        { $args_ += @('-m',$m) }
     if ($Effort)   { $args_ += @('-c',"model_reasoning_effort=`"$Effort`"") }
-    if ($Write -and $Worktree) { $args_ += @('--add-dir', $root) }   # agents_out/ e informe viven en la carpeta del proyecto
     $args_ += '-'                       # prompt por stdin
   }
   'dsh' {
@@ -627,6 +632,12 @@ if ($agentsOut -and (Test-Path $outDir)) {
     Move-Item -Force $_.FullName $dst
   }
   Remove-Item -Recurse -Force $outDir -ErrorAction SilentlyContinue
+}
+
+# codex en worktree: el informe lo dejó `-o` dentro del worktree (el root no es raíz escribible).
+if ($Engine -eq 'codex' -and $Write -and $Worktree -and $cwd) {
+  $wtResult = Join-Path $cwd 'result.md'
+  if ((Test-Path $wtResult) -and -not (Test-Path $result)) { Copy-Item $wtResult $result -Force }
 }
 
 # cuota agotada → cooldown + relanzamiento. codex: "...or try again at Nov 3rd, 2026 2:11 AM."

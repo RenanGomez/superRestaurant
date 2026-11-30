@@ -46,8 +46,12 @@ Los nombres de modelo viven en `config.json` (alias). Usa alias.
    drain corre hasta `queue.maxParallel` (6) a la vez: dsh varias, gemini hasta 3, codex 1 por cuenta.
 2. Tareas dsh pequeñas: **1–3 archivos, un objetivo, un "hecho cuando"**. Mejor 3 tareas de 5 min que una de 30.
 3. Mientras dsh escribe, gemini mapea o revisa en la misma ola; lo que depende de otra tarea va con `-After`.
-4. `-Worktree` solo si dos escritores tocarían lo mismo o el cambio es arriesgado; si no, `-Files` disjuntos en la
-   carpeta del proyecto (más rápido, sin fusionar ramas).
+4. `-Worktree` **obligatorio para codex y dsh en este equipo** (2026-11-30): el sandbox `workspace-write` de
+   Windows recorre el árbol escribible completo, y con los caches del repo (`.cache`, `.turbo`, `node_modules`)
+   codex se cuelga sin producir salida y `opencode` revienta. En un worktree limpio (~29 MB) ambos responden en
+   segundos. El harness ya deja el informe de codex dentro del worktree y lo copia; **nunca** añadas `--add-dir`
+   del root, que reintroduce el árbol gigante. Si dos escritores tocan lo mismo, worktrees separados y el
+   orquestador fusiona.
 
 ## Eficiente: briefs que no queman cupo
 - Di **qué archivos tocar** y pega el fragmento relevante (función, firma, error) o cita `map.md §N`; nunca "explora el
