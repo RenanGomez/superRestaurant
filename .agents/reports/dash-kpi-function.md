@@ -1,0 +1,13 @@
+# dash-kpi-function — Estado: done
+- Migración: `supabase/migrations/20261130000100_branch_operational_dashboard.sql` (`read_branch_operational_dashboard`, `read_branch_kitchen_times`, índice `kds_events_branch_received_idx`; 0 tablas/políticas nuevas; `SECURITY DEFINER`, `search_path=''`, `GRANT EXECUTE` solo `app_api`).
+- Contratos y pruebas: `packages/shared-types/src/dashboard.ts` (+ export `index.ts`), `dashboard.runtime.test.ts` (+ script `package.json`), `supabase/tests/branch_operational_dashboard_invariants.sql`, `apps/api/src/operations/run-branch-day-summary-schema-verification.ts`, `.github/workflows/ci.yml`.
+- Nota RBAC: en `RBAC_ROLE_PERMISSIONS_V1`, los 6 roles con `reports.read` también tienen `catalog.read`; SQL resuelve ambos permisos desde `p_actor_id` (`stockAlerts: null` si falta `catalog.read`, verificado en parser/tests; `kitchen`/`cashier`/sucursal ajena → `denied`; `viewer`/`auditor` → `moneyVisible=false`, importes y `cash` en `null`).
+- Verificación TS/lint/build/test: `shared-types` build+lint+test OK (incl. `dashboard.runtime.test.js`); `api` typecheck+lint+build OK.
+- Verificador rollback PG17 (`verify:branch-day-summary-schema:rollback`):
+  `{"stage":"branch_day_summary_rollback","status":"ok","runId":"4cf83952e0d94cd9ab9951c6b90e3a08","priorMigrationsApplied":56,"baseline":{"securedTables":48,"policies":5,"securityDefinerFunctions":94},"migrated":{"securedTables":48,"policies":5,"securityDefinerFunctions":96},"postcheck":{"securedTables":48,"policies":5,"securityDefinerFunctions":94},"dashboardBaseline":{"securedTables":69,"policies":15,"securityDefinerFunctions":161},"dashboardMigrated":{"securedTables":69,"policies":15,"securityDefinerFunctions":163},"dashboardPostcheck":{"securedTables":69,"policies":15,"securityDefinerFunctions":161}}`
+  `{"stage":"local_cleanup","status":"ok","stopped":true,"runId":"4cf83952e0d94cd9ab9951c6b90e3a08","marker":"LOCAL_BRANCH_DAY_SUMMARY_ONLY"}`
+- Benchmark sintético 5 000 órdenes (4 850 pagos, 10 000 eventos KDS en 3 estaciones, 15 alertas; 20 corridas `app_api`): `p50=72.74 ms`, `p95=84.34 ms`, `max=89.91 ms` (presupuesto p95 < 300 ms cumplido).
+- `EXPLAIN (ANALYZE, BUFFERS) SELECT app_private.read_branch_operational_dashboard(...)`:
+  `Result (cost=0.00..0.26 rows=1 width=32) (actual time=66.642..66.642 rows=1 loops=1) | Buffers: shared hit=23378 | Planning Time: 0.019 ms | Execution Time: 66.654 ms`
+- `EXPLAIN (ANALYZE, BUFFERS)` query cocina 7 días (10 000 eventos):
+  `Merge Left Join (actual time=38.809..41.049 rows=3) | Hash Join pairs + GroupAggregate | Buffers: shared hit=213 | Planning Time: 0.491 ms | Execution Time: 42.013 ms`

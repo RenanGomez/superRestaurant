@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-01 (Ola 9: bloque Hoy en /app, tablero semanal en /app/reports/dashboard y segmentos en /app/customers). Marca cada punto, deja notas y exporta el resultado. Se guarda solo en este navegador. Pase visual automatizado 6/6 en 1366×800 y 390×844 tras corregir el 503 de /app; solo quedan pendientes los casos que requieren clientes con pedidos en el periodo y la prueba humana del operador.",
+  "sub": "Ronda del 2026-11-30 (Ola 9: bloque Hoy en /app, tablero semanal en /app/reports/dashboard y segmentos en /app/customers). Marca cada punto, deja notas y exporta el resultado. Se guarda solo en este navegador. Pase visual automatizado 6/6 en 1366×800 y 390×844 tras corregir el 503 de /app; solo quedan pendientes los casos que requieren clientes con pedidos en el periodo y la prueba humana del operador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -134,7 +134,7 @@
       "p": "Se añadieron `apps/web/e2e/visual/dashboard.spec.ts` (`/app` y `/app/reports/dashboard`, exigiendo «Métricas de hoy» sin rama condicional de error) y `apps/web/e2e/visual/customers-segments.spec.ts` (`/app/customers`), siguiendo `reports-day.spec.ts` con `E2E_VISUAL=1`, `assertVisualUi` y `caret: \"initial\"`."
     },
     {
-      "h": "Capturas en docs/agentic/visual-2026-12-01/",
+      "h": "Capturas en docs/agentic/visual-2026-11-30/",
       "p": "Se generaron las capturas vigentes `dashboard-today-*`, `dashboard-manager-*` y `customers-segments-*` en 1366×800 y 390×844, conservando `dashboard-today-error-*` como evidencia histórica del 503 previo."
     }
   ],

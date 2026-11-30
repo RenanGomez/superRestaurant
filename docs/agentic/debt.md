@@ -11,7 +11,7 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
-### Ola 9, corte 2 y Ola 10 ficha (2026-12-01)
+### Ola 9, corte 2 y Ola 10 ficha (2026-11-30)
 - **P3 — tablero gerencial sin delta** — `dash-range-compare` no se aceptó en el corte: `/app/reports/dashboard`
   muestra dos columnas sin diferencia absoluta ni porcentual. Dueño: API/web. Acción: extender el rango con
   `compare=previous` y `delta` entero + `deltaBasisPoints` calculados en el servidor.
@@ -31,7 +31,7 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
   viewer/auditor la tarjeta de caja se omite a propósito y la prueba fallaría. Dueño: orquestador. Acción:
   parametrizar el número de tarjetas según `moneyVisible` cuando exista la cuenta viewer/auditor de dev.
 
-### Ola 10, corte 1 (2026-12-01)
+### Ola 10, corte 1 (2026-11-30)
 - **P3 — `branchId = null` no está expuesto por el endpoint** — la SQL ya soporta la lista de todo el restaurante
   (solo `owner`/`admin`), pero el endpoint exige `branchId` porque no existe una `authorizeRestaurant` en
   `MembershipAuthorizationService`. Dueño: API. Acción: añadir la autorización de restaurante y abrir el parámetro
@@ -40,7 +40,7 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 ### Ola 9, corte 1 (2026-11-30)
 - **P3 — el endpoint añade una consulta para la fecha local** — `apps/api/src/reports.ts` resuelve «hoy» con una
   llamada aparte a `app_private.read_branch_operational_context` (antes leía `app.restaurants`, lo que daba 503
-  por permisos; corregido el 2026-12-01) porque la función exige `date`. El plan pedía una sola ida; la lectura
+  por permisos; corregido el 2026-11-30) porque la función exige `date`. El plan pedía una sola ida; la lectura
   del dashboard sigue siendo una, pero el request hace dos. Dueño: API. Acción: aceptar `date` ausente en la
   función en una migración posterior y borrar la consulta.
 - **P3 — la rama `stockAlerts: null` no es alcanzable con los roles actuales** — todos los roles con

@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "milestone": "M2/ola-0",
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-11-30",
   "source": "docs/plans/plan-deepseek-fases-3-8.md",
   "notes": "Ola 8 planificada en docs/plans/plan-2026-11-29-ola8-rango-y-formatos.md: corte 1 (periodo: SQL, contrato, endpoints, CSV y pantalla + spike fiscal), corte 2 (XLSX, PDF y filtros) y corte 3 (reembolsos, bloqueado por DECISIONS_PENDING.md). Ola 7 cerrada (#160-#165) con la migración 20261128000100 aplicada a dev.",
   "items": [
