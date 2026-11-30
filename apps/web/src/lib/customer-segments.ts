@@ -1,0 +1,206 @@
+import {
+  CUSTOMER_SEGMENTS_LIMIT_DEFAULT,
+  parseCustomerSegmentsV1,
+  type BranchScope,
+  type CustomerSegmentCodeV1,
+  type CustomerSegmentsV1,
+} from "@super-restaurant/shared-types";
+
+import { channelLabel, formatMinorUnits } from "./branch-order-work-tray";
+import { todayInZone } from "./day-summary";
+
+const DAY_MS = 86_400_000;
+
+export interface CustomerSegmentsDateRange {
+  readonly from: string;
+  readonly to: string;
+}
+
+export const SEGMENT_LABELS: Readonly<Record<CustomerSegmentCodeV1, string>> = Object.freeze({
+  inactive: "Inactivo",
+  new: "Nuevo",
+  recurring: "Recurrente",
+});
+
+const SEGMENT_TOTAL_LABELS: Readonly<Record<CustomerSegmentCodeV1, string>> = Object.freeze({
+  inactive: "Inactivos",
+  new: "Nuevos",
+  recurring: "Recurrentes",
+});
+
+export interface CustomerSegmentTotalView {
+  readonly segment: CustomerSegmentCodeV1;
+  readonly label: string;
+  readonly customers: number;
+}
+
+export interface CustomerSegmentRowView {
+  readonly customerId: string;
+  readonly name: string;
+  readonly segment: string;
+  readonly orders: number;
+  readonly spent: string;
+  readonly average: string;
+  readonly lastPurchase: string;
+  readonly channel: string;
+}
+
+export interface CustomerSegmentsView {
+  readonly empty: boolean;
+  readonly totals: readonly CustomerSegmentTotalView[];
+  readonly rows: readonly CustomerSegmentRowView[];
+}
+
+export type CustomerSegmentsApiFailure = "invalid" | "denied" | "unavailable";
+
+export type CustomerSegmentsRequestResult =
+  | Readonly<{ readonly ok: true; readonly value: CustomerSegmentsV1 }>
+  | Readonly<{ readonly ok: false; readonly error: CustomerSegmentsApiFailure }>;
+
+function addUtcDays(date: string, offset: number): string {
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + offset * DAY_MS).toISOString().slice(0, 10);
+}
+
+/** Inclusive calendar range `[from, to]` in the branch time zone, ending on `today`. */
+export function lastDaysRange(now: Date, timeZone: string, days: number): CustomerSegmentsDateRange {
+  const safeDays = Number.isFinite(days) && days >= 1 ? Math.trunc(days) : 1;
+  const to = todayInZone(now, timeZone);
+  const from = addUtcDays(to, -(safeDays - 1));
+  return Object.freeze({ from, to });
+}
+
+export function segmentsQuery(
+  scope: BranchScope,
+  range: CustomerSegmentsDateRange,
+  segment: CustomerSegmentCodeV1 | null,
+  cursor: string | null,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("restaurantId", scope.restaurantId);
+  params.set("branchId", scope.branchId);
+  params.set("from", range.from);
+  params.set("to", range.to);
+  params.set("limit", String(CUSTOMER_SEGMENTS_LIMIT_DEFAULT));
+  if (segment !== null) params.set("segment", segment);
+  if (cursor !== null && cursor.length > 0) params.set("cursor", cursor);
+  return params;
+}
+
+function formatSegmentDateTime(iso: string, timeZone: string, locale = "es-MX"): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    month: "short",
+    timeZone,
+    year: "numeric",
+  }).format(new Date(iso));
+}
+
+/** Pure formatting: every total, amount, and order comes from the server; never sums or reorders. */
+export function buildSegmentsView(page: CustomerSegmentsV1): CustomerSegmentsView {
+  const totals = page.totalsBySegment.map((entry) => Object.freeze({
+    customers: entry.customers,
+    label: SEGMENT_TOTAL_LABELS[entry.segment],
+    segment: entry.segment,
+  }));
+
+  const rows = page.items.map((item) => Object.freeze({
+    average: item.averageMinor === null ? "—" : formatMinorUnits(item.averageMinor, page.currency),
+    channel: item.dominantChannel === null ? "—" : channelLabel(item.dominantChannel),
+    customerId: item.customerId,
+    lastPurchase: item.lastPurchaseAt === null ? "—" : formatSegmentDateTime(item.lastPurchaseAt, page.timeZone),
+    name: item.displayName,
+    orders: item.ordersCount,
+    segment: SEGMENT_LABELS[item.segment],
+    spent: formatMinorUnits(item.spentMinor, page.currency),
+  }));
+
+  return Object.freeze({
+    empty: rows.length === 0,
+    rows: Object.freeze(rows),
+    totals: Object.freeze(totals),
+  });
+}
+
+function stripPhoneFromRawSegments(raw: unknown): unknown {
+  if (
+    raw === null
+    || typeof raw !== "object"
+    || Array.isArray(raw)
+    || Object.getPrototypeOf(raw) !== Object.prototype
+  ) {
+    return raw;
+  }
+  const record = raw as Record<string, unknown>;
+  if (!Array.isArray(record.items)) return raw;
+  const cleanedItems = record.items.map((entry) => {
+    if (
+      entry === null
+      || typeof entry !== "object"
+      || Array.isArray(entry)
+      || Object.getPrototypeOf(entry) !== Object.prototype
+      || !Object.hasOwn(entry, "phone")
+    ) {
+      return entry;
+    }
+    const copy: Record<string, unknown> = {};
+    for (const key of Object.keys(entry)) {
+      if (key !== "phone") copy[key] = (entry as Record<string, unknown>)[key];
+    }
+    return copy;
+  });
+  return { ...record, items: cleanedItems };
+}
+
+/** Server-only read of `GET /api/v1/customers/segments`. Never exposes `phone` or tokens. */
+export async function readCustomerSegments(
+  token: string,
+  baseUrl: string,
+  scope: BranchScope,
+  query: URLSearchParams,
+): Promise<CustomerSegmentsRequestResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1/customers/segments?${query.toString()}`, {
+      cache: "no-store",
+      headers: { authorization: `Bearer ${token}` },
+      method: "GET",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return Object.freeze({ error: "unavailable", ok: false });
+  }
+
+  if (!response.ok) {
+    const error: CustomerSegmentsApiFailure = response.status === 400
+      ? "invalid"
+      : response.status === 401 || response.status === 403
+        ? "denied"
+        : "unavailable";
+    return Object.freeze({ error, ok: false });
+  }
+
+  try {
+    const raw: unknown = await response.json();
+    const isCursorPage = query.has("cursor") && (query.get("cursor")?.length ?? 0) > 0;
+    const value = parseCustomerSegmentsV1(stripPhoneFromRawSegments(raw), {
+      allowPhone: false,
+      isCursorPage,
+    });
+    const expectedFrom = query.get("from");
+    const expectedTo = query.get("to");
+    if (
+      value === undefined
+      || value.restaurantId !== scope.restaurantId
+      || value.branchId !== scope.branchId
+      || (expectedFrom !== null && value.from !== expectedFrom)
+      || (expectedTo !== null && value.to !== expectedTo)
+    ) {
+      return Object.freeze({ error: "unavailable", ok: false });
+    }
+    return Object.freeze({ ok: true, value });
+  } catch {
+    return Object.freeze({ error: "unavailable", ok: false });
+  }
+}

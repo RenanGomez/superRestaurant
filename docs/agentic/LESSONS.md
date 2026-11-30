@@ -11,6 +11,8 @@ incluyen en `docs/agentic/WORKER_RULES.md` para todos los workers.
 - Ningún worker commitea: el orquestador commitea, publica y fusiona desde el worktree.
 - Si `gh pr create` falla con un error GraphQL transitorio, verifica `gh pr list --head <rama>` y usa el endpoint REST `gh api .../pulls`; no repitas la mutación.
 - codex `0.163.0` en Windows con `--sandbox workspace-write` sobre la **raíz del repo** se cuelga preparando el sandbox (reproducido: `>150 s`; en un worktree limpio o en una subcarpeta, `~300 ms`; `read-only` funciona en la raíz). Lánzalo con `-Worktree` o en solo lectura; no esperes al watchdog de 10 min.
+- dsh puede morir sin informe (`exit 1`, sin diff): no lo reintentes igual; releva la tarea a gemini y anótalo.
+- `page.route` no intercepta el `fetch` de un Server Component (RSC) hacia el API: la evidencia de estados de error se obtiene con el API real caído/lento o se documenta como no probada.
 
 ## Proceso
 

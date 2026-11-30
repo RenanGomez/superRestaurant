@@ -1,6 +1,22 @@
-# Estado del loop
+﻿# Estado del loop
 
-Actualizado: 2026-12-01 (Ola 9 corte 1 y datos de la Ola 10 corte 1 cerrados; pantallas pendientes)
+Actualizado: 2026-12-01 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la Ola 10 pendiente)
+
+- **Ola 9, corte 2 + ficha de segmentos (PR #186):**
+  - `dash-web-today` **DONE**: `/app` deja de redirigir a Mesas y pinta el bloque «Hoy» con el contrato
+    `BranchOperationalDashboardV1`; `—` en nulos, vacío real, error `role="alert"` con reintento y tarjeta
+    omitida sin `reports.read`; tarjeta de sync reutilizada.
+  - `dash-web-manager` **DONE**: `/app/reports/dashboard` con dos columnas (semana en curso lunes–hoy vs anterior
+    −7 días) desde `BranchRangeSummaryV1`; viewer/auditor no ven importes; sin delta.
+  - `crm-profile-web` **DONE**: sección de segmentos en `/app/customers` (filtro en servidor, resumen del
+    periodo, columnas y «Cargar más» por cursor), con `customer-editor.tsx` intacto.
+  - **Bug de `main` corregido:** el dashboard devolvía 503 porque `branchTodaySql` leía `app.restaurants` con
+    `app_api`; ahora usa `app_private.read_branch_operational_context` y calcula `today` en SQL (sin migración).
+  - **Puertas:** web `test`/`lint`/`typecheck`/`build`/`e2e:typecheck` y api `test`/`lint`/`typecheck`/`build`
+    en 0; 10 pruebas nuevas de helpers. Pase visual 6/6 en 1366×800 y 390×844, capturas en
+    `docs/agentic/visual-2026-12-01/` y smoke `smoke-2026-12-01`.
+  - **Desviaciones:** dsh falló sin informe y las pruebas pasaron a gemini; codex no se usó (ejecutor caído,
+    §LESSONS). `dash-range-compare` no se aceptó: el delta queda como deuda.
 
 - **Ola 10, corte 1 (datos; PRs #181, #183 y #184):**
   - `spike-crm-sources` y `adr-017-crm` **DONE (#181)**: el enlace real cliente↔pedido es

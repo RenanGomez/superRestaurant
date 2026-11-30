@@ -1,3 +1,12 @@
+## Ola 9, corte 2 + ficha de segmentos (Ola 10) — 2026-12-01 (gemini; dsh relevado a gemini)
+
+- **Pantallas:** `/app` muestra el bloque «Hoy» (ventas, tickets, ticket promedio, propinas, órdenes abiertas por estado, cancelaciones, caja por sesión, stock con «y N más», cocina 7 días y tarjeta de sync); `—` en nulos, `role="status"`/`role="alert"` y cada tarjeta enlaza a su origen. Sin `reports.read` el bloque se omite con aviso, nunca ceros. `/app/reports/dashboard` compara semana en curso (lunes–hoy) con la anterior (−7 días) en dos columnas; sin delta (`dash-range-compare` no aceptado en este corte → deuda). `/app/customers` gana segmentos con filtro en servidor, resumen del periodo, columnas y «Cargar más» por cursor; viewer/auditor ven nota sin importes.
+- **Bug de `main` corregido:** `branchTodaySql` leía `app.restaurants` con el rol `app_api` (sin `SELECT`) y el endpoint del dashboard devolvía 503 en dev. Ahora resuelve la zona con `app_private.read_branch_operational_context` y calcula `today` en SQL; sin migración. Prueba de `branchToday` actualizada (params y `today: null`).
+- **Pruebas:** 10 unitarias nuevas de helpers (dash-today 3, periodo 2, segmentos 5); `web test/lint/typecheck/build/e2e:typecheck` y `api test/lint/typecheck/build` en 0.
+- **Pase visual:** 6/6 en 1366×800 y 390×844 (`/app`, `/app/reports/dashboard`, `/app/customers`) con consola/red limpias, sin overflow y targets ≥44 px; capturas en `docs/agentic/visual-2026-12-01/` y smoke `smoke-2026-12-01`. Sesión `manager`; Navojoa sin ventas hoy (vacío real verificado) y sin clientes en el periodo (tabla/«Cargar más» pendientes de datos reales).
+- **Deuda nueva:** delta de periodo; `moneyVisible` en el contrato de segmentos; nombre de estación del dashboard (hoy `stationId`); `branchToday` sigue sumando un viaje (contexto + dashboard).
+- **Siguiente:** corte 2 de la Ola 10 (consentimiento); cuenta `viewer`/`auditor` de dev; prueba del operador D1–D7/T1–T4.
+
 ## Ola 10, corte 1 — segmentos de cliente — 2026-12-01 (gemini; codex caído)
 
 - **#183 datos:** `20261201000100_customer_segments.sql` con `list_customer_segments`, contrato `CustomerSegmentsV1`, invariantes y verificador. Umbrales del ADR-017, enlace por `order_fulfillment_snapshots.customer_id`, `100001/3 = 33334`, cursor estable, teléfono solo con `customers.read`. p95 194 ms. **Aplicada a dev** con §19.6 (`dev-migrations-2026-11-30b.md`).

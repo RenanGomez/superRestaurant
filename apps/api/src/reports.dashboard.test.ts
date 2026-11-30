@@ -78,15 +78,19 @@ test("PostgresBranchDaySummary.branchToday and dashboard bind parameters and val
   const adapter = new PostgresBranchDaySummary({
     query: async (sql, parameters) => {
       calls.push({ sql, parameters: [...parameters] });
-      if (sql.includes("as today")) return { rows: [{ today: todayDate }] };
+      if (sql.includes("as today")) return { rows: [{ today: "2026-12-01" }] };
       return { rows: [{ result: rawDashboard() }] };
     },
   });
 
   const today = await adapter.branchToday(actorId, scope);
-  assert.equal(today, todayDate);
-  assert.equal(calls[0]?.parameters[0], restaurantId);
-  assert.equal(calls[0]?.parameters[1], branchId);
+  assert.equal(today, "2026-12-01");
+  assert.match(
+    calls[0]?.sql ?? "",
+    /app_private\.read_branch_operational_context\(\$1::uuid, \$2::uuid, \$3::uuid\) ->> 'timeZone'/u,
+  );
+  assert.ok(!(calls[0]?.sql ?? "").includes("app.restaurants"));
+  assert.deepEqual(calls[0]?.parameters, [actorId, restaurantId, branchId]);
 
   const req: BranchOperationalDashboardRequestV1 = { schemaVersion: 1, scope, date: today };
   const result = await adapter.dashboard(actorId, req);
@@ -98,6 +102,12 @@ test("PostgresBranchDaySummary.branchToday and dashboard bind parameters and val
   await assert.rejects(
     emptyAdapter.branchToday(actorId, scope),
     (error: unknown) => error instanceof ReportsError && error.code === "unavailable",
+  );
+
+  const nullTodayAdapter = new PostgresBranchDaySummary({ query: async () => ({ rows: [{ today: null }] }) });
+  await assert.rejects(
+    nullTodayAdapter.branchToday(actorId, scope),
+    (error: unknown) => error instanceof ReportsError && error.code === "unavailable" && error.message === "REPORTS_UNAVAILABLE",
   );
 });
 
