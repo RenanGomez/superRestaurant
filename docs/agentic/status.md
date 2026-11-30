@@ -1,8 +1,8 @@
-# Estado del loop
+﻿# Estado del loop
 
 Actualizado: 2026-12-01 (Ola 9 corte 2 y ficha de segmentos en PR; corte 2 de la Ola 10 pendiente)
 
-- **Ola 9, corte 2 + ficha de segmentos (rama `harness/ola9-10-web`):**
+- **Ola 9, corte 2 + ficha de segmentos (PR #186):**
   - `dash-web-today` **DONE**: `/app` deja de redirigir a Mesas y pinta el bloque «Hoy» con el contrato
     `BranchOperationalDashboardV1`; `—` en nulos, vacío real, error `role="alert"` con reintento y tarjeta
     omitida sin `reports.read`; tarjeta de sync reutilizada.
