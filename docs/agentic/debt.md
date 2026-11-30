@@ -23,6 +23,13 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - **P3 — tabla de segmentos sin datos reales en el pase visual** — Navojoa no tiene clientes segmentables en el
   periodo; el estado vacío y el filtro sí se probaron, pero no las filas ni «Cargar más». Dueño: orquestador.
   Acción: repetir con una sucursal/rango con pedidos capturados.
+- **P2 — el resumen del periodo no está dentro de la ficha del cliente** — la sección de segmentos vive bajo el
+  directorio (página), no en el detalle del cliente seleccionado, porque `customer-editor.tsx` no se podía
+  refactorizar en este corte (hallazgo P2 de la revisión cruzada). Dueño: web. Acción: exponer el cliente
+  seleccionado desde el editor (prop o URL) y mostrar su resumen por segmento en la ficha.
+- **P3 — la spec visual asume un rol con importes** — `dashboard.spec.ts` espera las seis tarjetas de «Hoy»; con
+  viewer/auditor la tarjeta de caja se omite a propósito y la prueba fallaría. Dueño: orquestador. Acción:
+  parametrizar el número de tarjetas según `moneyVisible` cuando exista la cuenta viewer/auditor de dev.
 
 ### Ola 10, corte 1 (2026-12-01)
 - **P3 — `branchId = null` no está expuesto por el endpoint** — la SQL ya soporta la lista de todo el restaurante
