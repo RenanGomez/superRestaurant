@@ -1,0 +1,155 @@
+{
+  "sub": "Ronda del 2026-12-01 (Ola 9: bloque Hoy en /app, tablero semanal en /app/reports/dashboard y segmentos en /app/customers). Marca cada punto, deja notas y exporta el resultado. Se guarda solo en este navegador. Pase visual automatizado 6/6 en 1366×800 y 390×844 tras corregir el 503 de /app; solo quedan pendientes los casos que requieren clientes con pedidos en el periodo y la prueba humana del operador.",
+  "sections": [
+    {
+      "t": "0. Preparación",
+      "items": [
+        {
+          "id": "prep-servers",
+          "h": "API y web locales activos",
+          "s": [
+            "Stack levantado en API :3000 (`GET /api/v1/health` → 200) y web :8082 (`GET /login` → 200)",
+            "Sesión guardada en `apps/web/playwright/.auth/user.json` con rol `manager` (con importes visibles) en Sucursal Navojoa"
+          ],
+          "e": "Ambas apps responden 200 y las rutas `/app/*` entran autenticadas con Sucursal Navojoa activa.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "1. Bloque Hoy (/app)",
+      "items": [
+        {
+          "id": "today-main",
+          "h": "Bloque «Hoy» en escritorio (1366×800) y móvil (390×844)",
+          "s": [
+            "Ejecutado en Playwright tras corregir el 503 del API: `dashboard-today-desktop.png` y `dashboard-today-mobile.png`",
+            "`h1` «Vittorinos Pizza · Sucursal Navojoa», enlace «Ver tablero» (`min-h-11`), «Salud de sincronización» (0 pendientes) y 6 métricas en «Métricas de hoy» con importes visibles (rol `manager`: Ventas `$0.00`, Tickets `0`, Ticket promedio `—`, Propinas `$0.00`, Cancelaciones `0 órdenes`, Caja esperada `1 turno abierto`)",
+            "Regiones «Órdenes abiertas» (7 activas: Borrador 3, Abierta 3, Parcialmente pagada 1), «Alertas de stock» (sin alertas activas) y «Tiempos de cocina» (últimos 7 días, estación `general`, 0 ítems)"
+          ],
+          "e": "Todas las regiones visibles, enlaces `min-h-11`, sin alertas de error, consola/red limpias, sin desbordamiento horizontal y targets ≥44 px.",
+          "checked": false
+        },
+        {
+          "id": "today-empty",
+          "h": "Estado vacío real de «Hoy» («Aún no hay ventas hoy.»)",
+          "s": [
+            "Comprobado en Sucursal Navojoa el 2026-11-30 (0 pagos y 0 tickets hoy): `/app` muestra el aviso «Aún no hay ventas hoy.» sin fallos ni datos inventados"
+          ],
+          "e": "En un día sin ventas pagadas aparece «Aún no hay ventas hoy.» junto a las métricas reales en `$0.00`/`0`/`—`.",
+          "checked": false
+        },
+        {
+          "id": "today-error-card",
+          "h": "Tarjeta de error de «Hoy» sin ceros falsos (evidencia histórica)",
+          "s": [
+            "Capturada antes del fix con el 503 real en 1366×800 y 390×844 (`dashboard-today-error-desktop.png` y `dashboard-today-error-mobile.png`): `role=\"alert\"` con enlace «Reintentar» (`min-h-11`) y sin métricas en cero",
+            "Tras el fix del API, `dashboard.spec.ts` ya no depende de esa rama condicional y exige «Métricas de hoy» siempre; `/app` es un Server Component (`apps/web/src/app/app/page.tsx`), por lo que `page.route` en Playwright no intercepta la llamada servidor→API"
+          ],
+          "e": "Si el endpoint falla, se muestra `role=\"alert\"` con «Reintentar» sin mostrar ceros falsos; con el API sano no aparece alerta.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "2. Tablero gerencial (/app/reports/dashboard)",
+      "items": [
+        {
+          "id": "manager-weekly",
+          "h": "Comparativa semanal en escritorio (1366×800) y móvil (390×844)",
+          "s": [
+            "Ejecutado en Playwright con rol `manager` (con importes visibles): `dashboard-manager-desktop.png` y `dashboard-manager-mobile.png`",
+            "Semana en curso (`2026-11-30 a 2026-11-30`: `$0.00` / `0` / `—` / `$0.00`) y Semana anterior (`2026-11-23 a 2026-11-23`: `$270.00` / `6` / `$45.00` / `$0.00`)"
+          ],
+          "e": "Dos bloques semanales, 4 métricas por semana, dos enlaces «Ver resumen del día» (`min-h-11`), consola/red limpias, sin desbordamiento horizontal y targets ≥44 px.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "3. Segmentos de clientes (/app/customers)",
+      "items": [
+        {
+          "id": "segments-filter",
+          "h": "Sección de segmentos y filtro en servidor («Nuevos»)",
+          "s": [
+            "Ejecutado en Playwright en 1366×800 y 390×844: `customers-segments-desktop.png` y `customers-segments-mobile.png`",
+            "Contadores visibles (`Nuevos: 0`, `Recurrentes: 0`, `Inactivos: 0`) y clic en «Nuevos» responde sin errores ni alertas"
+          ],
+          "e": "Grupo «Filtrar por segmento» con 4 botones `min-h-11`, `aria-pressed` actualizado, `aria-busy` vuelve a `false`, consola/red/foco/targets limpios.",
+          "checked": false
+        },
+        {
+          "id": "segments-table-cursor",
+          "h": "Tabla con filas reales y botón «Cargar más»",
+          "s": [
+            "Pendiente: en la ventana `2026-11-01 a 2026-11-30` no hay clientes con pedidos en Sucursal Navojoa (estado vacío, sin cursor)"
+          ],
+          "e": "Con suficientes clientes para generar `nextCursor`, la tabla muestra las 6 columnas y «Cargar más» añade filas sin duplicados.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "4. Lo que sigue pendiente",
+      "items": [
+        {
+          "id": "pending-segments-data",
+          "h": "Tabla de segmentos y «Cargar más» con clientes reales",
+          "s": [
+            "Pendiente de datos reales con pedidos asignados a clientes en el periodo consultado en Sucursal Navojoa"
+          ],
+          "e": "Validar columnas Cliente/Segmento/Pedidos/Gasto/Última compra/Canal y paginación por cursor sin duplicados.",
+          "checked": false
+        },
+        {
+          "id": "pending-operator",
+          "h": "Prueba única del operador (D1–D7, T1–T4)",
+          "s": [
+            "Sigue sin registrarse por una persona"
+          ],
+          "e": "Ninguna fila de «Día operable» pasa a DONE sin ella.",
+          "checked": false
+        },
+        {
+          "id": "pending-refunds",
+          "h": "Reembolsos ejecutados (corte 3)",
+          "s": [
+            "Bloqueado por las decisiones de reembolso de Emmanuel"
+          ],
+          "e": "ADR-016 queda como propuesta hasta la decisión.",
+          "checked": false
+        }
+      ]
+    }
+  ],
+  "r2": {},
+  "changes": [
+    {
+      "h": "503 en /app corregido en el API",
+      "p": "`branchTodaySql` en `apps/api/src/reports.ts` devolvía 503 `REPORTS_UNAVAILABLE` porque consultaba `app.restaurants` directo con el rol `app_api`; se corrigió para resolver `timeZone` vía `app_private.read_branch_operational_context` y calcular `today` en SQL, desbloqueando `GET /api/v1/reports/branches/:branchId/dashboard`."
+    },
+    {
+      "h": "Specs visuales de tablero y segmentos (6/6 en desktop y mobile)",
+      "p": "Se añadieron `apps/web/e2e/visual/dashboard.spec.ts` (`/app` y `/app/reports/dashboard`, exigiendo «Métricas de hoy» sin rama condicional de error) y `apps/web/e2e/visual/customers-segments.spec.ts` (`/app/customers`), siguiendo `reports-day.spec.ts` con `E2E_VISUAL=1`, `assertVisualUi` y `caret: \"initial\"`."
+    },
+    {
+      "h": "Capturas en docs/agentic/visual-2026-12-01/",
+      "p": "Se generaron las capturas vigentes `dashboard-today-*`, `dashboard-manager-*` y `customers-segments-*` en 1366×800 y 390×844, conservando `dashboard-today-error-*` como evidencia histórica del 503 previo."
+    }
+  ],
+  "decisions": [
+    {
+      "h": "Exigir «Métricas de hoy» siempre en dashboard.spec.ts",
+      "p": "Eliminada la rama condicional de `role=\"alert\"` tras corregir el 503; la spec falla si aparece una alerta en `/app`. Las capturas `dashboard-today-error-*` se conservan solo como evidencia histórica."
+    },
+    {
+      "h": "Estado de error de «Hoy» y page.route",
+      "p": "`apps/web/src/app/app/page.tsx` consulta el dashboard en servidor (RSC), no desde el navegador. `page.route` en Playwright no intercepta esa petición; la verificación de fallo de red requiere fault-injection en servidor o detener el API (fuera de este pase)."
+    },
+    {
+      "h": "Sin inventar datos de ventas ni de clientes",
+      "p": "Sucursal Navojoa tiene 0 ventas hoy (aviso real «Aún no hay ventas hoy.» verificado) y 0 clientes con pedidos en `2026-11-01` a `2026-11-30`; el filtro «Nuevos» se probó sobre estado vacío y la tabla/«Cargar más» con filas reales queda pendiente."
+    }
+  ]
+}
