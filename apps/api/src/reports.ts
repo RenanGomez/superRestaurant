@@ -21,7 +21,7 @@ import { DATABASE_CLIENT, type DatabaseClientPort } from "./database.js";
 
 const daySummarySql = "select app_private.read_branch_day_summary($1::uuid, $2::jsonb) as result";
 const rangeSummarySql = "select app_private.read_branch_range_summary($1::uuid, $2::jsonb) as result";
-const branchTodaySql = "select (pg_catalog.now() at time zone r.time_zone)::date::text as today from app.restaurants r where r.id = $1 and exists (select 1 from app.branches b where b.id = $2 and b.restaurant_id = r.id)";
+const branchTodaySql = "select (pg_catalog.now() at time zone ctx.tz)::date::text as today from (select app_private.read_branch_operational_context($1::uuid, $2::uuid, $3::uuid) ->> 'timeZone' as tz) as ctx";
 const dashboardSql = "select app_private.read_branch_operational_dashboard($1::uuid, $2::jsonb) as result";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u;
@@ -66,7 +66,7 @@ export class PostgresBranchDaySummary implements BranchDaySummaryPort {
     }
     let rows: readonly unknown[];
     try {
-      rows = (await this.database.query(branchTodaySql, [scope.restaurantId, scope.branchId])).rows;
+      rows = (await this.database.query(branchTodaySql, [actorId, scope.restaurantId, scope.branchId])).rows;
     } catch { throw new ReportsError("unavailable"); }
     if (rows.length !== 1) throw new ReportsError("unavailable");
     const row = rows[0];
