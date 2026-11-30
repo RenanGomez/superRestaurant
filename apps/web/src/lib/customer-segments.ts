@@ -74,13 +74,14 @@ export function segmentsQuery(
   range: CustomerSegmentsDateRange,
   segment: CustomerSegmentCodeV1 | null,
   cursor: string | null,
+  limit: number = CUSTOMER_SEGMENTS_LIMIT_DEFAULT,
 ): URLSearchParams {
   const params = new URLSearchParams();
   params.set("restaurantId", scope.restaurantId);
   params.set("branchId", scope.branchId);
   params.set("from", range.from);
   params.set("to", range.to);
-  params.set("limit", String(CUSTOMER_SEGMENTS_LIMIT_DEFAULT));
+  params.set("limit", String(limit));
   if (segment !== null) params.set("segment", segment);
   if (cursor !== null && cursor.length > 0) params.set("cursor", cursor);
   return params;
@@ -120,6 +121,31 @@ export function buildSegmentsView(page: CustomerSegmentsV1): CustomerSegmentsVie
     empty: rows.length === 0,
     rows: Object.freeze(rows),
     totals: Object.freeze(totals),
+  });
+}
+
+export interface CustomerSegmentSummaryView {
+  readonly moneyVisible: boolean;
+  readonly segment: string;
+  readonly orders: number;
+  readonly spent: string;
+  readonly lastPurchase: string;
+}
+
+/** Pure lookup+formatting for one customer row; never sums or recomputes money. */
+export function findCustomerSegmentSummary(
+  page: CustomerSegmentsV1,
+  customerId: string,
+): CustomerSegmentSummaryView | undefined {
+  const item = page.items.find((entry) => entry.customerId === customerId);
+  if (item === undefined) return undefined;
+  const moneyVisible = page.moneyVisible !== false;
+  return Object.freeze({
+    lastPurchase: item.lastPurchaseAt === null ? "—" : formatSegmentDateTime(item.lastPurchaseAt, page.timeZone),
+    moneyVisible,
+    orders: item.ordersCount,
+    segment: SEGMENT_LABELS[item.segment],
+    spent: moneyVisible && item.spentMinor !== null ? formatMinorUnits(item.spentMinor, page.currency) : "—",
   });
 }
 

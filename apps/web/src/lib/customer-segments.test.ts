@@ -10,6 +10,7 @@ import {
 import {
   SEGMENT_LABELS,
   buildSegmentsView,
+  findCustomerSegmentSummary,
   lastDaysRange,
   readCustomerSegments,
   segmentsQuery,
@@ -170,6 +171,9 @@ test("segmentsQuery builds params with and without segment and cursor", () => {
   const filtered = segmentsQuery(SCOPE, range, "recurring", "cur_next_42");
   assert.equal(filtered.get("segment"), "recurring");
   assert.equal(filtered.get("cursor"), "cur_next_42");
+
+  const limited = segmentsQuery(SCOPE, range, null, null, 200);
+  assert.equal(limited.get("limit"), "200");
 });
 
 test("lastDaysRange includes today and respects the branch time zone", () => {
@@ -245,4 +249,25 @@ test("buildSegmentsView displays hidden amounts as dashes", () => {
   const page = makePage();
   const view = buildSegmentsView(makePage({ moneyVisible: false, items: page.items.map((item) => ({ ...item, spentMinor: null, averageMinor: null })) }));
   assert.ok(view.rows.every((row) => row.spent === "—" && row.average === "—"));
+});
+
+test("findCustomerSegmentSummary formats only the selected customer's row", () => {
+  const summary = findCustomerSegmentSummary(makePage(), CUST_1);
+  assert.equal(summary?.segment, "Recurrente");
+  assert.equal(summary?.orders, 4);
+  assert.equal(summary?.spent, "$1,000.00");
+  assert.equal(summary?.moneyVisible, true);
+  assert.notEqual(summary?.lastPurchase, "—");
+  assert.equal(findCustomerSegmentSummary(makePage(), "99999999-9999-4999-8999-999999999999"), undefined);
+});
+
+test("findCustomerSegmentSummary hides money when the role cannot see amounts", () => {
+  const page = makePage();
+  const hidden = findCustomerSegmentSummary(
+    makePage({ moneyVisible: false, items: page.items.map((item) => ({ ...item, spentMinor: null, averageMinor: null })) }),
+    CUST_1,
+  );
+  assert.equal(hidden?.spent, "—");
+  assert.equal(hidden?.moneyVisible, false);
+  assert.equal(hidden?.segment, "Recurrente");
 });

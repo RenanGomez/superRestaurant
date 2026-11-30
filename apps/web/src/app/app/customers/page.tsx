@@ -36,10 +36,11 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
   const canOperate = rolesGrantPermission(membership.roles, "customers.update");
   const canReadSegments = rolesGrantPermission(membership.roles, "reports.read");
 
+  let timeZone: string | undefined;
   let segmentsSection: ReactNode = null;
   if (canReadSegments) {
     const env = getServerEnv();
-    const timeZone = await readBranchTimeZone(session.access_token, env.apiBaseUrl, scope);
+    timeZone = await readBranchTimeZone(session.access_token, env.apiBaseUrl, scope);
     if (timeZone === undefined) {
       segmentsSection = <section aria-label="Segmentos de clientes" className="rounded-xl border border-border bg-surface p-5">
         <p role="alert" className="text-sm text-text-muted">No se pudo obtener la zona horaria de la sucursal para cargar los segmentos de clientes.</p>
@@ -70,7 +71,7 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
         <p className="mt-1 break-words text-sm text-text-muted">Sucursal: {membership.branchName} · Conexión requerida</p></div>
       <Link href="/app?change=1" className="rounded-lg border border-border px-3 py-3 text-sm focus-visible:outline-2">Cambiar sucursal</Link>
     </header>
-    {canOperate ? <CustomerEditor key={`${scope.restaurantId}/${scope.branchId}`} scope={scope} branchName={membership.branchName} action={customerDirectoryAction} historyAction={customerHistoryAction} openCapturesAction={customerOpenCapturesAction} initialCustomerId={initialCustomerId} />
+    {canOperate ? <CustomerEditor key={`${scope.restaurantId}/${scope.branchId}`} scope={scope} branchName={membership.branchName} action={customerDirectoryAction} historyAction={customerHistoryAction} openCapturesAction={customerOpenCapturesAction} initialCustomerId={initialCustomerId} timeZone={timeZone} />
       : <p role="alert" className="rounded-xl border border-border bg-surface p-5">Tu rol no permite consultar ni modificar clientes. Solicita acceso al responsable de la sucursal.</p>}
     {segmentsSection}
   </div>;
