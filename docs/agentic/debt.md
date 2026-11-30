@@ -11,6 +11,19 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
+### Ola 9, corte 2 y Ola 10 ficha (2026-12-01)
+- **P3 — tablero gerencial sin delta** — `dash-range-compare` no se aceptó en el corte: `/app/reports/dashboard`
+  muestra dos columnas sin diferencia absoluta ni porcentual. Dueño: API/web. Acción: extender el rango con
+  `compare=previous` y `delta` entero + `deltaBasisPoints` calculados en el servidor.
+- **P3 — el contrato de segmentos no expone `moneyVisible`** — `GET /customers/segments` devuelve `spentMinor` a
+  viewer/auditor; la web oculta la sección por rol, pero el dato viaja. Dueño: API. Acción: añadir `moneyVisible`
+  y `null` en importes, como el dashboard.
+- **P3 — estación de cocina sin nombre** — el dashboard solo trae `stationId`; la tabla muestra el identificador.
+  Dueño: API/SQL. Acción: añadir el nombre de estación al contrato cuando exista catálogo de estaciones.
+- **P3 — tabla de segmentos sin datos reales en el pase visual** — Navojoa no tiene clientes segmentables en el
+  periodo; el estado vacío y el filtro sí se probaron, pero no las filas ni «Cargar más». Dueño: orquestador.
+  Acción: repetir con una sucursal/rango con pedidos capturados.
+
 ### Ola 10, corte 1 (2026-12-01)
 - **P3 — `branchId = null` no está expuesto por el endpoint** — la SQL ya soporta la lista de todo el restaurante
   (solo `owner`/`admin`), pero el endpoint exige `branchId` porque no existe una `authorizeRestaurant` en
@@ -18,9 +31,10 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
   con su prueba de aislamiento.
 
 ### Ola 9, corte 1 (2026-11-30)
-- **P3 — el endpoint añade una consulta para la fecha local** — `apps/api/src/reports.ts` resuelve «hoy» con un
-  `select` aparte porque la función exige `date`. El plan pedía una sola ida; la lectura del dashboard sigue
-  siendo una, pero el request hace dos. Dueño: API. Acción: si el coste importa, aceptar `date` ausente en la
+- **P3 — el endpoint añade una consulta para la fecha local** — `apps/api/src/reports.ts` resuelve «hoy» con una
+  llamada aparte a `app_private.read_branch_operational_context` (antes leía `app.restaurants`, lo que daba 503
+  por permisos; corregido el 2026-12-01) porque la función exige `date`. El plan pedía una sola ida; la lectura
+  del dashboard sigue siendo una, pero el request hace dos. Dueño: API. Acción: aceptar `date` ausente en la
   función en una migración posterior y borrar la consulta.
 - **P3 — la rama `stockAlerts: null` no es alcanzable con los roles actuales** — todos los roles con
   `reports.read` tienen también `catalog.read`, así que la rama defensiva de la SQL solo se ejerce en el
