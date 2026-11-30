@@ -2,8 +2,10 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
 import Link from "next/link";
+import { CUSTOMER_SEGMENTS_MAX_DAYS } from "@super-restaurant/shared-types";
 import type { BranchScope, CaptureWorkTrayResultV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1, CustomerDirectorySearchResultV1, CustomerRecentOrderListV1, CustomerPhoneInputV1, CustomerAddressFieldsV1, CustomerSearchModeV1, SettlementSearchBranchV1, SettlementSummaryV1 } from "@super-restaurant/shared-types";
 import { Field } from "../../../components/field-hint";
+import { lastDaysRange } from "../../../lib/customer-segments";
 import { getCustomerAutocompleteRequest, getCustomerDirectorySuggestions, getCustomerPhoneRemoval, insertCustomerDirectorySuggestion, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerDirectorySuggestion, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { captureFulfillmentChannelLabel, captureSourceChannelLabel, countOrderArticles, formatCaptureUpdatedAt } from "../../../lib/customer-order-history";
@@ -12,6 +14,7 @@ import { matchDeliveryAddress } from "../delivery-match-action";
 import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
 import { setUnsavedChanges } from "../../../lib/unsaved-changes";
+import { CustomerSegmentSummary } from "./customer-segment-summary";
 
 export type CustomerAction = "search" | "detail" | "profile" | "address" | "validate";
 export type CustomerActionResult = CustomerRequestResult<CustomerDirectorySearchResultV1 | CustomerDirectoryDetailV1> & { readonly command?: unknown };
@@ -23,6 +26,8 @@ export interface CustomerEditorProps {
   readonly openCapturesAction: (input: unknown) => Promise<{ ok: true; value: CaptureWorkTrayResultV1 } | { ok: false }>;
   /** Customer opened from a capture or directory deep link. */
   readonly initialCustomerId?: string | undefined;
+  /** Branch time zone when the role may read segments; enables the per-customer period summary. */
+  readonly timeZone?: string | undefined;
 }
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 const buttonClass = uiButton();
@@ -45,7 +50,7 @@ function searchTarget(command: unknown): CustomerAutocompleteRequest | undefined
   return { mode, query: query.trim() };
 }
 
-export function CustomerEditor({ scope, branchName, action, historyAction, openCapturesAction, initialCustomerId }: CustomerEditorProps): ReactNode {
+export function CustomerEditor({ scope, branchName, action, historyAction, openCapturesAction, initialCustomerId, timeZone }: CustomerEditorProps): ReactNode {
   const [busy, setBusy] = useState(false);
   const [busyOperation, setBusyOperation] = useState<CustomerAction>();
   const [validatingAddressId, setValidatingAddressId] = useState<string>();
@@ -81,6 +86,10 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
   const customerOptions = suggestionResult?.candidates ?? [];
   const optionCount = suggestions.length + customerOptions.length;
   const locked = busy || pending !== undefined || error === "denied";
+  const segmentsRange = useMemo(
+    () => timeZone === undefined ? undefined : lastDaysRange(new Date(), timeZone, CUSTOMER_SEGMENTS_MAX_DAYS),
+    [timeZone],
+  );
 
   useEffect(() => {
     autocompleteSequence.current += 1;
@@ -279,6 +288,7 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
       {!addingAddress && <button type="button" className={`${buttonClass} mt-4`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
     </section>}
     {detail !== undefined && <CustomerHistory key={detail.customer.customerId} customerId={detail.customer.customerId} scope={scope} action={historyAction} />}
+    {detail !== undefined && timeZone !== undefined && segmentsRange !== undefined && <CustomerSegmentSummary key={`segments/${detail.customer.customerId}`} customerId={detail.customer.customerId} scope={scope} from={segmentsRange.from} to={segmentsRange.to} timeZone={timeZone} />}
     {detail !== undefined && <CustomerOpenCaptures key={`captures/${detail.customer.customerId}`} customerId={detail.customer.customerId} scope={scope} action={openCapturesAction} />}
     </div></div>
   </div>;

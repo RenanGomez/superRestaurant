@@ -5,6 +5,7 @@ import {
   CUSTOMER_SEGMENTS_SCHEMA_VERSION,
   parseBranchScope,
   parseCustomerSegmentsRequestV1,
+  rolesGrantPermission,
   type BranchScope,
   type CustomerSegmentCodeV1,
   type CustomerSegmentsV1,
@@ -16,8 +17,7 @@ import { readCustomerSegments, segmentsQuery } from "../../../lib/customer-segme
 import { BRANCH_PREFERENCE_COOKIE, findMembership, listMemberships, parseBranchPreference } from "../../../lib/memberships";
 import { createServerSupabaseClient } from "../../../lib/supabase-server";
 
-const SEGMENTS_AMOUNT_ROLES = new Set(["owner", "admin", "manager", "supervisor"]);
-const ALLOWED_INPUT_KEYS = new Set(["scope", "from", "to", "segment", "cursor"]);
+const ALLOWED_INPUT_KEYS = new Set(["scope", "from", "to", "segment", "cursor", "limit"]);
 
 export interface LoadCustomerSegmentsInput {
   readonly scope: BranchScope;
@@ -25,6 +25,7 @@ export interface LoadCustomerSegmentsInput {
   readonly to: string;
   readonly segment: CustomerSegmentCodeV1 | null;
   readonly cursor: string | null;
+  readonly limit?: number;
 }
 
 export type LoadCustomerSegmentsResult =
@@ -37,6 +38,7 @@ function parseActionInput(input: unknown): {
   readonly to: string;
   readonly segment: CustomerSegmentCodeV1 | null;
   readonly cursor: string | null;
+  readonly limit: number | undefined;
 } | undefined {
   if (
     input === null
@@ -56,6 +58,7 @@ function parseActionInput(input: unknown): {
     branchId: scope.branchId,
     cursor: record.cursor ?? null,
     from: record.from,
+    limit: record.limit ?? null,
     restaurantId: scope.restaurantId,
     schemaVersion: CUSTOMER_SEGMENTS_SCHEMA_VERSION,
     segment: record.segment ?? null,
@@ -66,6 +69,7 @@ function parseActionInput(input: unknown): {
   return {
     cursor: parsed.cursor ?? null,
     from: parsed.from,
+    limit: parsed.limit,
     scope,
     segment: parsed.segment ?? null,
     to: parsed.to,
@@ -94,7 +98,7 @@ export async function loadCustomerSegmentsAction(input: unknown): Promise<LoadCu
   const membership = memberships === undefined ? undefined : findMembership(memberships.memberships, cookieScope);
   if (
     membership === undefined
-    || !membership.roles.some((role) => SEGMENTS_AMOUNT_ROLES.has(role))
+    || !rolesGrantPermission(membership.roles, "reports.read")
     || await authorizeBranch(session.access_token, env.apiBaseUrl, cookieScope) === undefined
   ) {
     return { ok: false };
@@ -105,6 +109,7 @@ export async function loadCustomerSegmentsAction(input: unknown): Promise<LoadCu
     { from: validated.from, to: validated.to },
     validated.segment,
     validated.cursor,
+    validated.limit,
   );
   const result = await readCustomerSegments(session.access_token, env.apiBaseUrl, cookieScope, query);
   return result.ok ? { ok: true, value: result.value } : { ok: false };
