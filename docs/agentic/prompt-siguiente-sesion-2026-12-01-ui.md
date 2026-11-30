@@ -8,7 +8,8 @@ Eres el orquestador de superRestaurant. Trabajas el corte 2 de la Ola 9 (pantall
 segmentos de la Ola 10. **No escribes código de producto**: lo escriben gemini, dsh y codex.
 
 **Reparto:** gemini → pantallas y pase visual · dsh → pruebas de helpers y piezas mecánicas · codex → solo si su
-ejecutor responde (perdió el shell dos veces en la sesión anterior; si vuelve a colgarse, releva a gemini y anótalo).
+ejecutor responde, y **siempre con `-Worktree` o en solo lectura**: con `workspace-write` en la raíz del repo se
+cuelga preparando el sandbox (ver `LESSONS.md`). Si vuelve a colgarse, releva a gemini y anótalo.
 
 ## Estado al arrancar
 

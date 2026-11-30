@@ -36,7 +36,8 @@ Actualizado: 2026-12-01 (Ola 9 corte 1 y datos de la Ola 10 corte 1 cerrados; pa
     cliente↔pedido es `order_fulfillment_snapshots.customer_id` (nullable) con `orders` pagadas y `payments`
     capturados; el residual de 1..N−1 pedidos con historial queda fuera de los tres segmentos (P-1 del ADR).
   - **Desviaciones:** codex perdió el ejecutor otra vez y no escribió código en esta ola; dsh se cayó dos
-    veces dejando el diff completo. Gemini sostuvo las tareas de datos y API.
+    veces dejando el diff completo. Gemini sostuvo las tareas de datos y API. Diagnóstico: codex 0.163.0 cuelga
+    con `workspace-write` en la raíz del repo (funciona en worktree limpio o en solo lectura); ver `LESSONS.md`.
 
 - **Ola 8, corte 2 (PR #178 el API; la web en su PR):**
   - `rep-export-xlsx` **DONE**: `GET /reports/branch-range/export?format=xlsx` genera un libro real con
