@@ -5,6 +5,7 @@ import {
   parseBranchScope,
   parseCustomerSegmentsV1,
   rolesGrantPermission,
+  rolesSeeCustomerSegmentMoney,
   type CustomerSegmentsV1,
 } from "@super-restaurant/shared-types";
 
@@ -107,10 +108,12 @@ export class CustomerSegmentsService {
 
     let actorId: string;
     let allowPhone: boolean;
+    let moneyVisible: boolean;
     try {
       const authorized = await this.authorization.authorizeBranch(principal, scope, "reports.read");
       actorId = authorized.principal.actorId;
       allowPhone = rolesGrantPermission(authorized.roles, "customers.read");
+      moneyVisible = rolesSeeCustomerSegmentMoney(authorized.roles);
     } catch {
       throw new CustomerSegmentsError("authorization");
     }
@@ -149,8 +152,17 @@ export class CustomerSegmentsService {
       throw new CustomerSegmentsError("unavailable");
     }
 
-    const parsed = parseCustomerSegmentsV1(raw, {
+    // Validate the SQL response before redaction so malformed fields cannot be hidden.
+    const validated = parseCustomerSegmentsV1(raw, { allowPhone, moneyVisible: true, isCursorPage: typeof query.cursor === "string" && query.cursor.length > 0 });
+    if (validated === undefined) throw new CustomerSegmentsError("unavailable");
+    const response = moneyVisible ? validated : {
+      ...validated,
+      moneyVisible: false,
+      items: validated.items.map((item) => ({ ...item, spentMinor: null, averageMinor: null })),
+    };
+    const parsed = parseCustomerSegmentsV1(response, {
       allowPhone,
+      moneyVisible,
       isCursorPage: typeof query.cursor === "string" && query.cursor.length > 0,
     });
     if (

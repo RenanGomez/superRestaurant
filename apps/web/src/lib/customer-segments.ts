@@ -113,7 +113,7 @@ export function buildSegmentsView(page: CustomerSegmentsV1): CustomerSegmentsVie
     name: item.displayName,
     orders: item.ordersCount,
     segment: SEGMENT_LABELS[item.segment],
-    spent: formatMinorUnits(item.spentMinor, page.currency),
+    spent: item.spentMinor === null ? "—" : formatMinorUnits(item.spentMinor, page.currency),
   }));
 
   return Object.freeze({

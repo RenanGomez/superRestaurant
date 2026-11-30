@@ -10,6 +10,7 @@ import {
   CUSTOMER_SEGMENT_CODES,
   parseCustomerSegmentsRequestV1,
   parseCustomerSegmentsV1,
+  rolesSeeCustomerSegmentMoney,
 } from "./index.js";
 
 function expect(condition: boolean, message: string): void {
@@ -261,3 +262,12 @@ expect(
   }) === undefined,
   "rejects 367-day period",
 );
+
+expect(parsed?.moneyVisible === true, "legacy response defaults to visible");
+const hiddenResponse = { ...validResponse, moneyVisible: false, items: validResponse.items.map((item) => ({ ...item, spentMinor: null, averageMinor: null })) };
+expect(parseCustomerSegmentsV1(hiddenResponse, { moneyVisible: false })?.moneyVisible === false, "hidden response parses");
+expect(parseCustomerSegmentsV1({ ...validResponse, moneyVisible: false }) === undefined, "hidden amounts rejected");
+expect(parseCustomerSegmentsV1({ ...hiddenResponse, moneyVisible: true }) === undefined, "visible null amounts rejected");
+expect(parseCustomerSegmentsV1(validResponse, { moneyVisible: false }) === undefined, "expectation enforced");
+expect(!rolesSeeCustomerSegmentMoney(["viewer", "auditor"]) && rolesSeeCustomerSegmentMoney(["manager"]), "roles restrict money");
+expect(!rolesSeeCustomerSegmentMoney(null) && !rolesSeeCustomerSegmentMoney(new Proxy([], { get() { throw new Error("hostile"); } })), "hostile roles fail closed");
