@@ -15,21 +15,25 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - **P3 — tablero gerencial sin delta** — `dash-range-compare` no se aceptó en el corte: `/app/reports/dashboard`
   muestra dos columnas sin diferencia absoluta ni porcentual. Dueño: API/web. Acción: extender el rango con
   `compare=previous` y `delta` entero + `deltaBasisPoints` calculados en el servidor.
-- **P3 — el contrato de segmentos no expone `moneyVisible`** — `GET /customers/segments` devuelve `spentMinor` a
-  viewer/auditor; la web oculta la sección por rol, pero el dato viaja. Dueño: API. Acción: añadir `moneyVisible`
-  y `null` en importes, como el dashboard.
+- **P2 — la función SQL de segmentos sigue devolviendo importes a viewer/auditor** — el API ya los redacta
+  (#189) y el cliente nunca los recibe, pero la ocultación depende de un solo punto y `supabase/tests/
+  customer_segments_invariants.sql` solo vigila `phone`. Dueño: API/SQL. Acción: cuando se toque la función,
+  añadir `v_money_visible` en SQL (como el dashboard) e invariantes de dinero por rol. Requiere migración.
+- **P3 — el primer parse asume `moneyVisible: true`** — `apps/api/src/customer-segments.ts` valida el crudo
+  esperando importes; si una migración futura los redactara en SQL, el viewer recibiría 503 en vez de la página.
+  Dueño: API. Acción: resolver la expectativa desde el propio registro en vez de fijarla.
+- **P3 — `CUSTOMER_SEGMENTS_MONEY_ROLES` duplica los roles del SQL** (`packages/shared-types/src/
+  customer-segments.ts` frente a `20261201000100_customer_segments.sql`). Dueño: shared-types/SQL. Acción:
+  convertirla en permiso de la matriz (`reports.money.read`) cuando se revise el RBAC, o probar la paridad.
 - **P3 — estación de cocina sin nombre** — el dashboard solo trae `stationId`; la tabla muestra el identificador.
   Dueño: API/SQL. Acción: añadir el nombre de estación al contrato cuando exista catálogo de estaciones.
-- **P3 — tabla de segmentos sin datos reales en el pase visual** — Navojoa no tiene clientes segmentables en el
-  periodo; el estado vacío y el filtro sí se probaron, pero no las filas ni «Cargar más». Dueño: orquestador.
-  Acción: repetir con una sucursal/rango con pedidos capturados.
-- **P2 — el resumen del periodo no está dentro de la ficha del cliente** — la sección de segmentos vive bajo el
-  directorio (página), no en el detalle del cliente seleccionado, porque `customer-editor.tsx` no se podía
-  refactorizar en este corte (hallazgo P2 de la revisión cruzada). Dueño: web. Acción: exponer el cliente
-  seleccionado desde el editor (prop o URL) y mostrar su resumen por segmento en la ficha.
-- **P3 — la spec visual asume un rol con importes** — `dashboard.spec.ts` espera las seis tarjetas de «Hoy»; con
-  viewer/auditor la tarjeta de caja se omite a propósito y la prueba fallaría. Dueño: orquestador. Acción:
-  parametrizar el número de tarjetas según `moneyVisible` cuando exista la cuenta viewer/auditor de dev.
+- **P2 — la sucursal de dev no tiene clientes** — la ficha de segmentos, el resumen del cliente (#192) y la
+  tabla con filas/«Cargar más» no se pudieron ver en navegador: la búsqueda del directorio devuelve cero
+  clientes en Navojoa. Dueño: Emmanuel/orquestador. Acción: sembrar clientes con pedidos capturados en una
+  sucursal de prueba (requiere acceso de escritura a dev, que hoy no se tiene).
+- **P3 — la variante visual de solo lectura no es ejecutable** — `E2E_READONLY_AUTH` necesita una cuenta
+  viewer/auditor autenticable; el fixture vive en un clúster desechable sin contraseña y la cuenta de dev
+  requiere autorización de Emmanuel. Dueño: orquestador. Acción: stack local completo o cuenta de dev.
 
 ### Ola 10, corte 1 (2026-11-30)
 - **P3 — `branchId = null` no está expuesto por el endpoint** — la SQL ya soporta la lista de todo el restaurante
