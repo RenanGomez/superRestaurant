@@ -104,17 +104,8 @@ export function buildTodayView(dashboard: BranchOperationalDashboardV1): TodayVi
 
   const cancellationsNote = `${plural(today.cancellations.captures, "captura cerrada", "capturas cerradas")} · Devoluciones pendientes: ${money(today.cancellations.refundPendingMinor)}`;
 
-  let cashMetric: TodayMetricCard;
-  if (cash === null) {
-    cashMetric = Object.freeze({
-      detail: "Importe oculto para tu rol",
-      href: "/app/caja",
-      key: "cash",
-      label: "Caja esperada",
-      registers: Object.freeze([]),
-      value: "—",
-    });
-  } else {
+  let cashMetric: TodayMetricCard | null = null;
+  if (cash !== null) {
     const registers = Object.freeze(
       cash.registers.map((register, index) =>
         Object.freeze({
@@ -188,7 +179,7 @@ export function buildTodayView(dashboard: BranchOperationalDashboardV1): TodayVi
       label: "Cancelaciones",
       value: plural(today.cancellations.orders, "orden", "órdenes"),
     }),
-    cashMetric,
+    ...(cashMetric === null ? [] : [cashMetric]),
   ]);
 
   const openOrdersView: TodayOpenOrdersView = Object.freeze({

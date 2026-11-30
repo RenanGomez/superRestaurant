@@ -164,15 +164,14 @@ test("moneyVisible=false renders all monetary amounts as — and omits cash bala
   assert.equal(view.moneyVisible, false);
   assert.equal(view.stock, null);
 
-  for (const key of ["sales", "average", "tips", "cash"] as const) {
+  for (const key of ["sales", "average", "tips"] as const) {
     const card = view.metrics.find((entry) => entry.key === key);
     assert.ok(card !== undefined);
     assert.equal(card.value, "—");
     assert.equal(card.detail, "Importe oculto para tu rol");
     assert.doesNotMatch(card.value, /0/u);
   }
-  const cashCard = view.metrics.find((entry) => entry.key === "cash");
-  assert.deepEqual(cashCard?.registers, []);
+  assert.equal(view.metrics.find((entry) => entry.key === "cash"), undefined);
   assert.equal(
     view.metrics.find((entry) => entry.key === "cancellations")?.detail,
     "1 captura cerrada · Devoluciones pendientes: —",
