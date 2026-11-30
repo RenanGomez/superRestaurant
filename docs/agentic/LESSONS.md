@@ -10,6 +10,7 @@ incluyen en `docs/agentic/WORKER_RULES.md` para todos los workers.
 - dsh agota el turno si encadena demasiadas puertas: una sola cadena de verificación al final, y el informe se emite aunque quede algo `NO VERIFICADO`.
 - Ningún worker commitea: el orquestador commitea, publica y fusiona desde el worktree.
 - Si `gh pr create` falla con un error GraphQL transitorio, verifica `gh pr list --head <rama>` y usa el endpoint REST `gh api .../pulls`; no repitas la mutación.
+- codex `0.163.0` en Windows con `--sandbox workspace-write` sobre la **raíz del repo** se cuelga preparando el sandbox (reproducido: `>150 s`; en un worktree limpio o en una subcarpeta, `~300 ms`; `read-only` funciona en la raíz). Lánzalo con `-Worktree` o en solo lectura; no esperes al watchdog de 10 min.
 
 ## Proceso
 
