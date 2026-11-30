@@ -12,6 +12,7 @@ export const HTTP_TEST_ACTORS = Object.freeze({
   courier: { restaurant: "A", role: "courier" },
   courier_other: { restaurant: "A", role: "courier" },
   viewer: { restaurant: "A", role: "viewer" },
+  auditor: { restaurant: "A", role: "auditor" },
   other_restaurant_manager: { restaurant: "B", role: "manager" },
 } as const);
 

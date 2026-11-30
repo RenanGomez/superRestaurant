@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { assertBranchState, expectAuthenticated, expectFinalRoute } from "../helpers.ts";
 import { assertVisualUi, trackVisualUi } from "./assert-ui.ts";
@@ -27,18 +27,28 @@ const VIEWPORTS: Readonly<Record<string, ProjectViewport>> = {
   mobile: { width: 390, height: 844 },
 };
 
+// `E2E_MONEY_VISIBLE` describe lo que la sesión guardada puede ver: `true` para manager/rol con importes,
+// `false` para un rol de solo lectura (viewer/auditor). Cualquier otro valor es un error de configuración.
+const MONEY_VISIBLE_ENV = process.env.E2E_MONEY_VISIBLE ?? "true";
+const moneyVisible = MONEY_VISIBLE_ENV === "true" || MONEY_VISIBLE_ENV === "false"
+  ? MONEY_VISIBLE_ENV === "true"
+  : undefined;
+
 const TODAY_METRICS = ["Ventas", "Tickets", "Ticket promedio", "Propinas", "Cancelaciones", "Caja esperada"] as const;
+const READONLY_TODAY_METRICS = ["Ventas", "Tickets", "Ticket promedio", "Propinas", "Cancelaciones"] as const;
+const RESTRICTED_MONEY_METRICS = ["Ventas", "Ticket promedio", "Propinas"] as const;
 const OPEN_ORDER_STATUSES = ["Borrador", "Abierta", "Parcialmente pagada"] as const;
 const WEEKLY_METRICS = ["Ventas", "Órdenes pagadas", "Ticket promedio", "Propinas"] as const;
 
-test("inicio /app: bloque Hoy, métricas, órdenes abiertas, cocina y salud de sincronización", async ({ page }) => {
-  const project = test.info().project.name;
-  const viewport = VIEWPORTS[project];
-  test.skip(viewport === undefined, `el proyecto ${project} no mide esta pantalla`);
-  if (viewport === undefined) return;
-  await page.setViewportSize(viewport);
-  trackVisualUi(page);
+const MONEY_TEXT = /\$\s?\d/u;
 
+interface TodayBlockOptions {
+  readonly moneyVisible: boolean;
+}
+
+// Bloque «Hoy» de `/app`, compartido por la pasada de manager y la de solo lectura. En modo restringido
+// la lista de tarjetas pierde «Caja esperada» y cada tarjeta de importe muestra el aviso de rol.
+async function assertTodayBlock(page: Page, options: TodayBlockOptions): Promise<void> {
   await page.goto("/app");
   expectAuthenticated(page, "/app");
   expectFinalRoute(page, "/app");
@@ -56,13 +66,22 @@ test("inicio /app: bloque Hoy, métricas, órdenes abiertas, cocina y salud de s
 
   const metrics = page.getByRole("region", { name: "Métricas de hoy", exact: true });
   await expect(metrics).toBeVisible();
-  for (const label of TODAY_METRICS) {
+  const expectedMetrics = options.moneyVisible ? TODAY_METRICS : READONLY_TODAY_METRICS;
+  for (const label of expectedMetrics) {
     await expect(metrics.getByText(label, { exact: true })).toBeVisible();
   }
   const metricLinks = metrics.getByRole("link");
-  expect(await metricLinks.count()).toBe(TODAY_METRICS.length);
-  for (let i = 0; i < TODAY_METRICS.length; i += 1) {
+  expect(await metricLinks.count()).toBe(expectedMetrics.length);
+  for (let i = 0; i < expectedMetrics.length; i += 1) {
     await expect(metricLinks.nth(i)).toHaveClass(/\bmin-h-11\b/u);
+  }
+  if (!options.moneyVisible) {
+    for (const label of RESTRICTED_MONEY_METRICS) {
+      const card = metricLinks.filter({ hasText: label });
+      // «Ticket promedio» sin órdenes pagadas cae en su estado vacío y no es una tarjeta de importe.
+      if (await card.getByText("Sin órdenes pagadas", { exact: true }).count() > 0) continue;
+      await expect(card.getByText("Importe oculto para tu rol", { exact: true })).toBeVisible();
+    }
   }
 
   const openOrders = page.getByRole("region", { name: "Órdenes abiertas", exact: true });
@@ -91,6 +110,24 @@ test("inicio /app: bloque Hoy, métricas, órdenes abiertas, cocina y salud de s
     { type: "empty-today", description: String(hasEmptyNotice) },
     { type: "restricted-money", description: String(restrictedMoney) },
   );
+}
+
+async function assertNoMoneyText(page: Page, route: string): Promise<void> {
+  const body = await page.locator("body").first().innerText({ timeout: 5_000 });
+  expect(body, `importe visible en ${route}`).not.toMatch(MONEY_TEXT);
+}
+
+test("inicio /app: bloque Hoy, métricas, órdenes abiertas, cocina y salud de sincronización", async ({ page }) => {
+  test.skip(moneyVisible === undefined, "E2E_MONEY_VISIBLE debe ser \"true\" o \"false\"");
+  if (moneyVisible === undefined) return;
+  const project = test.info().project.name;
+  const viewport = VIEWPORTS[project];
+  test.skip(viewport === undefined, `el proyecto ${project} no mide esta pantalla`);
+  if (viewport === undefined) return;
+  await page.setViewportSize(viewport);
+  trackVisualUi(page);
+
+  await assertTodayBlock(page, { moneyVisible });
 
   const captureDir = resolve(REPO_ROOT, CAPTURE_DIR);
   mkdirSync(captureDir, { recursive: true });
@@ -144,4 +181,47 @@ test("tablero gerencial /app/reports/dashboard: comparativa semanal limpia", asy
   mkdirSync(captureDir, { recursive: true });
   await page.screenshot({ path: resolve(captureDir, `dashboard-manager-${project}.png`), fullPage: true, caret: "initial" });
   await assertVisualUi(page, `dashboard-manager-${project}`, { captureDir: CAPTURE_DIR });
+});
+
+// Variante de solo lectura: usa un storageState de viewer/auditor guardado a mano (`node e2e/save-auth.ts`)
+// y comprueba que ni `/app`, ni el tablero gerencial, ni inventario (Compras) filtran importes ni lanzan
+// alertas de consola. Si `E2E_READONLY_AUTH` no existe, el bloque se salta con instrucciones.
+test.describe("solo lectura (viewer/auditor): sin importes ni alertas", () => {
+  const readonlyAuth = process.env.E2E_READONLY_AUTH;
+  test.use({ storageState: readonlyAuth });
+  test.skip(
+    readonlyAuth === undefined || readonlyAuth === "",
+    "define E2E_READONLY_AUTH con la ruta absoluta al storageState de un rol viewer/auditor; ver «Cuenta de solo lectura local» en docs/runbooks/guia-de-pruebas-operador.md",
+  );
+
+  test("recorre /app, /app/reports/dashboard y /app/inventario (Compras) sin importes", async ({ page }) => {
+    const project = test.info().project.name;
+    const viewport = VIEWPORTS[project];
+    test.skip(viewport === undefined, `el proyecto ${project} no mide esta pantalla`);
+    if (viewport === undefined) return;
+    await page.setViewportSize(viewport);
+    const tracker = trackVisualUi(page);
+
+    await assertTodayBlock(page, { moneyVisible: false });
+    await assertNoMoneyText(page, "/app");
+
+    const dashboardRoute = "/app/reports/dashboard";
+    await page.goto(dashboardRoute);
+    expectAuthenticated(page, dashboardRoute);
+    expectFinalRoute(page, dashboardRoute);
+    await assertBranchState(page, dashboardRoute);
+    await expect(page.getByText("Importes restringidos", { exact: true })).toBeVisible();
+    await assertNoMoneyText(page, dashboardRoute);
+
+    const inventoryRoute = "/app/inventario?tab=compras";
+    await page.goto(inventoryRoute);
+    expectAuthenticated(page, inventoryRoute);
+    expectFinalRoute(page, "/app/inventario");
+    await assertBranchState(page, "/app/inventario");
+    await expect(page.getByRole("tab", { name: "Compras", exact: true })).toHaveAttribute("aria-selected", "true");
+    await assertNoMoneyText(page, "/app/inventario");
+
+    expect(tracker.consoleErrors, "alertas de consola").toEqual([]);
+    expect(tracker.dialogCalls, "diálogos nativos").toEqual([]);
+  });
 });
