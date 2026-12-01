@@ -2,7 +2,7 @@
 
 ## Operable local (OL) — plan del 2026-12-01
 
-Plan: `docs/plans/operable-local/PLAN.md` (criterios de salida S1–S10 en §0). Manual del orquestador: `docs/plans/operable-local/ORQUESTACION_SONNET.md`. Arranque: `docs/plans/operable-local/KICKOFF.md`. Decisión: `docs/adr/ADR-018.md` (**PROPUESTA**). Escribe dsh; revisan gemini/codex; orquesta Sonnet. Rutas, deps y «hecho cuando» de cada id en PLAN.md §4.
+Plan: `docs/plans/operable-local/PLAN.md` (criterios de salida S1–S10 en §0). Manual del orquestador: `docs/plans/operable-local/ORQUESTACION_SONNET.md`. Arranque: `docs/plans/operable-local/KICKOFF.md`. Decisión: `docs/adr/ADR-018.md` (**PROPUESTA**). Escriben codex, gemini y dsh en paralelo (motor por tarea en PLAN.md §3.1); revisa otro motor; Sonnet orquesta, integra los PR y aplica migraciones. Rutas, deps y «hecho cuando» de cada id en PLAN.md §4.
 
 - [ ] **TODO · H · H1** — Emmanuel acepta o corrige ADR-018. No bloquea la Ola 0; sin respuesta al cerrarla se aplican los defaults.
 - [ ] **TODO · Ola 0 · B · OL-S1..OL-S5** — spikes: GoTrue en Windows, PG17 portable + 97 migraciones, apps fuera del repo, Caddy + quick tunnel, APK en CI. Informes en `docs/agentic/ol-spikes/`.

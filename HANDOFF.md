@@ -4,6 +4,7 @@
 - **Diagnóstico que sostiene el plan:** el API depende de Supabase hospedado en cinco puntos (`auth.getUser`, `readApiConfig`, `database.ts` con project ref, Storage de imágenes, invitaciones por correo); el job `pg-verify` ya aplica las 97 migraciones sobre `postgres:17` vacío con un bootstrap de 6 sentencias, y solo `20261004000100_catalog_images.sql` usa `storage.*`.
 - **Riesgo principal:** GoTrue en Windows. Lo decide el spike OL-S1 con criterio fijo; el plan B (`local-auth` en NestJS) ya está partido.
 - **Siguiente acción mínima:** Emmanuel abre una sesión Sonnet 5.5 en modo Auto y pega el bloque de `KICKOFF.md`. En paralelo, cuando pueda: aceptar ADR-018 (H1).
+- **Ajuste del mismo día (pedido de Emmanuel):** los tres motores escriben en paralelo (codex lo difícil y de estado, gemini UI y piezas medianas, dsh tests y lo mecánico; asignación en `PLAN.md` §3.1) y Sonnet aprueba e integra los PR, hace los commits y aplica las migraciones necesarias con el protocolo de §19.6 (manual §6.4; en modo Auto las remotas quedan BLOCKED con el comando exacto). Prompt reescrito en `KICKOFF.md`.
 - **Nada remoto** salvo este PR de documentación. Este commit incluye además la línea de «Migraciones pendientes» de la entrada anterior, que estaba escrita y sin commitear.
 
 

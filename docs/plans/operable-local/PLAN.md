@@ -136,18 +136,30 @@ Reglas: `hosted` conserva exactamente el comportamiento de hoy (prueba de regres
 ## 3. Reglas de ejecución (resumen; manual completo en ORQUESTACION_SONNET.md)
 
 - **Orquestador**: Sonnet 5.5 en la pestaña Code, modo de permisos Auto, arrancado con el prompt de KICKOFF.md y `/loop` sin intervalo.
-- **Escritor**: `dsh` (DeepSeek V4.1 Flash por OpenCode Go). Decisión explícita de Emmanuel para este plan (2026-12-01): sustituye el reparto «los tres motores escriben en cada ola» de `.harness/routing.md`; queda registrada en PROJECT_NOTES.
-- **Revisión cruzada (§19.6 puerta 4)**: `gemini` (agy) revisa los diffs de dsh; `codex` revisa los de nivel A como segunda familia junto al subagente `reviewer` (Sonnet).
-- **Escalado de una tarea que falla**: dsh `low` → dsh `medium` con el error exacto → partir la tarea → `codex` → `implementer-claude` (solo nivel A, último recurso, anotado en HANDOFF).
+- **Escritores: los tres motores en paralelo** (decisión de Emmanuel del 2026-12-01, igual que `.harness/routing.md`): `codex` las piezas difíciles y de estado, `gemini` (agy) la UI y las piezas medianas, `dsh` (DeepSeek V4.1 Flash) los tests, lo mecánico y lo pequeño. Asignación por tarea en §3.1. Con ≥ 3 tareas elegibles, cada motor recibe al menos una.
+- **Revisión cruzada (§19.6 puerta 4)**: siempre un motor distinto del que escribió (dsh → gemini, gemini → codex, codex → gemini); en nivel A, además el subagente `reviewer` (Sonnet).
+- **Integración**: Sonnet aprueba y fusiona los PR él mismo cuando pasan las puertas de AGENTS §19.6; no espera a Emmanuel.
+- **Escalado de una tarea que falla**: segundo intento en **otro** motor con `medium` y el error exacto → partir la tarea entre dos motores → `codex` (o gemini si codex ya falló) → `implementer-claude` (solo nivel A, último recurso, anotado en HANDOFF).
 - **Tamaño**: 1–3 archivos de producción + sus tests, ≤ 300 líneas de diff, 10–30 min. Lo que no cabe se parte antes de lanzar.
 - **Carriles de un solo escritor**: `supabase/migrations/**`, `packages/shared-types/**`, `pnpm-lock.yaml` y cualquier `package.json`, `apps/api/src/app.module.ts`, `.github/workflows/**`, `apps/local-host/src/index.ts`. Las tareas paralelas no tocan archivos de registro; una tarea de «cableado» por ola los registra.
-- **Nada remoto de Supabase.** Este plan no aplica migraciones remotas ni toca el proyecto hospedado. Lo único remoto: push/PR/merge a GitHub y, en OL-S4/OL-50, un túnel de prueba de Cloudflare *quick tunnel* (sin cuenta).
+- **Migraciones.** La base local la migra el runner de OL-22; no hace falta permiso. El plan no prevé migraciones nuevas en `supabase/migrations/`; si una tarea las exige, van por carril único, nivel A, y Sonnet las aplica después al Supabase hospedado con el protocolo de AGENTS §19.6 y `docs/runbooks/migration-apply.md` (ORQUESTACION_SONNET.md §6.4). Si el modo de permisos de la sesión lo bloquea, queda BLOCKED con el comando exacto y el resto sigue. Datos reales y claves del proyecto hospedado: no se tocan. Otro acceso remoto: push/PR/merge a GitHub y, en OL-S4/OL-50, un *quick tunnel* de Cloudflare (sin cuenta).
+
+### 3.1 Motor por tarea
+
+Asignación por defecto. Sonnet puede moverla para que ningún motor quede ocioso en una ola, sin romper dos reglas: codex corre una tarea a la vez, y nadie revisa su propio diff.
+
+| Motor | Escribe | Revisa |
+|---|---|---|
+| `codex` (1 a la vez) | OL-S1, OL-S2, OL-10, OL-11, OL-13 / OL-13B, OL-21, OL-22, OL-25, OL-30 (endpoint), OL-52, OL-63, OL-72, OL-83 | Diffs de gemini; diffs de dsh en nivel A |
+| `gemini` | OL-15, OL-26, OL-27, OL-30 (UI), OL-31, OL-40, OL-42, OL-43, OL-51, OL-62, OL-70, OL-71, OL-84 (borrador); investigación de versiones/licencias para OL-60 | Diffs de dsh y codex en B/C; capturas |
+| `dsh` | OL-S3, OL-S4, OL-S5, OL-12 (`medium`), OL-14, OL-16, OL-17, OL-20, OL-23, OL-24, OL-28, OL-29, OL-32, OL-33, OL-41, OL-50, OL-60, OL-61, OL-64, OL-73, OL-80, OL-81, OL-82; tests que falten en cualquier tarea | Diffs de gemini cuando codex está ocupado (`-Model review`) |
+| Sonnet (nivel D) | OL-53, OL-74, OL-84 (final), OL-85, ADR-018 §5, informes de ola | — |
 
 ---
 
 ## 4. Olas y catálogo de tareas
 
-Notación: **id · nivel · rutas principales · deps · ETA**. Motor `dsh` salvo que se indique. Las olas se encadenan por dependencias, no por calendario: en cuanto una tarea tiene sus deps fusionadas y sus rutas libres, se lanza.
+Notación: **id · nivel · rutas principales · deps · ETA**. El motor de cada tarea está en §3.1. Las olas se encadenan por dependencias, no por calendario: en cuanto una tarea tiene sus deps fusionadas y sus rutas libres, se lanza.
 
 Cada tarea lleva su «hecho cuando» con un comando cuya salida real va en el informe. Los textos que el dueño ve van en español de México, en lenguaje de usuario básico.
 

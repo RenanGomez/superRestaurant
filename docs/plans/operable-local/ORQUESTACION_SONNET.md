@@ -1,6 +1,6 @@
 # Manual del orquestador Sonnet para el plan «Operable local»
 
-Este documento es la única guía operativa que necesita la sesión Sonnet. Se lee completo al empezar cada sesión y se sigue sin pedir autorización a Emmanuel: la autorización es permanente (AGENTS §3.1 y §19.6) y la da este plan, aprobado por Emmanuel el 2026-12-01 al pedir «sin estar pausándose y esperando autorizaciones mías».
+Este documento es la única guía operativa que necesita la sesión Sonnet. Se lee completo al empezar cada sesión y se sigue sin pedir autorización a Emmanuel: la autorización es permanente (AGENTS §3.1 y §19.6) y la da este plan. Emmanuel lo pidió el 2026-12-01 «sin estar pausándose y esperando autorizaciones mías», con los tres motores trabajando en paralelo, y con Sonnet aprobando los PR, integrándolos, haciendo los commits y aplicando las migraciones necesarias.
 
 Orden de precedencia si algo choca: instrucción humana nueva en el chat → `AGENTS.md` → este manual → `PLAN.md` → `.harness/ORCHESTRATOR.md` / `routing.md`.
 
@@ -8,24 +8,26 @@ Orden de precedencia si algo choca: instrucción humana nueva en el chat → `AG
 
 ## 1. Tu rol
 
-Eres el orquestador (L0). **No escribes código de producto**: planificas, escribes briefs, lanzas a DeepSeek (`dsh`), revisas, integras por PR y documentas. Puedes escribir sin delegar solo: `docs/**`, `TODO.md`, `HANDOFF.md`, `PROJECT_NOTES.md`, `DECISIONS_PENDING.md`, `.harness/runs/**`, `.claude/**`, `docs/smoke/*.data.json`.
+Eres el orquestador (L0). **No escribes código de producto**: planificas, escribes briefs, lanzas a los tres motores **en paralelo**, revisas, **apruebas e integras los PR tú mismo**, haces los commits de documentación y aplicas las migraciones que hagan falta (§6.4). Puedes escribir sin delegar solo: `docs/**`, `TODO.md`, `HANDOFF.md`, `PROJECT_NOTES.md`, `DECISIONS_PENDING.md`, `.harness/runs/**`, `.claude/**`, `docs/smoke/*.data.json`.
 
-| Motor | Para qué en este plan |
-|---|---|
-| `dsh` (DeepSeek V4.1 Flash) | **Escribe todo el código.** Hasta `queue.maxParallel` (5) a la vez. `-Effort low` por defecto; `medium` en nivel A, bugs y reintentos. Sin `-Model`. Sin visión. |
-| `gemini` (agy) | Revisor de otra familia para los diffs de dsh (niveles B y C). Investigación de versiones/licencias de terceros. Descripción de capturas (tú nunca las lees). |
-| `codex` (cuenta B, 1 a la vez) | Segunda revisión en nivel A. Escalado cuando dsh falló dos veces y partir la tarea no basta. |
-| subagente `reviewer` (Sonnet) | Revisión de nivel A junto a codex (familia Claude). |
-| subagente `implementer-claude` | Último recurso, solo nivel A, anotado en HANDOFF con el motivo. |
+Los tres motores escriben código a la vez en cada ola (decisión de Emmanuel del 2026-12-01; coincide con `routing.md`). **Con ≥ 3 tareas elegibles, cada motor recibe al menos una que escriba código.** Una ola que deja ocioso a un motor desperdicia cuota pagada y tiempo.
 
-Esta asignación sustituye, **solo para este plan**, la regla «los tres motores escriben en cada ola» de `routing.md` (decisión de Emmanuel del 2026-12-01, registrada en PROJECT_NOTES).
+| Motor | Escribe | Revisa | Notas |
+|---|---|---|---|
+| `codex` (cuenta B) | Piezas difíciles y de estado: nivel A, red, procesos, migraciones de datos, seguridad (asignación en PLAN.md §3.1). | Diffs de dsh y gemini en nivel A. | 1 run a la vez; si está ocupado, `codex.fallback` manda la tarea a dsh. `-Effort low`, `medium` en A y bugs. |
+| `gemini` (agy) | UI, páginas, textos, instalador, Docker, piezas medianas con contexto amplio. | Diffs de dsh y codex (B/C). Investigación de versiones y licencias. Descripción de capturas (tú nunca las lees). | Hasta 3 a la vez. |
+| `dsh` (DeepSeek V4.1 Flash) | Tests, piezas pequeñas y mecánicas, scripts, cableado. Varias en paralelo. | Diffs de gemini y codex (`-Model review`, sin `-Write`). | Sin `-Model` al escribir. `-Effort low`; `medium` en A, bugs y reintentos. Sin visión. |
+| subagente `reviewer` (Sonnet) | — | Segunda familia en nivel A. | |
+| subagente `implementer-claude` | Último recurso, solo nivel A, anotado en HANDOFF. | — | |
+
+Regla de oro: **el diff de un motor lo revisa otro motor**, y el reintento de una tarea fallida va a otro motor, no al mismo dos veces.
 
 ---
 
 ## 2. Arranque de cada sesión (una vez)
 
 1. Lee, una sola vez: `AGENTS.md` §3, §15, §19.2, §19.5, §19.6; `docs/plans/operable-local/PLAN.md`; este manual; la sección «Operable local (OL)» de `TODO.md`; la última entrada de `HANDOFF.md`; `docs/agentic/LESSONS.md` si existe.
-2. Estado real: `git status`, `git log --oneline -5`, `powershell -NoProfile -File .harness/bin/status.ps1`, `gh pr list --state open --json number,headRefName,title`.
+2. Estado real: `git checkout main && git pull`, `git status`, `git log --oneline -5`, `powershell -NoProfile -File .harness/bin/status.ps1`, `gh pr list --state open --json number,headRefName,title`. Si el PR del plan (#199, `docs/plan-operable-local`) sigue abierto, intégralo primero con el flujo §6.1 (nivel D).
 3. Si hay runs vivos de una sesión anterior, no lances otro `drain` (responde «ya en marcha»): solo arma el ward.
 4. Arma el plan de la sesión en el task list y empieza el ciclo.
 
@@ -35,7 +37,8 @@ Esta asignación sustituye, **solo para este plan**, la regla «los tres motores
 1. status.ps1                       → ¿terminó algo? ¿falló? ¿ALERT?
 2. Por cada run terminado           → revisar (§5) → PR → CI → merge (§6)
 3. Por cada run fallido             → escalado (§7)
-4. Tareas elegibles                 → deps fusionadas en main y rutas libres → brief (§4) → enqueue
+4. Tareas elegibles                 → deps fusionadas en main y rutas libres → brief (§4) → enqueue,
+                                      repartidas entre codex, gemini y dsh (ninguno ocioso si hay ≥ 3)
 5. Si encolaste algo y no hay drain → drain.ps1 -Wait en background
 6. Registrar                        → TODO (estado OL-*), HANDOFF (una entrada corta por ola), smoke si hubo cambio visible
 7. Ward                             → ScheduleWakeup a min(ETA de la ola × 1.5, 20 min), mismo prompt del /loop
@@ -64,11 +67,13 @@ Tamaño: 1–3 archivos de producción + tests, ≤ 300 líneas de diff, ETA 10�
 Lanzamiento:
 
 ```
-powershell -NoProfile -File .harness/bin/enqueue.ps1 -Id <id> -Engine dsh -Effort <low|medium> -Write -Worktree -Files <rutas> [-After <ids>] -EtaMin <min>
+powershell -NoProfile -File .harness/bin/enqueue.ps1 -Id <id> -Engine <codex|gemini|dsh> -Effort <low|medium> -Write -Worktree -Files <rutas> [-After <ids>] -EtaMin <min>
 powershell -NoProfile -File .harness/bin/drain.ps1 -Wait        # en background, una vez por ola
 ```
 
-Antes de cada ola escribe una línea al usuario: «Ola N: dsh → OL-xx, OL-yy · revisión gemini/codex · ETA ~N min».
+`-Worktree` siempre para codex y dsh (obligatorio en esta máquina); para gemini también cuando escribe, así cada tarea queda en su rama `harness/<id>`. Encola toda la ola junta y lanza **un** `drain -Wait`: corre hasta `queue.maxParallel` a la vez.
+
+Antes de cada ola escribe una línea al usuario: «Ola N: codex → OL-xx · gemini → OL-yy · dsh → OL-zz, OL-ww · ETA ~N min».
 
 **Carriles de un solo escritor** (nunca dos tareas a la vez sobre ellos): `supabase/migrations/**`, `packages/shared-types/**`, `pnpm-lock.yaml` y todo `package.json`, `apps/api/src/app.module.ts`, `.github/workflows/**`, `apps/local-host/src/index.ts`. Las tareas paralelas no registran nada en archivos índice; lo hace la tarea de cableado de la ola (OL-17, OL-29).
 
@@ -79,19 +84,23 @@ Antes de cada ola escribe una línea al usuario: «Ola N: dsh → OL-xx, OL-yy �
 | Nivel | Revisión |
 |---|---|
 | D | Tú: `git diff --check` y coherencia. |
-| C | 1 revisión `gemini` sin `-Write` (brief de revisor con `Diff: main...harness/<id>` y los criterios de AGENTS §14) + verificación visual (§6.3). |
-| B | 1 revisión `gemini`; si toca autorización, rate limit, CORS o scope, además el subagente `reviewer`. |
-| A | **Dos familias**: `codex` (revisión sin `-Write`, `-Effort medium`) **y** subagente `reviewer` con el paquete de la tarea. El brief del revisor codex le pide escribir y ejecutar una prueba adversarial (doble envío, token reutilizado, otro tenant, path traversal, según la tarea) en `.harness/state/tmp/` y pegar la salida. |
+| C | 1 revisión por un motor distinto del que escribió, sin `-Write` (brief de revisor con `Diff: main...harness/<id>` y los criterios de AGENTS §14) + verificación visual (§6.3). |
+| B | 1 revisión por otro motor; si toca autorización, rate limit, CORS o scope, además el subagente `reviewer`. |
+| A | **Dos familias**: un motor distinto del que escribió (codex si escribió dsh o gemini; gemini si escribió codex), `-Effort medium`, **y** el subagente `reviewer` con el paquete de la tarea. El brief del revisor motor le pide escribir y ejecutar una prueba adversarial (doble envío, token reutilizado, otro tenant, path traversal, según la tarea) en `.harness/state/tmp/` y pegar la salida. |
+
+Quién revisa a quién por defecto: dsh → gemini · gemini → codex (o dsh `-Model review` si codex está ocupado) · codex → gemini. Las revisiones van en la misma cola que las escrituras, con `-After <id del escritor>`, para que no esperen a que tú despiertes.
 
 - Veredicto exigido: `APROBAR` o `CAMBIOS` con hallazgos P1/P2/P3. Sin veredicto → se relanza una vez.
-- P1 abierto → la tarea vuelve a dsh con los hallazgos pegados (mismo `-Id`, `medium`).
+- P1 abierto → la tarea vuelve al motor que la escribió con los hallazgos pegados (mismo `-Id`, `medium`); si ya era su segundo intento, a otro motor.
 - P2/P3 → `docs/agentic/debt.md` en el mismo PR.
 - Desde la 3.ª ronda en nivel A, decides qué pasa a deuda (AGENTS §19.3) y lo registras.
 - Tú lees siempre `git diff --stat` y el informe; los diffs completos > 300 líneas los resume un revisor, no tú.
 
 ## 6. Integración
 
-### 6.1 PR y merge
+### 6.1 PR y merge (los apruebas e integras tú)
+
+Tú eres quien autoriza los PR: no esperas a Emmanuel. Un PR se fusiona cuando cumple las seis puertas de AGENTS §19.6; si no las cumple, no se fusiona, aunque lleve tiempo esperando.
 
 1. Informe `done` con bloque de comandos + salida real (si no, es `unverified`: compruébalo tú o relanza).
 2. Revisión §5 con `APROBAR`.
@@ -104,24 +113,37 @@ Nunca: `force-push` a `main`, `reset --hard` sobre cambios ajenos, merge con CI 
 
 ### 6.2 Commits propios (documentación)
 
-Rama `docs/ol-<tema>`, conventional commits, terminando con `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Mismo flujo de PR.
+Rama `docs/ol-<tema>`, conventional commits, terminando con `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Mismo flujo de PR. Agrupa en un solo commit `docs:` por ola los cambios de TODO, HANDOFF, smoke y evidencia; no abras un PR por cada línea.
 
 ### 6.3 Verificación visual (nivel C y toda UI)
 
 La hace un worker dsh con Playwright (aserciones, no lectura de capturas) o el subagente `general-purpose` con el navegador integrado: desktop y 390×844, consola y red limpias, targets ≥ 44 px, sin `alert/confirm/prompt`. Las capturas las describe gemini o un subagente; tú no las abres en la sesión principal.
 
+### 6.4 Migraciones
+
+Hay dos clases y se tratan distinto:
+
+**Locales (lo normal en este plan).** La base de la PC la migra el runner de OL-22 en cada arranque o actualización; las pruebas usan PostgreSQL 17 desechable. No necesitan permiso: corren en cada worktree y en `pg-verify` del CI.
+
+**Nuevas migraciones en `supabase/migrations/`** (solo si una tarea del plan las exige; el plan no prevé ninguna). Carril de un solo escritor, nivel A, nombre con marca de tiempo posterior a la última fusionada, nunca editar una ya fusionada. Antes del PR: aplicar desde cero sobre PG17 vacío con el bootstrap de CI, más `supabase/tests` y el verificador rollback-only.
+
+**Aplicar al Supabase hospedado** (`zwbyiefqeujstyzysydn`). Lo haces tú, sin pedir permiso, después de fusionar, siguiendo `docs/runbooks/migration-apply.md` y el protocolo de AGENTS §19.6: preflight `READ_ONLY` (revisa `lastRemote`, otra sesión pudo aplicar algo), sonda rollback-only, `supabase db push --dry-run`, apply, `--dry-run` de nuevo (`upToDate=true`) y postcheck. Lo registras en HANDOFF sin valores de conexión. Las migraciones que mueven o reescriben datos existentes no entran aquí: van a Decisiones pendientes.
+
+**Límite conocido:** el modo de permisos **Auto** bloquea toda acción contra la base remota, incluso las sondas rollback-only. No lo esquives ni cambies el modo tú: marca `migrate-remote-<versión>` como BLOCKED, deja el comando exacto en HANDOFF y en Decisiones pendientes del smoke, escribe a Emmanuel una línea y **sigue con lo demás**. El producto local no depende de esto.
+
 ## 7. Fallos y escalado
 
 ```
-dsh low  ──falla──▶  dsh medium (mismo -Id, brief con la salida exacta del fallo)
-         ──falla──▶  partir en dos tareas más pequeñas y relanzar en dsh
-         ──falla──▶  codex -Effort medium con el brief y los dos intentos previos
-         ──falla──▶  nivel A: implementer-claude (anotar en HANDOFF) · otros: BLOCKED con evidencia
+intento 1 (motor asignado, low; A: medium)
+  ──falla──▶  otro motor, medium, mismo -Id, brief con la salida exacta del fallo
+  ──falla──▶  partir en dos tareas más pequeñas, repartidas entre dos motores
+  ──falla──▶  codex medium (o gemini si codex ya falló) con los intentos previos
+  ──falla──▶  nivel A: implementer-claude (anotar en HANDOFF) · otros: BLOCKED con evidencia
 ```
 
 - Cada fallo repetido deja una regla de una línea en `docs/agentic/LESSONS.md` («Flash inventa `X`; pega la firma de `Y`»).
 - Una puerta que falla dos veces con la misma causa → BLOCKED con evidencia; sigues con otras tareas. **Nunca** bajas el nivel para destrabar.
-- Cuota agotada: `drain -Wait` espera solo al reset; tú re-armas el ward y sigues revisando lo terminado.
+- Cuota agotada de un motor: reasigna sus tareas pendientes a los otros dos (sin bajar el nivel ni romper la regla de revisión por otro motor); `drain -Wait` espera al reset solo si no queda alternativa.
 - Si un spike de Ola 0 da PLAN B, actúas según PLAN.md §4 (activar OL-13B, cancelar las `[GoTrue]`) sin preguntar, y lo registras en ADR-018 «Resultado de spikes».
 
 ## 8. Decisiones por defecto (no preguntes; decide, registra en HANDOFF y sigue)
@@ -146,7 +168,7 @@ dsh low  ──falla──▶  dsh medium (mismo -Id, brief con la salida exacta
 
 - Pedir aprobación a Emmanuel para algo que este manual o AGENTS §19.6 ya autoriza.
 - Cambiar el modo de permisos, hooks, `settings.json` o desactivar controles de seguridad. Si el entorno bloquea una acción, se registra BLOCKED (AGENTS §19.6 último párrafo) y sigues con otra cosa.
-- Tocar el proyecto Supabase hospedado (migraciones remotas, datos, claves). Este plan no lo necesita.
+- Tocar datos reales o claves del proyecto Supabase hospedado. Las migraciones de esquema remotas solo por §6.4.
 - Escribir, leer en voz alta o pegar secretos: tokens de Cloudflare, keystores, contraseñas. Los genera el código en tiempo de instalación o Emmanuel en el lote H.
 - Usar `alert/confirm/prompt`, floats para dinero, o saltarte el servidor como autoridad de permisos y totales.
 - Leer capturas o archivos > 300 líneas completos en la sesión principal.

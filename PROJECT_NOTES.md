@@ -4,7 +4,7 @@
 
 - Objetivo: producto 100 % operable sin hosting inicial: instalación en una PC Windows que arranca con un `.bat` (Postgres, Auth, API, web, KDS y gateway locales), móviles de los dueños por túnel, y el mismo código listo para hosting. Integraciones (pagos con terminal, CFDI, correo, push) quedan para actualizaciones futuras.
 - Los dueños son usuarios básicos: nada de consola, `.env` ni comandos en su operación diaria. Lo técnico (túnel, firma Android) lo hace un técnico o Emmanuel una vez.
-- Ejecución: **Sonnet orquesta y DeepSeek (`dsh`) escribe todo el código**, sin pausas para autorización. Esto sustituye, solo para este plan, la regla «los tres motores escriben en cada ola» de `.harness/routing.md`; gemini y codex quedan como revisores de otra familia y como escalado.
+- Ejecución: **Sonnet orquesta y los tres motores escriben en paralelo** (codex lo difícil y de estado, gemini UI y piezas medianas, dsh tests y lo mecánico; `PLAN.md` §3.1), sin pausas para autorización. El diff de un motor lo revisa otro. Sonnet aprueba y fusiona los PR con las puertas de AGENTS §19.6, hace los commits y aplica las migraciones necesarias (remotas con el protocolo de §19.6; si el modo de permisos lo bloquea, BLOCKED y sigue).
 - Arquitectura propuesta en ADR-018 (PROPUESTA); plan y manual en `docs/plans/operable-local/`. CRM y consentimientos (PR #197, `crm-*`) quedan aparcados mientras dure el plan.
 
 ## Modo autónomo (Emmanuel, 2026-11-22): decisión durable
