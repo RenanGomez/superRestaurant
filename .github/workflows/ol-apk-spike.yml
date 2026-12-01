@@ -56,6 +56,13 @@ jobs:
         # this runner (never committed); OL-41 declares it in apps/mobile.
         run: pnpm --filter @super-restaurant/mobile add --save-dev --save-exact babel-preset-expo@57.0.11 --ignore-scripts
 
+      - name: Build mobile workspace dependencies
+        # OL-S5c (2.ª ronda): workspace packages (@super-restaurant/shared-types,
+        # @super-restaurant/sync-engine) export ./dist/index.js, which is absent
+        # after pnpm install. Build all dependencies of @super-restaurant/mobile
+        # (excluding mobile itself) before expo prebuild and Gradle/Metro.
+        run: pnpm --filter "@super-restaurant/mobile^..." build
+
       - name: Generate ephemeral release keystore
         run: |
           set -euo pipefail
