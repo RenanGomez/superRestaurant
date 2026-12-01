@@ -55,7 +55,11 @@ export function getServerEnv(): WebServerEnv {
   return cachedEnv;
 }
 
-/** Strict HTTPS, no exceptions. Used only for SUPABASE_URL: Supabase is always a remote service. */
+/**
+ * Strict HTTPS, no exceptions. Accepts remote Supabase origins, local TLS
+ * gateway origins (`https://localhost:<port>`), tunnel origins
+ * (`https://<subdominio>.trycloudflare.com`), and explicit HTTPS hostnames.
+ */
 function readStrictHttpsUrl(value: string | undefined, name: "SUPABASE_URL"): string {
   const parsed = parseRootUrl(value, name);
   if (parsed.protocol !== "https:") {
@@ -102,7 +106,9 @@ function parseRootUrl(value: string | undefined, name: string): URL {
   }
 
   if (
-    parsed.username !== ""
+    parsed.hostname === ""
+    || parsed.hostname.includes("*")
+    || parsed.username !== ""
     || parsed.password !== ""
     || parsed.hash !== ""
     || parsed.search !== ""
