@@ -78,7 +78,17 @@ export function trackVisualUi(page: Page): VisualTracker {
 }
 
 async function readSnapshot(page: Page): Promise<RawSnapshot> {
-  await page.keyboard.press("Tab").catch(() => undefined);
+  // `next dev` injects portals (dev indicator, route announcer). Tab can land in them and they have no
+  // focus ring, which is not app UI: skip them and focus the first real control of the page.
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await page.keyboard.press("Tab").catch(() => undefined);
+    const inApp = await page.evaluate(() => {
+      const active = document.activeElement;
+      if (active === null || active === document.body || active === document.documentElement) return false;
+      return active.closest("nextjs-portal") === null && active.id !== "__next-route-announcer__";
+    }).catch(() => false);
+    if (inApp) break;
+  }
   return page.evaluate((selector) => {
     function accessibleName(element: Element): string {
       const ariaLabel = element.getAttribute("aria-label");
