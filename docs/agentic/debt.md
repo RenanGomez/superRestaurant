@@ -55,13 +55,13 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
   convertirla en permiso de la matriz (`reports.money.read`) cuando se revise el RBAC, o probar la paridad.
 - **P3 — estación de cocina sin nombre** — el dashboard solo trae `stationId`; la tabla muestra el identificador.
   Dueño: API/SQL. Acción: añadir el nombre de estación al contrato cuando exista catálogo de estaciones.
-- **P2 — la sucursal de dev no tiene clientes** — la ficha de segmentos, el resumen del cliente (#192) y la
-  tabla con filas/«Cargar más» no se pudieron ver en navegador: la búsqueda del directorio devuelve cero
-  clientes en Navojoa. Dueño: Emmanuel/orquestador. Acción: sembrar clientes con pedidos capturados en una
-  sucursal de prueba (requiere acceso de escritura a dev, que hoy no se tiene).
-- **P3 — la variante visual de solo lectura no es ejecutable** — `E2E_READONLY_AUTH` necesita una cuenta
-  viewer/auditor autenticable; el fixture vive en un clúster desechable sin contraseña y la cuenta de dev
-  requiere autorización de Emmanuel. Dueño: orquestador. Acción: stack local completo o cuenta de dev.
+- **P2 — la sucursal de dev no tiene clientes** — **archivada el 2026-12-01:** el pase visual ya no depende de dev;
+  `tools/agentic/local-stack` siembra 1 006 clientes segmentables en una sucursal de prueba local y la tabla, «Cargar
+  más» y la ficha se verificaron en navegador real (PR #196). El problema de datos de dev (Navojoa sin clientes)
+  sigue existiendo pero ya no bloquea ninguna verificación.
+- **P3 — la variante visual de solo lectura no es ejecutable** — **archivada el 2026-12-01:** el stack local levanta
+  `auditor` con contraseña de fixture y `save-sessions.mjs` guarda `playwright/.auth/readonly.json`; el bloque de
+  solo lectura corre (no se salta) y pasa en dashboard (6/6) y clientes (6/6).
 
 ### Ola 10, corte 1 (2026-11-30)
 - **P3 — `branchId = null` no está expuesto por el endpoint** — la SQL ya soporta la lista de todo el restaurante
