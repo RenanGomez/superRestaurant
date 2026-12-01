@@ -117,8 +117,12 @@ function runPsql(config, { sql, file, tuplesOnly = false }) {
     throw new Error(`Error al ejecutar psql (${config.psqlBin}): ${result.error.message}`);
   }
   if (result.status !== 0) {
-    const stderr = (result.stderr || "").trim();
-    const stdout = (result.stdout || "").trim();
+    const truncate = (value) => {
+      const text = (value || "").trim();
+      return text.length > 2000 ? `${text.slice(0, 2000)}… [truncado]` : text;
+    };
+    const stderr = truncate(result.stderr);
+    const stdout = truncate(result.stdout);
     throw new Error(
       `psql terminó con código ${result.status}${file ? ` (${file})` : ""}\nSTDOUT: ${stdout}\nSTDERR: ${stderr}`
     );
@@ -142,9 +146,16 @@ function listMigrations() {
   if (!existsSync(migrationsDir)) {
     throw new Error(`No se encontró el directorio de migraciones: ${migrationsDir}`);
   }
-  return readdirSync(migrationsDir)
-    .filter((name) => /^\d{14}_[a-z0-9_]+\.sql$/u.test(name))
-    .sort();
+  const entries = readdirSync(migrationsDir);
+  const invalid = entries.filter(
+    (name) => name.toLowerCase().endsWith(".sql") && !/^\d{14}_[a-z0-9_]+\.sql$/u.test(name)
+  );
+  if (invalid.length > 0) {
+    throw new Error(
+      `Nombres de migración inválidos (se esperaba <14 dígitos>_<snake_case>.sql): ${invalid.join(", ")}`
+    );
+  }
+  return entries.filter((name) => /^\d{14}_[a-z0-9_]+\.sql$/u.test(name)).sort();
 }
 
 function parseMigrationName(filename) {
