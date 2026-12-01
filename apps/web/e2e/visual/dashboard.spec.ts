@@ -14,7 +14,7 @@ import { assertVisualUi, trackVisualUi } from "./assert-ui.ts";
 // navegador no puede interceptar esa llamada sin detener el API o alterar código fuente.
 test.skip(!process.env.E2E_VISUAL, "requiere E2E_VISUAL=1 y entorno local");
 
-const CAPTURE_DIR = "docs/agentic/visual-2026-11-30";
+const CAPTURE_DIR = "docs/agentic/visual-2026-12-01";
 const REPO_ROOT = fileURLToPath(new URL("../../../../", import.meta.url));
 
 interface ProjectViewport {

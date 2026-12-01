@@ -18,10 +18,10 @@ try {
       await page.locator('input[name=password]').fill(credential.password);
       await page.locator('form button[type=submit], form button:not([type])').first().click();
       await page.waitForURL(/\/app(?:\/|\?|$)/, { timeout: 30000 });
-      if (await page.getByText('Elige tu sucursal').isVisible()) {
+      if (await page.getByRole('heading', { name: 'Elige tu sucursal' }).isVisible()) {
         await page.getByLabel(/http-flow branch A/).check();
         await page.getByRole('button', { name: 'Confirmar sucursal' }).click();
-        await page.getByText('Elige tu sucursal').waitFor({ state: 'hidden', timeout: 30000 });
+        await page.getByRole('heading', { name: 'Elige tu sucursal' }).waitFor({ state: 'hidden', timeout: 30000 });
       }
       await context.storageState({ path: join(dir, file) });
     } finally { await context.close(); }

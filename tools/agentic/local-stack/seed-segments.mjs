@@ -19,9 +19,12 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import path from "node:path";
 
-import pg from "pg";
+// `pg` lives in the API workspace, not in the repo root: resolve it from there.
+const require = createRequire(path.resolve("apps/api/package.json"));
+const pg = require("pg");
 
 const DEFAULT_STACK = ".harness/state/tmp/local-stack/stack.json";
 const OUTPUT = ".harness/state/tmp/local-stack/seed.json";
@@ -61,7 +64,7 @@ function requireString(value, label) {
 }
 
 async function openCashRegister({ apiBaseUrl, token, restaurantId, branchId }) {
-  const base = apiBaseUrl.replace(/\/+$/, "");
+  const base = `${apiBaseUrl.replace(/\/+$/, "")}/api/v1`;
   const deviceId = randomUUID();
   const scope = { restaurantId, branchId };
   const audit = () => ({ deviceId, eventId: randomUUID(), idempotencyKey: randomUUID(), occurredAt: new Date().toISOString() });
@@ -144,9 +147,10 @@ async function seedData(client, { restaurantId, branchId, actorId, registerSessi
     await client.query(
       "create temp table e2e_seed on commit drop as "
       + "select gs.n, gen_random_uuid() as customer_id, gen_random_uuid() as order_id, "
-      + "gen_random_uuid() as payment_id, gen_random_uuid() as draft_id "
+      + "gen_random_uuid() as payment_id, gen_random_uuid() as draft_id, "
+      + "case when gs.n % 2 = 0 then $2::timestamptz else $2::timestamptz - interval '520 days' end as paid_at "
       + "from generate_series(1, $1::int) as gs(n)",
-      [fillers],
+      [fillers, paidAt],
     );
     await client.query(
       "create temp table e2e_named_customer (key text primary key, customer_id uuid not null, display_name text not null) on commit drop",
@@ -186,8 +190,8 @@ async function seedData(client, { restaurantId, branchId, actorId, registerSessi
       + "jsonb_build_object('schemaVersion','1','paymentId',payment_id::text,'restaurantId',($1::uuid)::text,"
       + "'branchId',($2::uuid)::text,'orderId',order_id::text,'method','cash','state','captured',"
       + "'amount',jsonb_build_object('amountMinor',10000,'currency','MXN')), "
-      + "$4::timestamptz, $5::uuid from e2e_seed",
-      [restaurantId, branchId, registerSessionId, paidAt, actorId],
+      + "paid_at, $4::uuid from e2e_seed",
+      [restaurantId, branchId, registerSessionId, actorId],
     );
     await client.query(
       "insert into app.capture_drafts (id, restaurant_id, branch_id, folio, source_channel, fulfillment_channel, "
@@ -202,8 +206,8 @@ async function seedData(client, { restaurantId, branchId, actorId, registerSessi
       + "select $1::uuid, $2::uuid, order_id, draft_id, 1, customer_id, 'counter', "
       + "jsonb_build_object('schemaVersion','1','orderId',order_id::text,'captureDraftId',draft_id::text,"
       + "'captureVersion','1','fulfillmentChannel','counter','deliveryInstructions',null::jsonb), "
-      + "$4::timestamptz, $3::uuid from e2e_seed",
-      [restaurantId, branchId, actorId, paidAt],
+      + "paid_at, $3::uuid from e2e_seed",
+      [restaurantId, branchId, actorId],
     );
 
     await client.query(

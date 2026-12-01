@@ -31,7 +31,6 @@ export async function startStubAuth({ users, port = 0, principals }) {
         const body = JSON.parse(raw), grant = url.searchParams.get('grant_type');
         const entry = grant === 'password' && typeof body.password === 'string' && body.password.length ? users.find(u => u.email === body.email) : grant === 'refresh_token' ? refresh.get(body.refresh_token) : undefined;
         if (!entry) return send(400, { error: 'invalid_grant', error_description: 'Invalid credentials' });
-        if (grant === 'refresh_token') refresh.delete(body.refresh_token);
         return send(200, issue(entry));
       }
       return send(404, { error: 'not_found' });
