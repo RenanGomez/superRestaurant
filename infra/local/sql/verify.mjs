@@ -180,15 +180,22 @@ function main() {
     sql: "SELECT version FROM supabase_migrations.schema_migrations ORDER BY version;",
     tuplesOnly: true,
   });
-  const applied = new Set(
-    appliedRaw
+  const appliedVersions = appliedRaw
       .split(/\r?\n/)
       .map((line) => line.trim())
-      .filter(Boolean)
-  );
+      .filter(Boolean);
 
   // 3. Apply pending migrations in lexicographical order
   const files = listMigrations();
+  for (let i = 0; i < appliedVersions.length; i += 1) {
+    const expected = files[i] ? parseMigrationName(files[i]).version : undefined;
+    if (appliedVersions[i] !== expected) {
+      throw new Error(
+        `Historial de migraciones inválido: debe ser un prefijo exacto; se esperaba ${expected ?? "fin de archivos"} y se encontró ${appliedVersions[i]}.`
+      );
+    }
+  }
+  const applied = new Set(appliedVersions);
   let appliedCount = 0;
   let skippedCount = 0;
 
