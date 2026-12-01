@@ -80,6 +80,8 @@ revoke all on function app_private.reject_customer_consent_mutation()
 create trigger customer_consents_immutable
   before update or delete or truncate on app.customer_consents
   for each statement execute function app_private.reject_customer_consent_mutation();
+-- The table owner can still disable this trigger with ALTER TABLE ... DISABLE TRIGGER.
+alter table app.customer_consents enable always trigger customer_consents_immutable;
 
 create or replace function app_private.record_customer_consent(p_actor_id uuid, p_request jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $function$
