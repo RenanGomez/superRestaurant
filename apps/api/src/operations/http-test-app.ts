@@ -38,7 +38,7 @@ export interface HttpTestApp {
  * a test double that lacked it would turn every such write into a 503 instead of exercising the real
  * path.
  */
-export async function bootstrapHttpApp(appApiUrl: string, principals: ReadonlyMap<string, string>): Promise<HttpTestApp> {
+export async function bootstrapHttpApp(appApiUrl: string, principals: ReadonlyMap<string, string>, options: { port?: number } = {}): Promise<HttpTestApp> {
   const pool = guardPostgresPool(new Pool({
     application_name: "super-restaurant-http-flow-test",
     connectionString: appApiUrl,
@@ -86,7 +86,7 @@ export async function bootstrapHttpApp(appApiUrl: string, principals: ReadonlyMa
     .compile();
   const app = module.createNestApplication<NestExpressApplication>({ logger: false });
   configureApiApp(app);
-  await app.listen(0, "127.0.0.1");
+  await app.listen(options.port ?? 0, "127.0.0.1");
   const baseUrl = `${await app.getUrl()}/api/v1`;
   return {
     baseUrl,

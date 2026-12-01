@@ -377,22 +377,12 @@ La pasada visual de dashboard tiene una variante que verifica que no se filtren 
 `/app/reports/dashboard` ni inventario (Compras). **No crees cuentas en el Supabase remoto de dev**; la
 variante se salta sola si no existe una sesión de solo lectura.
 
-Requisito real, y la razón de que hoy no esté ejecutada:
+Desde la raíz, inicia el stack desechable con `node tools/agentic/local-stack/start.mjs` y, en otra consola, crea las sesiones con `node tools/agentic/local-stack/save-sessions.mjs`. Consulta `tools/agentic/local-stack/README.md` para requisitos y apagado. En PowerShell, desde `apps/web`:
 
-- `provisionHttpFixtures` siembra `viewer`/`auditor` en el clúster **desechable** de
-  `pnpm --filter @super-restaurant/api test:http:local -- --local-disposable-only`, que se destruye al
-  terminar y no tiene contraseña: **no sirve para iniciar sesión en un navegador**.
-- Para ejecutar la variante hace falta un stack local completo (Supabase local) o una cuenta viewer/auditor en
-  dev, y esa cuenta requiere autorización explícita de Emmanuel. Hasta entonces, el bloque queda pendiente.
+1. `$env:E2E_READONLY_AUTH = (Resolve-Path playwright/.auth/readonly.json).Path`
+2. `$env:E2E_VISUAL=1; pnpm --filter @super-restaurant/web e2e`
 
-Cuando exista esa sesión:
-
-1. Inicia sesión una vez en un navegador real con esa cuenta y guarda la sesión con `node e2e/save-auth.ts`
-   (desde `apps/web`). Escribe `playwright/.auth/user.json`; cópialo a `playwright/.auth/readonly.json` para no
-   pisar la sesión de manager.
-2. Exporta la ruta absoluta: `$env:E2E_READONLY_AUTH = (Resolve-Path playwright/.auth/readonly.json).Path`.
-3. Corre `$env:E2E_VISUAL=1; pnpm --filter @super-restaurant/web e2e`. Si `E2E_READONLY_AUTH` falta, el bloque
-   se salta con este mensaje.
+Al terminar, detén el stack con Ctrl+C.
 
 El archivo `playwright/.auth/*.json` está ignorado por Git: nunca escribas contraseñas ni tokens en el repo ni
 en los informes.
