@@ -329,3 +329,10 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
   devuelve `null` con cero órdenes pagadas. Se cierra con `fix-csv-ticket-null` (Ola 8, tiempo A).
 - **2026-11-28 · P3 el resumen del día recorta a 50 turnos sin bandera** — `limit 50` en
   `20261007000700`; ni el día ni el rango avisan. Abrir tarea si un restaurante supera 50 turnos al día.
+
+## OL Ola 0 (revisión cruzada de spikes)
+
+- P2 spikes/operable-local/OL-S1/run.ps1 y OL-S2/apply.mjs: borrado recursivo de directorio fijo sin guarda de identidad; añadir marcador antes de borrar.
+- P2 OL-S2: repetir con migraciones propias de GoTrue (sin shim auth.users) dentro de OL-22.
+- P2 OL-S4 vs OL-60-research: alinear versión de Caddy en OL-60.
+- P2 OL-60-research: preservar comandos/salidas de hashes y licencias.

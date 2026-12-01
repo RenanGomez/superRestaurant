@@ -1,0 +1,27 @@
+{
+  "spike": "OL-S4",
+  "verifiedAt": "2026-12-01",
+  "binaries": {
+    "caddy": {
+      "version": "v2.11.9",
+      "publishedAt": "2026-11-05T01:30:24Z",
+      "source": "https://github.com/caddyserver/caddy/releases/tag/v2.11.9",
+      "asset": "caddy_2.11.9_windows_amd64.zip",
+      "zipSizeBytes": 18384117,
+      "zipSha512": "98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871",
+      "zipSha512Source": "caddy_2.11.9_checksums.txt",
+      "zipSha256": "ad93112d335ee687100c4c9f11bced16ca590377976b7fe7883882b9e797e472",
+      "exeSizeBytes": 52010496,
+      "exeSha256": "2622e239c79df700b0eb92cbd950d1edee365e155a7859f358f0e55f002df591"
+    },
+    "cloudflared": {
+      "version": "2026.11.2",
+      "publishedAt": "2026-11-23T13:10:20Z",
+      "source": "https://github.com/cloudflare/cloudflared/releases/tag/2026.11.2",
+      "asset": "cloudflared-windows-amd64.exe",
+      "exeSizeBytes": 55470800,
+      "exeSha256": "555b46c85582461d189cac30d14ad05480d612613801be9f110b8ce08c5b2113",
+      "exeSha256Source": "GitHub release notes (2026.11.2)"
+    }
+  }
+}
