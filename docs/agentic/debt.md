@@ -11,6 +11,23 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
+### Continuación 2026-12-01 (auditoría de la Fase 1)
+- **P3 — el resumen de la ficha no deduplica cursores** — si el lector devolviera un `nextCursor` repetido o
+  cíclico, `loadCustomerSegmentSummary` volvería a pedir la misma página hasta el tope (5) y acabaría en
+  `undetermined`; no hay bucle infinito. Dueño: web. Acción: recordar cursores vistos y cortar como
+  `undetermined` (o `error`) al detectar repetición. (Revisión cruzada de #195.)
+- **P3 — falta prueba de «cliente en la última página permitida»** — la lógica lo cubre (página 5 con
+  `nextCursor` no nulo) pero no hay caso explícito ni de cursor repetido. Dueño: web. Acción: dos pruebas más
+  en `customer-segments.test.ts` al tocar ese helper.
+
+### Continuación 2026-12-01 (auditoría de la Fase 1)
+- **P2 — el resumen de la ficha pagina en el cliente** — `customer-segment-summary.tsx` recorre hasta 5 páginas
+  de 200 (`CUSTOMER_SEGMENT_SUMMARY_MAX_PAGES`) para encontrar al cliente porque
+  `GET /customers/segments` y `app_private.list_customer_segments` no filtran por cliente. Con más de 1 000
+  clientes con pedidos en el periodo el resumen queda en «No se pudo determinar». Dueño: **CRM**. Acción:
+  añadir un filtro `customerId` al endpoint y a la función SQL (nivel A, requiere migración nueva y §19.6);
+  entonces el componente pide una sola fila y el tope desaparece. No se abre en este corte.
+
 ### Ola 9, corte 2 y Ola 10 ficha (2026-11-30)
 - **P3 — tablero gerencial sin delta** — `dash-range-compare` no se aceptó en el corte: `/app/reports/dashboard`
   muestra dos columnas sin diferencia absoluta ni porcentual. Dueño: API/web. Acción: extender el rango con
