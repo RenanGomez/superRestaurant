@@ -48,6 +48,14 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Add babel-preset-expo to mobile workspace (spike workaround)
+        # OL-S5c: under pnpm's strict layout, Metro fails in
+        # :app:createBundleReleaseJsAndAssets because apps/mobile/package.json
+        # does not declare babel-preset-expo directly. Version 57.0.11 matches
+        # expo@57.0.21 in pnpm-lock.yaml. Mutates package.json/lockfile only in
+        # this runner (never committed); OL-41 declares it in apps/mobile.
+        run: pnpm --filter @super-restaurant/mobile add --save-dev --save-exact babel-preset-expo@57.0.11 --ignore-scripts
+
       - name: Generate ephemeral release keystore
         run: |
           set -euo pipefail

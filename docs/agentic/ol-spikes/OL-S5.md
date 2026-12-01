@@ -26,7 +26,7 @@ Salida real:
 YAML OK
 keys: ['True', 'concurrency', 'env', 'jobs', 'name', 'permissions']
 jobs: ['build-apk']
-steps: 11
+steps: 12
 timeout: 40
 ```
 
@@ -34,11 +34,12 @@ Parseo shell de cada bloque `run` (`bash -n`) extraído con Python:
 
 ```text
 OK step4.sh   # Install dependencies
-OK step5.sh   # Generate ephemeral release keystore
-OK step6.sh   # Generate native Android project
-OK step7.sh   # Configure release signing in generated project
-OK step8.sh   # Build release APK
-OK step9.sh   # Inspect APK with aapt
+OK step5.sh   # Add babel-preset-expo to mobile workspace (spike workaround)
+OK step6.sh   # Generate ephemeral release keystore
+OK step7.sh   # Generate native Android project
+OK step8.sh   # Configure release signing in generated project
+OK step9.sh   # Build release APK
+OK step10.sh   # Inspect APK with aapt
 ```
 
 Búsqueda de secretos literales en el workflow:
@@ -53,13 +54,14 @@ Notas de validación: no hay `node_modules` en el worktree, no existe `actionlin
 
 1. checkout, pnpm 11.19.0, Node 24.19.0 con caché pnpm, JDK 17.
 2. `pnpm install --frozen-lockfile`.
-3. Genera keystore efímero JKS en `$RUNNER_TEMP` con `keytool -genkeypair` (RSA 2048, validez 1 día). Contraseñas de `openssl rand -base64 24`, enmascaradas con `::add-mask::` y exportadas solo a `$GITHUB_ENV`.
-4. `pnpm --filter @super-restaurant/mobile exec expo prebuild -p android --no-install --clean`.
-5. Añade un bloque `android { signingConfigs.release ... }` al final de `apps/mobile/android/app/build.gradle` **generado** (no se edita nada del repo).
-6. `./gradlew assembleRelease --no-daemon`.
-7. `aapt dump badging` (build-tools del SDK de la imagen) imprime `package:` (applicationId, versionCode, versionName), `sdkVersion:` y `targetSdkVersion:`.
-8. `actions/upload-artifact`: `app-release.apk`, retención 3 días, `if-no-files-found: error`.
-9. Variables `EXPO_PUBLIC_*` de prueba a nivel job (`https://localhost:8444/` y `sb_publishable_ol_spike_test_only`); el APK no se conecta a nada.
+3. **Workaround OL-S5c**: `pnpm --filter @super-restaurant/mobile add --save-dev --save-exact babel-preset-expo@57.0.11 --ignore-scripts`. El run `46747977226` falló en `:app:createBundleReleaseJsAndAssets` con `Cannot find module 'babel-preset-expo'` porque bajo el layout estricto de pnpm Metro no resuelve la dependencia transitiva (ni siquiera con hoisting en `OL-S5b`). Este paso enlaza `babel-preset-expo@57.0.11` (versión exacta declarada por `expo@57.0.21` en `pnpm-lock.yaml`) solo dentro del runner efímero, sin modificar el repositorio.
+4. Genera keystore efímero JKS en `$RUNNER_TEMP` con `keytool -genkeypair` (RSA 2048, validez 1 día). Contraseñas de `openssl rand -base64 24`, enmascaradas con `::add-mask::` y exportadas solo a `$GITHUB_ENV`.
+5. `pnpm --filter @super-restaurant/mobile exec expo prebuild -p android --no-install --clean`.
+6. Añade un bloque `android { signingConfigs.release ... }` al final de `apps/mobile/android/app/build.gradle` **generado** (no se edita nada del repo).
+7. `./gradlew assembleRelease --no-daemon --stacktrace`.
+8. `aapt dump badging` (build-tools del SDK de la imagen) imprime `package:` (applicationId, versionCode, versionName), `sdkVersion:` y `targetSdkVersion:`.
+9. `actions/upload-artifact`: `app-release.apk`, retención 3 días, `if-no-files-found: error`.
+10. Variables `EXPO_PUBLIC_*` de prueba a nivel job (`https://localhost:8444/` y `sb_publishable_ol_spike_test_only`); el APK no se conecta a nada.
 
 ## NO VERIFICADO
 
@@ -74,5 +76,6 @@ El punto de cambio es el paso **«Generate ephemeral release keystore»** y las 
 - Sustituir la generación por `echo "$ANDROID_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"` leyendo el secreto `ANDROID_KEYSTORE_B64`.
 - Tomar `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` y `ANDROID_KEY_PASSWORD` de `${{ secrets.* }}` en lugar de `openssl rand`.
 - Añadir una guarda al inicio: si falta cualquiera de los cuatro secretos, `exit 1` con mensaje claro (nunca firmar con debug).
+- Declarar `babel-preset-expo` (versión `57.0.11`, alineada con `expo@57.0.21`) como `devDependency` explícita en `apps/mobile/package.json` (actualizando `pnpm-lock.yaml`) y retirar el paso temporal `Add babel-preset-expo to mobile workspace (spike workaround)` del workflow.
 - Mantener el resto (prebuild, parche de firma en `android/` generado, `assembleRelease`, `aapt`, upload) tal cual; `versionCode` debe venir del número de build.
 - No se usaron ni tocaron secretos de GitHub, ni el keystore real, ni `apps/mobile/**`, ni otros workflows.
