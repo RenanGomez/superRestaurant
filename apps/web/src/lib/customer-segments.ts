@@ -149,6 +149,43 @@ export function findCustomerSegmentSummary(
   });
 }
 
+export type CustomerSegmentSummaryLookup =
+  | Readonly<{ readonly status: "found"; readonly summary: CustomerSegmentSummaryView }>
+  | Readonly<{ readonly status: "empty" }>
+  | Readonly<{ readonly status: "undetermined" }>
+  | Readonly<{ readonly status: "error" }>;
+
+export const CUSTOMER_SEGMENT_SUMMARY_MAX_PAGES = 5;
+
+/** Sequential cursor walk looking only for one customer's row; never sums or reorders. */
+export async function loadCustomerSegmentSummary(
+  customerId: string,
+  fetchPage: (cursor: string | null) => Promise<CustomerSegmentsRequestResult>,
+  options?: { readonly maxPages?: number },
+): Promise<CustomerSegmentSummaryLookup> {
+  const requestedPages = options?.maxPages ?? CUSTOMER_SEGMENT_SUMMARY_MAX_PAGES;
+  const maxPages = Number.isFinite(requestedPages) && requestedPages >= 1
+    ? Math.trunc(requestedPages)
+    : CUSTOMER_SEGMENT_SUMMARY_MAX_PAGES;
+
+  let cursor: string | null = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    let result: CustomerSegmentsRequestResult;
+    try {
+      result = await fetchPage(cursor);
+    } catch {
+      return Object.freeze({ status: "error" });
+    }
+    if (!result.ok) return Object.freeze({ status: "error" });
+
+    const summary = findCustomerSegmentSummary(result.value, customerId);
+    if (summary !== undefined) return Object.freeze({ status: "found", summary });
+    if (result.value.nextCursor === null) return Object.freeze({ status: "empty" });
+    cursor = result.value.nextCursor;
+  }
+  return Object.freeze({ status: "undetermined" });
+}
+
 function stripPhoneFromRawSegments(raw: unknown): unknown {
   if (
     raw === null

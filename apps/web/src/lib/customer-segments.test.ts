@@ -8,10 +8,12 @@ import {
 } from "@super-restaurant/shared-types";
 
 import {
+  CUSTOMER_SEGMENT_SUMMARY_MAX_PAGES,
   SEGMENT_LABELS,
   buildSegmentsView,
   findCustomerSegmentSummary,
   lastDaysRange,
+  loadCustomerSegmentSummary,
   readCustomerSegments,
   segmentsQuery,
 } from "./customer-segments";
@@ -270,4 +272,71 @@ test("findCustomerSegmentSummary hides money when the role cannot see amounts", 
   assert.equal(hidden?.spent, "—");
   assert.equal(hidden?.moneyVisible, false);
   assert.equal(hidden?.segment, "Recurrente");
+});
+
+test("loadCustomerSegmentSummary finds a customer on the first page with one call", async () => {
+  const cursors: Array<string | null> = [];
+  const lookup = await loadCustomerSegmentSummary(CUST_1, async (cursor) => {
+    cursors.push(cursor);
+    return { ok: true, value: makePage() };
+  });
+  assert.equal(lookup.status, "found");
+  assert.deepEqual(cursors, [null]);
+  if (lookup.status === "found") assert.equal(lookup.summary.orders, 4);
+});
+
+test("loadCustomerSegmentSummary walks cursors in order until it finds the customer", async () => {
+  const cursors: Array<string | null> = [];
+  const pages = [
+    makePage({ items: Object.freeze([]), nextCursor: "c1" }),
+    makePage({ items: Object.freeze([]), nextCursor: "c2" }),
+    makePage({ nextCursor: null }),
+  ];
+  let index = 0;
+  const lookup = await loadCustomerSegmentSummary(CUST_1, async (cursor) => {
+    cursors.push(cursor);
+    return { ok: true, value: pages[index++]! };
+  });
+  assert.equal(lookup.status, "found");
+  assert.deepEqual(cursors, [null, "c1", "c2"]);
+});
+
+test("loadCustomerSegmentSummary returns empty after a single page with no next cursor", async () => {
+  let calls = 0;
+  const lookup = await loadCustomerSegmentSummary(CUST_1, async () => {
+    calls += 1;
+    return { ok: true, value: makePage({ items: Object.freeze([]), nextCursor: null }) };
+  });
+  assert.equal(lookup.status, "empty");
+  assert.equal(calls, 1);
+});
+
+test("loadCustomerSegmentSummary returns undetermined after the page cap", async () => {
+  let calls = 0;
+  const lookup = await loadCustomerSegmentSummary(CUST_1, async () => {
+    calls += 1;
+    return { ok: true, value: makePage({ items: Object.freeze([]), nextCursor: `c${calls}` }) };
+  });
+  assert.equal(lookup.status, "undetermined");
+  assert.equal(calls, CUSTOMER_SEGMENT_SUMMARY_MAX_PAGES);
+  assert.equal(calls, 5);
+});
+
+test("loadCustomerSegmentSummary returns error when a page fails midway", async () => {
+  let calls = 0;
+  const lookup = await loadCustomerSegmentSummary(CUST_1, async () => {
+    calls += 1;
+    return calls === 1
+      ? { ok: true, value: makePage({ items: Object.freeze([]), nextCursor: "c1" }) }
+      : { error: "unavailable", ok: false };
+  });
+  assert.equal(lookup.status, "error");
+  assert.equal(calls, 2);
+});
+
+test("loadCustomerSegmentSummary returns error when fetchPage throws", async () => {
+  const lookup = await loadCustomerSegmentSummary(CUST_1, async () => {
+    throw new Error("boom");
+  });
+  assert.equal(lookup.status, "error");
 });
