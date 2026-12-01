@@ -1,4 +1,9 @@
+import { isIP } from "node:net";
+
 export interface ApiConfig {
+  readonly deploymentMode?: "hosted" | "local" | "selfhost";
+  readonly databaseExpectedHost?: string | undefined;
+  readonly trustProxyHops?: number;
   readonly port: number;
   readonly supabaseUrl: string;
   readonly supabasePublishableKey: string;
@@ -41,12 +46,25 @@ export class ApiConfigurationError extends Error {
   }
 }
 
-export function readApiConfig(environment: NodeJS.ProcessEnv): ApiConfig {
+export function readApiConfig(environment: NodeJS.ProcessEnv): ApiConfig & { readonly deploymentMode: "hosted" | "local" | "selfhost"; readonly databaseExpectedHost: string | undefined; readonly trustProxyHops: number } {
+  const deploymentMode = environment.DEPLOYMENT_MODE ?? "hosted";
+  if (deploymentMode !== "hosted" && deploymentMode !== "local" && deploymentMode !== "selfhost") {
+    throw new ApiConfigurationError("DEPLOYMENT_MODE_INVALID: expected hosted, local or selfhost");
+  }
+  const databaseExpectedHost = deploymentMode === "hosted"
+    ? undefined
+    : (environment.DATABASE_EXPECTED_HOST ?? (deploymentMode === "local" ? "localhost" : "postgres")).trim();
+  if (deploymentMode !== "hosted") {
+    if (!environment.DATABASE_CA_CERT_PATH?.trim()) throw new ApiConfigurationError("DATABASE_CA_CERT_PATH_REQUIRED");
+    if (!databaseExpectedHost || !(isIP(databaseExpectedHost) || (databaseExpectedHost.length <= 253 && databaseExpectedHost.split(".").every((label) => /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/u.test(label))))) {
+      throw new ApiConfigurationError("DATABASE_EXPECTED_HOST_INVALID");
+    }
+  }
   const supabaseUrl = readSupabaseUrl(environment.SUPABASE_URL);
   const supabasePublishableKey = readPublishableKey(environment.SUPABASE_PUBLISHABLE_KEY);
   const port = readPort(environment.PORT);
 
-  return Object.freeze({ port, supabaseUrl, supabasePublishableKey });
+  return Object.freeze({ port, supabaseUrl, supabasePublishableKey, deploymentMode, databaseExpectedHost, trustProxyHops: deploymentMode === "hosted" ? 0 : 1 });
 }
 
 export function readRateLimitPolicy(environment: NodeJS.ProcessEnv): RateLimitPolicy {

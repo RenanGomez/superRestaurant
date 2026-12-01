@@ -15,10 +15,36 @@ const validEnvironment = Object.freeze({
 
 test("reads only the public Supabase Auth configuration and a bounded port", () => {
   assert.deepEqual(readApiConfig({ ...validEnvironment, PORT: "4100" }), {
+    deploymentMode: "hosted",
+    databaseExpectedHost: undefined,
+    trustProxyHops: 0,
     port: 4100,
     supabasePublishableKey: "sb_publishable_example-key",
     supabaseUrl: "https://example.supabase.co",
   });
+});
+
+test("local and selfhost require a CA and expose their TLS host and proxy settings", () => {
+  const local = { ...validEnvironment, DEPLOYMENT_MODE: "local", DATABASE_CA_CERT_PATH: "test-ca.crt", SUPABASE_URL: "https://localhost:8444/" };
+  assert.deepEqual(readApiConfig(local), {
+    deploymentMode: "local", databaseExpectedHost: "localhost", trustProxyHops: 1,
+    port: 3000, supabasePublishableKey: validEnvironment.SUPABASE_PUBLISHABLE_KEY, supabaseUrl: "https://localhost:8444",
+  });
+  assert.equal(readApiConfig({ ...local, DEPLOYMENT_MODE: "selfhost", DATABASE_EXPECTED_HOST: "postgres" }).databaseExpectedHost, "postgres");
+  assert.throws(() => readApiConfig({ ...local, DATABASE_CA_CERT_PATH: " " }), /DATABASE_CA_CERT_PATH_REQUIRED/u);
+  assert.throws(() => readApiConfig({ ...local, SUPABASE_URL: "http://localhost:8444/" }), /SUPABASE_URL_INVALID/u);
+  assert.throws(() => readApiConfig({ ...local, DATABASE_EXPECTED_HOST: " " }), /DATABASE_EXPECTED_HOST_INVALID/u);
+  assert.throws(() => readApiConfig({ ...local, DEPLOYMENT_MODE: "invalid" }), /DEPLOYMENT_MODE_INVALID/u);
+});
+
+test("validates DNS labels and IP literals for the expected database host", () => {
+  const local = { ...validEnvironment, DEPLOYMENT_MODE: "local", DATABASE_CA_CERT_PATH: "test-ca.crt" };
+  for (const host of ["db.example.com", "a-b.example", "a".repeat(63), "127.0.0.1", "::1", "2001:db8::1"]) {
+    assert.equal(readApiConfig({ ...local, DATABASE_EXPECTED_HOST: host }).databaseExpectedHost, host);
+  }
+  for (const host of ["a..b", "-a.example", "a-.example", `${"a".repeat(64)}.example`, ".example", "example.", "http://localhost", "2001:db8:::1"]) {
+    assert.throws(() => readApiConfig({ ...local, DATABASE_EXPECTED_HOST: host }), /DATABASE_EXPECTED_HOST_INVALID/u);
+  }
 });
 
 test("rejects missing, legacy or secret-key configuration", () => {
