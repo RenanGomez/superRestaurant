@@ -12,6 +12,17 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 ## Activa - muerde hoy
 
 ### Continuación 2026-12-01 (auditoría de la Fase 1)
+- **P3 — el pase visual intercepta `POST /api/sync/devices` con un 200 falso** — el stack local no siembra
+  `app.sync_devices` y la API responde 403 `SYNC_SCOPE_FORBIDDEN`; el spec lo enmascara para no ensuciar la consola.
+  Dueño: harness. Acción: sembrar el dispositivo en el stack (roles/grants) en vez de interceptar.
+- **P3 — el pase no prueba «sin actividad» en positivo** — con el tope de 5 páginas agotado solo se comprueba que
+  «Sin actividad segmentable» no aparece; falta un caso con `--fillers` bajo que lo vea. Dueño: web/harness.
+  Acción: segundo cliente sin pedidos con menos de 1 000 segmentables (otra corrida de siembra).
+- **P3 — el reintento del spec atrapa cualquier fallo** — `waitForPanelState` reintenta también errores de producto,
+  no solo el 429 del límite; podría enmascarar un fallo intermitente. Dueño: web. Acción: reintentar solo si el panel
+  muestra el error de carga o la navegación acaba en `/login`, y fallar en el resto.
+
+### Continuación 2026-12-01 (auditoría de la Fase 1)
 - **P3 — el resumen de la ficha no deduplica cursores** — si el lector devolviera un `nextCursor` repetido o
   cíclico, `loadCustomerSegmentSummary` volvería a pedir la misma página hasta el tope (5) y acabaría en
   `undetermined`; no hay bucle infinito. Dueño: web. Acción: recordar cursores vistos y cortar como
