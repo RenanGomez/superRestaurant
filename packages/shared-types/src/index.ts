@@ -2017,3 +2017,5 @@ function parseRoles(value: unknown): readonly MembershipRoleCode[] | undefined {
     return undefined;
   }
 }
+
+export * from "./customer-consents.js";
