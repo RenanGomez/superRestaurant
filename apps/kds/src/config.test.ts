@@ -148,6 +148,36 @@ test("loadKdsConfig falls back to VITE_* when /config.json is invalid JSON or fa
   assert.deepEqual(fromMissingFields, readKdsConfig(valid));
 });
 
+test("loadKdsConfig aborts /config.json after 3 s and falls back to VITE_*", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let aborted = false;
+
+  const fetchImpl: typeof fetch = (_input, init) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      assert.ok(signal instanceof AbortSignal);
+      signal.addEventListener(
+        "abort",
+        () => {
+          aborted = true;
+          reject(new DOMException("The operation was aborted.", "AbortError"));
+        },
+        { once: true },
+      );
+    });
+
+  const configPromise = loadKdsConfig(valid, { fetchImpl });
+
+  t.mock.timers.tick(2_999);
+  assert.equal(aborted, false);
+
+  t.mock.timers.tick(1);
+  assert.equal(aborted, true);
+
+  const config = await configPromise;
+  assert.deepEqual(config, readKdsConfig(valid));
+});
+
 test("loadKdsConfig throws a clear Spanish error when both /config.json and VITE_* are missing", async () => {
   await assert.rejects(
     () =>

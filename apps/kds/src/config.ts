@@ -12,6 +12,8 @@ export interface LoadKdsConfigOptions {
 export const KDS_CONFIGURATION_USER_MESSAGE =
   "Falta la configuración de conexión de la pantalla de cocina. Revisa la configuración del dispositivo o pide ayuda al encargado.";
 
+const RUNTIME_CONFIG_TIMEOUT_MS = 3_000;
+
 export class KdsConfigurationError extends Error {
   public readonly code = "KDS_CONFIGURATION_INVALID";
   public readonly userMessage: string;
@@ -39,10 +41,16 @@ export async function loadKdsConfig(
   const configUrl = options.configUrl ?? "/config.json";
 
   if (typeof fetchImpl === "function") {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => {
+      controller.abort();
+    }, RUNTIME_CONFIG_TIMEOUT_MS);
+
     try {
       const response = await fetchImpl(configUrl, {
         cache: "no-store",
         headers: { accept: "application/json" },
+        signal: controller.signal,
       });
       if (response.ok) {
         const payload: unknown = await response.json();
@@ -52,7 +60,9 @@ export async function loadKdsConfig(
         }
       }
     } catch {
-      // Si /config.json falta, no responde o es inválido, se usa VITE_* de compilación.
+      // Si /config.json falta, tarda demasiado, no responde o es inválido, se usa VITE_* de compilación.
+    } finally {
+      clearTimeout(timeoutId);
     }
   }
 
