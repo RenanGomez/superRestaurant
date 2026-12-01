@@ -108,3 +108,60 @@ test("re-validates the given environment on every call: nothing is cached across
   assert.equal(first.apiBaseUrl, "https://api.example.com");
   assert.equal(second.apiBaseUrl, "https://api2.example.com");
 });
+
+test("accepts https://localhost:<port> for local TLS gateway even in production", () => {
+  const env = readWebServerEnv({
+    API_BASE_URL: "https://localhost:8444/",
+    NODE_ENV: "production",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_local-test-key",
+    SUPABASE_URL: "https://localhost:8444/",
+    WEB_ORIGIN: "https://localhost:8443/",
+  });
+
+  assert.deepEqual(env, {
+    apiBaseUrl: "https://localhost:8444",
+    cookiesSecure: true,
+    supabasePublishableKey: "sb_publishable_local-test-key",
+    supabaseUrl: "https://localhost:8444",
+    webOrigin: "https://localhost:8443",
+  });
+});
+
+test("accepts Cloudflare tunnel and explicit HTTPS origins", () => {
+  const tunnelEnv = readWebServerEnv({
+    API_BASE_URL: "https://api-demo-123.trycloudflare.com",
+    NODE_ENV: "production",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_tunnel-test-key",
+    SUPABASE_URL: "https://api-demo-123.trycloudflare.com/",
+    WEB_ORIGIN: "https://app-demo-123.trycloudflare.com",
+  });
+
+  assert.equal(tunnelEnv.apiBaseUrl, "https://api-demo-123.trycloudflare.com");
+  assert.equal(tunnelEnv.supabaseUrl, "https://api-demo-123.trycloudflare.com");
+  assert.equal(tunnelEnv.webOrigin, "https://app-demo-123.trycloudflare.com");
+  assert.equal(tunnelEnv.cookiesSecure, true);
+
+  const explicitEnv = readWebServerEnv({
+    API_BASE_URL: "https://api.mi-restaurante.mx:8444",
+    NODE_ENV: "production",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_explicit-test-key",
+    SUPABASE_URL: "https://api.mi-restaurante.mx:8444",
+    WEB_ORIGIN: "https://app.mi-restaurante.mx",
+  });
+
+  assert.equal(explicitEnv.apiBaseUrl, "https://api.mi-restaurante.mx:8444");
+  assert.equal(explicitEnv.supabaseUrl, "https://api.mi-restaurante.mx:8444");
+  assert.equal(explicitEnv.webOrigin, "https://app.mi-restaurante.mx");
+});
+
+test("rejects remote http:// tunnel origins and literal wildcard hostnames", () => {
+  for (const badOrigin of [
+    "http://api-demo-123.trycloudflare.com",
+    "http://api.mi-restaurante.mx:8444",
+    "https://*.trycloudflare.com",
+  ]) {
+    assert.throws(() => readWebServerEnv({ ...validEnvironment, API_BASE_URL: badOrigin }), WebConfigurationError);
+    assert.throws(() => readWebServerEnv({ ...validEnvironment, SUPABASE_URL: badOrigin }), WebConfigurationError);
+    assert.throws(() => readWebServerEnv({ ...validEnvironment, WEB_ORIGIN: badOrigin }), WebConfigurationError);
+  }
+});
