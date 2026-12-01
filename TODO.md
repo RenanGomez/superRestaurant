@@ -1,5 +1,21 @@
 # TODO
 
+## Operable local (OL) — plan del 2026-12-01
+
+Plan: `docs/plans/operable-local/PLAN.md` (criterios de salida S1–S10 en §0). Manual del orquestador: `docs/plans/operable-local/ORQUESTACION_SONNET.md`. Arranque: `docs/plans/operable-local/KICKOFF.md`. Decisión: `docs/adr/ADR-018.md` (**PROPUESTA**). Escribe dsh; revisan gemini/codex; orquesta Sonnet. Rutas, deps y «hecho cuando» de cada id en PLAN.md §4.
+
+- [ ] **TODO · H · H1** — Emmanuel acepta o corrige ADR-018. No bloquea la Ola 0; sin respuesta al cerrarla se aplican los defaults.
+- [ ] **TODO · Ola 0 · B · OL-S1..OL-S5** — spikes: GoTrue en Windows, PG17 portable + 97 migraciones, apps fuera del repo, Caddy + quick tunnel, APK en CI. Informes en `docs/agentic/ol-spikes/`.
+- [ ] **TODO · Ola 1 · A/B/C · OL-10..OL-17** — `DEPLOYMENT_MODE`, Postgres local verify-full, bootstrap de compatibilidad, altas sin correo, imágenes en disco, orígenes web/KDS, proxy y CORS, cableado. (OL-13B solo si OL-S1 = PLAN B.)
+- [ ] **TODO · Ola 2 · A/B/C · OL-20..OL-29** — supervisor `apps/local-host`: config + DPAPI, primer arranque, runner de migraciones, procesos y salud, Caddyfile, respaldos, `/estado`, `.bat`, arranque automático, cableado.
+- [ ] **TODO · Ola 3 · B/C · OL-30..OL-33** — asistente `/bienvenida`, personal, menú de ejemplo, cambio de contraseña al primer ingreso.
+- [ ] **TODO · Ola 4 · B/C · OL-40..OL-43** — emparejamiento mobile por QR, APK firmado en CI, distribución del APK, iPhone por PWA.
+- [ ] **TODO · Ola 5 · A/B/D · OL-50..OL-53** — cloudflared en el supervisor, `Configurar-Acceso-Remoto.bat`, endurecimiento de exposición, runbook del técnico.
+- [ ] **TODO · Ola 6 · A/B · OL-60..OL-64** — lock de terceros con SHA-256, bundle, Inno Setup, actualizador con reversión, release en CI.
+- [ ] **TODO · Ola 7 · A/B/D · OL-70..OL-74** — Dockerfiles, compose selfhost, exportación a hosting, smoke de compose en CI, matriz de entornos.
+- [ ] **TODO · Ola 8 · A/B/D · OL-80..OL-85** — instalación limpia, día completo sobre el paquete, mobile por túnel, resiliencia, guías, cierre de Día operable.
+- [ ] **TODO · H · H2..H6** — cuenta y túnel de Cloudflare, teléfonos de los dueños, secretos de firma Android, prueba física, firma de código (fuera de alcance). Sustitutos en PLAN.md §6.
+
 ## Continuación 2026-12-01 — auditoría de la Fase 1, pase visual real y corte 2 de la Ola 10
 
 - [x] **DONE · P2 · C · crm-summary-pagination** — el resumen de la ficha pedía una sola página de 200 filas. Helper `loadCustomerSegmentSummary` (hasta 5 páginas) con `found`/`empty`/`undetermined`/`error`; «sin actividad» solo con el cursor agotado y «no se pudo determinar» con «Reintentar» al tope. PR #195; revisión cruzada APROBAR; verificado en navegador real (página 1, página 3, inactivo y tope agotado) en 1366×800 y 390×844.

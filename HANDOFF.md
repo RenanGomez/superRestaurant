@@ -1,3 +1,12 @@
+## Plan «Operable local» - 2026-12-01 (Opus planifica; sin código; `main` en `99b3e5ae`)
+
+- **Hecho:** plan en `docs/plans/operable-local/` (`PLAN.md` con arquitectura, olas OL-S1…OL-85 y criterios S1–S10; `ORQUESTACION_SONNET.md` con el ciclo, la tabla de decisiones por defecto y las prohibiciones; `KICKOFF.md` con el prompt `/loop` para Sonnet) y `docs/adr/ADR-018.md` (**PROPUESTA**). Sección «Operable local (OL)» en TODO y decisión en PROJECT_NOTES.
+- **Diagnóstico que sostiene el plan:** el API depende de Supabase hospedado en cinco puntos (`auth.getUser`, `readApiConfig`, `database.ts` con project ref, Storage de imágenes, invitaciones por correo); el job `pg-verify` ya aplica las 97 migraciones sobre `postgres:17` vacío con un bootstrap de 6 sentencias, y solo `20261004000100_catalog_images.sql` usa `storage.*`.
+- **Riesgo principal:** GoTrue en Windows. Lo decide el spike OL-S1 con criterio fijo; el plan B (`local-auth` en NestJS) ya está partido.
+- **Siguiente acción mínima:** Emmanuel abre una sesión Sonnet 5.5 en modo Auto y pega el bloque de `KICKOFF.md`. En paralelo, cuando pueda: aceptar ADR-018 (H1).
+- **Nada remoto** salvo este PR de documentación. Este commit incluye además la línea de «Migraciones pendientes» de la entrada anterior, que estaba escrita y sin commitear.
+
+
 ## Continuación 2026-12-01 - correcciones de la auditoría de la Fase 1 y pase visual real - (claude orquesta; codex, dsh y gemini; `main` en `8416e948`)
 
 - **Fusionado:** #195 `crm-summary-pagination` (C) y #196 `local-e2e-stack` (D/C). CI verde en ambos y revisión cruzada de otra familia (`dsh -Model review`): APROBAR en #195 (dos P3 en deuda) y CORREGIR en #196 (P2 y P3 aplicados; el resto a deuda).
@@ -9,6 +18,7 @@
 - **`crm-consent-endpoint` / `crm-preferences` / `crm-consent-web`:** briefs listos (`.agents/briefs/`), **BLOCKED por motores**: codex se colgó dos veces sin salida (watchdog 10 min), dsh falló al arrancar en worktree limpio (exit 1 sin informe) y gemini se cortó por inactividad. Nada de estos tres se entrega; no se declara hecho.
 - **Desviaciones registradas:** (1) escribí el helper de foco, las specs visuales y corregí certificado/siembra/arranque porque los motores no podían ejecutar en su sandbox; (2) el stack usa `NODE_EXTRA_CA_CERTS` y enlaces de pnpm, sin dependencias nuevas; (3) el registro `sync/devices` responde 403 con los fixtures y el spec lo intercepta (deuda).
 - **Entorno:** el límite de 60 req/min de `/access/branch` obliga al spec a espaciar fichas y reintentar; documentado y en deuda (P3).
+- **Migraciones pendientes (2026-12-01, tras terminar dsh la ola 10): ninguna aplicable.** Preflight READ_ONLY contra `zwbyiefqeujstyzysydn`: `lastRemote=20261201000100`, 97 locales y 97 versiones remotas coincidentes; `localMissingInRemote` solo `20260908000100` (excluida por historia) y `remoteMissingLocally` las cinco ADR de agosto. Las migraciones offline `20261121000100` y `20261123000300..600` ya estaban aplicadas. Por §19.6 no hubo respaldo, sonda, dry-run ni apply, y no se tocó nada. La única migración sin aplicar es la de `crm-consent` (PR #197, `harness/crm-consent-base`): sigue abierta, `CONFLICTING` con `main`, sin checks en la rama actual y sin la revisión Sonnet; no cumple las puertas, así que no se aplica hasta resolver el conflicto, pasar CI, cerrar la revisión y fusionar.
 
 
 ## Ola 9/10, Fase 1 - importes por rol, matriz RBAC en la web, resumen en la ficha y el harness arreglado - 2026-11-30 (codex + dsh; gemini sin cuota)

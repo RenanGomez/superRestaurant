@@ -1,5 +1,12 @@
 # PROJECT_NOTES
 
+## Plan «Operable local» (Emmanuel, 2026-12-01)
+
+- Objetivo: producto 100 % operable sin hosting inicial: instalación en una PC Windows que arranca con un `.bat` (Postgres, Auth, API, web, KDS y gateway locales), móviles de los dueños por túnel, y el mismo código listo para hosting. Integraciones (pagos con terminal, CFDI, correo, push) quedan para actualizaciones futuras.
+- Los dueños son usuarios básicos: nada de consola, `.env` ni comandos en su operación diaria. Lo técnico (túnel, firma Android) lo hace un técnico o Emmanuel una vez.
+- Ejecución: **Sonnet orquesta y DeepSeek (`dsh`) escribe todo el código**, sin pausas para autorización. Esto sustituye, solo para este plan, la regla «los tres motores escriben en cada ola» de `.harness/routing.md`; gemini y codex quedan como revisores de otra familia y como escalado.
+- Arquitectura propuesta en ADR-018 (PROPUESTA); plan y manual en `docs/plans/operable-local/`. CRM y consentimientos (PR #197, `crm-*`) quedan aparcados mientras dure el plan.
+
 ## Modo autónomo (Emmanuel, 2026-11-22): decisión durable
 
 - La construcción avanza sin aprobación humana intermedia. Un PR se integra a `main` cuando pasa las puertas G1–G4 de `docs/plans/plan-autonomo-100.md` §4: puertas locales, CI con `pg-verify` y `e2e-smoke`, revisión cruzada de otra familia y pruebas de invariantes en nivel A. Rige con los topes de rondas de §19.3.
