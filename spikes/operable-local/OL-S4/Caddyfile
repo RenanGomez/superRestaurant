@@ -1,0 +1,41 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static 127.0.0.1/32 ::1/128
+	}
+}
+
+https://:8443 {
+	bind 127.0.0.1
+	tls C:/tmp/ol-spikes/OL-S4/ca/server.crt C:/tmp/ol-spikes/OL-S4/ca/server.key
+	reverse_proxy 127.0.0.1:3000
+}
+
+https://:8444 {
+	bind 127.0.0.1
+	tls C:/tmp/ol-spikes/OL-S4/ca/server.crt C:/tmp/ol-spikes/OL-S4/ca/server.key
+
+	# GoTrue sirve sus rutas en la raiz (/health, /token, /user, ...), por eso se hace strip_prefix /auth/v1
+	handle /auth/v1/* {
+		uri strip_prefix /auth/v1
+		reverse_proxy 127.0.0.1:9999
+	}
+
+	# Archivos publicos de almacenamiento (solo lectura, sin listado de directorio)
+	handle /storage/v1/object/public/* {
+		uri strip_prefix /storage/v1/object/public
+		root * C:/tmp/ol-spikes/OL-S4/storage
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
+}
+
+https://:8445 {
+	bind 127.0.0.1
+	tls C:/tmp/ol-spikes/OL-S4/ca/server.crt C:/tmp/ol-spikes/OL-S4/ca/server.key
+	reverse_proxy 127.0.0.1:3002
+}

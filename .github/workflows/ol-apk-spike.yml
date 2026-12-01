@@ -1,0 +1,123 @@
+name: OL APK spike
+
+# Spike OL-S5: builds a release APK with a throwaway keystore generated inside
+# the job. Manual only; no production secrets are read. OL-41 replaces the
+# ephemeral keystore with the ANDROID_KEYSTORE_* repository secrets.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ol-apk-spike-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  EXPO_PUBLIC_API_BASE_URL: https://localhost:8444/
+  EXPO_PUBLIC_SUPABASE_URL: https://localhost:8444/
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ol_spike_test_only
+
+jobs:
+  build-apk:
+    name: Build signed release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11.19.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate ephemeral release keystore
+        run: |
+          set -euo pipefail
+          KEYSTORE_PASSWORD="$(openssl rand -base64 24)"
+          KEY_PASSWORD="$(openssl rand -base64 24)"
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "::add-mask::$KEY_PASSWORD"
+          KEYSTORE_PATH="$RUNNER_TEMP/ol-spike-release.jks"
+          keytool -genkeypair -v \
+            -keystore "$KEYSTORE_PATH" \
+            -storetype JKS \
+            -alias ol-spike \
+            -keyalg RSA -keysize 2048 -validity 1 \
+            -storepass "$KEYSTORE_PASSWORD" \
+            -keypass "$KEY_PASSWORD" \
+            -dname "CN=OL-S5 Spike, OU=CI, O=superRestaurant, L=NA, ST=NA, C=NA"
+          {
+            echo "ANDROID_KEYSTORE_PATH=$KEYSTORE_PATH"
+            echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "ANDROID_KEY_ALIAS=ol-spike"
+            echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
+      - name: Generate native Android project
+        run: pnpm --filter @super-restaurant/mobile exec expo prebuild -p android --no-install --clean
+
+      - name: Configure release signing in generated project
+        run: |
+          set -euo pipefail
+          cat >> apps/mobile/android/app/build.gradle <<'GRADLE'
+          // OL-S5 spike: sign the release with the throwaway keystore created in
+          // this job. This touches only the generated android/ directory.
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+
+      - name: Build release APK
+        run: |
+          set -euo pipefail
+          cd apps/mobile/android
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Inspect APK with aapt
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          AAPT="$(find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$AAPT" || { echo "::error::aapt not found under $SDK_ROOT/build-tools"; exit 1; }
+          APK="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          echo "Using $AAPT"
+          "$AAPT" dump badging "$APK" | grep -E "^package:|^sdkVersion:|^targetSdkVersion:"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ol-apk-spike-${{ github.run_number }}
+          path: apps/mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 3
+          if-no-files-found: error
