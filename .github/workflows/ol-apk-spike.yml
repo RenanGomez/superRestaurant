@@ -46,7 +46,10 @@ jobs:
           java-version: "17"
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        # OL-S5b: hoist babel-preset-expo to root node_modules so @babel/core can
+        # resolve it from apps/mobile/babel.config.js during Gradle's Metro bundle
+        # (:app:createBundleReleaseJsAndAssets) without touching apps/mobile or the lockfile.
+        run: pnpm install --frozen-lockfile --public-hoist-pattern '*babel-preset-expo*'
 
       - name: Generate ephemeral release keystore
         run: |
