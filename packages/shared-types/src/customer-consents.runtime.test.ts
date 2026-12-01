@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { CUSTOMER_CONSENT_TEXTS, parseCustomerConsentStateV1, parseRecordCustomerConsentCommandV1 } from "./customer-consents.js";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
@@ -13,3 +14,10 @@ const response = { status: "ok", schemaVersion: 1, restaurantId: id, customerId:
 assert.ok(parseCustomerConsentStateV1(response));
 assert.equal(parseCustomerConsentStateV1({ ...response, channels: channels.slice(0, 2) }), undefined);
 assert.equal(parseCustomerConsentStateV1({ ...response, channels: [{ ...channels[0], allowed: true }, ...channels.slice(1)] }), undefined);
+
+// The versioned text is the legal evidence behind (text_version, text_hash): recompute every hash.
+for (const [channel, entry] of Object.entries(CUSTOMER_CONSENT_TEXTS)) {
+  assert.equal(createHash("sha256").update(entry.text, "utf8").digest("hex"), entry.sha256, channel);
+}
+assert.equal(parseRecordCustomerConsentCommandV1({ ...command, textHash: "0".repeat(64) }), undefined);
+assert.equal(parseRecordCustomerConsentCommandV1({ ...command, textVersion: "2" }), undefined);

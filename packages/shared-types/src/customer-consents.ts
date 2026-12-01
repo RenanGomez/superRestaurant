@@ -2,7 +2,7 @@ export const CUSTOMER_CONSENT_CHANNELS = Object.freeze(["marketing_email", "mark
 export const CUSTOMER_CONSENT_STATES = Object.freeze(["granted", "revoked"] as const);
 export const CUSTOMER_CONSENTS_SCHEMA_VERSION = 1 as const;
 export const CUSTOMER_CONSENT_TEXTS = Object.freeze({
-  marketing_email: Object.freeze({ version: "1", text: "Acepto recibir comunicaciones de marketing por correo electr?nico.", sha256: "664104f990f52d9dcc4e0cd722f999f1f4d8602524253d375754955d75ebe033" }),
+  marketing_email: Object.freeze({ version: "1", text: "Acepto recibir comunicaciones de marketing por correo electrónico.", sha256: "afb1bb801484371c4e8d976753dbf7b6d397cf730a1a3ec26d7e7ca9cfef43c0" }),
   marketing_whatsapp: Object.freeze({ version: "1", text: "Acepto recibir comunicaciones de marketing por WhatsApp.", sha256: "2b756afb313c7e6c4087dcaaae5909bd516e95064849c26da948c76c0528b169" }),
   marketing_sms: Object.freeze({ version: "1", text: "Acepto recibir comunicaciones de marketing por SMS.", sha256: "4662318c6ada49b609a9a5e110b115c93da0997c265a8d410c7fa851001d29e1" }),
 } as const);
@@ -63,7 +63,7 @@ function dense(value: unknown, max: number): value is unknown[] { return Array.i
 export function parseRecordCustomerConsentCommandV1(value: unknown): RecordCustomerConsentCommandV1 | undefined {
   try {
     const r = record(value, ["schemaVersion","restaurantId","customerId","channel","state","deviceId","occurredAt","idempotencyKey","textVersion","textHash"], ["reason"]);
-    if (!r || r.schemaVersion !== 1 || !uuid(r.restaurantId) || !uuid(r.customerId) || !channel(r.channel) || !state(r.state) || !uuid(r.deviceId) || !timestamp(r.occurredAt) || !uuid(r.idempotencyKey) || !version(r.textVersion) || !hash(r.textHash) || (Object.hasOwn(r,"reason") && !reason(r.reason)) || (r.state === "revoked" && (r.reason === null || r.reason === undefined))) return undefined;
+    if (!r || r.schemaVersion !== 1 || !uuid(r.restaurantId) || !uuid(r.customerId) || !channel(r.channel) || !state(r.state) || !uuid(r.deviceId) || !timestamp(r.occurredAt) || !uuid(r.idempotencyKey) || !version(r.textVersion) || !hash(r.textHash) || r.textVersion !== CUSTOMER_CONSENT_TEXTS[r.channel].version || r.textHash !== CUSTOMER_CONSENT_TEXTS[r.channel].sha256 || (Object.hasOwn(r,"reason") && !reason(r.reason)) || (r.state === "revoked" && (r.reason === null || r.reason === undefined))) return undefined;
     return Object.freeze({ ...r }) as unknown as RecordCustomerConsentCommandV1;
   } catch { return undefined; }
 }
