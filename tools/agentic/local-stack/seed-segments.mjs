@@ -309,6 +309,11 @@ async function main() {
   const stack = await readStack(args.stack);
   const adminUrl = requireString(stack.adminUrl, "adminUrl");
   const apiBaseUrl = requireString(stack.apiBaseUrl, "apiBaseUrl");
+  // Solo base local desechable: nunca una URL que no sea loopback, aunque venga en el stack.json.
+  for (const [label, value] of [["adminUrl", adminUrl], ["apiBaseUrl", apiBaseUrl]]) {
+    const host = new URL(value).hostname;
+    if (host !== "127.0.0.1" && host !== "localhost") throw new Error(`${label} is not loopback: ${host}`);
+  }
   const restaurantId = requireString(stack.fixtures?.restaurantId, "fixtures.restaurantId");
   const branchId = requireString(stack.fixtures?.branchId, "fixtures.branchId");
   const actorId = requireString(stack.fixtures?.actorIds?.manager, "fixtures.actorIds.manager");

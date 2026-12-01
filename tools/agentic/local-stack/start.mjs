@@ -51,7 +51,8 @@ try {
   mkdirSync(stateDir, { recursive: true });
   const state = { authUrl: auth.url, apiBaseUrl: 'http://127.0.0.1:3000', webUrl: 'http://localhost:8082', runId: local.runId, adminUrl: local.adminUrl, tokens: fixtures.tokens, fixtures: { restaurantId: fixtures.restaurantA, branchId: fixtures.branchA, actorIds: fixtures.actorIds }, credentials, pids: { stack: process.pid, web: web.pid } };
   writeFileSync(statePath, JSON.stringify(state, null, 2), { mode: 0o600 });
-  console.log(JSON.stringify(state, null, 2));
+  // Nunca imprimir tokens ni adminUrl: viven solo en stack.json (0600).
+  console.log(JSON.stringify({ authUrl: state.authUrl, apiBaseUrl: state.apiBaseUrl, webUrl: state.webUrl, runId: state.runId, pids: state.pids }, null, 2));
   if (process.argv.includes('--keep')) {
     const result = spawnSync('powershell.exe', ['-NoProfile', '-File', '.harness/bin/open.ps1', '-Add', '-ProcId', String(process.pid), '-Port', '3000', '-What', 'local e2e stack', '-Keep', 'local visual pass'], { encoding: 'utf8', windowsHide: true });
     if (result.status !== 0) throw new Error(`open.ps1 failed: ${result.stderr}`);
