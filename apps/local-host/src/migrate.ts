@@ -15,12 +15,21 @@ export interface BackupPort {
   backupBeforeMigrate(): Promise<void>;
 }
 
-// The client must be a dedicated PostgreSQL session for the entire call.
-export interface MigrationClient {
+interface MigrationClientBase {
   query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }>;
-  release(destroy?: boolean): void | Promise<void>;
-  end(): void | Promise<void>;
 }
+
+// The client must be a dedicated PostgreSQL session for the entire call,
+// providing at least one session-destruction method (`release` or `end`).
+export type MigrationClient =
+  | (MigrationClientBase & {
+      release(destroy?: boolean): void | Promise<void>;
+      end?: () => void | Promise<void>;
+    })
+  | (MigrationClientBase & {
+      release?: (destroy?: boolean) => void | Promise<void>;
+      end(): void | Promise<void>;
+    });
 
 export interface SanitizedPgError {
   code?: string;
@@ -280,9 +289,9 @@ function findTopLevelTransactionControl(sql: string): string | null {
 }
 
 async function destroyClient(client: MigrationClient, file?: string): Promise<void> {
-  const hasRelease = typeof client.release === "function";
-  const hasEnd = typeof client.end === "function";
-  if (!hasRelease && !hasEnd) {
+  const release = typeof client.release === "function" ? client.release.bind(client) : undefined;
+  const end = typeof client.end === "function" ? client.end.bind(client) : undefined;
+  if (!release && !end) {
     throw new MigrationError(
       "SESSION_DESTROY_FAILED",
       "Failed to destroy database session: client missing release/end",
@@ -290,10 +299,10 @@ async function destroyClient(client: MigrationClient, file?: string): Promise<vo
     );
   }
   try {
-    if (hasRelease) {
-      await client.release(true);
-    } else {
-      await client.end();
+    if (release) {
+      await release(true);
+    } else if (end) {
+      await end();
     }
   } catch (destroyError) {
     const cause = sanitizePgError(destroyError);
@@ -503,9 +512,19 @@ export async function runMigrations(
     throw primaryError!;
   }
 
+  let unlockFailed = false;
+  let unlockError: unknown;
   try {
-    await client.query("SELECT pg_advisory_unlock(1936876914, 22)");
-  } catch (unlockError) {
+    const unlockResult = await client.query("SELECT pg_advisory_unlock(1936876914, 22)");
+    if (unlockResult.rows[0]?.pg_advisory_unlock !== true) {
+      unlockFailed = true;
+    }
+  } catch (error) {
+    unlockFailed = true;
+    unlockError = error;
+  }
+
+  if (unlockFailed) {
     await destroyClient(client, primaryError?.file);
     if (primaryError) {
       const fileSuffix = primaryError.file ? `: ${primaryError.file}` : "";

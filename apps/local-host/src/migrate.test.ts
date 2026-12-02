@@ -6,17 +6,13 @@ import test from "node:test";
 import { inspect } from "node:util";
 import { MigrationError, runMigrations, type MigrationClient } from "./migrate.js";
 
-class FakeClient implements MigrationClient {
+class BaseFakeClient {
   rows: Record<string, unknown>[] = [];
   calls: string[] = [];
-  releaseCalls: Array<boolean | undefined> = [];
-  endCalls = 0;
   private txSnapshot: Record<string, unknown>[] | null = null;
   private txSeq = 0;
   private currentTxId: string | null = null;
   onQuery?: (sql: string, values?: unknown[]) => { rows: Record<string, unknown>[] } | void;
-  onRelease?: (destroy?: boolean) => void | Promise<void>;
-  onEnd?: () => void | Promise<void>;
 
   async query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> {
     this.calls.push(sql);
@@ -38,6 +34,9 @@ class FakeClient implements MigrationClient {
       }
       this.currentTxId = null;
     }
+    if (sql.includes("pg_advisory_unlock")) {
+      return { rows: [{ pg_advisory_unlock: true }] };
+    }
     if (sql.includes("txid_current_if_assigned")) {
       return { rows: [{ txid: this.currentTxId }] };
     }
@@ -56,6 +55,13 @@ class FakeClient implements MigrationClient {
     }
     return { rows: [] };
   }
+}
+
+class FakeClient extends BaseFakeClient {
+  releaseCalls: Array<boolean | undefined> = [];
+  endCalls = 0;
+  onRelease?: (destroy?: boolean) => void | Promise<void>;
+  onEnd?: () => void | Promise<void>;
 
   release(destroy?: boolean): void | Promise<void> {
     this.releaseCalls.push(destroy);
@@ -68,14 +74,27 @@ class FakeClient implements MigrationClient {
   }
 }
 
-class EndOnlyFakeClient extends FakeClient {
-  override release = undefined as unknown as (destroy?: boolean) => void;
+class ReleaseOnlyFakeClient extends BaseFakeClient {
+  releaseCalls: Array<boolean | undefined> = [];
+  onRelease?: (destroy?: boolean) => void | Promise<void>;
+
+  release(destroy?: boolean): void | Promise<void> {
+    this.releaseCalls.push(destroy);
+    return this.onRelease?.(destroy);
+  }
 }
 
-class NoDestroyFakeClient extends FakeClient {
-  override release = undefined as unknown as (destroy?: boolean) => void;
-  override end = undefined as unknown as () => void;
+class EndOnlyFakeClient extends BaseFakeClient {
+  endCalls = 0;
+  onEnd?: () => void | Promise<void>;
+
+  end(): void | Promise<void> {
+    this.endCalls += 1;
+    return this.onEnd?.();
+  }
 }
+
+class NoDestroyFakeClient extends BaseFakeClient {}
 
 function createRawPgError(message: string, code: string, severity = "ERROR"): Error & {
   code: string;
@@ -413,12 +432,15 @@ test("throws SESSION_DESTROY_FAILED with discardSession=true when end() throws o
     noDestroyClient.onQuery = (sql) => {
       if (sql.includes("pg_advisory_lock")) throw new Error("lock failed");
     };
-    await assert.rejects(runMigrations(noDestroyClient, dir, noopBackup), (error: unknown) => {
-      assert.ok(error instanceof MigrationError);
-      assert.equal(error.code, "SESSION_DESTROY_FAILED");
-      assert.equal(error.discardSession, true);
-      return true;
-    });
+    await assert.rejects(
+      runMigrations(noDestroyClient as unknown as MigrationClient, dir, noopBackup),
+      (error: unknown) => {
+        assert.ok(error instanceof MigrationError);
+        assert.equal(error.code, "SESSION_DESTROY_FAILED");
+        assert.equal(error.discardSession, true);
+        return true;
+      }
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -576,5 +598,89 @@ test("aborts before recording version and checksum if transaction is closed or r
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+});
+
+test("succeeds without destroying session when pg_advisory_unlock returns true", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-unlock-true-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+    const releaseOnlyClient: MigrationClient = new ReleaseOnlyFakeClient();
+    const typedReleaseOnly = releaseOnlyClient as ReleaseOnlyFakeClient;
+    assert.deepEqual(await runMigrations(releaseOnlyClient, dir, noopBackup), ["20260101000001"]);
+    assert.deepEqual(typedReleaseOnly.releaseCalls, []);
+    assert.equal(typedReleaseOnly.calls.at(-1), "SELECT pg_advisory_unlock(1936876914, 22)");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("destroys session and throws UNLOCK_FAILED when pg_advisory_unlock returns false or non-true", async () => {
+  for (const [label, unlockRows] of [
+    ["false boolean", [{ pg_advisory_unlock: false }]],
+    ["null value", [{ pg_advisory_unlock: null }]],
+    ["empty rows", []]
+  ] as const) {
+    const dir = await mkdtemp(join(tmpdir(), "ol22-unlock-false-"));
+    try {
+      await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+      const client = new ReleaseOnlyFakeClient();
+      const migrationClient: MigrationClient = client;
+      client.onQuery = (sql) => {
+        if (sql.includes("pg_advisory_unlock")) {
+          return { rows: [...unlockRows] };
+        }
+        return undefined;
+      };
+      await assert.rejects(
+        runMigrations(migrationClient, dir, noopBackup),
+        (error: unknown) => {
+          assert.ok(error instanceof MigrationError, `expected MigrationError for ${label}`);
+          assert.equal(error.code, "UNLOCK_FAILED", `wrong code for ${label}`);
+          assert.equal(error.discardSession, true, `expected discardSession=true for ${label}`);
+          assert.equal(error.cause, undefined, `expected undefined cause for ${label}`);
+          assert.equal(error.message.includes("pg_advisory_unlock"), false);
+          assert.equal(inspect(error).includes("pg_advisory_unlock"), false);
+          return true;
+        },
+        `expected UNLOCK_FAILED for ${label}`
+      );
+      assert.deepEqual(client.releaseCalls, [true], `expected release(true) for ${label}`);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test("destroys session and throws MIGRATION_AND_UNLOCK_FAILED when migration fails and unlock returns false", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-mig-unlock-false-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT fail;\n");
+    const client = new EndOnlyFakeClient();
+    const migrationClient: MigrationClient = client;
+    client.onQuery = (sql) => {
+      if (sql === "SELECT fail;\n") {
+        throw createRawPgError("constraint violation on SELECT fail", "23514", "ERROR");
+      }
+      if (sql.includes("pg_advisory_unlock")) {
+        return { rows: [{ pg_advisory_unlock: false }] };
+      }
+      return undefined;
+    };
+    await assert.rejects(runMigrations(migrationClient, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "MIGRATION_AND_UNLOCK_FAILED");
+      assert.equal(error.file, "20260101000001_first.sql");
+      assert.equal(error.discardSession, true);
+      assert.ok(error.cause instanceof MigrationError);
+      assert.equal(error.cause.code, "MIGRATION_EXECUTION_FAILED");
+      assert.deepEqual(error.cause.cause, { code: "23514", severity: "ERROR" });
+      assert.equal(inspect(error).includes("SELECT fail"), false);
+      assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
+      return true;
+    });
+    assert.equal(client.endCalls, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });
