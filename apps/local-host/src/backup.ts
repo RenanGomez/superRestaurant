@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { copyFile, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { copyFile, link, mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import { readInstallConfig, type InstallConfig } from "./config.js";
@@ -70,7 +71,19 @@ export interface RunBackupOptions extends BackupCommonOptions {
   readonly clock?: BackupClock;
   readonly retention?: Partial<BackupRetentionPolicy>;
   readonly externalDir?: string;
+  /**
+   * Verificacion inyectable del respaldo ya colocado. Debe lanzar si el archivo no es valido.
+   * Por defecto se ejecuta `pg_restore --list` (requiere `binaries.pgRestore`).
+   */
+  readonly verifyBackup?: (backupPath: string) => Promise<void>;
+  /**
+   * Si es true, ademas del listado se restaura en una base temporal y se comparan los conteos
+   * capturados justo antes del dump (requiere `binaries.pgRestore` y `binaries.psql`).
+   */
+  readonly verifyRestore?: boolean;
 }
+
+export type BackupVerificationMode = "list" | "restore" | "custom";
 
 export interface ExternalCopyResult {
   readonly copied: boolean;
@@ -93,6 +106,7 @@ export interface BackupResult {
   readonly path: string;
   readonly sizeBytes: number;
   readonly createdAt: Date;
+  readonly verification: BackupVerificationMode;
   readonly rotation: RotationResult;
   readonly externalCopy: ExternalCopyResult;
 }
@@ -194,6 +208,11 @@ const BACKUP_FILENAME_RE =
   /^superrestaurant-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(daily|pre-migrate|manual|pre-update)(?:-(\d+))?\.dump$/u;
 
 const VALID_TEMP_DB_PREFIX_RE = /^[a-z][a-z0-9_]{0,30}$/u;
+const VALID_DATABASE_NAME_RE = /^[A-Za-z0-9_]{1,63}$/u;
+const STALE_TMP_DUMP_RE = /^\.tmp-.*\.dump$/u;
+const STALE_TMP_MAX_AGE_MS = 6 * 3_600_000;
+const PROTECTED_LATEST_REASONS: readonly BackupReason[] = ["pre-migrate", "pre-update"];
+const MAX_FILENAME_SEQUENCE = 1000;
 
 const TABLE_ROW_COUNTS_SQL = [
   "SELECT table_schema || '.' || table_name || '|' ||",
@@ -402,10 +421,16 @@ export function selectBackupsToKeep(
     }
   }
 
-  // Pass 3: always protect explicitly protected filenames (e.g., the backup just created).
+  // Pass 3: always protect explicitly protected filenames (e.g., the backup just created) and the
+  // latest pre-migrate / pre-update backup, which a later manual/daily one must never displace.
+  const latestPerProtectedReason = new Set<string>();
+  for (const reason of PROTECTED_LATEST_REASONS) {
+    const latest = sorted.find((entry) => entry.reason === reason);
+    if (latest !== undefined) latestPerProtectedReason.add(latest.filename);
+  }
   for (const entry of sorted) {
     if (keptSet.has(entry.filename)) continue;
-    if (protectedFilenames.has(entry.filename)) {
+    if (protectedFilenames.has(entry.filename) || latestPerProtectedReason.has(entry.filename)) {
       keptProtected.push(entry.filename);
       keptSet.add(entry.filename);
     } else {
@@ -423,6 +448,7 @@ export async function rotateBackups(
   protectedFilenames: ReadonlySet<string> = new Set(),
 ): Promise<RotationResult> {
   const names = await readdir(directory);
+  await sweepStaleTempDumps(directory, names, now);
   const parsed: ParsedBackupFilename[] = [];
   for (const name of names) {
     const entry = parseBackupFilename(name);
@@ -438,7 +464,20 @@ export async function rotateBackups(
   return plan;
 }
 
-export async function runBackup(reason: BackupReason, options: RunBackupOptions): Promise<BackupResult> {
+// In-process queue: concurrent backups (daily timer vs pre-migrate/manual) run one at a time.
+let backupQueue: Promise<unknown> = Promise.resolve();
+
+function withBackupLock<T>(task: () => Promise<T>): Promise<T> {
+  const run = backupQueue.then(task);
+  backupQueue = run.catch(() => undefined);
+  return run;
+}
+
+export function runBackup(reason: BackupReason, options: RunBackupOptions): Promise<BackupResult> {
+  return withBackupLock(() => runBackupLocked(reason, options));
+}
+
+async function runBackupLocked(reason: BackupReason, options: RunBackupOptions): Promise<BackupResult> {
   const clock = options.clock ?? systemClock;
   const runner = options.processRunner ?? createNodeBackupProcessRunner();
   const context = await resolveBackupContext(options);
@@ -451,11 +490,18 @@ export async function runBackup(reason: BackupReason, options: RunBackupOptions)
     throw new BackupError("BACKUP_INVALID_OPTIONS");
   }
 
+  const verifyMode: BackupVerificationMode =
+    options.verifyBackup !== undefined ? "custom" : options.verifyRestore === true ? "restore" : "list";
+  if (options.verifyBackup === undefined) {
+    if (!options.binaries.pgRestore) throw new BackupError("BACKUP_INVALID_OPTIONS");
+    if (options.verifyRestore === true && !options.binaries.psql) {
+      throw new BackupError("BACKUP_INVALID_OPTIONS");
+    }
+  }
+
   await mkdir(context.backupsDir, { recursive: true });
 
   const createdAt = clock.now();
-  const filename = await allocateBackupFilename(context.backupsDir, createdAt, reason);
-  const finalPath = join(context.backupsDir, filename);
   const tempPath = join(context.backupsDir, `.tmp-${process.pid}-${randomUUID()}.dump`);
 
   const args = [
@@ -473,7 +519,25 @@ export async function runBackup(reason: BackupReason, options: RunBackupOptions)
   ];
 
   let sizeBytes = 0;
+  let filename = "";
+  let finalPath = "";
   try {
+    // Expected counts are captured with the dump, never from the live database at verify time.
+    const expectedCounts =
+      verifyMode === "restore"
+        ? await queryTableRowCounts({
+            psqlBin: options.binaries.psql!,
+            port: context.config.ports.postgres,
+            user: context.postgresUser,
+            database: context.databaseName,
+            pgEnv: buildPgEnv(context.postgresPassword, context.caCertPath),
+            runner,
+            timeoutMs: options.timeoutMs,
+            logger: options.logger,
+            secretsToRedact: [context.postgresPassword],
+          })
+        : undefined;
+
     const result = await runner.run(options.binaries.pgDump, args, {
       env: buildPgEnv(context.postgresPassword, context.caCertPath),
       ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
@@ -494,7 +558,29 @@ export async function runBackup(reason: BackupReason, options: RunBackupOptions)
     }
     sizeBytes = dumpStat.size;
 
-    await rename(tempPath, finalPath);
+    // Exclusive placement: never overwrites an existing backup of the same second/reason.
+    filename = await placeBackupExclusive(context.backupsDir, tempPath, createdAt, reason);
+    finalPath = join(context.backupsDir, filename);
+
+    try {
+      if (options.verifyBackup !== undefined) {
+        await options.verifyBackup(finalPath);
+      } else {
+        await verifyBackupWithList(finalPath, options, runner, context);
+        if (expectedCounts !== undefined) {
+          const restored = await restoreVerify(finalPath, { ...options, expectedCounts });
+          if (!restored.valid) {
+            throw new BackupError("BACKUP_PG_RESTORE_FAILED", "conteos distintos tras restaurar");
+          }
+        }
+      }
+    } catch (verifyError) {
+      // Invalid backup: quarantine it, never rotate, never copy externally.
+      await rename(finalPath, `${finalPath}.invalid`).catch(() =>
+        rm(finalPath, { force: true }).catch(() => undefined),
+      );
+      throw verifyError;
+    }
   } catch (error) {
     await rm(tempPath, { force: true }).catch(() => undefined);
     if (error instanceof BackupError) {
@@ -534,6 +620,7 @@ export async function runBackup(reason: BackupReason, options: RunBackupOptions)
     path: finalPath,
     sizeBytes,
     createdAt,
+    verification: verifyMode,
     rotation,
     externalCopy,
   };
@@ -545,6 +632,12 @@ export function createMigrationBackupPort(options: RunBackupOptions): BackupPort
       await runBackup("pre-migrate", options);
     },
   };
+}
+
+function assertValidBackupHour(hour: number): void {
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
+    throw new BackupError("BACKUP_INVALID_OPTIONS");
+  }
 }
 
 export function computeNextBackupDelayMs(now: Date, hour: number): number {
@@ -562,30 +655,56 @@ export class DailyBackupScheduler {
   private readonly options: DailyBackupSchedulerOptions;
   private readonly clock: BackupClock;
   private readonly timers: BackupTimerPort;
-  private readonly hour: number;
+  private hour: number | null;
   private timerHandle: ReturnType<typeof setTimeout> | null = null;
   private running = false;
+  private generation = 0;
   private nextRunDate: Date | null = null;
 
   public constructor(options: DailyBackupSchedulerOptions) {
-    const hour = options.config?.backup?.hour ?? DEFAULT_BACKUP_HOUR;
-    if (!Number.isInteger(hour) || hour < 0 || hour > 23) {
-      throw new BackupError("BACKUP_INVALID_OPTIONS");
-    }
+    // With only `installConfigPath` the hour is read from disk on start().
+    const hour =
+      options.config !== undefined || options.installConfigPath === undefined
+        ? (options.config?.backup?.hour ?? DEFAULT_BACKUP_HOUR)
+        : null;
+    if (hour !== null) assertValidBackupHour(hour);
     this.options = options;
     this.clock = options.clock ?? systemClock;
     this.timers = options.timers ?? systemTimers;
     this.hour = hour;
   }
 
-  public start(): void {
-    if (this.running) return;
+  /** Resolves once the timer is armed (immediate when the hour is already known). */
+  public start(): Promise<void> {
+    if (this.running) return Promise.resolve();
     this.running = true;
-    this.scheduleNext();
+    this.generation += 1;
+    const generation = this.generation;
+    if (this.hour !== null) {
+      this.scheduleNext();
+      return Promise.resolve();
+    }
+    return this.loadHourFromInstallConfig().then(() => {
+      if (this.running && this.generation === generation) this.scheduleNext();
+    });
+  }
+
+  private async loadHourFromInstallConfig(): Promise<void> {
+    let hour = DEFAULT_BACKUP_HOUR;
+    try {
+      const config = await readInstallConfig(this.options.installConfigPath!);
+      hour = config.backup?.hour ?? DEFAULT_BACKUP_HOUR;
+      assertValidBackupHour(hour);
+    } catch {
+      logSanitized(this.options.logger, "No se pudo leer la hora de respaldo; se usa la hora por defecto.");
+      hour = DEFAULT_BACKUP_HOUR;
+    }
+    this.hour = hour;
   }
 
   public stop(): void {
     this.running = false;
+    this.generation += 1;
     this.nextRunDate = null;
     if (this.timerHandle !== null) {
       this.timers.clearTimeout(this.timerHandle);
@@ -602,7 +721,12 @@ export class DailyBackupScheduler {
   }
 
   private scheduleNext(): void {
-    if (!this.running) return;
+    if (!this.running || this.hour === null) return;
+    // A trigger still in flight after stop()+start() must not leave a second timer armed.
+    if (this.timerHandle !== null) {
+      this.timers.clearTimeout(this.timerHandle);
+      this.timerHandle = null;
+    }
     const now = this.clock.now();
     const delayMs = computeNextBackupDelayMs(now, this.hour);
     this.nextRunDate = new Date(now.getTime() + delayMs);
@@ -657,19 +781,12 @@ export async function restoreVerify(
   const pgEnv = buildPgEnv(context.postgresPassword, context.caCertPath);
   const tempDatabase = `${prefix}${randomUUID().replaceAll("-", "").slice(0, 16)}`;
 
-  const expectedCounts =
-    options.expectedCounts ??
-    (await queryTableRowCounts({
-      psqlBin,
-      port: context.config.ports.postgres,
-      user: context.postgresUser,
-      database: context.databaseName,
-      pgEnv,
-      runner,
-      timeoutMs: options.timeoutMs,
-      logger: options.logger,
-      secretsToRedact: [context.postgresPassword],
-    }));
+  // Counts must come from the moment of the dump; comparing against the live database would
+  // report false mismatches (or hide real ones) as soon as the data changes.
+  const expectedCounts = options.expectedCounts;
+  if (expectedCounts === undefined) {
+    throw new BackupError("BACKUP_INVALID_OPTIONS");
+  }
 
   await runPsqlCommand({
     psqlBin,
@@ -835,6 +952,12 @@ async function resolveBackupContext(options: BackupCommonOptions): Promise<Resol
     throw new BackupError("BACKUP_INVALID_OPTIONS");
   }
 
+  // Identifier only: a DSN/URL with a password would otherwise end up in argv (-d). Never echoed.
+  const databaseName = options.databaseName ?? DEFAULT_DATABASE_NAME;
+  if (!VALID_DATABASE_NAME_RE.test(databaseName)) {
+    throw new BackupError("BACKUP_INVALID_OPTIONS");
+  }
+
   const secretsPath = options.secretsPath ?? join(config.dataDir, "config", "secrets.dat");
   const protector = options.protector ?? dpapiProtector;
 
@@ -854,7 +977,7 @@ async function resolveBackupContext(options: BackupCommonOptions): Promise<Resol
     config,
     backupsDir: options.backupsDir ?? join(config.dataDir, "backups"),
     caCertPath: options.caCertPath ?? join(config.dataDir, "ca", "root.crt"),
-    databaseName: options.databaseName ?? DEFAULT_DATABASE_NAME,
+    databaseName,
     postgresUser: options.postgresUser ?? DEFAULT_POSTGRES_USER,
     postgresPassword,
   };
@@ -868,21 +991,72 @@ function buildPgEnv(postgresPassword: string, caCertPath: string): Record<string
   };
 }
 
-async function allocateBackupFilename(
+async function placeBackupExclusive(
   directory: string,
+  tempPath: string,
   timestamp: Date,
   reason: BackupReason,
 ): Promise<string> {
-  const existing = new Set(await readdir(directory));
-  const baseName = formatBackupFilename(timestamp, reason);
-  if (!existing.has(baseName)) {
-    return baseName;
+  for (let sequence = 0; sequence < MAX_FILENAME_SEQUENCE; sequence += 1) {
+    const name = formatBackupFilename(timestamp, reason, sequence);
+    const target = join(directory, name);
+    try {
+      await link(tempPath, target);
+      await rm(tempPath, { force: true });
+      return name;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "EEXIST") continue;
+      if (code === "EPERM" || code === "ENOSYS" || code === "EXDEV" || code === "ENOTSUP") {
+        // Filesystem without hard links: exclusive copy instead.
+        try {
+          await copyFile(tempPath, target, fsConstants.COPYFILE_EXCL);
+          await rm(tempPath, { force: true });
+          return name;
+        } catch (copyError) {
+          if ((copyError as NodeJS.ErrnoException).code === "EEXIST") continue;
+          await rm(target, { force: true }).catch(() => undefined);
+          throw copyError;
+        }
+      }
+      throw error;
+    }
   }
-  let sequence = 1;
-  while (existing.has(formatBackupFilename(timestamp, reason, sequence))) {
-    sequence += 1;
+  throw new BackupError("BACKUP_PG_DUMP_FAILED", "sin nombre de respaldo disponible");
+}
+
+async function verifyBackupWithList(
+  backupPath: string,
+  options: RunBackupOptions,
+  runner: BackupProcessRunner,
+  context: ResolvedBackupContext,
+): Promise<void> {
+  const listRun = await runner.run(options.binaries.pgRestore!, ["--list", backupPath], {
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
+  });
+  if (listRun.exitCode !== 0) {
+    logSanitized(
+      options.logger,
+      `pg_restore --list fallo (codigo ${listRun.exitCode}): ${listRun.stderr.trim() || "sin detalle"}`,
+      [context.postgresPassword],
+    );
+    throw new BackupError("BACKUP_PG_RESTORE_FAILED", `list exit ${listRun.exitCode}`);
   }
-  return formatBackupFilename(timestamp, reason, sequence);
+}
+
+async function sweepStaleTempDumps(directory: string, names: readonly string[], now: Date): Promise<void> {
+  for (const name of names) {
+    if (!STALE_TMP_DUMP_RE.test(name)) continue;
+    const path = join(directory, name);
+    try {
+      const info = await stat(path);
+      if (info.isFile() && now.getTime() - info.mtimeMs > STALE_TMP_MAX_AGE_MS) {
+        await rm(path, { force: true });
+      }
+    } catch {
+      // Best effort: a temp file that cannot be inspected is left alone.
+    }
+  }
 }
 
 async function copyBackupToExternalDir(params: {
