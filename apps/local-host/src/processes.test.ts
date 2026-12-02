@@ -322,6 +322,28 @@ test("redactSecrets handles quoted JSON keys and several secrets on one line", (
   assert.equal(redactSecrets('{"authorization":"Bearer a.b","secret":"s3"}'), '{"authorization":[REDACTED],"secret":[REDACTED]}');
 });
 
+test("redactSecrets consumes escaped quotes, backslashes, unicode and mixed-case keys", () => {
+  assert.equal(redactSecrets('{"password":"ab\\"cd"}'), '{"password":[REDACTED]}');
+  assert.equal(redactSecrets('{"password":"a\\"b\\"c","user":"ana"}'), '{"password":[REDACTED],"user":"ana"}');
+  assert.equal(redactSecrets("{'token':'ab\\'cd','user':'ana'}"), "{'token':[REDACTED],'user':'ana'}");
+
+  assert.equal(redactSecrets('{"password":"ab\\\\","user":"ana"}'), '{"password":[REDACTED],"user":"ana"}');
+  assert.equal(redactSecrets('{"secret":"a\\\\b\\\\\\"c","ok":true}'), '{"secret":[REDACTED],"ok":true}');
+  assert.equal(redactSecrets("{'secret':'ab\\\\','ok':true}"), "{'secret':[REDACTED],'ok':true}");
+
+  assert.equal(redactSecrets('{"password":"contraseña_ñ_🔒","user":"ana"}'), '{"password":[REDACTED],"user":"ana"}');
+  assert.equal(redactSecrets('{"token":"ab\\u0022cd\\u00f1","ok":1}'), '{"token":[REDACTED],"ok":1}');
+
+  assert.equal(
+    redactSecrets('{"PASSWORD":"p1","Token":"t2","SeCrEt":"s3","API_KEY":"k4","apiKey":"k5","api-key":"k6"}'),
+    '{"PASSWORD":[REDACTED],"Token":[REDACTED],"SeCrEt":[REDACTED],"API_KEY":[REDACTED],"apiKey":[REDACTED],"api-key":[REDACTED]}',
+  );
+  assert.equal(
+    redactSecrets('{"Authorization":"Bearer ab\\"cd","ok":true}'),
+    '{"Authorization":[REDACTED],"ok":true}',
+  );
+});
+
 test("redacts secrets from stdout and stderr before writing logs", async () => {
   await withTemporaryDirectory(async (directory) => {
     const launcher = new FakeLauncher();

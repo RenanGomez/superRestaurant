@@ -9,13 +9,13 @@ import { delay, waitForHealth, type HealthProbe, type Sleep } from "./health.js"
 const REDACTED = "[REDACTED]";
 const BEARER_PATTERN = /\bBearer\s+[^\s,;"']+/giu;
 const SECRET_KEY_PATTERN =
-  /((?:["']?)[\w.-]*(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)[\w.-]*(?:["']?)\s*[:=]\s*)("[^"]*"|'[^']*'|Bearer\s+[^\s,;]+|[^\s,;]+)/giu;
+  /((?:["']?)[\w.-]*(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)[\w.-]*(?:["']?)\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|Bearer\s+[^\s,;]+|[^\s,;]+)/giu;
 
 /** Masks secret-looking values in a single log line, keeping the key visible. */
 export function redactSecrets(line: string): string {
   return line
-    .replace(BEARER_PATTERN, `Bearer ${REDACTED}`)
-    .replace(SECRET_KEY_PATTERN, (_match, prefix: string) => `${prefix}${REDACTED}`);
+    .replace(SECRET_KEY_PATTERN, (_match, prefix: string) => `${prefix}${REDACTED}`)
+    .replace(BEARER_PATTERN, `Bearer ${REDACTED}`);
 }
 
 /**
