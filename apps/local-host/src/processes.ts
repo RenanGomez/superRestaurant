@@ -7,9 +7,9 @@ import { StringDecoder } from "node:string_decoder";
 import { delay, waitForHealth, type HealthProbe, type Sleep } from "./health.js";
 
 const REDACTED = "[REDACTED]";
-const BEARER_PATTERN = /\bBearer\s+[^\s,;]+/giu;
+const BEARER_PATTERN = /\bBearer\s+[^\s,;"']+/giu;
 const SECRET_KEY_PATTERN =
-  /(\b[\w.-]*(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)[\w.-]*\s*[:=]\s*)("[^"]*"|'[^']*'|Bearer\s+[^\s,;]+|[^\s,;]+)/giu;
+  /((?:["']?)[\w.-]*(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)[\w.-]*(?:["']?)\s*[:=]\s*)("[^"]*"|'[^']*'|Bearer\s+[^\s,;]+|[^\s,;]+)/giu;
 
 /** Masks secret-looking values in a single log line, keeping the key visible. */
 export function redactSecrets(line: string): string {
@@ -304,6 +304,7 @@ export type SupervisorEvent =
       readonly name: string;
       readonly timeoutMs: number;
     }
+  | { readonly type: "service-stop-hook-failed"; readonly name: string }
   | { readonly type: "log-error"; readonly name: string }
   | { readonly type: "service-failed"; readonly name: string; readonly error: SupervisorError };
 
@@ -629,6 +630,8 @@ export class ServiceSupervisor {
       const outcome = await this.runStopHook(record.spec.stop, timeoutMs);
       if (outcome === "timeout") {
         this.emit({ type: "service-stop-timeout", name: record.spec.name, timeoutMs });
+      } else if (outcome === "failed") {
+        this.emit({ type: "service-stop-hook-failed", name: record.spec.name });
       }
       if (outcome !== "done") handle.kill(record.spec.stopSignal ?? "SIGTERM");
     } else {
@@ -646,7 +649,8 @@ export class ServiceSupervisor {
       timer = setTimeout(() => resolve("timeout"), timeoutMs);
     });
     try {
-      return await Promise.race([hook().then(() => "done" as const, () => "failed" as const), timeout]);
+      const hookResult = Promise.resolve().then(() => hook());
+      return await Promise.race([hookResult.then(() => "done" as const, () => "failed" as const), timeout]);
     } finally {
       if (timer !== undefined) clearTimeout(timer);
     }

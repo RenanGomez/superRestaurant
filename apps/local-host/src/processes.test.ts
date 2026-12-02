@@ -312,6 +312,16 @@ test("redactSecrets masks secret values while keeping the key visible", () => {
   assert.equal(redactSecrets("token=abc, other=keep"), "token=[REDACTED], other=keep");
 });
 
+test("redactSecrets handles quoted JSON keys and several secrets on one line", () => {
+  assert.equal(redactSecrets('{"password":"hunter2"}'), '{"password":[REDACTED]}');
+  assert.equal(redactSecrets("{'token': 'x'}"), "{'token': [REDACTED]}");
+  assert.equal(
+    redactSecrets('{"user":"ana","password":"p1","api_key":"k2"}'),
+    '{"user":"ana","password":[REDACTED],"api_key":[REDACTED]}',
+  );
+  assert.equal(redactSecrets('{"authorization":"Bearer a.b","secret":"s3"}'), '{"authorization":[REDACTED],"secret":[REDACTED]}');
+});
+
 test("redacts secrets from stdout and stderr before writing logs", async () => {
   await withTemporaryDirectory(async (directory) => {
     const launcher = new FakeLauncher();
@@ -367,6 +377,62 @@ test("times out a stuck stop hook, emits an event and force-kills the process", 
     assert.ok(events.some((event) => event.type === "service-stop-timeout" && event.name === "api"));
     assert.deepEqual(launcher.killOrder, ["api"]);
     release?.();
+  });
+});
+
+test("a stop hook that throws synchronously still terminates the process and emits an event", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const events: SupervisorEvent[] = [];
+    const supervisor = new ServiceSupervisor({
+      services: [
+        serviceSpec("api", async () => true, {
+          stop: () => {
+            throw new Error("boom");
+          },
+        }),
+      ],
+      dataDir: directory,
+      launcher,
+      stopTimeoutMs: 200,
+      onEvent: (event) => events.push(event),
+    });
+
+    await supervisor.start();
+    await supervisor.stop();
+
+    assert.deepEqual(launcher.killOrder, ["api"]);
+    assert.ok(events.some((event) => event.type === "service-stop-hook-failed" && event.name === "api"));
+    assert.deepEqual(
+      supervisor.getStatus().map((status) => status.state),
+      ["stopped"],
+    );
+  });
+});
+
+test("a stop hook that rejects asynchronously still terminates the process and emits an event", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const events: SupervisorEvent[] = [];
+    const supervisor = new ServiceSupervisor({
+      services: [
+        serviceSpec("api", async () => true, {
+          stop: async () => {
+            throw new Error("boom");
+          },
+        }),
+      ],
+      dataDir: directory,
+      launcher,
+      stopTimeoutMs: 200,
+      onEvent: (event) => events.push(event),
+    });
+
+    await supervisor.start();
+    await supervisor.stop();
+
+    assert.deepEqual(launcher.killOrder, ["api"]);
+    assert.ok(events.some((event) => event.type === "service-stop-hook-failed" && event.name === "api"));
   });
 });
 
