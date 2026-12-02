@@ -1,0 +1,71 @@
+# Contexto de build Docker desde la raíz del monorepo superRestaurant.
+# Excluye secretos, certificados, dependencias locales y artefactos generados
+# para evitar fugas en capas de imagen y mantener el contexto ligero.
+
+# Control de versiones y editores
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# Secretos, variables de entorno y certificados locales (NUNCA en capas)
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+**/*.crt
+**/*.p12
+**/*.pfx
+**/*.jks
+
+# Dependencias y artefactos generados (se instalan y compilan dentro de la imagen)
+node_modules
+**/node_modules
+.pnpm-store
+.turbo
+**/.turbo
+dist
+**/dist
+.next
+**/.next
+.test-dist
+**/.test-dist
+build
+**/build
+coverage
+**/coverage
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Reportes de pruebas, E2E y temporales
+playwright-report
+**/playwright-report
+test-results
+**/test-results
+e2e-report
+**/e2e-report
+buttonmash-report
+**/buttonmash-report
+tmp
+**/tmp
+.tmp
+**/.tmp
+*.log
+**/*.log
+smoke-*.json
+smoke-local.bat
+
+# Directorios no requeridos para compilar api, web o kds
+.agents
+.claude
+.codegraph
+.harness
+docs
+supabase
+tools
+data
+infra
+*.md
