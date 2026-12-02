@@ -483,9 +483,15 @@ test("cleans partial pgdata and recovers if initdb fails midway", async () => {
         error.phase === "postgres_init",
     );
 
-    // Partial file exists before retry
+    // Partial file and valid in-progress marker exist before retry
     const partialBefore = await readdir(join(dirs.dataDir, "pgdata"));
     assert.ok(partialBefore.includes("partial.tmp"));
+    const stateBeforeRetry = JSON.parse(
+      await readFile(join(dirs.dataDir, "config", ".init-state.json"), "utf8"),
+    ) as { version: number; completedPhase: string; inProgressPhase?: string };
+    assert.equal(stateBeforeRetry.version, 1);
+    assert.equal(stateBeforeRetry.completedPhase, "secrets");
+    assert.equal(stateBeforeRetry.inProgressPhase, "postgres_init");
 
     // Next init cleans partial pgdata and completes
     const result = await initializeLocalHost(createOptions(dirs, { runner, protector }));
@@ -496,6 +502,12 @@ test("cleans partial pgdata and recovers if initdb fails midway", async () => {
     assert.equal(pgDataEntries.includes("partial.tmp"), false);
     assert.ok(pgDataEntries.includes("PG_VERSION"));
     assert.ok(pgDataEntries.includes("pg_hba.conf"));
+
+    const stateAfterRetry = JSON.parse(
+      await readFile(result.paths.statePath, "utf8"),
+    ) as { version: number; completedPhase: string; inProgressPhase?: string };
+    assert.equal(stateAfterRetry.completedPhase, "completed");
+    assert.equal(stateAfterRetry.inProgressPhase, undefined);
   });
 });
 
@@ -591,5 +603,155 @@ test("fails cleanly in Mexican Spanish when bootstrap SQL files are missing or s
 
     const pgDataEntries = await readdir(pgDataDir);
     assert.ok(pgDataEntries.includes("sentinel.txt"));
+  });
+});
+
+test("fails closed and preserves non-empty pgdata when state marker is missing and install.json does not exist", async () => {
+  await withWorkspace(async (dirs) => {
+    const pgDataDir = join(dirs.dataDir, "pgdata");
+    await mkdir(pgDataDir, { recursive: true });
+    await writeFile(join(pgDataDir, "PG_VERSION"), "17\n", "utf8");
+    await writeFile(join(pgDataDir, "existing-data.txt"), "do-not-delete", "utf8");
+
+    const runner = new FakeProcessRunner();
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { runner })),
+      (error: unknown) =>
+        error instanceof LocalInitError &&
+        error.code === "INIT_STATE_CORRUPTED" &&
+        error.message.includes("no se borró") &&
+        error.message.includes("Respalda tus datos"),
+    );
+
+    assert.deepEqual(runner.commands, []);
+    const pgDataEntries = await readdir(pgDataDir);
+    assert.ok(pgDataEntries.includes("PG_VERSION"));
+    assert.ok(pgDataEntries.includes("existing-data.txt"));
+    assert.equal(await readFile(join(pgDataDir, "existing-data.txt"), "utf8"), "do-not-delete");
+  });
+});
+
+test("fails closed and preserves non-empty pgdata when state marker is corrupted or lacks in-progress proof (without install.json)", async () => {
+  // Case 1: Invalid JSON in .init-state.json without install.json
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    const pgDataDir = join(dirs.dataDir, "pgdata");
+    await mkdir(configDir, { recursive: true });
+    await mkdir(pgDataDir, { recursive: true });
+    await writeFile(join(configDir, ".init-state.json"), "{corrupt-json", "utf8");
+    await writeFile(join(pgDataDir, "PG_VERSION"), "17\n", "utf8");
+    await writeFile(join(pgDataDir, "existing-data.txt"), "keep-me", "utf8");
+
+    const runner = new FakeProcessRunner();
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { runner })),
+      (error: unknown) =>
+        error instanceof LocalInitError &&
+        error.code === "INIT_STATE_CORRUPTED" &&
+        error.message.includes("no se borró") &&
+        error.message.includes("Respalda tus datos"),
+    );
+
+    assert.deepEqual(runner.commands, []);
+    const pgDataEntries = await readdir(pgDataDir);
+    assert.ok(pgDataEntries.includes("PG_VERSION"));
+    assert.ok(pgDataEntries.includes("existing-data.txt"));
+    assert.equal(await readFile(join(pgDataDir, "existing-data.txt"), "utf8"), "keep-me");
+  });
+
+  // Case 2: Valid JSON with invalid schema in .init-state.json without install.json
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    const pgDataDir = join(dirs.dataDir, "pgdata");
+    await mkdir(configDir, { recursive: true });
+    await mkdir(pgDataDir, { recursive: true });
+    await writeFile(
+      join(configDir, ".init-state.json"),
+      JSON.stringify({
+        version: 1,
+        completedPhase: "secrets",
+        inProgressPhase: "invalid_phase",
+        updatedAt: "2026-12-02T12:00:00.000Z",
+      }),
+      "utf8",
+    );
+    await writeFile(join(pgDataDir, "PG_VERSION"), "17\n", "utf8");
+
+    const runner = new FakeProcessRunner();
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { runner })),
+      (error: unknown) => error instanceof LocalInitError && error.code === "INIT_STATE_CORRUPTED",
+    );
+
+    assert.deepEqual(runner.commands, []);
+    const pgDataEntries = await readdir(pgDataDir);
+    assert.ok(pgDataEntries.includes("PG_VERSION"));
+  });
+
+  // Case 3: Valid marker at completedPhase=secrets WITHOUT inProgressPhase=postgres_init and non-empty pgdata
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    const pgDataDir = join(dirs.dataDir, "pgdata");
+    await mkdir(configDir, { recursive: true });
+    await mkdir(pgDataDir, { recursive: true });
+    await writeFile(
+      join(configDir, ".init-state.json"),
+      JSON.stringify({
+        version: 1,
+        completedPhase: "secrets",
+        updatedAt: "2026-12-02T12:00:00.000Z",
+      }),
+      "utf8",
+    );
+    await writeFile(join(pgDataDir, "PG_VERSION"), "17\n", "utf8");
+
+    const runner = new FakeProcessRunner();
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { runner })),
+      (error: unknown) => error instanceof LocalInitError && error.code === "INIT_STATE_CORRUPTED",
+    );
+
+    assert.deepEqual(runner.commands, []);
+    const pgDataEntries = await readdir(pgDataDir);
+    assert.ok(pgDataEntries.includes("PG_VERSION"));
+  });
+});
+
+test("cleans pgdata and retries initdb only when a valid in-progress postgres_init marker is present", async () => {
+  await withWorkspace(async (dirs) => {
+    const protector = createFakeProtector();
+    const failRunner = new FakeProcessRunner({ failInitdbOnce: true });
+
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { runner: failRunner, protector })),
+      (error: unknown) =>
+        error instanceof LocalInitError &&
+        error.code === "INIT_POSTGRES_INIT_FAILED" &&
+        error.phase === "postgres_init",
+    );
+
+    const statePath = join(dirs.dataDir, "config", ".init-state.json");
+    const pgDataDir = join(dirs.dataDir, "pgdata");
+
+    const marker = JSON.parse(await readFile(statePath, "utf8")) as {
+      version: number;
+      completedPhase: string;
+      inProgressPhase?: string;
+    };
+    assert.equal(marker.version, 1);
+    assert.equal(marker.completedPhase, "secrets");
+    assert.equal(marker.inProgressPhase, "postgres_init");
+    assert.ok((await readdir(pgDataDir)).includes("partial.tmp"));
+
+    const retryRunner = new FakeProcessRunner();
+    const result = await initializeLocalHost(createOptions(dirs, { runner: retryRunner, protector }));
+
+    assert.equal(result.alreadyInitialized, false);
+    assert.equal(result.resumedFromPhase, "secrets");
+    assert.ok(retryRunner.events.includes("initdb:ok"));
+    const entriesAfter = await readdir(pgDataDir);
+    assert.equal(entriesAfter.includes("partial.tmp"), false);
+    assert.ok(entriesAfter.includes("PG_VERSION"));
+    assert.ok(entriesAfter.includes("pg_hba.conf"));
   });
 });

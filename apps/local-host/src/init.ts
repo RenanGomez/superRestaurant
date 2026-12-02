@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
-import { access, chmod, mkdir, open, readFile, rename, rm } from "node:fs/promises";
+import { access, chmod, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -99,7 +99,7 @@ const USER_ERROR_MESSAGES: Record<LocalInitErrorCode, string> = {
   INIT_INVALID_OPTIONS: "Faltan datos necesarios para preparar la instalación de superRestaurant.",
   INIT_MISSING_BOOTSTRAP_SQL: "Faltan archivos del instalador para preparar la base de datos.",
   INIT_STATE_CORRUPTED:
-    "Se encontró una instalación incompleta o dañada. Respalda tus datos antes de intentar de nuevo.",
+    "Se encontró una instalación o datos previos en estado incompleto o dañado y no se borró ningún archivo. Respalda tus datos y revisa o limpia la carpeta manualmente antes de intentar de nuevo.",
   INIT_DIRECTORIES_FAILED:
     "No se pudieron crear las carpetas donde se guardan los datos de superRestaurant. Revisa los permisos de la carpeta elegida.",
   INIT_CA_FAILED: "No se pudieron crear los certificados de seguridad locales para proteger la conexión.",
@@ -180,6 +180,7 @@ export interface GeneratedCertificates {
 interface InitStateFile {
   readonly version: 1;
   readonly completedPhase: InitPhase;
+  readonly inProgressPhase?: InitPhase;
   readonly updatedAt: string;
 }
 
@@ -410,7 +411,7 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
     options.restrictKeyPermissions ??
     ((keyPath: string) => defaultRestrictKeyPermissions(keyPath, runner, options.binaries.icacls));
 
-  const state = await readInitState(paths.statePath, paths.installConfigPath);
+  const state = await readInitState(paths.statePath, paths.installConfigPath, paths.pgDataDir);
 
   if (state?.completedPhase === "completed") {
     const existingConfig = await tryVerifyCompletedInstallation(paths, protector);
@@ -498,7 +499,23 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
   // Phase 4: initdb + pg_hba (loopback-only scram-sha-256 + TLS) + postgresql.auto.conf
   if (!isPhaseDone(completedPhase, "postgres_init")) {
     log("Preparando la base de datos local...");
-    await runPostgresInit(paths, options.binaries.initdb, secrets.postgresPassword, ports.postgres, runner);
+    const canCleanInProgressPgData = state?.inProgressPhase === "postgres_init";
+    if (!canCleanInProgressPgData && (await isDirectoryNonEmpty(paths.pgDataDir))) {
+      throw new LocalInitError("INIT_STATE_CORRUPTED", "postgres_init");
+    }
+    try {
+      await writeInitState(paths.statePath, completedPhase!, clock.now(), "postgres_init");
+    } catch {
+      throw new LocalInitError("INIT_POSTGRES_INIT_FAILED", "postgres_init");
+    }
+    await runPostgresInit(
+      paths,
+      options.binaries.initdb,
+      secrets.postgresPassword,
+      ports.postgres,
+      runner,
+      canCleanInProgressPgData,
+    );
     await markPhase("postgres_init");
   }
 
@@ -701,13 +718,17 @@ function isPhaseDone(current: InitPhase | undefined, target: InitPhase): boolean
   return PHASE_ORDER.indexOf(current) >= PHASE_ORDER.indexOf(target);
 }
 
-async function readInitState(statePath: string, installConfigPath: string): Promise<InitStateFile | null> {
+async function readInitState(
+  statePath: string,
+  installConfigPath: string,
+  pgDataDir: string,
+): Promise<InitStateFile | null> {
   let raw: string;
   try {
     raw = await readFile(statePath, "utf8");
   } catch (error) {
     if (isNodeErrno(error, "ENOENT")) {
-      if (await fileExists(installConfigPath)) {
+      if ((await fileExists(installConfigPath)) || (await isDirectoryNonEmpty(pgDataDir))) {
         throw new LocalInitError("INIT_STATE_CORRUPTED");
       }
       return null;
@@ -719,32 +740,73 @@ async function readInitState(statePath: string, installConfigPath: string): Prom
   try {
     parsed = JSON.parse(raw);
   } catch {
-    if (await fileExists(installConfigPath)) {
+    throw new LocalInitError("INIT_STATE_CORRUPTED");
+  }
+
+  if (typeof parsed !== "object" || parsed === null) {
+    throw new LocalInitError("INIT_STATE_CORRUPTED");
+  }
+
+  const record = parsed as Record<string, unknown>;
+  const completedPhase = record.completedPhase;
+  const inProgressPhase = record.inProgressPhase;
+  const updatedAt = record.updatedAt;
+
+  if (
+    record.version !== 1 ||
+    typeof completedPhase !== "string" ||
+    !PHASE_ORDER.includes(completedPhase as InitPhase) ||
+    typeof updatedAt !== "string"
+  ) {
+    throw new LocalInitError("INIT_STATE_CORRUPTED");
+  }
+
+  const validCompletedPhase = completedPhase as InitPhase;
+  let validInProgressPhase: InitPhase | undefined;
+  if (inProgressPhase !== undefined) {
+    if (
+      typeof inProgressPhase !== "string" ||
+      !PHASE_ORDER.includes(inProgressPhase as InitPhase) ||
+      PHASE_ORDER.indexOf(inProgressPhase as InitPhase) <= PHASE_ORDER.indexOf(validCompletedPhase)
+    ) {
       throw new LocalInitError("INIT_STATE_CORRUPTED");
     }
-    return null;
+    if (inProgressPhase === "postgres_init" && validCompletedPhase !== "secrets") {
+      throw new LocalInitError("INIT_STATE_CORRUPTED");
+    }
+    validInProgressPhase = inProgressPhase as InitPhase;
+  }
+
+  if (validInProgressPhase === "postgres_init" && (await fileExists(installConfigPath))) {
+    throw new LocalInitError("INIT_STATE_CORRUPTED");
   }
 
   if (
-    typeof parsed !== "object" ||
-    parsed === null ||
-    (parsed as Record<string, unknown>).version !== 1 ||
-    typeof (parsed as Record<string, unknown>).completedPhase !== "string" ||
-    !PHASE_ORDER.includes((parsed as Record<string, unknown>).completedPhase as InitPhase)
+    !isPhaseDone(validCompletedPhase, "postgres_init") &&
+    validInProgressPhase !== "postgres_init" &&
+    (await isDirectoryNonEmpty(pgDataDir))
   ) {
-    if (await fileExists(installConfigPath)) {
-      throw new LocalInitError("INIT_STATE_CORRUPTED");
-    }
-    return null;
+    throw new LocalInitError("INIT_STATE_CORRUPTED", "postgres_init");
   }
 
-  return parsed as InitStateFile;
+  return {
+    version: 1,
+    completedPhase: validCompletedPhase,
+    ...(validInProgressPhase === undefined ? {} : { inProgressPhase: validInProgressPhase }),
+    updatedAt,
+  };
 }
 
-async function writeInitState(statePath: string, completedPhase: InitPhase, now: Date): Promise<void> {
+async function writeInitState(
+  statePath: string,
+  completedPhase: InitPhase,
+  now: Date,
+  inProgressPhase?: InitPhase,
+): Promise<void> {
   const payload: InitStateFile = {
     version: 1,
     completedPhase,
+    ...(inProgressPhase === undefined ? {} : { inProgressPhase }),
     updatedAt: now.toISOString(),
   };
   await writeFileAtomically(statePath, `${JSON.stringify(payload, null, 2)}\n`, 0o600);
@@ -762,6 +824,19 @@ async function tryVerifyCompletedInstallation(
     return config;
   } catch {
     return null;
+  }
+}
+
+async function isDirectoryNonEmpty(dirPath: string): Promise<boolean> {
+  try {
+    const entries = await readdir(dirPath);
+    return entries.length > 0;
+  } catch (error) {
+    if (isNodeErrno(error, "ENOENT")) {
+      return false;
+    }
+    // Fail closed if pgdata exists as a non-directory or cannot be inspected.
+    return true;
   }
 }
 
@@ -824,11 +899,16 @@ async function runPostgresInit(
   postgresPassword: string,
   pgPort: number,
   runner: ProcessRunner,
+  canCleanInProgressPgData: boolean,
 ): Promise<void> {
   const pwFilePath = join(paths.configDir, `.pgpass-${process.pid}-${randomUUID()}.tmp`);
   try {
-    // Clean any half-initialized pgdata from an interrupted previous attempt.
-    await rm(paths.pgDataDir, { recursive: true, force: true });
+    if (canCleanInProgressPgData) {
+      // Clean only a half-initialized pgdata explicitly marked as in-progress by this init.
+      await rm(paths.pgDataDir, { recursive: true, force: true });
+    } else if (await isDirectoryNonEmpty(paths.pgDataDir)) {
+      throw new LocalInitError("INIT_STATE_CORRUPTED", "postgres_init");
+    }
     await writeFileAtomically(pwFilePath, postgresPassword, 0o600);
 
     const initResult = await runner.run(initdbBin, [
