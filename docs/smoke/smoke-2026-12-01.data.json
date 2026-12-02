@@ -87,9 +87,9 @@
       "items": [
         {
           "id": "pending-consent-apply",
-          "h": "Consentimiento: migración sin aplicar",
-          "s": ["`20261202000100_customer_consents.sql` lista con su verificador local y brief de dry-run", "Acceso al Supabase remoto: lo aplica Emmanuel"],
-          "e": "La tarea queda BLOCKED hasta el postcheck remoto.",
+          "h": "Consentimiento: migración aplicada, sin pantalla ni endpoint todavía",
+          "s": ["`20261202000100_customer_consents.sql` aplicada al remoto el 2026-12-01 (postcheck: última versión `20261202000100`, 70 tablas con RLS, 166 funciones SECURITY DEFINER, `EXECUTE` solo para `app_api`; segundo dry-run `upToDate`)", "Nada visible para el operador: faltan `crm-consent-endpoint`, `crm-preferences` y `crm-consent-web`"],
+          "e": "No hay nada que probar en pantalla; los tres cortes siguen BLOCKED por motores.",
           "checked": false
         },
         {
@@ -122,10 +122,14 @@
     {
       "h": "La variante de solo lectura ya se ejecuta",
       "p": "El bloque `E2E_READONLY_AUTH` del dashboard y el nuevo de clientes corren con la sesión del auditor y pasan: ni un importe visible y consola limpia."
+    },
+    {
+      "h": "Migración de consentimiento aplicada al remoto",
+      "p": "PR #197 fusionada (CI verde, revisión doble sin P1/P2). `20261202000100` aplicada con sonda rollback-only, respaldo de esquema, dry-run exacto y postcheck; el segundo dry-run dice `upToDate`. Tabla solo-insertar con RLS y sin políticas; ningún rol de aplicación recibe privilegios de tabla. Sin cambio visible."
     }
   ],
   "decisions": [
-    "Emmanuel aplica la migración de consentimiento desde el brief de dry-run y devuelve el postcheck.",
+    "Elegir motor y abrir `crm-consent-endpoint` (codex se colgó dos veces, dsh falló): sin él el consentimiento aplicado no se usa.",
     "«Día operable» sigue esperando la prueba del operador."
   ]
 }
