@@ -301,6 +301,51 @@ test("rolls back failing migration, stops before later ones, and attaches only s
   }
 });
 
+test("drops arbitrary code/severity values and keeps only valid PostgreSQL values", async () => {
+  const cases: Array<{
+    code: unknown;
+    severity: unknown;
+    expected: { code?: string; severity?: string } | undefined;
+  }> = [
+    { code: "sensitive-code-secret", severity: "sensitive-severity-secret", expected: undefined },
+    { code: "23505", severity: "sensitive-severity-secret", expected: { code: "23505" } },
+    { code: "sensitive-code-secret", severity: "WARNING", expected: { severity: "WARNING" } },
+    { code: "55P03", severity: "FATAL", expected: { code: "55P03", severity: "FATAL" } },
+    { code: "2350", severity: "ERROR", expected: { severity: "ERROR" } },
+    { code: "235055", severity: "ERROR", expected: { severity: "ERROR" } },
+    { code: "2350a", severity: "error", expected: undefined }
+  ];
+  for (const item of cases) {
+    const dir = await mkdtemp(join(tmpdir(), "ol22-sanitize-"));
+    try {
+      await writeFile(join(dir, "20260101000001_first.sql"), "SELECT fail;\n");
+      const client = new FakeClient();
+      const rawError = Object.assign(new Error("connection failure with sensitive-marker"), {
+        code: item.code,
+        severity: item.severity,
+        detail: "sensitive-pg-detail"
+      });
+      client.onQuery = (sql) => {
+        if (sql === "SELECT fail;\n") throw rawError;
+      };
+      await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+        assert.ok(error instanceof MigrationError);
+        assert.equal(error.code, "MIGRATION_EXECUTION_FAILED");
+        if (item.expected === undefined) {
+          assert.equal(error.cause, undefined);
+        } else {
+          assert.deepEqual(error.cause, item.expected);
+        }
+        assert.equal(inspect(error).includes("sensitive-marker"), false);
+        assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
+        return true;
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test("destroys session and marks discardSession when migration and rollback both fail", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol22-"));
   try {
