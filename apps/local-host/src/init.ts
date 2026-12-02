@@ -511,7 +511,8 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
 
   if (needsDatabaseWork) {
     await startTemporaryPostgres(paths, options.binaries.pgCtl, runner);
-    let preGotrueActiveWithoutPost = false;
+    let preGotrueActiveWithoutPost =
+      isPhaseDone(completedPhase, "bootstrap_pre_gotrue") && !isPhaseDone(completedPhase, "bootstrap_post_gotrue");
 
     try {
       // Phase 5: Create database + 00a-pre-gotrue.sql + set LOGIN role passwords
@@ -525,8 +526,8 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
         log("Preparando estructura inicial de la base de datos...");
         try {
           await ensureDatabaseExists(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, runner);
-          await runPsqlFile(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, preGotruePath, runner);
           preGotrueActiveWithoutPost = true;
+          await runPsqlFile(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, preGotruePath, runner);
           await assignLoginRolePasswords(
             paths,
             options.binaries.psql,
@@ -706,6 +707,9 @@ async function readInitState(statePath: string, installConfigPath: string): Prom
     raw = await readFile(statePath, "utf8");
   } catch (error) {
     if (isNodeErrno(error, "ENOENT")) {
+      if (await fileExists(installConfigPath)) {
+        throw new LocalInitError("INIT_STATE_CORRUPTED");
+      }
       return null;
     }
     throw new LocalInitError("INIT_STATE_CORRUPTED");

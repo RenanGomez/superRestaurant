@@ -572,4 +572,24 @@ test("fails cleanly in Mexican Spanish when bootstrap SQL files are missing or s
         error.message.includes("Respalda tus datos"),
     );
   });
+
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    const pgDataDir = join(dirs.dataDir, "pgdata");
+    await mkdir(configDir, { recursive: true });
+    await mkdir(pgDataDir, { recursive: true });
+    await writeFile(join(configDir, "install.json"), "{}\n", "utf8");
+    await writeFile(join(pgDataDir, "sentinel.txt"), "keep", "utf8");
+
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs)),
+      (error: unknown) =>
+        error instanceof LocalInitError &&
+        error.code === "INIT_STATE_CORRUPTED" &&
+        error.message.includes("Respalda tus datos"),
+    );
+
+    const pgDataEntries = await readdir(pgDataDir);
+    assert.ok(pgDataEntries.includes("sentinel.txt"));
+  });
 });
