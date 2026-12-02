@@ -32,14 +32,16 @@ export function validateInstallConfig(value) {
 
 export function renderCaddyfile(config, template, upstreams = DEFAULT_UPSTREAMS) {
   const { dataDir, ports } = validateInstallConfig(config);
+  const resolvedUpstreams = asObject(upstreams, "INSTALL_CONFIG_UPSTREAMS_INVALID");
+  for (const key of ["web", "api", "kds"]) asPort(resolvedUpstreams[key]);
   const values = {
     WEB_PORT: ports.web,
     API_PORT: ports.api,
     KDS_PORT: ports.kds,
     AUTH_UPSTREAM_PORT: ports.auth,
-    WEB_UPSTREAM_PORT: upstreams.web,
-    API_UPSTREAM_PORT: upstreams.api,
-    KDS_UPSTREAM_PORT: upstreams.kds,
+    WEB_UPSTREAM_PORT: resolvedUpstreams.web,
+    API_UPSTREAM_PORT: resolvedUpstreams.api,
+    KDS_UPSTREAM_PORT: resolvedUpstreams.kds,
     SERVER_CERT: caddyPath(join(dataDir, "ca", "server.crt")),
     SERVER_KEY: caddyPath(join(dataDir, "ca", "server.key")),
     STORAGE_DIR: caddyPath(join(dataDir, "storage")),

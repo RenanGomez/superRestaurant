@@ -64,6 +64,46 @@ test("genera en <dataDir>/config/Caddyfile y no deja marcadores", async () => {
   });
 });
 
+test("bloquea las rutas administrativas de GoTrue antes del proxy", async () => {
+  const template = normalize(await readFile(DEFAULT_TEMPLATE_PATH, "utf8"));
+  const rendered = renderCaddyfile(sampleConfig(), template);
+
+  assert.match(
+    rendered,
+    /@gotrueAdmin path \/auth\/v1\/admin \/auth\/v1\/admin\/\* \/auth\/v1\/invite \/auth\/v1\/generate_link\n\thandle @gotrueAdmin \{\n\t\trespond 403\n\t\}/,
+  );
+  assert.ok(
+    rendered.indexOf("respond 403") < rendered.indexOf("reverse_proxy 127.0.0.1:9999"),
+    "el 403 debe aparecer antes del proxy de GoTrue",
+  );
+});
+
+test("redirige /api y /kds sin barra final a la version con barra", async () => {
+  const template = normalize(await readFile(DEFAULT_TEMPLATE_PATH, "utf8"));
+  const rendered = renderCaddyfile(sampleConfig(), template);
+
+  assert.match(rendered, /handle \/api \{\n\t\tredir \* \/api\/ 308\n\t\}/);
+  assert.match(rendered, /handle \/kds \{\n\t\tredir \* \/kds\/ 308\n\t\}/);
+});
+
+test("usa los upstreams indicados y los valida con asPort", async () => {
+  const template = normalize(await readFile(DEFAULT_TEMPLATE_PATH, "utf8"));
+  const rendered = renderCaddyfile(sampleConfig(), template, { web: 4000, api: 4001, kds: 4002 });
+
+  assert.match(rendered, /reverse_proxy 127\.0\.0\.1:4000/);
+  assert.match(rendered, /reverse_proxy 127\.0\.0\.1:4001/);
+  assert.match(rendered, /reverse_proxy 127\.0\.0\.1:4002/);
+
+  for (const key of ["web", "api", "kds"]) {
+    for (const invalid of ["3000\n", 3000.5, 80, null]) {
+      assert.throws(
+        () => renderCaddyfile(sampleConfig(), template, { web: 3000, api: 3001, kds: 3002, [key]: invalid }),
+        /INSTALL_CONFIG_PORT_OUT_OF_RANGE/,
+      );
+    }
+  }
+});
+
 test("rechaza un install.json con secretos, puertos invalidos o dataDir con comillas", async () => {
   const template = normalize(await readFile(DEFAULT_TEMPLATE_PATH, "utf8"));
 
