@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 import type { HealthProbe } from "./health.js";
 import {
+  redactSecrets,
   RotatingLog,
   SERVICE_ORDER,
   ServiceSupervisor,
@@ -14,6 +15,7 @@ import {
   type ProcessHandle,
   type ProcessLauncher,
   type ServiceSpec,
+  type SupervisorEvent,
 } from "./processes.js";
 
 class FakeHandle implements ProcessHandle {
@@ -290,11 +292,165 @@ test("rejects start when the launcher itself fails", async () => {
       launcher,
     });
 
-    await assert.rejects(
-      supervisor.start(),
-      (error: unknown) => error instanceof SupervisorError && error.code === "SERVICE_FAILED",
+    const error = await supervisor.start().then(
+      () => undefined,
+      (failure: unknown) => failure,
     );
+    assert.ok(error instanceof SupervisorError);
+    assert.equal(error.code, "SERVICE_FAILED");
+    assert.equal(error.message, "SERVICE_FAILED");
+    assert.equal(error.message.includes("spawn failed"), false);
     assert.equal(supervisor.getStatus()[0]?.state, "failed");
+  });
+});
+
+test("redactSecrets masks secret values while keeping the key visible", () => {
+  assert.equal(redactSecrets("password=hunter2"), "password=[REDACTED]");
+  assert.equal(redactSecrets("secret: abc123"), "secret: [REDACTED]");
+  assert.equal(redactSecrets("Authorization: Bearer abc.def"), "Authorization: [REDACTED]");
+  assert.equal(redactSecrets("call Bearer abc.def now"), "call Bearer [REDACTED] now");
+  assert.equal(redactSecrets("token=abc, other=keep"), "token=[REDACTED], other=keep");
+});
+
+test("redacts secrets from stdout and stderr before writing logs", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => true)],
+      dataDir: directory,
+      launcher,
+    });
+
+    await supervisor.start();
+    launcher.handles[0]?.writeStdout("password=hunter2 token: abc123 Authorization: Bearer xyz.789\n");
+    launcher.handles[0]?.writeStderr("db_secret=s3cr3t apikey=key-1\n");
+    await supervisor.stop();
+
+    const contents = await readFile(join(directory, "logs", "api.log"), "utf8");
+    assert.match(contents, /password=\[REDACTED\]/);
+    assert.match(contents, /token: \[REDACTED\]/);
+    assert.match(contents, /Authorization: \[REDACTED\]/);
+    assert.match(contents, /db_secret=\[REDACTED\]/);
+    assert.match(contents, /apikey=\[REDACTED\]/);
+    for (const secret of ["hunter2", "abc123", "xyz.789", "s3cr3t", "key-1"]) {
+      assert.equal(contents.includes(secret), false);
+    }
+  });
+});
+
+test("times out a stuck stop hook, emits an event and force-kills the process", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const events: SupervisorEvent[] = [];
+    let release: (() => void) | undefined;
+    const supervisor = new ServiceSupervisor({
+      services: [
+        serviceSpec("api", async () => true, {
+          stop: () =>
+            new Promise<void>((resolve) => {
+              release = resolve;
+            }),
+        }),
+      ],
+      dataDir: directory,
+      launcher,
+      stopHookTimeoutMs: 20,
+      stopTimeoutMs: 200,
+      onEvent: (event) => events.push(event),
+    });
+
+    await supervisor.start();
+    const startedAt = Date.now();
+    await supervisor.stop();
+
+    assert.ok(Date.now() - startedAt < 1_000);
+    assert.ok(events.some((event) => event.type === "service-stop-timeout" && event.name === "api"));
+    assert.deepEqual(launcher.killOrder, ["api"]);
+    release?.();
+  });
+});
+
+test("aborts the health wait as soon as the process exits before it is healthy", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const signals: AbortSignal[] = [];
+    const probe: HealthProbe = ({ signal }) =>
+      new Promise<boolean>((resolve) => {
+        if (signal !== undefined) {
+          signals.push(signal);
+          signal.addEventListener("abort", () => resolve(false), { once: true });
+        }
+      });
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", probe)],
+      dataDir: directory,
+      launcher,
+      healthTimeoutMs: 5_000,
+      healthIntervalMs: 1,
+      restartBackoffMs: [1],
+      maxRestarts: 3,
+      stopTimeoutMs: 20,
+      sleep: async () => undefined,
+    });
+
+    const startResult = supervisor.start().then(
+      () => undefined,
+      (error: unknown) => error,
+    );
+    await waitUntil(() => launcher.launches.length === 1);
+    launcher.handles[0]?.crash();
+    await waitUntil(() => launcher.launches.length === 2, 2_000);
+
+    assert.equal(signals[0]?.aborted, true);
+
+    await supervisor.stop();
+    const error = await startResult;
+    assert.ok(error instanceof SupervisorError);
+  });
+});
+
+test("applies the canonical startup order to an unordered service list", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const supervisor = new ServiceSupervisor({
+      services: [
+        serviceSpec("web", async () => true),
+        serviceSpec("postgres", async () => true),
+        serviceSpec("api", async () => true),
+      ],
+      dataDir: directory,
+      launcher,
+    });
+
+    await supervisor.start();
+    assert.deepEqual(
+      launcher.launches.map((spec) => spec.name),
+      ["postgres", "api", "web"],
+    );
+    await supervisor.stop();
+  });
+});
+
+test("emits log-error without log content when the log cannot be written", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const dataDir = join(directory, "not-a-directory");
+    await writeFile(dataDir, "blocker");
+    const launcher = new FakeLauncher();
+    const events: SupervisorEvent[] = [];
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => true)],
+      dataDir,
+      launcher,
+      onEvent: (event) => events.push(event),
+    });
+
+    await supervisor.start();
+    launcher.handles[0]?.writeStdout("hola\n");
+    await waitUntil(() => events.some((event) => event.type === "log-error"));
+
+    const logError = events.find((event) => event.type === "log-error");
+    assert.deepEqual(logError, { type: "log-error", name: "api" });
+    await supervisor.stop();
   });
 });
 

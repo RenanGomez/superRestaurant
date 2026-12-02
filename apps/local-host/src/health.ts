@@ -47,52 +47,56 @@ export async function waitForHealth(options: WaitForHealthOptions): Promise<void
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
   const sleep = options.sleep ?? delay;
-  const deadline = Date.now() + timeoutMs;
-  const timeoutController = new AbortController();
+  const deadlineAt = Date.now() + timeoutMs;
+  const controller = new AbortController();
+  const timeoutError = new HealthCheckError(
+    "HEALTH_TIMEOUT",
+    `service was not healthy within ${timeoutMs} ms`,
+  );
+  const abortedError = new HealthCheckError("HEALTH_ABORTED");
 
-  const timer = setTimeout(() => {
-    timeoutController.abort();
-  }, timeoutMs);
-  const abortFromCaller = (): void => {
-    timeoutController.abort();
+  let deadlineError: HealthCheckError | undefined;
+  let rejectDeadline: ((error: unknown) => void) | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    rejectDeadline = reject;
+  });
+  const fail = (error: HealthCheckError): void => {
+    if (deadlineError !== undefined) return;
+    deadlineError = error;
+    controller.abort();
+    rejectDeadline?.(error);
   };
-  options.signal?.addEventListener("abort", abortFromCaller, { once: true });
 
-  const probeSignal =
-    options.signal === undefined
-      ? timeoutController.signal
-      : AbortSignal.any([timeoutController.signal, options.signal]);
+  if (options.signal?.aborted === true) fail(abortedError);
+
+  const timer: NodeJS.Timeout = setTimeout(() => fail(timeoutError), timeoutMs);
+  const abortFromCaller = (): void => fail(abortedError);
+  options.signal?.addEventListener("abort", abortFromCaller, { once: true });
 
   try {
     while (true) {
-      if (isAborted(options.signal)) throw new HealthCheckError("HEALTH_ABORTED");
-      if (timeoutController.signal.aborted) {
-        throw new HealthCheckError("HEALTH_TIMEOUT", `service was not healthy within ${timeoutMs} ms`);
-      }
+      if (deadlineError === undefined && Date.now() >= deadlineAt) fail(timeoutError);
+      if (deadlineError !== undefined) throw deadlineError;
 
       let healthy = false;
       try {
-        healthy = await options.probe({ signal: probeSignal });
+        healthy = await Promise.race([options.probe({ signal: controller.signal }), deadline]);
       } catch {
+        if (deadlineError !== undefined) throw deadlineError;
         healthy = false;
       }
+      if (deadlineError === undefined && Date.now() >= deadlineAt) fail(timeoutError);
+      if (deadlineError !== undefined) throw deadlineError;
       if (healthy) return;
 
-      if (isAborted(options.signal)) throw new HealthCheckError("HEALTH_ABORTED");
-      if (timeoutController.signal.aborted || Date.now() >= deadline) {
-        throw new HealthCheckError("HEALTH_TIMEOUT", `service was not healthy within ${timeoutMs} ms`);
-      }
-
-      await sleep(intervalMs, probeSignal);
+      await Promise.race([sleep(intervalMs, controller.signal), deadline]);
+      if (deadlineError === undefined && Date.now() >= deadlineAt) fail(timeoutError);
+      if (deadlineError !== undefined) throw deadlineError;
     }
   } finally {
     clearTimeout(timer);
     options.signal?.removeEventListener("abort", abortFromCaller);
   }
-}
-
-function isAborted(signal: AbortSignal | undefined): boolean {
-  return signal?.aborted === true;
 }
 
 export function delay(milliseconds: number, signal?: AbortSignal): Promise<void> {

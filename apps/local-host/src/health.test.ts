@@ -65,6 +65,32 @@ test("waitForHealth reports HEALTH_ABORTED when shutdown cancels the wait", asyn
   );
 });
 
+test("waitForHealth rejects on timeout even when the probe ignores the abort signal", async () => {
+  await assert.rejects(
+    waitForHealth({
+      probe: () => new Promise<boolean>(() => undefined),
+      timeoutMs: 20,
+      intervalMs: 1,
+    }),
+    (error: unknown) => error instanceof HealthCheckError && error.code === "HEALTH_TIMEOUT",
+  );
+});
+
+test("a probe that reports healthy after the deadline is not accepted", async () => {
+  await assert.rejects(
+    waitForHealth({
+      probe: () =>
+        new Promise<boolean>((resolve) => {
+          const timer: NodeJS.Timeout = setTimeout(() => resolve(true), 60);
+          timer.unref();
+        }),
+      timeoutMs: 20,
+      intervalMs: 1,
+    }),
+    (error: unknown) => error instanceof HealthCheckError && error.code === "HEALTH_TIMEOUT",
+  );
+});
+
 test("httpHealthProbe checks the response status", async () => {
   const server = createServer((request, response) => {
     response.statusCode = request.url === "/ok" ? 204 : 503;

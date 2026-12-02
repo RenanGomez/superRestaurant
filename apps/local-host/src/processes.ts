@@ -2,8 +2,57 @@ import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { appendFile, mkdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
+import { StringDecoder } from "node:string_decoder";
 
 import { delay, waitForHealth, type HealthProbe, type Sleep } from "./health.js";
+
+const REDACTED = "[REDACTED]";
+const BEARER_PATTERN = /\bBearer\s+[^\s,;]+/giu;
+const SECRET_KEY_PATTERN =
+  /(\b[\w.-]*(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)[\w.-]*\s*[:=]\s*)("[^"]*"|'[^']*'|Bearer\s+[^\s,;]+|[^\s,;]+)/giu;
+
+/** Masks secret-looking values in a single log line, keeping the key visible. */
+export function redactSecrets(line: string): string {
+  return line
+    .replace(BEARER_PATTERN, `Bearer ${REDACTED}`)
+    .replace(SECRET_KEY_PATTERN, (_match, prefix: string) => `${prefix}${REDACTED}`);
+}
+
+/**
+ * Buffers a service stream per line so a secret split across chunks is still
+ * redacted as a whole before it reaches disk. `flush` emits any trailing text.
+ */
+class RedactingLineBuffer {
+  private readonly decoder = new StringDecoder("utf8");
+  private buffer = "";
+
+  public push(chunk: Buffer): string | undefined {
+    this.buffer += this.decoder.write(chunk);
+    return this.drain(false);
+  }
+
+  public flush(): string | undefined {
+    this.buffer += this.decoder.end();
+    return this.drain(true);
+  }
+
+  private drain(final: boolean): string | undefined {
+    const lastNewline = this.buffer.lastIndexOf("\n");
+    if (lastNewline === -1) {
+      if (!final) return undefined;
+      const remainder = this.buffer;
+      this.buffer = "";
+      return remainder.length === 0 ? undefined : redactSecrets(remainder);
+    }
+    let output = redactSecrets(this.buffer.slice(0, lastNewline + 1));
+    this.buffer = this.buffer.slice(lastNewline + 1);
+    if (final && this.buffer.length > 0) {
+      output += redactSecrets(this.buffer);
+      this.buffer = "";
+    }
+    return output.length === 0 ? undefined : output;
+  }
+}
 
 /**
  * Canonical startup order. The caller builds a `ServiceSpec` per installed
@@ -32,6 +81,8 @@ export interface ServiceSpec {
   readonly healthTimeoutMs?: number;
   readonly stopSignal?: NodeJS.Signals;
   readonly stopTimeoutMs?: number;
+  /** Upper bound for the graceful `stop` hook; on expiry the process is killed. */
+  readonly stopHookTimeoutMs?: number;
   /** Optional graceful shutdown (e.g. `pg_ctl stop -m fast`) run before killing. */
   readonly stop?: () => Promise<void>;
 }
@@ -119,6 +170,7 @@ export interface RotatingLogOptions {
   readonly name: string;
   readonly maxBytes?: number;
   readonly maxFiles?: number;
+  readonly onError?: (error: unknown) => void;
 }
 
 const DEFAULT_LOG_MAX_BYTES = 10 * 1024 * 1024;
@@ -135,6 +187,7 @@ export class RotatingLog {
   private readonly path: string;
   private readonly maxBytes: number;
   private readonly maxFiles: number;
+  private readonly onError: ((error: unknown) => void) | undefined;
   private readonly initialized: Promise<void>;
   private chain: Promise<void> = Promise.resolve();
   private size = 0;
@@ -151,17 +204,25 @@ export class RotatingLog {
     this.path = join(this.directory, `${this.name}.log`);
     this.maxBytes = options.maxBytes ?? DEFAULT_LOG_MAX_BYTES;
     this.maxFiles = options.maxFiles ?? DEFAULT_LOG_MAX_FILES;
+    this.onError = options.onError;
     this.initialized = this.initialize();
+    void this.initialized.catch((error: unknown) => this.reportError(error));
   }
 
   public write(chunk: string | Uint8Array): void {
     const buffer = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : Buffer.from(chunk);
-    this.chain = this.chain.then(() => this.append(buffer)).catch(() => undefined);
+    this.chain = this.chain
+      .then(() => this.append(buffer))
+      .catch((error: unknown) => this.reportError(error));
   }
 
   public async flush(): Promise<void> {
     await this.initialized;
     await this.chain;
+  }
+
+  private reportError(error: unknown): void {
+    this.onError?.(error);
   }
 
   private async initialize(): Promise<void> {
@@ -238,6 +299,12 @@ export type SupervisorEvent =
       readonly delayMs: number;
       readonly restarts: number;
     }
+  | {
+      readonly type: "service-stop-timeout";
+      readonly name: string;
+      readonly timeoutMs: number;
+    }
+  | { readonly type: "log-error"; readonly name: string }
   | { readonly type: "service-failed"; readonly name: string; readonly error: SupervisorError };
 
 export class SupervisorError extends Error {
@@ -260,6 +327,7 @@ export interface SupervisorOptions {
   readonly healthTimeoutMs?: number;
   readonly healthIntervalMs?: number;
   readonly stopTimeoutMs?: number;
+  readonly stopHookTimeoutMs?: number;
   readonly restartBackoffMs?: readonly number[];
   readonly maxRestarts?: number;
   readonly restartWindowMs?: number;
@@ -270,6 +338,7 @@ export interface SupervisorOptions {
 const DEFAULT_HEALTH_TIMEOUT_MS = 60_000;
 const DEFAULT_HEALTH_INTERVAL_MS = 500;
 const DEFAULT_STOP_TIMEOUT_MS = 10_000;
+const DEFAULT_STOP_HOOK_TIMEOUT_MS = 10_000;
 const DEFAULT_RESTART_BACKOFF_MS = [1_000, 5_000, 30_000] as const;
 const DEFAULT_MAX_RESTARTS = 5;
 const DEFAULT_RESTART_WINDOW_MS = 10 * 60_000;
@@ -324,6 +393,7 @@ export class ServiceSupervisor {
   private readonly healthTimeoutMs: number;
   private readonly healthIntervalMs: number;
   private readonly stopTimeoutMs: number;
+  private readonly stopHookTimeoutMs: number;
   private readonly backoffMs: readonly number[];
   private readonly maxRestarts: number;
   private readonly restartWindowMs: number;
@@ -341,6 +411,10 @@ export class ServiceSupervisor {
     if (!Number.isInteger(maxRestarts) || maxRestarts < 0) {
       throw new SupervisorError("SUPERVISOR_RESTART_LIMIT_INVALID");
     }
+    const stopHookTimeoutMs = options.stopHookTimeoutMs ?? DEFAULT_STOP_HOOK_TIMEOUT_MS;
+    if (!Number.isFinite(stopHookTimeoutMs) || stopHookTimeoutMs < 0) {
+      throw new SupervisorError("SUPERVISOR_STOP_TIMEOUT_INVALID");
+    }
 
     this.launcher = options.launcher ?? nodeProcessLauncher;
     this.onEvent = options.onEvent;
@@ -349,12 +423,13 @@ export class ServiceSupervisor {
     this.healthTimeoutMs = options.healthTimeoutMs ?? DEFAULT_HEALTH_TIMEOUT_MS;
     this.healthIntervalMs = options.healthIntervalMs ?? DEFAULT_HEALTH_INTERVAL_MS;
     this.stopTimeoutMs = options.stopTimeoutMs ?? DEFAULT_STOP_TIMEOUT_MS;
+    this.stopHookTimeoutMs = stopHookTimeoutMs;
     this.backoffMs = backoff;
     this.maxRestarts = maxRestarts;
     this.restartWindowMs = options.restartWindowMs ?? DEFAULT_RESTART_WINDOW_MS;
 
     const logsDirectory = join(options.dataDir, "logs");
-    for (const spec of options.services) {
+    for (const spec of sortServiceSpecs(options.services)) {
       if (!/^[a-z0-9][a-z0-9-]*$/u.test(spec.name)) throw new SupervisorError("SERVICE_NAME_INVALID");
       if (this.records.has(spec.name)) throw new SupervisorError("SERVICE_DUPLICATED", spec.name);
       const record: ServiceRecord = {
@@ -364,6 +439,7 @@ export class ServiceSupervisor {
           name: spec.name,
           ...(options.logMaxBytes === undefined ? {} : { maxBytes: options.logMaxBytes }),
           ...(options.logMaxFiles === undefined ? {} : { maxFiles: options.logMaxFiles }),
+          onError: () => this.emit({ type: "log-error", name: spec.name }),
         }),
         ready: createDeferred<void>(),
         state: "pending",
@@ -388,10 +464,7 @@ export class ServiceSupervisor {
       for (const name of this.order) {
         const record = this.getRecord(name);
         record.loop = this.runService(record).catch((error: unknown) => {
-          const failure =
-            error instanceof SupervisorError
-              ? error
-              : new SupervisorError("SERVICE_FAILED", error instanceof Error ? error.message : undefined);
+          const failure = error instanceof SupervisorError ? error : new SupervisorError("SERVICE_FAILED");
           record.state = "failed";
           record.healthy = false;
           record.ready.reject(failure);
@@ -455,16 +528,28 @@ export class ServiceSupervisor {
       record.pid = handle.pid;
       record.alive = true;
       record.exit = this.trackExit(record, handle);
-      handle.onStdout((chunk) => record.log.write(chunk));
-      handle.onStderr((chunk) => record.log.write(chunk));
+      const stdout = new RedactingLineBuffer();
+      const stderr = new RedactingLineBuffer();
+      handle.onStdout((chunk) => this.writeLog(record, stdout.push(chunk)));
+      handle.onStderr((chunk) => this.writeLog(record, stderr.push(chunk)));
+      handle.onExit(() => {
+        this.writeLog(record, stdout.flush());
+        this.writeLog(record, stderr.flush());
+      });
+
+      const attempt = new AbortController();
+      const abortAttempt = (): void => attempt.abort();
+      void record.exit.then(abortAttempt, abortAttempt);
+      const healthSignal = AbortSignal.any([this.stopController.signal, attempt.signal]);
 
       const healthy = await Promise.race([
-        this.waitHealthy(record).then(
+        this.waitHealthy(record, healthSignal).then(
           () => true,
           () => false,
         ),
         record.exit.then(() => false),
       ]);
+      abortAttempt();
 
       if (this.stopping) return;
 
@@ -511,14 +596,19 @@ export class ServiceSupervisor {
     }
   }
 
-  private async waitHealthy(record: ServiceRecord): Promise<void> {
+  private async waitHealthy(record: ServiceRecord, signal: AbortSignal): Promise<void> {
     await waitForHealth({
       probe: record.spec.health,
       timeoutMs: record.spec.healthTimeoutMs ?? this.healthTimeoutMs,
       intervalMs: this.healthIntervalMs,
-      signal: this.stopController.signal,
+      signal,
       sleep: this.sleep,
     });
+  }
+
+  private writeLog(record: ServiceRecord, text: string | undefined): void {
+    if (text === undefined || text.length === 0) return;
+    record.log.write(text);
   }
 
   private trackExit(record: ServiceRecord, handle: ProcessHandle): Promise<ExitInfo> {
@@ -535,11 +625,12 @@ export class ServiceSupervisor {
     if (handle === undefined || !record.alive) return;
 
     if (record.spec.stop !== undefined) {
-      try {
-        await record.spec.stop();
-      } catch {
-        handle.kill(record.spec.stopSignal ?? "SIGTERM");
+      const timeoutMs = record.spec.stopHookTimeoutMs ?? this.stopHookTimeoutMs;
+      const outcome = await this.runStopHook(record.spec.stop, timeoutMs);
+      if (outcome === "timeout") {
+        this.emit({ type: "service-stop-timeout", name: record.spec.name, timeoutMs });
       }
+      if (outcome !== "done") handle.kill(record.spec.stopSignal ?? "SIGTERM");
     } else {
       handle.kill(record.spec.stopSignal ?? "SIGTERM");
     }
@@ -547,6 +638,18 @@ export class ServiceSupervisor {
     if (await this.waitForExit(record)) return;
     if (record.alive) handle.kill("SIGKILL");
     await this.waitForExit(record);
+  }
+
+  private async runStopHook(hook: () => Promise<void>, timeoutMs: number): Promise<"done" | "failed" | "timeout"> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), timeoutMs);
+    });
+    try {
+      return await Promise.race([hook().then(() => "done" as const, () => "failed" as const), timeout]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   }
 
   private async waitForExit(record: ServiceRecord): Promise<boolean> {
