@@ -127,3 +127,16 @@ test("rate limit policy rejects malformed or out-of-range values instead of gues
     assert.throws(() => readRateLimitPolicy(environment), ApiConfigurationError);
   }
 });
+
+test("reads an optional comma-separated CORS origin allowlist and normalizes it", () => {
+  const config = readApiConfig({
+    ...validEnvironment,
+    CORS_ORIGINS: "http://localhost:3000, https://pos.example.com/ , https://pos.example.com",
+  });
+  assert.deepEqual(config.corsOrigins, ["http://localhost:3000", "https://pos.example.com"]);
+  assert.equal("corsOrigins" in readApiConfig(validEnvironment), false);
+  assert.equal(readApiConfig({ ...validEnvironment, CORS_ORIGINS: "  " }).corsOrigins, undefined);
+  for (const invalid of ["not-a-url", "ftp://example.com", "https://user:pass@example.com", "https://example.com/path", "https://example.com/?token=x"]) {
+    assert.throws(() => readApiConfig({ ...validEnvironment, CORS_ORIGINS: invalid }), /CORS_ORIGINS_INVALID/u);
+  }
+});

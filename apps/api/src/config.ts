@@ -4,6 +4,7 @@ export interface ApiConfig {
   readonly deploymentMode?: "hosted" | "local" | "selfhost";
   readonly databaseExpectedHost?: string | undefined;
   readonly trustProxyHops?: number;
+  readonly corsOrigins?: readonly string[];
   readonly port: number;
   readonly supabaseUrl: string;
   readonly supabasePublishableKey: string;
@@ -63,8 +64,40 @@ export function readApiConfig(environment: NodeJS.ProcessEnv): ApiConfig & { rea
   const supabaseUrl = readSupabaseUrl(environment.SUPABASE_URL);
   const supabasePublishableKey = readPublishableKey(environment.SUPABASE_PUBLISHABLE_KEY);
   const port = readPort(environment.PORT);
+  const corsOrigins = readCorsOrigins(environment.CORS_ORIGINS);
 
-  return Object.freeze({ port, supabaseUrl, supabasePublishableKey, deploymentMode, databaseExpectedHost, trustProxyHops: deploymentMode === "hosted" ? 0 : 1 });
+  return Object.freeze({
+    port,
+    supabaseUrl,
+    supabasePublishableKey,
+    deploymentMode,
+    databaseExpectedHost,
+    trustProxyHops: deploymentMode === "hosted" ? 0 : 1,
+    ...(corsOrigins === undefined ? {} : { corsOrigins }),
+  });
+}
+
+function readCorsOrigins(value: string | undefined): readonly string[] | undefined {
+  if (value === undefined || value.trim() === "") return undefined;
+  const origins = new Set<string>();
+  for (const entry of value.split(",")) {
+    const origin = entry.trim();
+    if (origin === "") continue;
+    let parsed: URL;
+    try { parsed = new URL(origin); } catch { throw new ApiConfigurationError("CORS_ORIGINS_INVALID"); }
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:")
+      || parsed.username !== ""
+      || parsed.password !== ""
+      || parsed.pathname !== "/"
+      || parsed.search !== ""
+      || parsed.hash !== ""
+    ) {
+      throw new ApiConfigurationError("CORS_ORIGINS_INVALID");
+    }
+    origins.add(parsed.origin);
+  }
+  return origins.size === 0 ? undefined : Object.freeze([...origins]);
 }
 
 export function readRateLimitPolicy(environment: NodeJS.ProcessEnv): RateLimitPolicy {
