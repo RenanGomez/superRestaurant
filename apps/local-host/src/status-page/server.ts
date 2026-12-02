@@ -63,8 +63,7 @@ export class StatusPageError extends Error {
 }
 
 export function isLoopbackHost(host: string): boolean {
-  const normalized = host.trim().toLowerCase();
-  return normalized === "127.0.0.1" || normalized === "::1" || normalized === "localhost";
+  return host.trim() === DEFAULT_STATUS_HOST;
 }
 
 export function isLoopbackAddress(address: string | undefined): boolean {
@@ -426,13 +425,13 @@ export function createStatusPageHandler(
 }
 
 export function createStatusPageServer(options: StatusPageServerOptions): StatusPageServer {
-  const host = options.host ?? DEFAULT_STATUS_HOST;
+  const host = (options.host ?? DEFAULT_STATUS_HOST).trim();
   const requestedPort = options.port ?? DEFAULT_STATUS_PORT;
 
   if (!isLoopbackHost(host)) {
     throw new StatusPageError(
       "STATUS_HOST_NOT_LOOPBACK",
-      "Status page server must bind only to a loopback address",
+      "Status page server must bind only to 127.0.0.1",
     );
   }
   if (!Number.isInteger(requestedPort) || requestedPort < 0 || requestedPort > 65_535) {
@@ -449,6 +448,7 @@ export function createStatusPageServer(options: StatusPageServerOptions): Status
   });
 
   let httpServer: Server | undefined;
+  let startPromise: Promise<void> | undefined;
   let boundPort = requestedPort;
 
   return {
@@ -459,13 +459,16 @@ export function createStatusPageServer(options: StatusPageServerOptions): Status
       return boundPort;
     },
     get url(): string {
-      const formattedHost = host.includes(":") ? `[${host}]` : host;
-      return `http://${formattedHost}:${boundPort}${STATUS_PATH}`;
+      return `http://${host}:${boundPort}${STATUS_PATH}`;
     },
-    async start(): Promise<void> {
+    start(): Promise<void> {
       if (httpServer !== undefined) {
-        throw new StatusPageError("STATUS_ALREADY_STARTED");
+        return Promise.reject(new StatusPageError("STATUS_ALREADY_STARTED"));
       }
+      if (startPromise !== undefined) {
+        return startPromise;
+      }
+
       const server = createServer((req, res) => {
         void handler(req, res).catch(() => {
           if (!res.headersSent) {
@@ -476,9 +479,10 @@ export function createStatusPageServer(options: StatusPageServerOptions): Status
         });
       });
 
-      await new Promise<void>((resolve, reject) => {
+      const pending = new Promise<void>((resolve, reject) => {
         const onError = (error: Error): void => {
           server.off("listening", onListening);
+          startPromise = undefined;
           reject(error);
         };
         const onListening = (): void => {
@@ -486,14 +490,25 @@ export function createStatusPageServer(options: StatusPageServerOptions): Status
           const address = server.address() as AddressInfo | null;
           if (address !== null) boundPort = address.port;
           httpServer = server;
+          startPromise = undefined;
           resolve();
         };
         server.once("error", onError);
         server.once("listening", onListening);
         server.listen(requestedPort, host);
       });
+
+      startPromise = pending;
+      return pending;
     },
     async stop(): Promise<void> {
+      if (startPromise !== undefined) {
+        try {
+          await startPromise;
+        } catch {
+          return;
+        }
+      }
       const server = httpServer;
       if (server === undefined) return;
       httpServer = undefined;

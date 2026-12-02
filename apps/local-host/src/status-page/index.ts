@@ -1,13 +1,14 @@
 export {
   DEFAULT_QR_PLACEHOLDER_SVG,
+  QR_READY_ICON_SVG,
   computeOverallStatus,
   escapeHtml,
   formatBytesEs,
   formatDateTimeEs,
   mapServiceToDisplayItem,
   renderStatusPage,
+  resolveQrIconSvg,
   sanitizeApkUrl,
-  sanitizeQrSvg,
 } from "./render.js";
 export {
   DEFAULT_STATUS_HOST,
@@ -27,6 +28,7 @@ export type {
   DiskSpaceStatus,
   NoticeKind,
   PairingInfo,
+  PairingQrIconId,
   RenderStatusPageOptions,
   ServiceDisplayItem,
   StatusPageServer,

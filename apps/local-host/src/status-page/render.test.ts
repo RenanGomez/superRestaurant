@@ -4,14 +4,15 @@ import test from "node:test";
 import type { ServiceStatus } from "../processes.js";
 import {
   DEFAULT_QR_PLACEHOLDER_SVG,
+  QR_READY_ICON_SVG,
   computeOverallStatus,
   formatBytesEs,
   mapServiceToDisplayItem,
   renderStatusPage,
+  resolveQrIconSvg,
   sanitizeApkUrl,
-  sanitizeQrSvg,
 } from "./render.js";
-import type { StatusSnapshot } from "./types.js";
+import type { PairingQrIconId, StatusSnapshot } from "./types.js";
 
 function makeSnapshot(overrides: Partial<StatusSnapshot> = {}): StatusSnapshot {
   const services = overrides.services ?? [
@@ -135,23 +136,30 @@ test("mapServiceToDisplayItem maps traffic lights and honors failing HealthProbe
   }
 });
 
-test("renderStatusPage injects valid custom QR SVG and blocks unsafe SVG", () => {
-  const customSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>';
-  const htmlWithCustom = renderStatusPage({
-    snapshot: makeSnapshot({ pairing: { qrSvg: customSvg } }),
+test("renderStatusPage uses fixed internal QR SVG icons and never injects external HTML", () => {
+  assert.equal(resolveQrIconSvg(undefined), DEFAULT_QR_PLACEHOLDER_SVG);
+  assert.equal(resolveQrIconSvg("placeholder"), DEFAULT_QR_PLACEHOLDER_SVG);
+  assert.equal(resolveQrIconSvg("ready"), QR_READY_ICON_SVG);
+  assert.equal(resolveQrIconSvg("toString"), DEFAULT_QR_PLACEHOLDER_SVG);
+  assert.equal(resolveQrIconSvg("__proto__"), DEFAULT_QR_PLACEHOLDER_SVG);
+
+  const injectedSvgPayload = "<svg></svg><p>inyectado</p><svg></svg>";
+  assert.equal(resolveQrIconSvg(injectedSvgPayload), DEFAULT_QR_PLACEHOLDER_SVG);
+
+  const htmlWithReady = renderStatusPage({
+    snapshot: makeSnapshot({ pairing: { qrIconId: "ready" } }),
     csrfToken: "tok",
   });
-  assert.ok(htmlWithCustom.includes(customSvg));
+  assert.ok(htmlWithReady.includes(QR_READY_ICON_SVG));
 
-  const unsafeSvg = '<svg onload="alert(1)"><script>alert(1)</script></svg>';
-  assert.equal(sanitizeQrSvg(unsafeSvg), DEFAULT_QR_PLACEHOLDER_SVG);
-
-  const htmlWithUnsafe = renderStatusPage({
-    snapshot: makeSnapshot({ pairing: { qrSvg: unsafeSvg } }),
+  const htmlWithInjected = renderStatusPage({
+    snapshot: makeSnapshot({
+      pairing: { qrIconId: injectedSvgPayload as unknown as PairingQrIconId },
+    }),
     csrfToken: "tok",
   });
-  assert.ok(htmlWithUnsafe.includes(DEFAULT_QR_PLACEHOLDER_SVG));
-  assert.doesNotMatch(htmlWithUnsafe, /onload=/iu);
+  assert.ok(htmlWithInjected.includes(DEFAULT_QR_PLACEHOLDER_SVG));
+  assert.doesNotMatch(htmlWithInjected, /<p>inyectado<\/p>/u);
 });
 
 test("sanitizeApkUrl rejects javascript: and protocol-relative URLs", () => {

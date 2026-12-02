@@ -13,6 +13,7 @@ import {
   createStatusPageHandler,
   createStatusPageServer,
   isLoopbackAddress,
+  isLoopbackHost,
   isLoopbackHostHeader,
 } from "./server.js";
 import type { StatusServiceSource } from "./types.js";
@@ -125,20 +126,26 @@ function invokeHandlerDirectly(
   });
 }
 
-test("defaults to 127.0.0.1:8440 and rejects non-loopback host configuration", () => {
+test("defaults to 127.0.0.1:8440 and allows only 127.0.0.1 as listen host", () => {
   assert.equal(DEFAULT_STATUS_HOST, "127.0.0.1");
   assert.equal(DEFAULT_STATUS_PORT, 8440);
 
-  assert.throws(
-    () => createStatusPageServer({ source: makeSource(), host: "0.0.0.0" }),
-    (error: unknown) =>
-      error instanceof StatusPageError && error.code === "STATUS_HOST_NOT_LOOPBACK",
-  );
-  assert.throws(
-    () => createStatusPageServer({ source: makeSource(), host: "192.168.1.10" }),
-    (error: unknown) =>
-      error instanceof StatusPageError && error.code === "STATUS_HOST_NOT_LOOPBACK",
-  );
+  assert.equal(isLoopbackHost("127.0.0.1"), true);
+  assert.equal(isLoopbackHost("::1"), false);
+  assert.equal(isLoopbackHost("localhost"), false);
+  assert.equal(isLoopbackHost("LOCALHOST"), false);
+  assert.equal(isLoopbackHost("0.0.0.0"), false);
+  assert.equal(isLoopbackHost("192.168.1.10"), false);
+  assert.equal(isLoopbackHost("127.0.0.2"), false);
+
+  for (const invalidHost of ["::1", "localhost", "LOCALHOST", "0.0.0.0", "192.168.1.10", "127.0.0.2"]) {
+    assert.throws(
+      () => createStatusPageServer({ source: makeSource(), host: invalidHost }),
+      (error: unknown) =>
+        error instanceof StatusPageError && error.code === "STATUS_HOST_NOT_LOOPBACK",
+      `Expected host "${invalidHost}" to be rejected`,
+    );
+  }
 });
 
 test("isLoopbackAddress and isLoopbackHostHeader allow only loopback values", () => {
@@ -358,4 +365,67 @@ test("provider errors do not crash GET /estado or leak internal error details", 
   } finally {
     await server.stop();
   }
+});
+
+test("concurrent start() reuses a single startup promise and does not create two servers", async () => {
+  const server = createStatusPageServer({
+    source: makeSource(),
+    port: 0,
+    generateCsrfToken: () => "csrf-concurrent-test",
+  });
+
+  const firstStart = server.start();
+  const secondStart = server.start();
+  assert.strictEqual(firstStart, secondStart);
+
+  await Promise.all([firstStart, secondStart]);
+  const boundPort = server.port;
+  assert.ok(boundPort > 0);
+
+  try {
+    const res = await sendRawHttp({
+      port: boundPort,
+      method: "GET",
+      path: STATUS_PATH,
+    });
+    assert.equal(res.statusCode, 200);
+
+    await assert.rejects(
+      () => server.start(),
+      (error: unknown) =>
+        error instanceof StatusPageError && error.code === "STATUS_ALREADY_STARTED",
+    );
+  } finally {
+    await server.stop();
+  }
+
+  // Confirm no leaked second server remains listening on boundPort
+  await assert.rejects(() =>
+    sendRawHttp({
+      port: boundPort,
+      method: "GET",
+      path: STATUS_PATH,
+    }),
+  );
+});
+
+test("stop() called during in-flight start() waits and closes the server cleanly", async () => {
+  const server = createStatusPageServer({
+    source: makeSource(),
+    port: 0,
+  });
+
+  const starting = server.start();
+  await server.stop();
+  await starting;
+
+  const boundPort = server.port;
+  assert.ok(boundPort > 0);
+  await assert.rejects(() =>
+    sendRawHttp({
+      port: boundPort,
+      method: "GET",
+      path: STATUS_PATH,
+    }),
+  );
 });

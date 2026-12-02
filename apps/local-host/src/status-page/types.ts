@@ -13,9 +13,11 @@ export interface DiskSpaceStatus {
   readonly totalBytes: number;
 }
 
+export type PairingQrIconId = "placeholder" | "ready";
+
 export interface PairingInfo {
-  /** Optional SVG markup for the pairing QR code; falls back to a safe placeholder SVG. */
-  readonly qrSvg?: string;
+  /** Optional identifier of a fixed internal SVG icon for the pairing QR box; defaults to `"placeholder"`. */
+  readonly qrIconId?: PairingQrIconId;
   /** Optional non-secret label shown under the QR code (e.g. restaurant or branch name). */
   readonly label?: string;
   /** Optional download URL for the Android APK (relative path or http/https URL). */
@@ -70,7 +72,7 @@ export interface RenderStatusPageOptions {
 
 export interface StatusPageServerOptions {
   readonly source: StatusServiceSource;
-  /** Must be a loopback host. Defaults to `127.0.0.1`. */
+  /** Must be `127.0.0.1`. Defaults to `127.0.0.1`. */
   readonly host?: string;
   /** Port to listen on. Defaults to `8440` (use `0` in tests for an ephemeral port). */
   readonly port?: number;

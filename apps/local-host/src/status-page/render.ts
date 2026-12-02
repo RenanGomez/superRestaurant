@@ -3,6 +3,7 @@ import type {
   BackupStatus,
   DiskSpaceStatus,
   NoticeKind,
+  PairingQrIconId,
   RenderStatusPageOptions,
   ServiceDisplayItem,
   StatusSnapshot,
@@ -37,6 +38,27 @@ export const DEFAULT_QR_PLACEHOLDER_SVG = [
   "</svg>",
 ].join("");
 
+export const QR_READY_ICON_SVG = [
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-label="Código QR de emparejamiento listo">',
+  '<rect width="160" height="160" rx="12" fill="#ffffff" stroke="#0f172a" stroke-width="2"/>',
+  '<rect x="18" y="18" width="38" height="38" rx="4" fill="none" stroke="#0f172a" stroke-width="6"/>',
+  '<rect x="29" y="29" width="16" height="16" rx="2" fill="#0f172a"/>',
+  '<rect x="104" y="18" width="38" height="38" rx="4" fill="none" stroke="#0f172a" stroke-width="6"/>',
+  '<rect x="115" y="29" width="16" height="16" rx="2" fill="#0f172a"/>',
+  '<rect x="18" y="104" width="38" height="38" rx="4" fill="none" stroke="#0f172a" stroke-width="6"/>',
+  '<rect x="29" y="115" width="16" height="16" rx="2" fill="#0f172a"/>',
+  '<rect x="70" y="70" width="20" height="20" rx="2" fill="#0f172a"/>',
+  '<rect x="102" y="70" width="14" height="14" rx="2" fill="#0f172a"/>',
+  '<rect x="70" y="102" width="14" height="14" rx="2" fill="#0f172a"/>',
+  '<rect x="104" y="104" width="36" height="36" rx="4" fill="#16a34a" stroke="#14532d" stroke-width="2"/>',
+  "</svg>",
+].join("");
+
+const INTERNAL_QR_ICONS: Readonly<Record<PairingQrIconId, string>> = {
+  placeholder: DEFAULT_QR_PLACEHOLDER_SVG,
+  ready: QR_READY_ICON_SVG,
+};
+
 export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -47,31 +69,15 @@ export function escapeHtml(value: string): string {
 }
 
 /**
- * Validates that an injected QR SVG string is safe inline SVG without scripts,
- * event handlers, `javascript:` URIs or `<foreignObject>`. Returns the fallback
- * placeholder SVG if empty or unsafe.
+ * Resolves a fixed internal SVG icon by identifier without ever accepting raw
+ * HTML or SVG markup from external integrations.
  */
-export function sanitizeQrSvg(rawSvg: string | undefined): string {
-  if (rawSvg === undefined) return DEFAULT_QR_PLACEHOLDER_SVG;
-  const trimmed = rawSvg.trim();
-  if (trimmed.length === 0 || trimmed.length > 65_536) return DEFAULT_QR_PLACEHOLDER_SVG;
-  if (!/^<svg[\s>]/iu.test(trimmed) || !/<\/svg>$/iu.test(trimmed)) {
-    return DEFAULT_QR_PLACEHOLDER_SVG;
+export function resolveQrIconSvg(iconId: string | undefined): string {
+  if (iconId === undefined) return DEFAULT_QR_PLACEHOLDER_SVG;
+  if (Object.prototype.hasOwnProperty.call(INTERNAL_QR_ICONS, iconId)) {
+    return INTERNAL_QR_ICONS[iconId as PairingQrIconId];
   }
-  const forbiddenPatterns = [
-    /<script\b/iu,
-    /<foreignObject\b/iu,
-    /<iframe\b/iu,
-    /<object\b/iu,
-    /<embed\b/iu,
-    /\bon[a-z]+\s*=/iu,
-    /javascript\s*:/iu,
-    /data\s*:\s*text\/html/iu,
-  ];
-  if (forbiddenPatterns.some((pattern) => pattern.test(trimmed))) {
-    return DEFAULT_QR_PLACEHOLDER_SVG;
-  }
-  return trimmed;
+  return DEFAULT_QR_PLACEHOLDER_SVG;
 }
 
 /**
@@ -285,7 +291,7 @@ function renderServiceRow(item: ServiceDisplayItem): string {
 }
 
 function renderPairingSection(snapshot: StatusSnapshot): string {
-  const qrSvg = sanitizeQrSvg(snapshot.pairing?.qrSvg);
+  const qrSvg = resolveQrIconSvg(snapshot.pairing?.qrIconId);
   const label = snapshot.pairing?.label?.trim();
   const apkUrl = sanitizeApkUrl(snapshot.pairing?.apkUrl);
   const apkLabel = snapshot.pairing?.apkLabel?.trim() || "Descargar aplicación para Android";
