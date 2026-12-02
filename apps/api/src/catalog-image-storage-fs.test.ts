@@ -149,11 +149,18 @@ test("a symlinked file is refused on read", async (t) => {
     try {
       const outsideFile = join(outside, "secret.jpg");
       await writeFile(outsideFile, JPEG);
-      const directory = join(dataDir, "storage", "catalog-images", RESTAURANT, "products", "p1");
+      const directory = join(
+        dataDir,
+        "storage",
+        "catalog-images",
+        RESTAURANT,
+        "products",
+        "5a6b7c8d-1e2f-4a3b-8c9d-0e1f2a3b4c5d",
+      );
       await mkdir(directory, { recursive: true });
-      const linkPath = join(directory, "abc123.jpg");
+      const outsideLinkPath = join(directory, "abc123.jpg");
       try {
-        await symlink(outsideFile, linkPath, "file");
+        await symlink(outsideFile, outsideLinkPath, "file");
       } catch (error: unknown) {
         if (errorCode(error) === "EPERM" || errorCode(error) === "EACCES" || errorCode(error) === "ENOSYS") {
           t.skip("symlinks are not permitted for this user");
@@ -161,8 +168,17 @@ test("a symlinked file is refused on read", async (t) => {
         }
         throw error;
       }
+
       const storage = createFsCatalogImageStorage({ rootDir: dataDir });
       await assert.rejects(storage.get(IMAGE), CatalogImageFileStoragePathError);
+      await assert.rejects(storage.put(IMAGE, PNG, "image/jpeg"), CatalogImageFileStoragePathError);
+
+      const insideTarget = `${RESTAURANT}/products/5a6b7c8d-1e2f-4a3b-8c9d-0e1f2a3b4c5d/real.jpg`;
+      const insideLinkImage = `${RESTAURANT}/products/5a6b7c8d-1e2f-4a3b-8c9d-0e1f2a3b4c5d/alias.jpg`;
+      assert.equal(await storage.put(insideTarget, JPEG, "image/jpeg"), "created");
+      await symlink(join(directory, "real.jpg"), join(directory, "alias.jpg"), "file");
+      await assert.rejects(storage.get(insideLinkImage), CatalogImageFileStoragePathError);
+      await assert.rejects(storage.put(insideLinkImage, PNG, "image/jpeg"), CatalogImageFileStoragePathError);
     } finally {
       await rm(outside, { recursive: true, force: true });
     }
