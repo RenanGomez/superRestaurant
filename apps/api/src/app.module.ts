@@ -6,6 +6,7 @@ import {
   SupabaseAuthGuard,
   SupabaseAuthPrincipalVerifier,
 } from "./auth/authentication.js";
+import { LocalOnboardingAuth } from "./auth/local-onboarding-auth.js";
 import {
   MEMBERSHIP_LOOKUP,
   MembershipAuthorizationService,
@@ -69,7 +70,11 @@ import {
   CATALOG_IMAGE_STORAGE_PORT,
   FetchCatalogImageStorageAdapter,
   lazyCatalogImageStorageConfig,
+  type CatalogImageStorageConfig,
+  type CatalogImageStorageConfigSource,
+  type CatalogImageStoragePort,
 } from "./catalog-image-storage.js";
+import { createFsCatalogImageStorage } from "./catalog-image-storage-fs.js";
 import { OrderWaiterController } from "./order-waiter.controller.js";
 import { ORDER_WAITER_PORT, OrderWaiterService, PostgresOrderWaiterAdapter } from "./order-waiter.js";
 import { OrderAccountLabelController } from "./order-account-label.controller.js";
@@ -106,7 +111,7 @@ import {
   TableOrderContextService,
 } from "./table-order-context.js";
 import { SystemOnboardingController } from "./system-onboarding.controller.js";
-import { SYSTEM_ONBOARDING_AUTH, SystemOnboardingService, createSystemOnboardingAuth } from "./system-onboarding.js";
+import { SYSTEM_ONBOARDING_AUTH, SystemOnboardingService, createSystemOnboardingAuth, type SystemOnboardingAuthPort } from "./system-onboarding.js";
 import { OperationalWorkTrayController } from "./operational-work-tray.controller.js";
 import {
   OPERATIONAL_WORK_TRAY_PORT,
@@ -153,6 +158,44 @@ import { PurchasingController } from "./inventory/purchasing.controller.js";
 import { PurchasingService } from "./inventory/purchasing.service.js";
 import { CostingController } from "./inventory/costing.controller.js";
 import { CostingService } from "./inventory/costing.service.js";
+
+function isLocalDeployment(environment: NodeJS.ProcessEnv): boolean {
+  return environment.DEPLOYMENT_MODE === "local";
+}
+
+function createLocalOnboardingAuth(environment: NodeJS.ProcessEnv): SystemOnboardingAuthPort {
+  const url = environment.LOCAL_AUTH_URL?.trim() || "http://127.0.0.1:9999";
+  const adminToken = environment.LOCAL_AUTH_ADMIN_TOKEN?.trim() ?? "";
+  let adapter: LocalOnboardingAuth | undefined;
+  const load = (): LocalOnboardingAuth => {
+    adapter ??= new LocalOnboardingAuth(url, adminToken);
+    return adapter;
+  };
+  return Object.freeze({
+    findUserByEmail: (email: string) => load().findUserByEmail(email),
+    inviteUser: (email: string) => load().inviteUser(email),
+    deleteUser: (id: string) => load().deleteUser(id),
+  });
+}
+
+function localCatalogImageStorageConfig(environment: NodeJS.ProcessEnv): CatalogImageStorageConfigSource {
+  let cached: CatalogImageStorageConfig | undefined;
+  return {
+    get: () => {
+      if (cached === undefined) {
+        const { supabaseUrl } = readApiConfig(environment);
+        cached = Object.freeze({ publicBaseUrl: supabaseUrl, secretKey: "", supabaseUrl });
+      }
+      return cached;
+    },
+  };
+}
+
+function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageStoragePort {
+  const rootDir = environment.DATA_DIR?.trim();
+  if (rootDir === undefined || rootDir === "") throw new Error("DATA_DIR_REQUIRED");
+  return createFsCatalogImageStorage({ rootDir });
+}
 
 @Module({
   controllers: [
@@ -283,10 +326,18 @@ import { CostingService } from "./inventory/costing.service.js";
     MenuCatalogService,
     {
       provide: CATALOG_IMAGE_STORAGE_CONFIG,
-      useFactory: () => lazyCatalogImageStorageConfig(process.env),
+      useFactory: () => isLocalDeployment(process.env)
+        ? localCatalogImageStorageConfig(process.env)
+        : lazyCatalogImageStorageConfig(process.env),
     },
     FetchCatalogImageStorageAdapter,
-    { provide: CATALOG_IMAGE_STORAGE_PORT, useExisting: FetchCatalogImageStorageAdapter },
+    {
+      provide: CATALOG_IMAGE_STORAGE_PORT,
+      useFactory: (adapter: FetchCatalogImageStorageAdapter) => isLocalDeployment(process.env)
+        ? localCatalogImageStorage(process.env)
+        : adapter,
+      inject: [FetchCatalogImageStorageAdapter],
+    },
     MenuCatalogImageService,
     ItemsService,
     MovementsService,
@@ -339,7 +390,12 @@ import { CostingService } from "./inventory/costing.service.js";
     { provide: DELIVERY_ZONE_SETTLEMENT_SEARCH_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_MANUAL_FEE_PORT, useExisting: PostgresDeliveryZoneStore },
     DeliveryZoneService,
-    { provide: SYSTEM_ONBOARDING_AUTH, useFactory: () => createSystemOnboardingAuth(process.env) },
+    {
+      provide: SYSTEM_ONBOARDING_AUTH,
+      useFactory: () => isLocalDeployment(process.env)
+        ? createLocalOnboardingAuth(process.env)
+        : createSystemOnboardingAuth(process.env),
+    },
     SystemOnboardingService,
     {
       provide: APP_GUARD,
