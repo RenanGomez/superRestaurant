@@ -141,15 +141,18 @@ export function runPowerShell(
   const spawnProcess = options.spawnProcess ?? spawn;
   return new Promise<Buffer>((resolve, reject) => {
     let settled = false;
-    let timer: NodeJS.Timeout | undefined;
+    let child: ChildProcess;
+    const timer: NodeJS.Timeout = setTimeout(() => {
+      child.kill();
+      finish(() => reject(new SecretsError("POWERSHELL_TIMEOUT")));
+    }, timeoutMs);
     const finish = (settle: () => void): void => {
       if (settled) return;
       settled = true;
-      if (timer !== undefined) clearTimeout(timer);
+      clearTimeout(timer);
       settle();
     };
 
-    let child: ChildProcess;
     try {
       child = spawnProcess(
         "powershell",
@@ -160,11 +163,6 @@ export function runPowerShell(
       finish(() => reject(new SecretsError("SECRETS_POWERSHELL_UNAVAILABLE")));
       return;
     }
-
-    timer = setTimeout(() => {
-      child.kill();
-      finish(() => reject(new SecretsError("POWERSHELL_TIMEOUT")));
-    }, timeoutMs);
 
     const stdout: Buffer[] = [];
     child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
