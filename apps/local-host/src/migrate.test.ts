@@ -346,6 +346,76 @@ test("drops arbitrary code/severity values and keeps only valid PostgreSQL value
   }
 });
 
+test("reads error code and severity getters only once in sanitizePgError", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-getter-once-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT fail;\n");
+    const client = new FakeClient();
+    let codeReads = 0;
+    let severityReads = 0;
+    const rawError = new Error("connection failure");
+    Object.defineProperty(rawError, "code", {
+      enumerable: true,
+      get() {
+        codeReads += 1;
+        return codeReads === 1 ? "23505" : "secret-code-leak";
+      }
+    });
+    Object.defineProperty(rawError, "severity", {
+      enumerable: true,
+      get() {
+        severityReads += 1;
+        return severityReads === 1 ? "ERROR" : "secret-severity-leak";
+      }
+    });
+    client.onQuery = (sql) => {
+      if (sql === "SELECT fail;\n") throw rawError;
+    };
+    await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "MIGRATION_EXECUTION_FAILED");
+      assert.deepEqual(error.cause, { code: "23505", severity: "ERROR" });
+      assert.equal(inspect(error).includes("secret-code-leak"), false);
+      assert.equal(inspect(error).includes("secret-severity-leak"), false);
+      return true;
+    });
+    assert.equal(codeReads, 1);
+    assert.equal(severityReads, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("does not mask MigrationError when error code or severity getter throws", async () => {
+  for (const prop of ["code", "severity"] as const) {
+    const dir = await mkdtemp(join(tmpdir(), "ol22-getter-throw-"));
+    try {
+      await writeFile(join(dir, "20260101000001_first.sql"), "SELECT fail;\n");
+      const client = new FakeClient();
+      const rawError = new Error("connection failure");
+      Object.defineProperty(rawError, prop, {
+        enumerable: true,
+        get() {
+          throw new Error("getter-boom-secret");
+        }
+      });
+      client.onQuery = (sql) => {
+        if (sql === "SELECT fail;\n") throw rawError;
+      };
+      await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+        assert.ok(error instanceof MigrationError);
+        assert.equal(error.code, "MIGRATION_EXECUTION_FAILED");
+        assert.equal(error.file, "20260101000001_first.sql");
+        assert.equal(error.cause, undefined);
+        assert.equal(inspect(error).includes("getter-boom-secret"), false);
+        return true;
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+});
+
 test("destroys session and marks discardSession when migration and rollback both fail", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol22-"));
   try {

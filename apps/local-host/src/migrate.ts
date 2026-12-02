@@ -89,12 +89,20 @@ function sanitizePgError(error: unknown): SanitizedPgError | undefined {
     return undefined;
   }
   const record = error as Record<string, unknown>;
-  const sanitized: SanitizedPgError = {};
-  if (typeof record.code === "string" && PG_ERROR_CODE_RE.test(record.code)) {
-    sanitized.code = record.code;
+  let code: unknown;
+  let severity: unknown;
+  try {
+    code = record.code;
+    severity = record.severity;
+  } catch {
+    return undefined;
   }
-  if (typeof record.severity === "string" && PG_ERROR_SEVERITIES.has(record.severity)) {
-    sanitized.severity = record.severity;
+  const sanitized: SanitizedPgError = {};
+  if (typeof code === "string" && PG_ERROR_CODE_RE.test(code)) {
+    sanitized.code = code;
+  }
+  if (typeof severity === "string" && PG_ERROR_SEVERITIES.has(severity)) {
+    sanitized.severity = severity;
   }
   return sanitized.code !== undefined || sanitized.severity !== undefined ? sanitized : undefined;
 }
