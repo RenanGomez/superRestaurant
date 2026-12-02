@@ -1,5 +1,5 @@
 import { constants as fsConstants } from "node:fs";
-import { copyFile, link, lstat, mkdir, open, readFile, realpath, unlink } from "node:fs/promises";
+import { copyFile, link, lstat, mkdir, open, readFile, realpath, stat, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -70,7 +70,14 @@ class FsCatalogImageStorage implements CatalogImageStoragePort {
     const finalSegment = segments.at(-1);
     if (finalSegment === undefined) throw new CatalogImageFileStoragePathError();
 
-    const base = await this.base();
+    let base: string | undefined;
+    try {
+      base = await this.base(false);
+    } catch (error: unknown) {
+      throw translate(error);
+    }
+    if (base === undefined) return undefined;
+
     let directory: string | undefined;
     try {
       directory = await resolveDirectoryChain(base, segments.slice(0, -1), false);
@@ -103,7 +110,13 @@ class FsCatalogImageStorage implements CatalogImageStoragePort {
     assertAllowedContentType(segments.at(-1), contentType);
     if (!(bytes instanceof Uint8Array)) throw new CatalogImageFileStorageTypeError();
 
-    const base = await this.base();
+    let base: string;
+    try {
+      base = await this.base(true);
+    } catch (error: unknown) {
+      throw translate(error);
+    }
+
     let directory: string | undefined;
     try {
       directory = await resolveDirectoryChain(base, segments.slice(0, -1), true);
@@ -145,12 +158,40 @@ class FsCatalogImageStorage implements CatalogImageStoragePort {
     }
   }
 
-  private base(): Promise<string> {
-    this.basePromise ??= (async () => {
+  private async base(create: true): Promise<string>;
+  private async base(create: false): Promise<string | undefined>;
+  private async base(create: boolean): Promise<string | undefined> {
+    if (this.basePromise !== undefined) {
+      return await this.basePromise;
+    }
+    if (!create) {
+      try {
+        const resolved = await realpath(this.baseDirectory);
+        const stats = await stat(resolved);
+        if (!stats.isDirectory()) throw new CatalogImageStorageUnavailableError();
+        this.basePromise = Promise.resolve(resolved);
+        return resolved;
+      } catch (error: unknown) {
+        if (isErrno(error, "ENOENT")) return undefined;
+        throw error;
+      }
+    }
+    const pending = (async () => {
       await mkdir(this.baseDirectory, { recursive: true });
-      return await realpath(this.baseDirectory);
+      const resolved = await realpath(this.baseDirectory);
+      const stats = await stat(resolved);
+      if (!stats.isDirectory()) throw new CatalogImageStorageUnavailableError();
+      return resolved;
     })();
-    return this.basePromise;
+    this.basePromise = pending;
+    try {
+      return await pending;
+    } catch (error: unknown) {
+      if (this.basePromise === pending) {
+        this.basePromise = undefined;
+      }
+      throw error;
+    }
   }
 }
 
@@ -229,8 +270,12 @@ function parseImagePath(path: string): readonly string[] {
       throw new CatalogImageFileStoragePathError();
     }
   }
-  const extension = segments.at(-1)?.split(".").at(-1)?.toLowerCase();
-  if (extension === undefined || !ALLOWED_EXTENSIONS.has(extension)) throw new CatalogImageFileStoragePathError();
+  const finalSegment = segments.at(-1);
+  if (finalSegment === undefined) throw new CatalogImageFileStoragePathError();
+  const dotIndex = finalSegment.lastIndexOf(".");
+  if (dotIndex <= 0) throw new CatalogImageFileStoragePathError();
+  const extension = finalSegment.slice(dotIndex + 1).toLowerCase();
+  if (!ALLOWED_EXTENSIONS.has(extension)) throw new CatalogImageFileStoragePathError();
   return segments;
 }
 

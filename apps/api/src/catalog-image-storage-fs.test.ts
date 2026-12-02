@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
+import { CatalogImageStorageUnavailableError } from "./catalog-image-storage.js";
 import {
   CatalogImageFileStoragePathError,
   CatalogImageFileStorageTypeError,
@@ -64,10 +65,67 @@ test("concurrent puts of the same path produce one created and one exists and on
   });
 });
 
-test("get reports a missing object as undefined", async () => {
+test("get reports a missing object as undefined without creating directories", async () => {
   await withDataDir(async (dataDir) => {
     const storage = createFsCatalogImageStorage({ rootDir: dataDir });
     assert.equal(await storage.get(IMAGE), undefined);
+    assert.deepEqual(await readdir(dataDir), []);
+
+    assert.equal(await storage.put(IMAGE, JPEG, "image/jpeg"), "created");
+    assert.deepEqual(await storage.get(IMAGE), JPEG);
+  });
+});
+
+test("base initialization errors are translated without leaking absolute paths and recover once fixed", async () => {
+  await withDataDir(async (dataDir) => {
+    const blockingStoragePath = join(dataDir, "storage");
+    await writeFile(blockingStoragePath, "not-a-directory");
+
+    const storage = createFsCatalogImageStorage({ rootDir: dataDir });
+    await assert.rejects(
+      storage.put(IMAGE, JPEG, "image/jpeg"),
+      (error: unknown) => {
+        assert.ok(error instanceof CatalogImageStorageUnavailableError);
+        assert.equal(error.message.includes(dataDir), false);
+        return true;
+      },
+    );
+
+    await rm(blockingStoragePath, { force: true });
+    assert.equal(await storage.put(IMAGE, JPEG, "image/jpeg"), "created");
+    assert.deepEqual(await storage.get(IMAGE), JPEG);
+  });
+});
+
+test("get translates base errors without leaking absolute paths and does not cache the failure", async () => {
+  await withDataDir(async (dataDir) => {
+    const storageDir = join(dataDir, "storage");
+    const blockingBasePath = join(storageDir, "catalog-images");
+    await mkdir(storageDir, { recursive: true });
+    await writeFile(blockingBasePath, "not-a-directory");
+
+    const storage = createFsCatalogImageStorage({ rootDir: dataDir });
+    await assert.rejects(
+      storage.get(IMAGE),
+      (error: unknown) => {
+        assert.ok(error instanceof CatalogImageStorageUnavailableError);
+        assert.equal(error.message.includes(dataDir), false);
+        return true;
+      },
+    );
+    await assert.rejects(
+      storage.put(IMAGE, JPEG, "image/jpeg"),
+      (error: unknown) => {
+        assert.ok(error instanceof CatalogImageStorageUnavailableError);
+        assert.equal(error.message.includes(dataDir), false);
+        return true;
+      },
+    );
+
+    await rm(blockingBasePath, { force: true });
+    assert.equal(await storage.get(IMAGE), undefined);
+    assert.equal(await storage.put(IMAGE, JPEG, "image/jpeg"), "created");
+    assert.deepEqual(await storage.get(IMAGE), JPEG);
   });
 });
 
@@ -85,6 +143,10 @@ test("rejects traversal, absolute paths, backslashes and malformed segments", as
       `${RESTAURANT}//products/x.jpg`,
       `${RESTAURANT}/./x.jpg`,
       `${RESTAURANT}/products/.hidden.jpg`,
+      `${RESTAURANT}/products/.jpg`,
+      `${RESTAURANT}/products/jpg`,
+      `${RESTAURANT}/products/png`,
+      `${RESTAURANT}/products/webp`,
       `${RESTAURANT}/products/x.jpg/`,
       `${RESTAURANT}/products`,
       "onlyone.jpg",
