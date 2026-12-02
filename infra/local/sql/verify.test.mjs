@@ -13,6 +13,7 @@ import {
   parseMigrationName,
   POST_GOTRUE_FILE,
   PRE_GOTRUE_FILE,
+  readConfig,
   runPsql,
   runVerify,
   SIMULATED_GOTRUE_SQL,
@@ -120,6 +121,13 @@ describe("OL-12e static contract & verify.mjs helpers", () => {
     const stripped = stripOuterTransaction("BEGIN;\nSELECT 1;\nCOMMIT;\n");
     assert.equal(stripped.trim(), "SELECT 1;");
   });
+
+  it("readConfig deja simulateGotrue desactivado por defecto y lo activa con --simulate-gotrue o SIMULATE_GOTRUE=1", () => {
+    assert.equal(readConfig({}, []).simulateGotrue, false);
+    assert.equal(readConfig({}, ["--simulate-gotrue"]).simulateGotrue, true);
+    assert.equal(readConfig({ SIMULATE_GOTRUE: "1" }, []).simulateGotrue, true);
+    assert.equal(readConfig({ SIMULATE_GOTRUE: "0" }, []).simulateGotrue, false);
+  });
 });
 
 const pgBinDir = findPgBinDir();
@@ -189,6 +197,7 @@ describe("OL-12e PostgreSQL 17 integration (00a -> GoTrue -> 00b -> migrations)"
     };
     runPsql(adminCfg, { sql: "CREATE DATABASE phase_test;" });
     runPsql(adminCfg, { sql: "CREATE DATABASE preserve_gotrue_test;" });
+    runPsql(adminCfg, { sql: "CREATE DATABASE fresh_no_gotrue_test;" });
     runPsql(adminCfg, { sql: "CREATE DATABASE superrestaurant;" });
   });
 
@@ -337,7 +346,72 @@ describe("OL-12e PostgreSQL 17 integration (00a -> GoTrue -> 00b -> migrations)"
     assert.equal(check.jwt_native, "true");
   });
 
-  it("runVerify ejecuta 00a -> GoTrue simulado -> 00b -> 01-storage-shim -> migraciones y es idempotente", () => {
+  it("sin --simulate-gotrue falla tras 00a cuando auth.users no existe y restaura NOCREATEROLE con aviso", () => {
+    const warnings = [];
+    const cfg = {
+      host: "127.0.0.1",
+      port: String(port),
+      user: "postgres",
+      database: "fresh_no_gotrue_test",
+      password,
+      migrationsDir: realMigrationsDir,
+      psqlBin,
+      warn: (msg) => warnings.push(msg),
+    };
+
+    assert.throws(() => runVerify(cfg), /ejecuta GoTrue primero/i);
+
+    const state = JSON.parse(
+      runPsql(cfg, {
+        sql: `
+          SELECT json_build_object(
+            'auth_users_exists', (to_regclass('auth.users') IS NOT NULL),
+            'auth_admin_createrole', (SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin')
+          )::text;
+        `,
+        tuplesOnly: true,
+      }).trim()
+    );
+
+    assert.equal(state.auth_users_exists, false, "No debe crear auth.users sin --simulate-gotrue");
+    assert.equal(
+      state.auth_admin_createrole,
+      false,
+      "Debe restaurar NOCREATEROLE en supabase_auth_admin tras fallo previo a 00b"
+    );
+    assert.ok(
+      warnings.some((w) => /NOCREATEROLE/i.test(w)),
+      `Debe emitir aviso de restauración NOCREATEROLE; recibido: ${JSON.stringify(warnings)}`
+    );
+
+    // Verifica también ejecución CLI directa sin --simulate-gotrue
+    const cliRes = spawnSync(process.execPath, [join(scriptDir, "verify.mjs")], {
+      windowsHide: true,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PGHOST: "127.0.0.1",
+        PGPORT: String(port),
+        PGUSER: "postgres",
+        PGDATABASE: "fresh_no_gotrue_test",
+        PGPASSWORD: password,
+        PSQL_BIN: psqlBin,
+        MIGRATIONS_DIR: realMigrationsDir,
+        SIMULATE_GOTRUE: "",
+      },
+    });
+    assert.notEqual(cliRes.status, 0, "CLI sin --simulate-gotrue debe fallar en BD vacía");
+    assert.match(cliRes.stderr, /ejecuta GoTrue primero/i);
+    assert.match(cliRes.stderr, /NOCREATEROLE/i);
+
+    const cliCreaterole = runPsql(cfg, {
+      sql: "SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin';",
+      tuplesOnly: true,
+    }).trim();
+    assert.equal(cliCreaterole, "f");
+  });
+
+  it("runVerify con simulateGotrue explícito ejecuta 00a -> GoTrue simulado -> 00b -> 01-storage-shim -> migraciones y es idempotente", () => {
     const cfg = {
       host: "127.0.0.1",
       port: String(port),
@@ -345,7 +419,7 @@ describe("OL-12e PostgreSQL 17 integration (00a -> GoTrue -> 00b -> migrations)"
       database: "superrestaurant",
       password,
       migrationsDir: realMigrationsDir,
-      skipGotrueSimulation: false,
+      simulateGotrue: true,
       psqlBin,
     };
 
@@ -355,7 +429,8 @@ describe("OL-12e PostgreSQL 17 integration (00a -> GoTrue -> 00b -> migrations)"
     assert.equal(run1.skippedCount, 0);
     assert.equal(run1.totalApplied, run1.totalFiles);
 
-    const run2 = runVerify(cfg);
+    // 2.ª corrida sin simulateGotrue: auth.users ya existe y no debe fallar (idempotente no-op)
+    const run2 = runVerify({ ...cfg, simulateGotrue: false });
     assert.equal(run2.simulatedGotrue, false);
     assert.equal(run2.appliedCount, 0);
     assert.equal(run2.skippedCount, run2.totalFiles);

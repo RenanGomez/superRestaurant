@@ -5,7 +5,7 @@
  *
  * Sequence validated:
  *   1. 00a-pre-gotrue.sql  (roles, CREATEROLE only on supabase_auth_admin, auth schema, search_path; no auth.users/helpers)
- *   2. GoTrue migration    (simulated via SET LOCAL ROLE supabase_auth_admin creating auth.users if absent, unless SKIP_GOTRUE_SIMULATION=1)
+ *   2. GoTrue migration    (requires existing auth.users; simulated via SET LOCAL ROLE supabase_auth_admin ONLY with --simulate-gotrue / SIMULATE_GOTRUE=1)
  *   3. 00b-post-gotrue.sql (NOCREATEROLE hardening, fallback auth.uid/role/jwt if absent, grants, schema_migrations)
  *   4. 01-storage-shim.sql (minimal storage.* shim)
  *   5. Pending migrations  (supabase/migrations tracked in supabase_migrations.schema_migrations)
@@ -18,7 +18,7 @@
  *   PGPASSWORD              or PGPASSWORD_FILE or PGPASSFILE (never hardcoded or logged)
  *   PSQL_BIN                optional explicit path to psql executable (otherwise uses PG_BIN_DIR or PATH)
  *   MIGRATIONS_DIR          optional path to migrations directory (default: <repo>/supabase/migrations)
- *   SKIP_GOTRUE_SIMULATION  set to "1" when real GoTrue already migrated auth.users
+ *   SIMULATE_GOTRUE         opt-in "1" (or CLI flag --simulate-gotrue) to simulate auth.users in isolated tests
  *
  * Safety guard: never drops databases, schemas, or directories; executes only idempotent DDL
  * and pending migrations tracked in supabase_migrations.schema_migrations.
@@ -49,6 +49,20 @@ CREATE TABLE auth.users (
 COMMIT;
 `.trim();
 
+export const RESTORE_NOCREATEROLE_SQL = `
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_roles
+    WHERE rolname = 'supabase_auth_admin' AND rolcreaterole
+  ) THEN
+    ALTER ROLE supabase_auth_admin NOCREATEROLE;
+  END IF;
+END
+$$;
+`.trim();
+
 export function resolvePsqlBin(env = process.env) {
   if (env.PSQL_BIN) {
     if (!existsSync(env.PSQL_BIN)) {
@@ -69,7 +83,7 @@ export function resolvePsqlBin(env = process.env) {
   return process.platform === "win32" ? "psql.exe" : "psql";
 }
 
-export function readConfig(env = process.env) {
+export function readConfig(env = process.env, argv = []) {
   const host = (env.PGHOST || "127.0.0.1").trim();
   const portRaw = (env.PGPORT || "54322").trim();
   const user = (env.PGUSER || "postgres").trim();
@@ -77,7 +91,8 @@ export function readConfig(env = process.env) {
   const migrationsDir = env.MIGRATIONS_DIR
     ? resolve(env.MIGRATIONS_DIR)
     : join(repoRoot, "supabase", "migrations");
-  const skipGotrueSimulation = env.SKIP_GOTRUE_SIMULATION === "1";
+  const simulateGotrue =
+    argv.includes("--simulate-gotrue") || env.SIMULATE_GOTRUE === "1";
 
   const port = Number(portRaw);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -102,7 +117,7 @@ export function readConfig(env = process.env) {
     database,
     password,
     migrationsDir,
-    skipGotrueSimulation,
+    simulateGotrue,
     psqlBin: resolvePsqlBin(env),
   };
 }
@@ -203,8 +218,23 @@ function assertExists(filePath) {
   }
 }
 
+function restoreNoCreaterole(config, warn = console.warn) {
+  try {
+    runPsql(config, { sql: RESTORE_NOCREATEROLE_SQL });
+    warn(
+      "[verify] Aviso: fallo antes de completar 00b-post-gotrue.sql; se restauró NOCREATEROLE en supabase_auth_admin."
+    );
+  } catch (restoreErr) {
+    const msg = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
+    warn(
+      `[verify] Aviso: fallo antes de completar 00b-post-gotrue.sql y no se pudo restaurar NOCREATEROLE en supabase_auth_admin: ${msg}`
+    );
+  }
+}
+
 export function runVerify(config) {
   const t0 = Date.now();
+  const simulateGotrue = Boolean(config.simulateGotrue);
 
   assertExists(PRE_GOTRUE_FILE);
   assertExists(POST_GOTRUE_FILE);
@@ -217,72 +247,89 @@ export function runVerify(config) {
       tuplesOnly: true,
     }).trim() === "t";
 
-  // 1a. Phase 1: 00a-pre-gotrue.sql
-  runPsql(config, { file: PRE_GOTRUE_FILE });
-
-  // Validate post-00a invariants
-  const preCheck = runPsql(config, {
-    sql: `
-      SELECT json_build_object(
-        'auth_admin_createrole', (SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin'),
-        'auth_users_exists', (to_regclass('auth.users') IS NOT NULL),
-        'auth_uid_exists', (to_regprocedure('auth.uid()') IS NOT NULL),
-        'auth_role_exists', (to_regprocedure('auth.role()') IS NOT NULL),
-        'auth_jwt_exists', (to_regprocedure('auth.jwt()') IS NOT NULL)
-      )::text;
-    `,
-    tuplesOnly: true,
-  }).trim();
-  const preState = JSON.parse(preCheck);
-
-  if (!preState.auth_admin_createrole) {
-    throw new Error("00a-pre-gotrue.sql debe otorgar CREATEROLE a supabase_auth_admin.");
-  }
-  if (!hadAuthUsersBefore00a) {
-    if (preState.auth_users_exists) {
-      throw new Error("00a-pre-gotrue.sql no debe crear auth.users.");
-    }
-    if (preState.auth_uid_exists || preState.auth_role_exists || preState.auth_jwt_exists) {
-      throw new Error("00a-pre-gotrue.sql no debe crear auth.uid()/auth.role()/auth.jwt().");
-    }
-  }
-
-  // 1b. Simulated GoTrue migration (creates auth.users as supabase_auth_admin if absent)
   let simulatedGotrue = false;
-  if (!preState.auth_users_exists && !config.skipGotrueSimulation) {
-    runPsql(config, { sql: SIMULATED_GOTRUE_SQL });
-    simulatedGotrue = true;
-  }
+  let preGotrueStarted = false;
+  let postGotrueCompleted = false;
 
-  // 1c. Phase 2: 00b-post-gotrue.sql
-  runPsql(config, { file: POST_GOTRUE_FILE });
+  try {
+    // 1a. Phase 1: 00a-pre-gotrue.sql
+    preGotrueStarted = true;
+    runPsql(config, { file: PRE_GOTRUE_FILE });
 
-  // Validate post-00b invariants
-  const postCheck = runPsql(config, {
-    sql: `
-      SELECT json_build_object(
-        'auth_admin_createrole', (SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin'),
-        'auth_users_exists', (to_regclass('auth.users') IS NOT NULL),
-        'auth_users_owner', (SELECT pg_catalog.pg_get_userbyid(relowner) FROM pg_catalog.pg_class WHERE oid = to_regclass('auth.users')),
-        'auth_uid_exists', (to_regprocedure('auth.uid()') IS NOT NULL),
-        'auth_role_exists', (to_regprocedure('auth.role()') IS NOT NULL),
-        'auth_jwt_exists', (to_regprocedure('auth.jwt()') IS NOT NULL)
-      )::text;
-    `,
-    tuplesOnly: true,
-  }).trim();
-  const postState = JSON.parse(postCheck);
+    // Validate post-00a invariants
+    const preCheck = runPsql(config, {
+      sql: `
+        SELECT json_build_object(
+          'auth_admin_createrole', (SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin'),
+          'auth_users_exists', (to_regclass('auth.users') IS NOT NULL),
+          'auth_uid_exists', (to_regprocedure('auth.uid()') IS NOT NULL),
+          'auth_role_exists', (to_regprocedure('auth.role()') IS NOT NULL),
+          'auth_jwt_exists', (to_regprocedure('auth.jwt()') IS NOT NULL)
+        )::text;
+      `,
+      tuplesOnly: true,
+    }).trim();
+    const preState = JSON.parse(preCheck);
 
-  if (postState.auth_admin_createrole) {
-    throw new Error("00b-post-gotrue.sql debe revocar CREATEROLE de supabase_auth_admin.");
-  }
-  if (!postState.auth_users_exists || postState.auth_users_owner !== "supabase_auth_admin") {
-    throw new Error(
-      `auth.users debe existir y ser propiedad de supabase_auth_admin tras 00b-post-gotrue.sql (owner=${postState.auth_users_owner}).`
-    );
-  }
-  if (!postState.auth_uid_exists || !postState.auth_role_exists || !postState.auth_jwt_exists) {
-    throw new Error("auth.uid(), auth.role() y auth.jwt() deben existir tras 00b-post-gotrue.sql.");
+    if (!preState.auth_admin_createrole) {
+      throw new Error("00a-pre-gotrue.sql debe otorgar CREATEROLE a supabase_auth_admin.");
+    }
+    if (!hadAuthUsersBefore00a) {
+      if (preState.auth_users_exists) {
+        throw new Error("00a-pre-gotrue.sql no debe crear auth.users.");
+      }
+      if (preState.auth_uid_exists || preState.auth_role_exists || preState.auth_jwt_exists) {
+        throw new Error("00a-pre-gotrue.sql no debe crear auth.uid()/auth.role()/auth.jwt().");
+      }
+    }
+
+    // 1b. Require GoTrue migrations unless --simulate-gotrue was explicitly enabled
+    if (!preState.auth_users_exists) {
+      if (!simulateGotrue) {
+        throw new Error(
+          "auth.users no existe tras 00a-pre-gotrue.sql: ejecuta GoTrue primero para migrar el esquema auth (o usa --simulate-gotrue solo en pruebas aisladas)."
+        );
+      }
+      runPsql(config, { sql: SIMULATED_GOTRUE_SQL });
+      simulatedGotrue = true;
+    }
+
+    // 1c. Phase 2: 00b-post-gotrue.sql
+    runPsql(config, { file: POST_GOTRUE_FILE });
+
+    // Validate post-00b invariants
+    const postCheck = runPsql(config, {
+      sql: `
+        SELECT json_build_object(
+          'auth_admin_createrole', (SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin'),
+          'auth_users_exists', (to_regclass('auth.users') IS NOT NULL),
+          'auth_users_owner', (SELECT pg_catalog.pg_get_userbyid(relowner) FROM pg_catalog.pg_class WHERE oid = to_regclass('auth.users')),
+          'auth_uid_exists', (to_regprocedure('auth.uid()') IS NOT NULL),
+          'auth_role_exists', (to_regprocedure('auth.role()') IS NOT NULL),
+          'auth_jwt_exists', (to_regprocedure('auth.jwt()') IS NOT NULL)
+        )::text;
+      `,
+      tuplesOnly: true,
+    }).trim();
+    const postState = JSON.parse(postCheck);
+
+    if (postState.auth_admin_createrole) {
+      throw new Error("00b-post-gotrue.sql debe revocar CREATEROLE de supabase_auth_admin.");
+    }
+    postGotrueCompleted = true;
+
+    if (!postState.auth_users_exists || postState.auth_users_owner !== "supabase_auth_admin") {
+      throw new Error(
+        `auth.users debe existir y ser propiedad de supabase_auth_admin tras 00b-post-gotrue.sql (owner=${postState.auth_users_owner}).`
+      );
+    }
+    if (!postState.auth_uid_exists || !postState.auth_role_exists || !postState.auth_jwt_exists) {
+      throw new Error("auth.uid(), auth.role() y auth.jwt() deben existir tras 00b-post-gotrue.sql.");
+    }
+  } finally {
+    if (preGotrueStarted && !postGotrueCompleted) {
+      restoreNoCreaterole(config, config.warn);
+    }
   }
 
   // 1d. Storage shim
@@ -354,7 +401,7 @@ export function runVerify(config) {
 }
 
 function main() {
-  const config = readConfig();
+  const config = readConfig(process.env, process.argv.slice(2));
   const summary = runVerify(config);
   const suffix =
     summary.appliedCount === 0 && summary.skippedCount === summary.totalFiles ? " (no-op)" : "";
