@@ -1,0 +1,58 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static 127.0.0.1/32 ::1/128
+	}
+}
+
+# Web: / -> web (Next standalone)
+https://:{{WEB_PORT}} {
+	bind 127.0.0.1
+	tls "{{SERVER_CERT}}" "{{SERVER_KEY}}"
+	handle {
+		reverse_proxy 127.0.0.1:{{WEB_UPSTREAM_PORT}}
+	}
+}
+
+# API: /api -> API, /auth -> GoTrue, /kds -> KDS, /storage -> archivos publicos
+https://:{{API_PORT}} {
+	bind 127.0.0.1
+	tls "{{SERVER_CERT}}" "{{SERVER_KEY}}"
+
+	# GoTrue sirve sus rutas en la raiz (/health, /token, /user, ...); el prefijo se quita.
+	handle /auth/v1/* {
+		uri strip_prefix /auth/v1
+		reverse_proxy 127.0.0.1:{{AUTH_UPSTREAM_PORT}}
+	}
+
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy 127.0.0.1:{{API_UPSTREAM_PORT}}
+	}
+
+	handle /kds/* {
+		uri strip_prefix /kds
+		reverse_proxy 127.0.0.1:{{KDS_UPSTREAM_PORT}}
+	}
+
+	# Archivos publicos de almacenamiento (solo lectura, sin listado de directorio).
+	handle /storage/v1/object/public/* {
+		uri strip_prefix /storage/v1/object/public
+		root * "{{STORAGE_DIR}}"
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:{{API_UPSTREAM_PORT}}
+	}
+}
+
+# KDS: / -> KDS (estatico Vite)
+https://:{{KDS_PORT}} {
+	bind 127.0.0.1
+	tls "{{SERVER_CERT}}" "{{SERVER_KEY}}"
+	handle {
+		reverse_proxy 127.0.0.1:{{KDS_UPSTREAM_PORT}}
+	}
+}
