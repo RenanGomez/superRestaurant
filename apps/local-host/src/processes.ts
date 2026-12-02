@@ -8,14 +8,226 @@ import { delay, waitForHealth, type HealthProbe, type Sleep } from "./health.js"
 
 const REDACTED = "[REDACTED]";
 const BEARER_PATTERN = /\bBearer\s+[^\s,;"']+/giu;
-const SECRET_KEY_PATTERN =
-  /((?:["']?)[\w.-]*(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)[\w.-]*(?:["']?)\s*[:=]\s*)("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|Bearer\s+[^\s,;]+|[^\s,;]+)/giu;
+const VALID_KEY_NAME_PATTERN = /^[\w.-]+$/u;
+const SENSITIVE_KEY_SUBSTRING_PATTERN =
+  /(?:password|passwd|secret|token|apikey|api[_-]?key|authorization|bearer)/iu;
+
+function isWhitespace(code: number): boolean {
+  return (
+    code === 0x20 ||
+    code === 0x09 ||
+    code === 0x0a ||
+    code === 0x0d ||
+    code === 0x0c ||
+    code === 0x0b
+  );
+}
+
+function isKeyChar(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) ||
+    (code >= 0x41 && code <= 0x5a) ||
+    (code >= 0x61 && code <= 0x7a) ||
+    code === 0x5f ||
+    code === 0x2e ||
+    code === 0x2d
+  );
+}
+
+function isHexDigit(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) ||
+    (code >= 0x41 && code <= 0x46) ||
+    (code >= 0x61 && code <= 0x66)
+  );
+}
+
+function isUnicodeEscapeAt(text: string, index: number): boolean {
+  return (
+    index + 5 < text.length &&
+    text.charCodeAt(index) === 0x5c &&
+    text.charCodeAt(index + 1) === 0x75 &&
+    isHexDigit(text.charCodeAt(index + 2)) &&
+    isHexDigit(text.charCodeAt(index + 3)) &&
+    isHexDigit(text.charCodeAt(index + 4)) &&
+    isHexDigit(text.charCodeAt(index + 5))
+  );
+}
+
+function decodeKeyName(raw: string): string {
+  if (!raw.includes("\\")) return raw;
+  let decoded = "";
+  for (let index = 0; index < raw.length; index += 1) {
+    if (raw.charCodeAt(index) !== 0x5c || index + 1 >= raw.length) {
+      decoded += raw.charAt(index);
+      continue;
+    }
+    if (isUnicodeEscapeAt(raw, index)) {
+      decoded += String.fromCharCode(Number.parseInt(raw.slice(index + 2, index + 6), 16));
+      index += 5;
+      continue;
+    }
+    const next = raw.charAt(index + 1);
+    switch (next) {
+      case '"':
+      case "'":
+      case "\\":
+      case "/":
+        decoded += next;
+        break;
+      case "b":
+        decoded += "\b";
+        break;
+      case "f":
+        decoded += "\f";
+        break;
+      case "n":
+        decoded += "\n";
+        break;
+      case "r":
+        decoded += "\r";
+        break;
+      case "t":
+        decoded += "\t";
+        break;
+      default:
+        decoded += next;
+        break;
+    }
+    index += 1;
+  }
+  return decoded;
+}
+
+function isSensitiveKey(rawKey: string): boolean {
+  const decoded = decodeKeyName(rawKey);
+  return VALID_KEY_NAME_PATTERN.test(decoded) && SENSITIVE_KEY_SUBSTRING_PATTERN.test(decoded);
+}
+
+function findClosingQuote(line: string, openIndex: number): number {
+  const quote = line.charCodeAt(openIndex);
+  for (let index = openIndex + 1; index < line.length; index += 1) {
+    const code = line.charCodeAt(index);
+    if (code === 0x5c) {
+      index += 1;
+      continue;
+    }
+    if (code === quote) return index;
+  }
+  return -1;
+}
+
+function skipWhitespace(line: string, start: number): number {
+  let index = start;
+  while (index < line.length && isWhitespace(line.charCodeAt(index))) index += 1;
+  return index;
+}
+
+function scanUnquotedValueEnd(line: string, start: number): number {
+  let index = start;
+  while (index < line.length) {
+    const code = line.charCodeAt(index);
+    if (isWhitespace(code) || code === 0x2c || code === 0x3b) break;
+    index += 1;
+  }
+  return index;
+}
+
+function scanSecretValueEnd(line: string, start: number): number {
+  if (start >= line.length) return start;
+  const first = line.charCodeAt(start);
+  if (first === 0x22 || first === 0x27) {
+    const closeIndex = findClosingQuote(line, start);
+    if (closeIndex !== -1) return closeIndex + 1;
+  }
+  if (
+    start + 6 < line.length &&
+    line.slice(start, start + 6).toLowerCase() === "bearer" &&
+    isWhitespace(line.charCodeAt(start + 6))
+  ) {
+    const tokenStart = skipWhitespace(line, start + 6);
+    const tokenEnd = scanUnquotedValueEnd(line, tokenStart);
+    if (tokenEnd > tokenStart) return tokenEnd;
+  }
+  return scanUnquotedValueEnd(line, start);
+}
+
+function redactKeyValues(line: string): string {
+  const parts: string[] = [];
+  let lastCopied = 0;
+  let index = 0;
+
+  while (index < line.length) {
+    const code = line.charCodeAt(index);
+
+    if ((code === 0x22 || code === 0x27) && (index === 0 || line.charCodeAt(index - 1) !== 0x5c)) {
+      const closeIndex = findClosingQuote(line, index);
+      if (closeIndex !== -1) {
+        const separatorIndex = skipWhitespace(line, closeIndex + 1);
+        const separator = separatorIndex < line.length ? line.charCodeAt(separatorIndex) : -1;
+        if (separator === 0x3a || separator === 0x3d) {
+          const rawKey = line.slice(index + 1, closeIndex);
+          if (isSensitiveKey(rawKey)) {
+            const valueStart = skipWhitespace(line, separatorIndex + 1);
+            const valueEnd = scanSecretValueEnd(line, valueStart);
+            if (valueEnd > valueStart) {
+              parts.push(line.slice(lastCopied, valueStart), REDACTED);
+              lastCopied = valueEnd;
+              index = valueEnd;
+              continue;
+            }
+          }
+          index = separatorIndex + 1;
+          continue;
+        }
+      }
+      index += 1;
+      continue;
+    }
+
+    if (isKeyChar(code) || isUnicodeEscapeAt(line, index)) {
+      let keyEnd = index;
+      while (keyEnd < line.length) {
+        if (isKeyChar(line.charCodeAt(keyEnd))) {
+          keyEnd += 1;
+        } else if (isUnicodeEscapeAt(line, keyEnd)) {
+          keyEnd += 6;
+        } else {
+          break;
+        }
+      }
+      const separatorIndex = skipWhitespace(line, keyEnd);
+      const separator = separatorIndex < line.length ? line.charCodeAt(separatorIndex) : -1;
+      if (separator === 0x3a || separator === 0x3d) {
+        const rawKey = line.slice(index, keyEnd);
+        if (isSensitiveKey(rawKey)) {
+          const valueStart = skipWhitespace(line, separatorIndex + 1);
+          const valueEnd = scanSecretValueEnd(line, valueStart);
+          if (valueEnd > valueStart) {
+            parts.push(line.slice(lastCopied, valueStart), REDACTED);
+            lastCopied = valueEnd;
+            index = valueEnd;
+            continue;
+          }
+        }
+        index = separatorIndex + 1;
+        continue;
+      }
+      index = separatorIndex;
+      continue;
+    }
+
+    index += 1;
+  }
+
+  if (parts.length === 0) return line;
+  parts.push(line.slice(lastCopied));
+  return parts.join("");
+}
 
 /** Masks secret-looking values in a single log line, keeping the key visible. */
 export function redactSecrets(line: string): string {
-  return line
-    .replace(SECRET_KEY_PATTERN, (_match, prefix: string) => `${prefix}${REDACTED}`)
-    .replace(BEARER_PATTERN, `Bearer ${REDACTED}`);
+  return redactKeyValues(line).replace(BEARER_PATTERN, `Bearer ${REDACTED}`);
 }
 
 /**

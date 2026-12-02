@@ -344,6 +344,41 @@ test("redactSecrets consumes escaped quotes, backslashes, unicode and mixed-case
   );
 });
 
+test("redactSecrets decodes Unicode escapes in key names without hiding non-sensitive keys", () => {
+  assert.equal(redactSecrets('{"pass\\u0077ord":"LEAK"}'), '{"pass\\u0077ord":[REDACTED]}');
+  assert.equal(
+    redactSecrets('{"\\u0074\\u006f\\u006b\\u0065\\u006e":"LEAK","ok":1}'),
+    '{"\\u0074\\u006f\\u006b\\u0065\\u006e":[REDACTED],"ok":1}',
+  );
+  assert.equal(
+    redactSecrets('{"api_\\u006bey":"k1","PASS\\u0057ORD":"p2"}'),
+    '{"api_\\u006bey":[REDACTED],"PASS\\u0057ORD":[REDACTED]}',
+  );
+  assert.equal(
+    redactSecrets("{'pass\\u0077ord':'ab\\'cd','user':'ana'}"),
+    "{'pass\\u0077ord':[REDACTED],'user':'ana'}",
+  );
+  assert.equal(redactSecrets("pass\\u0077ord=LEAK"), "pass\\u0077ord=[REDACTED]");
+  assert.equal(redactSecrets('{"caf\\u00e9":"latte"}'), '{"caf\\u00e9":"latte"}');
+});
+
+test("redactSecrets stays linear on 200k-char non-matching lines", () => {
+  const inputs = [
+    `${"x".repeat(200_000)}!`,
+    `{"${"x".repeat(200_000)}":"val"}`,
+    '\\"'.repeat(100_000),
+  ];
+
+  for (const input of inputs) {
+    const startedAt = performance.now();
+    const output = redactSecrets(input);
+    const elapsedMs = performance.now() - startedAt;
+
+    assert.equal(output, input);
+    assert.ok(elapsedMs < 500, `expected <500 ms, took ${elapsedMs.toFixed(1)} ms`);
+  }
+});
+
 test("redacts secrets from stdout and stderr before writing logs", async () => {
   await withTemporaryDirectory(async (directory) => {
     const launcher = new FakeLauncher();
