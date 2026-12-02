@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { inspect } from "node:util";
 import { MigrationError, runMigrations, type MigrationClient } from "./migrate.js";
 
 class FakeClient implements MigrationClient {
@@ -14,6 +15,8 @@ class FakeClient implements MigrationClient {
   private txSeq = 0;
   private currentTxId: string | null = null;
   onQuery?: (sql: string, values?: unknown[]) => { rows: Record<string, unknown>[] } | void;
+  onRelease?: (destroy?: boolean) => void | Promise<void>;
+  onEnd?: () => void | Promise<void>;
 
   async query(sql: string, values?: unknown[]): Promise<{ rows: Record<string, unknown>[] }> {
     this.calls.push(sql);
@@ -54,12 +57,14 @@ class FakeClient implements MigrationClient {
     return { rows: [] };
   }
 
-  release(destroy?: boolean): void {
+  release(destroy?: boolean): void | Promise<void> {
     this.releaseCalls.push(destroy);
+    return this.onRelease?.(destroy);
   }
 
-  end(): void {
+  end(): void | Promise<void> {
     this.endCalls += 1;
+    return this.onEnd?.();
   }
 }
 
@@ -67,7 +72,82 @@ class EndOnlyFakeClient extends FakeClient {
   override release = undefined as unknown as (destroy?: boolean) => void;
 }
 
+class NoDestroyFakeClient extends FakeClient {
+  override release = undefined as unknown as (destroy?: boolean) => void;
+  override end = undefined as unknown as () => void;
+}
+
+function createRawPgError(message: string, code: string, severity = "ERROR"): Error & {
+  code: string;
+  severity: string;
+  detail: string;
+} {
+  return Object.assign(new Error(message), {
+    code,
+    severity,
+    detail: "Key (secret)=(sensitive-pg-detail) already exists"
+  });
+}
+
 const noopBackup = { backupBeforeMigrate: async () => {} };
+
+test("bootstraps supabase_migrations schema and table after advisory lock and before reading history", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-init-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+    const client = new FakeClient();
+    assert.deepEqual(await runMigrations(client, dir, noopBackup), ["20260101000001"]);
+
+    const lockIdx = client.calls.indexOf("SELECT pg_advisory_lock(1936876914, 22)");
+    const createSchemaIdx = client.calls.indexOf("CREATE SCHEMA IF NOT EXISTS supabase_migrations");
+    const createTableIdx = client.calls.indexOf(
+      "CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations (version text PRIMARY KEY, statements text[], name text)"
+    );
+    const toRegclassIdx = client.calls.findIndex((sql) => sql.includes("to_regclass"));
+    const historyReadIdx = client.calls.findIndex(
+      (sql) => sql.startsWith("SELECT m.version") || sql.startsWith("SELECT version")
+    );
+
+    assert.equal(lockIdx, 0);
+    assert.equal(createSchemaIdx, 1);
+    assert.equal(createTableIdx, 2);
+    assert.ok(toRegclassIdx > createTableIdx, "to_regclass must run after schema/table bootstrap");
+    assert.ok(historyReadIdx > toRegclassIdx, "history read must run after to_regclass");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("fails with HISTORY_INIT_FAILED without SQL in message when schema/table bootstrap fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-init-fail-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+    const client = new FakeClient();
+    client.onQuery = (sql) => {
+      if (sql.startsWith("CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations")) {
+        throw createRawPgError(
+          "permission denied for schema supabase_migrations: CREATE TABLE IF NOT EXISTS supabase_migrations.schema_migrations",
+          "42501",
+          "ERROR"
+        );
+      }
+    };
+    await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "HISTORY_INIT_FAILED");
+      assert.equal(error.discardSession, false);
+      assert.equal(error.message.includes("CREATE TABLE"), false);
+      assert.equal(error.message.includes("supabase_migrations"), false);
+      assert.deepEqual(error.cause, { code: "42501", severity: "ERROR" });
+      assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
+      assert.equal(inspect(error).includes("CREATE TABLE"), false);
+      return true;
+    });
+    assert.equal(client.calls.at(-1), "SELECT pg_advisory_unlock(1936876914, 22)");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
 
 test("applies in order, no-ops on replay, and rejects modified history", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol22-"));
@@ -102,7 +182,34 @@ test("applies in order, no-ops on replay, and rejects modified history", async (
   }
 });
 
-test("backup failure prevents migration writes, releases lock, and sanitizes raw error", async () => {
+test("destroys client and marks discardSession when pg_advisory_lock fails", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-lock-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+    const client = new FakeClient();
+    client.onQuery = (sql) => {
+      if (sql.includes("pg_advisory_lock")) {
+        throw createRawPgError("canceling statement due to lock timeout: SELECT pg_advisory_lock", "55P03", "ERROR");
+      }
+    };
+    await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "LOCK_FAILED");
+      assert.equal(error.discardSession, true);
+      assert.equal(error.message.includes("pg_advisory_lock"), false);
+      assert.deepEqual(error.cause, { code: "55P03", severity: "ERROR" });
+      assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
+      assert.equal(inspect(error).includes("SELECT pg_advisory_lock"), false);
+      return true;
+    });
+    assert.deepEqual(client.releaseCalls, [true]);
+    assert.equal(client.calls.length, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("backup failure prevents migration writes, releases lock, and never attaches raw error", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol22-"));
   try {
     await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;");
@@ -120,9 +227,8 @@ test("backup failure prevents migration writes, releases lock, and sanitizes raw
         assert.equal(error.discardSession, false);
         assert.equal(error.message.includes("secret_token"), false);
         assert.equal(error.message.includes("SELECT"), false);
-        assert.equal(error.cause, rawBackupError);
-        assert.equal(Object.getOwnPropertyDescriptor(error, "cause")?.enumerable, false);
-        assert.equal(Object.keys(error).includes("cause"), false);
+        assert.equal(error.cause, undefined);
+        assert.equal(inspect(error).includes("secret_token"), false);
         return true;
       }
     );
@@ -133,14 +239,18 @@ test("backup failure prevents migration writes, releases lock, and sanitizes raw
   }
 });
 
-test("rolls back failing migration, stops before later ones, and sanitizes raw PostgreSQL error", async () => {
+test("rolls back failing migration, stops before later ones, and attaches only sanitized {code, severity} cause", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol22-"));
   try {
     await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
     await writeFile(join(dir, "20260101000002_second.sql"), "INSERT INTO secrets VALUES ('top-secret-value');\n");
     await writeFile(join(dir, "20260101000003_third.sql"), "SELECT 3;\n");
     const client = new FakeClient();
-    const rawPgError = new Error("duplicate key value violates unique constraint: INSERT INTO secrets VALUES ('top-secret-value')");
+    const rawPgError = createRawPgError(
+      "duplicate key value violates unique constraint: INSERT INTO secrets VALUES ('top-secret-value')",
+      "23505",
+      "ERROR"
+    );
     client.onQuery = (sql) => {
       if (sql.includes("top-secret-value")) throw rawPgError;
     };
@@ -151,9 +261,12 @@ test("rolls back failing migration, stops before later ones, and sanitizes raw P
       assert.equal(error.discardSession, false);
       assert.equal(error.message.includes("top-secret-value"), false);
       assert.equal(error.message.includes("INSERT INTO"), false);
-      assert.equal(error.cause, rawPgError);
+      assert.notEqual(error.cause, rawPgError);
+      assert.deepEqual(error.cause, { code: "23505", severity: "ERROR" });
       assert.equal(Object.getOwnPropertyDescriptor(error, "cause")?.enumerable, false);
       assert.equal(Object.keys(error).includes("cause"), false);
+      assert.equal(inspect(error).includes("top-secret-value"), false);
+      assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
       return true;
     });
     assert.deepEqual(
@@ -174,7 +287,7 @@ test("destroys session and marks discardSession when migration and rollback both
   try {
     await writeFile(join(dir, "20260101000001_first.sql"), "SELECT fail;\n");
     const client = new FakeClient();
-    const migrationError = new Error("connection lost during SELECT fail");
+    const migrationError = createRawPgError("connection lost during SELECT fail", "08006", "FATAL");
     client.onQuery = (sql) => {
       if (sql === "SELECT fail;\n") throw migrationError;
       if (sql === "ROLLBACK") throw new Error("rollback failed on dead socket");
@@ -185,8 +298,9 @@ test("destroys session and marks discardSession when migration and rollback both
       assert.equal(error.file, "20260101000001_first.sql");
       assert.equal(error.discardSession, true);
       assert.equal(error.message.includes("SELECT fail"), false);
-      assert.equal(error.cause, migrationError);
-      assert.equal(Object.getOwnPropertyDescriptor(error, "cause")?.enumerable, false);
+      assert.deepEqual(error.cause, { code: "08006", severity: "FATAL" });
+      assert.equal(inspect(error).includes("SELECT fail"), false);
+      assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
       return true;
     });
     assert.equal(client.calls.some((sql) => sql.includes("pg_advisory_unlock")), false);
@@ -201,7 +315,7 @@ test("marks discardSession and destroys client when migration fails, rollback su
   try {
     await writeFile(join(dir, "20260101000001_first.sql"), "SELECT fail;\n");
     const client = new FakeClient();
-    const migrationError = new Error("constraint violation on SELECT fail");
+    const migrationError = createRawPgError("constraint violation on SELECT fail", "23514", "ERROR");
     client.onQuery = (sql) => {
       if (sql === "SELECT fail;\n") throw migrationError;
       if (sql.includes("pg_advisory_unlock")) throw new Error("unlock failed");
@@ -214,8 +328,9 @@ test("marks discardSession and destroys client when migration fails, rollback su
       assert.equal(error.message.includes("SELECT fail"), false);
       assert.ok(error.cause instanceof MigrationError);
       assert.equal(error.cause.code, "MIGRATION_EXECUTION_FAILED");
-      assert.equal(error.cause.cause, migrationError);
-      assert.equal(Object.getOwnPropertyDescriptor(error, "cause")?.enumerable, false);
+      assert.deepEqual(error.cause.cause, { code: "23514", severity: "ERROR" });
+      assert.equal(inspect(error).includes("SELECT fail"), false);
+      assert.equal(inspect(error).includes("sensitive-pg-detail"), false);
       return true;
     });
     assert.deepEqual(client.releaseCalls, [true]);
@@ -224,12 +339,12 @@ test("marks discardSession and destroys client when migration fails, rollback su
   }
 });
 
-test("calls end() when release() is absent and advisory unlock fails after success", async () => {
+test("calls end() when release() is absent at runtime and advisory unlock fails after success", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol22-"));
   try {
     await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
     const client = new EndOnlyFakeClient();
-    const unlockError = new Error("unlock connection dropped");
+    const unlockError = createRawPgError("unlock connection dropped", "08003", "FATAL");
     client.onQuery = (sql) => {
       if (sql.includes("pg_advisory_unlock")) throw unlockError;
     };
@@ -237,11 +352,73 @@ test("calls end() when release() is absent and advisory unlock fails after succe
       assert.ok(error instanceof MigrationError);
       assert.equal(error.code, "UNLOCK_FAILED");
       assert.equal(error.discardSession, true);
-      assert.equal(error.cause, unlockError);
-      assert.equal(Object.getOwnPropertyDescriptor(error, "cause")?.enumerable, false);
+      assert.deepEqual(error.cause, { code: "08003", severity: "FATAL" });
+      assert.equal(inspect(error).includes("unlock connection dropped"), false);
       return true;
     });
     assert.equal(client.endCalls, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("throws SESSION_DESTROY_FAILED with discardSession=true when release(true) throws", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-destroy-release-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+    const client = new FakeClient();
+    client.onQuery = (sql) => {
+      if (sql.includes("pg_advisory_unlock")) throw createRawPgError("unlock failed", "08006", "FATAL");
+    };
+    client.onRelease = () => {
+      throw createRawPgError("release socket failure: SECRET", "08000", "FATAL");
+    };
+    await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "SESSION_DESTROY_FAILED");
+      assert.equal(error.discardSession, true);
+      assert.deepEqual(error.cause, { code: "08000", severity: "FATAL" });
+      assert.equal(inspect(error).includes("SECRET"), false);
+      return true;
+    });
+    assert.deepEqual(client.releaseCalls, [true]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("throws SESSION_DESTROY_FAILED with discardSession=true when end() throws or destroy methods are missing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-destroy-missing-"));
+  try {
+    await writeFile(join(dir, "20260101000001_first.sql"), "SELECT 1;\n");
+
+    const endFailClient = new EndOnlyFakeClient();
+    endFailClient.onQuery = (sql) => {
+      if (sql.includes("pg_advisory_unlock")) throw new Error("unlock failed");
+    };
+    endFailClient.onEnd = () => {
+      throw createRawPgError("end socket failure: SECRET", "08006", "FATAL");
+    };
+    await assert.rejects(runMigrations(endFailClient, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "SESSION_DESTROY_FAILED");
+      assert.equal(error.discardSession, true);
+      assert.deepEqual(error.cause, { code: "08006", severity: "FATAL" });
+      assert.equal(inspect(error).includes("SECRET"), false);
+      return true;
+    });
+    assert.equal(endFailClient.endCalls, 1);
+
+    const noDestroyClient = new NoDestroyFakeClient();
+    noDestroyClient.onQuery = (sql) => {
+      if (sql.includes("pg_advisory_lock")) throw new Error("lock failed");
+    };
+    await assert.rejects(runMigrations(noDestroyClient, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "SESSION_DESTROY_FAILED");
+      assert.equal(error.discardSession, true);
+      return true;
+    });
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -308,8 +485,14 @@ test("rejects top-level transaction control statements before execution", async 
     ["BEGIN/COMMIT wrapper", "BEGIN;\nSELECT 1;\nCOMMIT;\n"],
     ["embedded COMMIT", "SELECT 1; COMMIT;\nSELECT 2;\n"],
     ["embedded ROLLBACK", "SELECT 1;\nROLLBACK;\nSELECT 2;\n"],
+    ["ROLLBACK TO", "SELECT 1;\nROLLBACK TO sp1;\n"],
     ["ROLLBACK TO SAVEPOINT", "SELECT 1;\nROLLBACK TO SAVEPOINT sp1;\n"],
     ["ROLLBACK at EOF without semicolon", "SELECT 1;\nROLLBACK"],
+    ["SAVEPOINT", "SELECT 1;\nSAVEPOINT sp1;\n"],
+    ["SAVEPOINT at EOF without semicolon", "SELECT 1;\nSAVEPOINT sp1"],
+    ["RELEASE", "SELECT 1;\nRELEASE sp1;\n"],
+    ["RELEASE SAVEPOINT", "SELECT 1;\nRELEASE SAVEPOINT sp1;\n"],
+    ["RELEASE with inline comment SAVEPOINT", "SELECT 1;\nRELEASE /* ok */ SAVEPOINT sp1;\n"],
     ["START TRANSACTION", "START TRANSACTION;\nSELECT 1;\n"],
     ["START with inline comment TRANSACTION", "START /* ok */ TRANSACTION;\nSELECT 1;\n"],
     ["END statement", "SELECT 1;\nEND;\n"],
@@ -345,11 +528,11 @@ test("allows transaction control keywords in comments, literals, dollar-quoting,
   const dir = await mkdtemp(join(tmpdir(), "ol22-safe-"));
   try {
     const sql = [
-      "-- BEGIN; ROLLBACK; COMMIT; END; ABORT; START TRANSACTION; PREPARE TRANSACTION 'x';",
-      "/* ROLLBACK; /* nested COMMIT; BEGIN; */ END; */",
-      "SELECT 'BEGIN; ROLLBACK; COMMIT; END; ABORT;';",
-      "SELECT E'escaped \\' ; ROLLBACK; COMMIT;';",
-      "SELECT \"begin\", \"commit\", \"rollback\", CASE WHEN 1 = 1 THEN 'ok' ELSE 'no' END;",
+      "-- BEGIN; ROLLBACK; ROLLBACK TO sp1; SAVEPOINT sp1; RELEASE SAVEPOINT sp1; COMMIT; END; ABORT; START TRANSACTION; PREPARE TRANSACTION 'x';",
+      "/* ROLLBACK; /* nested COMMIT; SAVEPOINT sp1; RELEASE sp1; BEGIN; */ END; */",
+      "SELECT 'BEGIN; ROLLBACK; ROLLBACK TO sp1; SAVEPOINT sp1; RELEASE sp1; COMMIT; END; ABORT;';",
+      "SELECT E'escaped \\' ; ROLLBACK; SAVEPOINT sp1; RELEASE sp1; COMMIT;';",
+      "SELECT \"begin\", \"commit\", \"rollback\", \"savepoint\", \"release\", CASE WHEN 1 = 1 THEN 'ok' ELSE 'no' END;",
       "DO $$ BEGIN PERFORM 1; COMMIT; ROLLBACK; END $$;",
       "DO $owner$ BEGIN PERFORM 2; END $owner$;",
       "PREPARE my_stmt (int) AS SELECT $1;"
