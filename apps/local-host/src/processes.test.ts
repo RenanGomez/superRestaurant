@@ -1,0 +1,345 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import type { HealthProbe } from "./health.js";
+import {
+  RotatingLog,
+  SERVICE_ORDER,
+  ServiceSupervisor,
+  SupervisorError,
+  sortServiceSpecs,
+  type ProcessHandle,
+  type ProcessLauncher,
+  type ServiceSpec,
+} from "./processes.js";
+
+class FakeHandle implements ProcessHandle {
+  public readonly pid: number;
+  public readonly name: string;
+  public alive = true;
+  private readonly killOrder: string[];
+  private readonly stdoutListeners: Array<(chunk: Buffer) => void> = [];
+  private readonly stderrListeners: Array<(chunk: Buffer) => void> = [];
+  private readonly exitListeners: Array<(code: number | null, signal: NodeJS.Signals | null) => void> = [];
+
+  public constructor(pid: number, name: string, killOrder: string[]) {
+    this.pid = pid;
+    this.name = name;
+    this.killOrder = killOrder;
+  }
+
+  public onStdout(listener: (chunk: Buffer) => void): void {
+    this.stdoutListeners.push(listener);
+  }
+
+  public onStderr(listener: (chunk: Buffer) => void): void {
+    this.stderrListeners.push(listener);
+  }
+
+  public onExit(listener: (code: number | null, signal: NodeJS.Signals | null) => void): void {
+    this.exitListeners.push(listener);
+  }
+
+  public writeStdout(text: string): void {
+    for (const listener of this.stdoutListeners) listener(Buffer.from(text, "utf8"));
+  }
+
+  public writeStderr(text: string): void {
+    for (const listener of this.stderrListeners) listener(Buffer.from(text, "utf8"));
+  }
+
+  public kill(signal: NodeJS.Signals = "SIGTERM"): void {
+    if (!this.alive) return;
+    this.alive = false;
+    this.killOrder.push(this.name);
+    queueMicrotask(() => this.finish(0, signal));
+  }
+
+  public crash(code = 1): void {
+    if (!this.alive) return;
+    this.alive = false;
+    queueMicrotask(() => this.finish(code, null));
+  }
+
+  private finish(code: number | null, signal: NodeJS.Signals | null): void {
+    for (const listener of this.exitListeners) listener(code, signal);
+  }
+}
+
+class FakeLauncher implements ProcessLauncher {
+  public readonly launches: ServiceSpec[] = [];
+  public readonly handles: FakeHandle[] = [];
+  public readonly killOrder: string[] = [];
+  private nextPid = 1_000;
+
+  public launch(spec: ServiceSpec): ProcessHandle {
+    const handle = new FakeHandle(this.nextPid, spec.name, this.killOrder);
+    this.nextPid += 1;
+    this.launches.push(spec);
+    this.handles.push(handle);
+    return handle;
+  }
+}
+
+function serviceSpec(name: string, health: HealthProbe, options: { stop?: () => Promise<void> } = {}): ServiceSpec {
+  return {
+    name,
+    command: "fake-service",
+    health,
+    ...(options.stop === undefined ? {} : { stop: options.stop }),
+  };
+}
+
+async function withTemporaryDirectory(run: (directory: string) => Promise<void>): Promise<void> {
+  const directory = await mkdtemp(join(tmpdir(), "ol23-processes-"));
+  try {
+    await run(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function waitUntil(predicate: () => boolean, timeoutMs = 1_000): Promise<void> {
+  const startedAt = Date.now();
+  while (!predicate()) {
+    if (Date.now() - startedAt > timeoutMs) throw new Error("condition was not met in time");
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
+test("starts services in the declared order and waits for each health check", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const observed: string[] = [];
+    const supervisor = new ServiceSupervisor({
+      services: [
+        serviceSpec("postgres", async () => {
+          observed.push("health:postgres");
+          return true;
+        }),
+        serviceSpec("gotrue", async () => {
+          observed.push("health:gotrue");
+          return true;
+        }),
+      ],
+      dataDir: directory,
+      launcher,
+      healthTimeoutMs: 500,
+      healthIntervalMs: 1,
+    });
+
+    await supervisor.start();
+
+    assert.deepEqual(
+      launcher.launches.map((spec) => spec.name),
+      ["postgres", "gotrue"],
+    );
+    assert.deepEqual(observed, ["health:postgres", "health:gotrue"]);
+
+    await supervisor.stop();
+  });
+});
+
+test("stops services in reverse order and leaves every service stopped", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("postgres", async () => true), serviceSpec("gotrue", async () => true)],
+      dataDir: directory,
+      launcher,
+    });
+
+    await supervisor.start();
+    await supervisor.stop();
+
+    assert.deepEqual(launcher.killOrder, ["gotrue", "postgres"]);
+    assert.deepEqual(
+      supervisor.getStatus().map((status) => status.state),
+      ["stopped", "stopped"],
+    );
+  });
+});
+
+test("runs the graceful stop hook before terminating the process", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const hooks: string[] = [];
+    const context: { handle: FakeHandle | undefined } = { handle: undefined };
+    const supervisor = new ServiceSupervisor({
+      services: [
+        serviceSpec("postgres", async () => true, {
+          stop: async () => {
+            hooks.push("postgres");
+            context.handle?.kill("SIGTERM");
+          },
+        }),
+      ],
+      dataDir: directory,
+      launcher,
+    });
+
+    await supervisor.start();
+    context.handle = launcher.handles[0];
+    await supervisor.stop();
+
+    assert.deepEqual(hooks, ["postgres"]);
+    assert.deepEqual(launcher.killOrder, ["postgres"]);
+  });
+});
+
+test("restarts a crashed service with the configured backoff", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const sleeps: number[] = [];
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => true)],
+      dataDir: directory,
+      launcher,
+      restartBackoffMs: [20],
+      healthTimeoutMs: 500,
+      healthIntervalMs: 1,
+      sleep: async (milliseconds) => {
+        sleeps.push(milliseconds);
+      },
+    });
+
+    await supervisor.start();
+    assert.equal(launcher.launches.length, 1);
+
+    launcher.handles[0]?.crash();
+    await waitUntil(() => launcher.launches.length === 2);
+
+    assert.equal(launcher.launches.length, 2);
+    assert.ok(sleeps.includes(20));
+    assert.equal(supervisor.getStatus()[0]?.restarts, 1);
+
+    await supervisor.stop();
+  });
+});
+
+test("gives up after the restart limit inside the window", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => false)],
+      dataDir: directory,
+      launcher,
+      maxRestarts: 2,
+      restartBackoffMs: [1],
+      restartWindowMs: 60_000,
+      healthTimeoutMs: 10,
+      healthIntervalMs: 1,
+      sleep: async () => undefined,
+      stopTimeoutMs: 10,
+    });
+
+    await assert.rejects(
+      supervisor.start(),
+      (error: unknown) => error instanceof SupervisorError && error.code === "SERVICE_RESTART_LIMIT",
+    );
+    assert.equal(launcher.launches.length, 3);
+    assert.equal(supervisor.getStatus()[0]?.state, "failed");
+  });
+});
+
+test("does not start later services when an earlier one exhausts its restarts", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => false), serviceSpec("web", async () => true)],
+      dataDir: directory,
+      launcher,
+      maxRestarts: 0,
+      restartBackoffMs: [1],
+      healthTimeoutMs: 10,
+      healthIntervalMs: 1,
+      sleep: async () => undefined,
+      stopTimeoutMs: 10,
+    });
+
+    await assert.rejects(
+      supervisor.start(),
+      (error: unknown) => error instanceof SupervisorError && error.code === "SERVICE_RESTART_LIMIT",
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    assert.deepEqual(
+      launcher.launches.map((spec) => spec.name),
+      ["api"],
+    );
+    assert.deepEqual(
+      supervisor.getStatus().map((status) => status.state),
+      ["failed", "stopped"],
+    );
+  });
+});
+
+test("rejects start when the launcher itself fails", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher: ProcessLauncher = {
+      launch(): ProcessHandle {
+        throw new Error("spawn failed");
+      },
+    };
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => true)],
+      dataDir: directory,
+      launcher,
+    });
+
+    await assert.rejects(
+      supervisor.start(),
+      (error: unknown) => error instanceof SupervisorError && error.code === "SERVICE_FAILED",
+    );
+    assert.equal(supervisor.getStatus()[0]?.state, "failed");
+  });
+});
+
+test("writes every service stream to data/logs and flushes on stop", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const supervisor = new ServiceSupervisor({
+      services: [serviceSpec("api", async () => true)],
+      dataDir: directory,
+      launcher,
+    });
+
+    await supervisor.start();
+    launcher.handles[0]?.writeStdout("listo\n");
+    launcher.handles[0]?.writeStderr("aviso\n");
+    await supervisor.stop();
+
+    assert.equal(await readFile(join(directory, "logs", "api.log"), "utf8"), "listo\naviso\n");
+  });
+});
+
+test("rotates service logs at the byte limit and keeps the configured file count", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const log = new RotatingLog({ directory, name: "api", maxBytes: 10, maxFiles: 3 });
+
+    for (const chunk of ["1234567890", "abcde", "fghij", "klmno", "pqrst", "uvwxy"]) log.write(chunk);
+    await log.flush();
+
+    assert.deepEqual((await readdir(directory)).sort(), ["api.1.log", "api.2.log", "api.log"]);
+    assert.equal(await readFile(join(directory, "api.log"), "utf8"), "uvwxy");
+    assert.equal(await readFile(join(directory, "api.1.log"), "utf8"), "klmnopqrst");
+    assert.equal(await readFile(join(directory, "api.2.log"), "utf8"), "abcdefghij");
+  });
+});
+
+test("sortServiceSpecs follows the canonical order and keeps optional services last", () => {
+  const specs = [
+    serviceSpec("caddy", async () => true),
+    serviceSpec("postgres", async () => true),
+    serviceSpec("api", async () => true),
+    serviceSpec("custom-extra", async () => true),
+  ];
+
+  const sorted = sortServiceSpecs(specs).map((spec) => spec.name);
+
+  assert.deepEqual(sorted, ["postgres", "api", "caddy", "custom-extra"]);
+  assert.equal(SERVICE_ORDER[SERVICE_ORDER.length - 1], "cloudflared");
+});
