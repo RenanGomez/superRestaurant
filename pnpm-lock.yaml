@@ -128,6 +128,15 @@ importers:
         specifier: 8.2.2
         version: 8.2.2(@types/node@26.3.0)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.0)
 
+  apps/local-host:
+    devDependencies:
+      '@super-restaurant/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@types/node':
+        specifier: 26.3.0
+        version: 26.3.0
+
   apps/mobile:
     dependencies:
       '@supabase/supabase-js':
