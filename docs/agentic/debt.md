@@ -349,3 +349,22 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P3: sin decisión sobre borrado de datos personales con `on delete restrict` en la tabla inmutable.
 - P3: las pruebas de update/delete/truncate capturan cualquier 42501; comparar el mensaje `CUSTOMER_CONSENTS_IMMUTABLE` para no pasar por falta de GRANT.
 - P3: la paginación no cubre el desempate por `id` con `received_at` igual ni un cursor mal formado.
+
+## OL-12e / #215 (2026-12-02)
+- P2 verify.mjs:229: si `config.warn` lanza dentro del `finally`, oculta el error original; proteger la emisión del aviso.
+- P2 verify.test.mjs:349: falta prueba que fuerce el fallo de restauración de NOCREATEROLE y compruebe que se conserva el error original.
+- P3 PLAN.md:188 cita `00-bootstrap.sql`; debe citar 00a/00b/01.
+- P3 `sr_api` se crea LOGIN sin contraseña: OL-20/OL-21 deben probar que el instalador la asigna.
+- Requisito OL-21: ejecutar 00b tras las migraciones de GoTrue (si no, supabase_auth_admin conserva CREATEROLE).
+
+## OL-23 / #212 (2026-12-02)
+- P2 processes.ts:132: un valor JSON sensible que es objeto o arreglo se redacta solo hasta la primera coma; el resto puede llegar al log (tercera ronda; pasa a deuda por §19.3).
+
+## OL-21 / #217 (init.ts)
+- P2: certificado servidor dura 825 días sin renovación ni chequeo de expiración al arrancar (verify-full rompería PG/GoTrue). Tarea futura: rotación/chequeo.
+- P3: `ca/root.key` en disco además del blob DPAPI y CA sin nameConstraints; `icacls` quita herencia (verificar que el servicio PG corre como el mismo usuario; sin prueba real en Windows); mensaje distinto si queda un postmaster vivo de una ejecución anterior.
+
+## OL-21d / #217 (init.ts lock) - ronda 3+, decide el orquestador (§19.3)
+- Corregido en f479ec0d: TOCTOU del reclamo del lock (rename atomico, release solo con pid propio).
+- P2 residual (codex lo marco P1, reviewer P2): en la rama de restore tras un rename erroneo hay una ventana con 3 procesos donde un tercero puede ganar el lock; init es interactivo y raro. Arreglo: lock auxiliar .init.lock.claim con wx antes del rename.
+- P3: release es read-then-rm no atomico; el test de carrera usa el mismo pid; claimedPid!==holderPid asume pids no reutilizados; pid reutilizado mantiene el lock (falla cerrado).
