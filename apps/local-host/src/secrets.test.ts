@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import type { ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +10,7 @@ import {
   SecretsError,
   protect,
   readSecrets,
+  runPowerShell,
   unprotect,
   writeSecrets,
   type Protector,
@@ -43,6 +46,73 @@ async function withTemporaryDirectory(run: (directory: string) => Promise<void>)
     await rm(directory, { recursive: true, force: true });
   }
 }
+
+function createFakeChild(): {
+  child: ChildProcess;
+  stdin: EventEmitter;
+  isKilled: () => boolean;
+} {
+  const events = new EventEmitter();
+  const stdin = Object.assign(new EventEmitter(), { end: () => undefined });
+  let killed = false;
+  const child = {
+    stdin,
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    on: events.on.bind(events),
+    kill: () => {
+      killed = true;
+      return true;
+    },
+  } as unknown as ChildProcess;
+  return { child, stdin, isKilled: () => killed };
+}
+
+test("runPowerShell times out and kills a child that never exits", async () => {
+  const { child, isKilled } = createFakeChild();
+  const spawnProcess = (() => child) as unknown as typeof import("node:child_process").spawn;
+
+  await assert.rejects(runPowerShell("$null", Buffer.from("x"), { timeoutMs: 20, spawnProcess }), (error: unknown) => {
+    assert.ok(error instanceof SecretsError);
+    assert.equal(error.message, "POWERSHELL_TIMEOUT");
+    return true;
+  });
+  assert.equal(isKilled(), true);
+});
+
+test("runPowerShell rejects instead of crashing when stdin fails or PowerShell is missing", async () => {
+  const stdinCase = createFakeChild();
+  const stdinSpawn = (() => stdinCase.child) as unknown as typeof import("node:child_process").spawn;
+  const pending = runPowerShell("$null", Buffer.from("x"), { timeoutMs: 1_000, spawnProcess: stdinSpawn });
+  stdinCase.stdin.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
+  await assert.rejects(pending, (error: unknown) => {
+    assert.ok(error instanceof SecretsError);
+    assert.equal(error.message, "SECRETS_POWERSHELL_STDIN_FAILED");
+    return true;
+  });
+
+  const missing = new EventEmitter();
+  const missingChild = {
+    stdin: Object.assign(new EventEmitter(), { end: () => undefined }),
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    on: missing.on.bind(missing),
+    kill: () => true,
+  } as unknown as ChildProcess;
+  const missingSpawn = (() => {
+    setImmediate(() => missing.emit("error", Object.assign(new Error("spawn powershell ENOENT"), { code: "ENOENT" })));
+    return missingChild;
+  }) as unknown as typeof import("node:child_process").spawn;
+
+  await assert.rejects(
+    runPowerShell("$null", Buffer.from("x"), { timeoutMs: 1_000, spawnProcess: missingSpawn }),
+    (error: unknown) => {
+      assert.ok(error instanceof SecretsError);
+      assert.equal(error.message, "SECRETS_POWERSHELL_UNAVAILABLE");
+      return true;
+    },
+  );
+});
 
 test("the written secrets file never contains a secret in clear text", async () => {
   await withTemporaryDirectory(async (directory) => {

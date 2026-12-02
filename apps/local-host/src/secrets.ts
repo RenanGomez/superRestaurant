@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
 export type SecretValues = Record<string, string>;
@@ -94,10 +95,18 @@ export async function readSecrets(path: string, protector: Protector = dpapiProt
 
 async function writeBlobAtomically(path: string, blob: Uint8Array): Promise<void> {
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    await writeFile(temporaryPath, blob, { mode: 0o600 });
+    handle = await open(temporaryPath, "w", 0o600);
+    await handle.writeFile(blob);
+    await handle.sync();
+    await handle.close();
+    handle = undefined;
     await rename(temporaryPath, path);
   } catch (error) {
+    if (handle !== undefined) {
+      await handle.close().catch(() => undefined);
+    }
     await rm(temporaryPath, { force: true });
     throw error;
   }
@@ -115,33 +124,76 @@ function validateSecretValues(value: unknown): SecretValues {
   return result;
 }
 
-function runPowerShell(script: string, input: Uint8Array): Promise<Buffer> {
+const POWERSHELL_TIMEOUT_MS = 30_000;
+
+export interface RunPowerShellOptions {
+  readonly timeoutMs?: number;
+  readonly spawnProcess?: typeof spawn;
+}
+
+export function runPowerShell(
+  script: string,
+  input: Uint8Array,
+  options: RunPowerShellOptions = {},
+): Promise<Buffer> {
   const encodedScript = Buffer.from(script, "utf16le").toString("base64");
+  const timeoutMs = options.timeoutMs ?? POWERSHELL_TIMEOUT_MS;
+  const spawnProcess = options.spawnProcess ?? spawn;
   return new Promise<Buffer>((resolve, reject) => {
-    const child = spawn(
-      "powershell",
-      ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodedScript],
-      { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
-    );
+    let settled = false;
+    let timer: NodeJS.Timeout | undefined;
+    const finish = (settle: () => void): void => {
+      if (settled) return;
+      settled = true;
+      if (timer !== undefined) clearTimeout(timer);
+      settle();
+    };
+
+    let child: ChildProcess;
+    try {
+      child = spawnProcess(
+        "powershell",
+        ["-NoProfile", "-NonInteractive", "-EncodedCommand", encodedScript],
+        { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
+      );
+    } catch {
+      finish(() => reject(new SecretsError("SECRETS_POWERSHELL_UNAVAILABLE")));
+      return;
+    }
+
+    timer = setTimeout(() => {
+      child.kill();
+      finish(() => reject(new SecretsError("POWERSHELL_TIMEOUT")));
+    }, timeoutMs);
+
     const stdout: Buffer[] = [];
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on("data", () => {
+    child.stdout?.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr?.on("data", () => {
       // stderr is intentionally swallowed: it must never surface payload bytes.
     });
-    child.on("error", () => reject(new SecretsError("SECRETS_POWERSHELL_UNAVAILABLE")));
+    child.stdin?.on("error", () => {
+      // A closed/failed pipe (EPIPE, ENOENT) must reject, never crash the process.
+      finish(() => reject(new SecretsError("SECRETS_POWERSHELL_STDIN_FAILED")));
+    });
+    child.on("error", () => finish(() => reject(new SecretsError("SECRETS_POWERSHELL_UNAVAILABLE"))));
     child.on("close", (code) => {
       if (code !== 0) {
-        reject(new SecretsError("SECRETS_DPAPI_FAILED"));
+        finish(() => reject(new SecretsError("SECRETS_DPAPI_FAILED")));
         return;
       }
       const text = Buffer.concat(stdout).toString("utf8").trim();
       const decoded = Buffer.from(text, "base64");
       if (decoded.length === 0 && text !== "") {
-        reject(new SecretsError("SECRETS_DPAPI_INVALID_OUTPUT"));
+        finish(() => reject(new SecretsError("SECRETS_DPAPI_INVALID_OUTPUT")));
         return;
       }
-      resolve(decoded);
+      finish(() => resolve(decoded));
     });
-    child.stdin.end(Buffer.from(Buffer.from(input).toString("base64"), "utf8"));
+
+    try {
+      child.stdin?.end(Buffer.from(Buffer.from(input).toString("base64"), "utf8"));
+    } catch {
+      finish(() => reject(new SecretsError("SECRETS_POWERSHELL_STDIN_FAILED")));
+    }
   });
 }

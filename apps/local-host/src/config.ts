@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
 export interface InstallPorts {
@@ -90,10 +90,18 @@ export async function writeInstallConfig(path: string, config: InstallConfig): P
 
 async function writeAtomically(path: string, contents: string): Promise<void> {
   const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    await writeFile(temporaryPath, contents, { encoding: "utf8", mode: 0o600 });
+    handle = await open(temporaryPath, "w", 0o600);
+    await handle.writeFile(contents, { encoding: "utf8" });
+    await handle.sync();
+    await handle.close();
+    handle = undefined;
     await rename(temporaryPath, path);
   } catch (error) {
+    if (handle !== undefined) {
+      await handle.close().catch(() => undefined);
+    }
     await rm(temporaryPath, { force: true });
     throw error;
   }
