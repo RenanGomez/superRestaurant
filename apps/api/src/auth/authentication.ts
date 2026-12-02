@@ -3,9 +3,11 @@ import { HttpException, Inject, Injectable, SetMetadata, UnauthorizedException }
 import { Reflector } from "@nestjs/core";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createHash } from "node:crypto";
-import { isIP } from "node:net";
 
+import { resolveClientIp, type DeploymentMode } from "../client-ip.js";
 import { readRateLimitPolicy, type ApiConfig, type RateLimitPolicy } from "../config.js";
+
+export { resolveClientIp } from "../client-ip.js";
 
 export const AUTH_PRINCIPAL_VERIFIER = Symbol("AUTH_PRINCIPAL_VERIFIER");
 export const PUBLIC_ROUTE = Symbol("PUBLIC_ROUTE");
@@ -115,6 +117,7 @@ export class SupabaseAuthGuard implements CanActivate {
   /** Failed verifications, per client address and per token fingerprint. */
   private readonly rejectedAttempts: RateLimitStore;
   private readonly policy: RateLimitPolicy;
+  private readonly deploymentMode: DeploymentMode;
   private readonly operations = new WeakMap<object, number>();
   private nextOperation = 0;
   public constructor(
@@ -124,6 +127,7 @@ export class SupabaseAuthGuard implements CanActivate {
     now: () => number = Date.now,
   ) {
     this.policy = policy;
+    this.deploymentMode = readDeploymentMode(process.env.DEPLOYMENT_MODE);
     this.requests = new RateLimitStore(now, policy.maxTrackedKeys);
     this.missingCredentials = new RateLimitStore(now, policy.maxTrackedKeys);
     this.rejectedAttempts = new RateLimitStore(now, policy.maxTrackedKeys);
@@ -135,7 +139,7 @@ export class SupabaseAuthGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const response = context.switchToHttp().getResponse?.<{ setHeader(name: string, value: string): void }>();
-    const clientIp = resolveClientIp(request, this.policy.trustForwardedFor, this.policy.trustedProxyHops);
+    const clientIp = resolveClientIp(request, this.policy.trustForwardedFor, this.policy.trustedProxyHops, this.deploymentMode);
     const accessToken = parseBearerAuthorization(request.headers?.authorization);
     if (accessToken === undefined) {
       // Bucket A: only credential-less requests. It shares no key with any token, so
@@ -198,25 +202,8 @@ export function parseBearerAuthorization(value: unknown): string | undefined {
   return token !== undefined && isBoundedAccessToken(token) ? token : undefined;
 }
 
-/**
- * Resolves the login limiter's client address without trusting caller headers.
- * `x-forwarded-for` is only read when a trusted proxy is configured. The header is
- * appended left-to-right by the proxy chain, so with `trustedProxyHops` trusted
- * proxies the address appended by the outermost trusted proxy is the one at
- * `hops.length - trustedProxyHops`. Anything shorter or not an IP literal falls
- * back to the socket address, so a spoofed or truncated header cannot pick a key.
- */
-export function resolveClientIp(request: AuthenticatedRequest, trustForwardedFor: boolean, trustedProxyHops = 1): string {
-  if (trustForwardedFor && Number.isSafeInteger(trustedProxyHops) && trustedProxyHops >= 1) {
-    const forwarded = request.headers?.["x-forwarded-for"];
-    if (typeof forwarded === "string" && forwarded.length <= 1_024) {
-      const hops = forwarded.split(",").map((hop) => hop.trim()).filter((hop) => hop !== "");
-      const candidate = hops[hops.length - trustedProxyHops];
-      if (candidate !== undefined && isIP(candidate) !== 0) return candidate;
-    }
-  }
-  const socketAddress = request.socket?.remoteAddress;
-  return typeof socketAddress === "string" && socketAddress !== "" ? socketAddress : "unknown";
+function readDeploymentMode(value: string | undefined): DeploymentMode {
+  return value === "local" || value === "selfhost" ? value : "hosted";
 }
 
 /** One-way fingerprint: the raw credential is never stored in the limiter map. */
@@ -225,7 +212,7 @@ export function tokenFingerprint(accessToken: string): string {
 }
 
 export type AuthenticatedRequest = {
-  readonly headers?: { readonly authorization?: unknown; readonly "x-forwarded-for"?: unknown };
+  readonly headers?: { readonly authorization?: unknown; readonly "cf-connecting-ip"?: unknown; readonly "x-forwarded-for"?: unknown };
   readonly socket?: { readonly remoteAddress?: string };
   readonly [authenticatedPrincipalKey]?: AuthenticatedPrincipal;
 };
