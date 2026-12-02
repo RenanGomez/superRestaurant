@@ -72,6 +72,7 @@ interface FakeRunnerBehavior {
   failInitdbOnce?: boolean;
   failPostGotrueOnce?: boolean;
   gotrueExitsEarlyOnce?: boolean;
+  createRoleStaysEnabled?: boolean;
 }
 
 class FakeProcessRunner implements ProcessRunner {
@@ -116,6 +117,9 @@ class FakeProcessRunner implements ProcessRunner {
 
     if (command === "fake-pg_ctl") {
       const action = args[args.length - 1];
+      if (action === "status") {
+        return { exitCode: this.pgRunning ? 0 : 3, stdout: "", stderr: "" };
+      }
       if (action === "start") {
         this.pgRunning = true;
         this.events.push("pg:start");
@@ -140,6 +144,13 @@ class FakeProcessRunner implements ProcessRunner {
       }
 
       const sql = options.stdin ?? "";
+      if (sql.includes("SELECT rolcreaterole FROM")) {
+        if (this.behavior.createRoleStaysEnabled) {
+          this.events.push("psql:createrole-still-enabled");
+          return { exitCode: 0, stdout: "t\n", stderr: "" };
+        }
+        return { exitCode: 0, stdout: "f\n", stderr: "" };
+      }
       if (sql.includes("SELECT 1 FROM pg_database")) {
         this.events.push("psql:check-db");
         return { exitCode: 0, stdout: this.dbCreated ? "1\n" : "\n", stderr: "" };
@@ -753,5 +764,161 @@ test("cleans pgdata and retries initdb only when a valid in-progress postgres_in
     assert.equal(entriesAfter.includes("partial.tmp"), false);
     assert.ok(entriesAfter.includes("PG_VERSION"));
     assert.ok(entriesAfter.includes("pg_hba.conf"));
+  });
+});
+
+test("disables statement logging in the same session before sending LOGIN role passwords", async () => {
+  await withWorkspace(async (dirs) => {
+    const runner = new FakeProcessRunner();
+    await initializeLocalHost(createOptions(dirs, { runner }));
+
+    const passwordCmd = runner.commands.find((c) => c.stdin?.includes("ALTER ROLE sr_api WITH PASSWORD"));
+    assert.ok(passwordCmd);
+    const sql = passwordCmd.stdin!;
+    const minErrorIdx = sql.indexOf("SET log_min_error_statement = panic;");
+    const logStatementIdx = sql.indexOf("SET log_statement = 'none';");
+    const firstAlterIdx = sql.indexOf("ALTER ROLE");
+    assert.ok(minErrorIdx >= 0, "log_min_error_statement must be silenced");
+    assert.ok(logStatementIdx >= 0, "log_statement must be disabled");
+    assert.ok(minErrorIdx < firstAlterIdx, "SET log_min_error_statement must precede the first password statement");
+    assert.ok(logStatementIdx < firstAlterIdx, "SET log_statement must precede the first password statement");
+  });
+});
+
+test("instance lock: fails closed when a live process holds .init.lock and keeps the lock untouched", async () => {
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    await mkdir(configDir, { recursive: true });
+    const lockPath = join(configDir, ".init.lock");
+    await writeFile(lockPath, JSON.stringify({ pid: 4242 }), "utf8");
+
+    const runner = new FakeProcessRunner();
+    const checkedPids: number[] = [];
+    await assert.rejects(
+      initializeLocalHost(
+        createOptions(dirs, {
+          runner,
+          isProcessAlive: (pid: number) => {
+            checkedPids.push(pid);
+            return true;
+          },
+        }),
+      ),
+      (error: unknown) => {
+        assert.ok(error instanceof LocalInitError);
+        assert.equal(error.code, "INIT_ALREADY_RUNNING");
+        assert.match(error.message, /otra preparación/u);
+        return true;
+      },
+    );
+    assert.deepEqual(checkedPids, [4242]);
+    assert.deepEqual(runner.commands, []);
+    const kept = JSON.parse(await readFile(lockPath, "utf8")) as { pid: number };
+    assert.equal(kept.pid, 4242);
+  });
+});
+
+test("instance lock: fails closed on unreadable lock content", async () => {
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    await mkdir(configDir, { recursive: true });
+    await writeFile(join(configDir, ".init.lock"), "not-json", "utf8");
+
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { isProcessAlive: () => false })),
+      (error: unknown) => error instanceof LocalInitError && error.code === "INIT_ALREADY_RUNNING",
+    );
+  });
+});
+
+test("instance lock: replaces a stale lock from a dead pid and releases it on failure and on success", async () => {
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    await mkdir(configDir, { recursive: true });
+    const lockPath = join(configDir, ".init.lock");
+    await writeFile(lockPath, JSON.stringify({ pid: 4242 }), "utf8");
+
+    const protector = createFakeProtector();
+    const firstRunner = new FakeProcessRunner({ gotrueExitsEarlyOnce: true });
+    await assert.rejects(
+      initializeLocalHost(
+        createOptions(dirs, { runner: firstRunner, protector, isProcessAlive: () => false }),
+      ),
+      (error: unknown) => error instanceof LocalInitError && error.code === "INIT_GOTRUE_MIGRATE_FAILED",
+    );
+    assert.equal((await readdir(configDir)).includes(".init.lock"), false, "lock released after failure");
+
+    const secondRunner = new FakeProcessRunner();
+    secondRunner.dbCreated = true;
+    let lockContent = "";
+    await initializeLocalHost(
+      createOptions(dirs, {
+        runner: secondRunner,
+        protector,
+        isProcessAlive: () => false,
+        httpHealthCheck: {
+          async check(): Promise<boolean> {
+            lockContent = await readFile(lockPath, "utf8");
+            return true;
+          },
+        },
+      }),
+    );
+    const held = JSON.parse(lockContent) as { pid: number };
+    assert.equal(held.pid, process.pid, "lock holds the current pid while running");
+    assert.equal((await readdir(configDir)).includes(".init.lock"), false, "lock released after success");
+  });
+});
+
+test("fails with INIT_BOOTSTRAP_POST_FAILED and restores NOCREATEROLE if supabase_auth_admin keeps CREATEROLE after 00b", async () => {
+  await withWorkspace(async (dirs) => {
+    const runner = new FakeProcessRunner({ createRoleStaysEnabled: true });
+    await assert.rejects(
+      initializeLocalHost(createOptions(dirs, { runner })),
+      (error: unknown) => {
+        assert.ok(error instanceof LocalInitError);
+        assert.equal(error.code, "INIT_BOOTSTRAP_POST_FAILED");
+        assert.equal(error.phase, "bootstrap_post_gotrue");
+        return true;
+      },
+    );
+    const events = runner.events;
+    assert.ok(events.indexOf("psql:createrole-still-enabled") > events.indexOf("psql:00b-post-gotrue.sql"));
+    assert.equal(events.includes("psql:01-storage-shim.sql"), false);
+    assert.equal(events.includes("app:migrate"), false);
+    assert.ok(events.includes("psql:restore-nocreaterole"));
+    assert.equal(runner.pgRunning, false);
+  });
+});
+
+test("stops a stale PostgreSQL left running by a dead supervisor before starting the temporary server", async () => {
+  await withWorkspace(async (dirs) => {
+    const runner = new FakeProcessRunner();
+    runner.pgRunning = true;
+    await initializeLocalHost(createOptions(dirs, { runner }));
+
+    const statusCalls = runner.commands.filter(
+      (c) => c.command === "fake-pg_ctl" && c.args[c.args.length - 1] === "status",
+    );
+    assert.equal(statusCalls.length, 1);
+    const events = runner.events;
+    assert.ok(events.indexOf("pg:stop") >= 0 && events.indexOf("pg:stop") < events.indexOf("pg:start"));
+    assert.equal(events.filter((e) => e === "pg:start").length, 1);
+    assert.equal(runner.pgRunning, false);
+  });
+});
+
+test("shreds orphaned pg password files in configDir at init start without touching other files", async () => {
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    await mkdir(configDir, { recursive: true });
+    await writeFile(join(configDir, ".pgpass-1234-abcd.tmp"), "leaked-orphan-password", "utf8");
+    await writeFile(join(configDir, ".pgpass-1234-abcd.tmp.1234.efgh.tmp"), "leaked-orphan-password", "utf8");
+    await writeFile(join(configDir, "keep-me.txt"), "keep", "utf8");
+
+    const result = await initializeLocalHost(createOptions(dirs));
+    const entries = await readdir(result.paths.configDir);
+    assert.equal(entries.some((entry) => entry.includes(".pgpass")), false);
+    assert.ok(entries.includes("keep-me.txt"));
   });
 });

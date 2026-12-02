@@ -84,6 +84,7 @@ export type LocalInitErrorCode =
   | "INIT_INVALID_OPTIONS"
   | "INIT_MISSING_BOOTSTRAP_SQL"
   | "INIT_STATE_CORRUPTED"
+  | "INIT_ALREADY_RUNNING"
   | "INIT_DIRECTORIES_FAILED"
   | "INIT_CA_FAILED"
   | "INIT_SECRETS_FAILED"
@@ -100,6 +101,8 @@ const USER_ERROR_MESSAGES: Record<LocalInitErrorCode, string> = {
   INIT_MISSING_BOOTSTRAP_SQL: "Faltan archivos del instalador para preparar la base de datos.",
   INIT_STATE_CORRUPTED:
     "Se encontró una instalación o datos previos en estado incompleto o dañado y no se borró ningún archivo. Respalda tus datos y revisa o limpia la carpeta manualmente antes de intentar de nuevo.",
+  INIT_ALREADY_RUNNING:
+    "Ya hay otra preparación de superRestaurant en curso en esta computadora. Espera a que termine o, si quedó detenida, elimina el archivo .init.lock de la carpeta de configuración y vuelve a intentar.",
   INIT_DIRECTORIES_FAILED:
     "No se pudieron crear las carpetas donde se guardan los datos de superRestaurant. Revisa los permisos de la carpeta elegida.",
   INIT_CA_FAILED: "No se pudieron crear los certificados de seguridad locales para proteger la conexión.",
@@ -142,6 +145,7 @@ export interface LocalInitOptions {
   readonly processRunner?: ProcessRunner;
   readonly clock?: ClockPort;
   readonly httpHealthCheck?: HttpHealthCheckPort;
+  readonly isProcessAlive?: (pid: number) => boolean;
   readonly restrictKeyPermissions?: (keyPath: string) => Promise<void>;
   readonly logger?: (message: string) => void;
 }
@@ -376,6 +380,100 @@ const nodeProcessRunner: ProcessRunner = Object.freeze({
 export async function initializeLocalHost(options: LocalInitOptions): Promise<LocalInitResult> {
   validateOptions(options);
 
+  const lockPaths = buildInitPaths(resolve(options.dataDir));
+  const releaseLock = await acquireInitLock(lockPaths, options.isProcessAlive ?? defaultIsProcessAlive);
+  try {
+    await removeOrphanPgPasswordFiles(lockPaths.configDir);
+    return await runLocalInitialization(options);
+  } finally {
+    await releaseLock();
+  }
+}
+
+const INIT_LOCK_FILENAME = ".init.lock";
+const ORPHAN_PWFILE_PATTERN = /^\.pgpass-.*\.tmp$/u;
+
+function defaultIsProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM means the process exists but belongs to another user.
+    return isNodeErrno(error, "EPERM");
+  }
+}
+
+async function acquireInitLock(
+  paths: LocalInitPaths,
+  isProcessAlive: (pid: number) => boolean,
+): Promise<() => Promise<void>> {
+  try {
+    await mkdir(paths.configDir, { recursive: true });
+  } catch {
+    throw new LocalInitError("INIT_DIRECTORIES_FAILED", "directories");
+  }
+  const lockPath = join(paths.configDir, INIT_LOCK_FILENAME);
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let handle: Awaited<ReturnType<typeof open>>;
+    try {
+      handle = await open(lockPath, "wx", 0o600);
+    } catch (error) {
+      if (!isNodeErrno(error, "EEXIST")) {
+        throw new LocalInitError("INIT_DIRECTORIES_FAILED", "directories");
+      }
+      let holderPid: number | undefined;
+      try {
+        const parsed = JSON.parse(await readFile(lockPath, "utf8")) as { pid?: unknown };
+        if (typeof parsed.pid === "number" && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
+          holderPid = parsed.pid;
+        }
+      } catch {
+        holderPid = undefined;
+      }
+      // Fail closed when the holder is alive or the lock content cannot be trusted.
+      if (holderPid === undefined || isProcessAlive(holderPid)) {
+        throw new LocalInitError("INIT_ALREADY_RUNNING");
+      }
+      // Stale lock from a dead process: replace it and retry the exclusive create once.
+      await rm(lockPath, { force: true }).catch(() => undefined);
+      continue;
+    }
+
+    try {
+      await handle.writeFile(JSON.stringify({ pid: process.pid }), { encoding: "utf8" });
+      await handle.sync();
+      await handle.close();
+    } catch {
+      await handle.close().catch(() => undefined);
+      await rm(lockPath, { force: true }).catch(() => undefined);
+      throw new LocalInitError("INIT_DIRECTORIES_FAILED", "directories");
+    }
+    return async (): Promise<void> => {
+      await rm(lockPath, { force: true }).catch(() => undefined);
+    };
+  }
+  throw new LocalInitError("INIT_ALREADY_RUNNING");
+}
+
+/** Shreds any pg password file left behind by an init process that died mid-run. */
+async function removeOrphanPgPasswordFiles(configDir: string): Promise<void> {
+  let entries: string[];
+  try {
+    entries = await readdir(configDir);
+  } catch {
+    return;
+  }
+  for (const entry of entries) {
+    if (ORPHAN_PWFILE_PATTERN.test(entry)) {
+      await shredAndRemove(join(configDir, entry));
+    }
+  }
+}
+
+async function runLocalInitialization(options: LocalInitOptions): Promise<LocalInitResult> {
+  validateOptions(options);
+
   const dataDir = resolve(options.dataDir);
   const bootstrapSqlDir = resolve(options.bootstrapSqlDir);
   const paths = buildInitPaths(dataDir);
@@ -527,6 +625,7 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
     !isPhaseDone(completedPhase, "app_migrations");
 
   if (needsDatabaseWork) {
+    await stopStalePostgres(paths, options.binaries.pgCtl, runner);
     await startTemporaryPostgres(paths, options.binaries.pgCtl, runner);
     let preGotrueActiveWithoutPost =
       isPhaseDone(completedPhase, "bootstrap_pre_gotrue") && !isPhaseDone(completedPhase, "bootstrap_post_gotrue");
@@ -588,6 +687,14 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
         log("Aplicando cierre de seguridad de la base de datos...");
         try {
           await runPsqlFile(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, postGotruePath, runner);
+          await assertAuthAdminNoCreateRole(
+            paths,
+            options.binaries.psql,
+            ports.postgres,
+            databaseName,
+            secrets.postgresPassword,
+            runner,
+          );
           preGotrueActiveWithoutPost = false;
           await runPsqlFile(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, storageShimPath, runner);
           await markPhase("bootstrap_post_gotrue");
@@ -954,6 +1061,29 @@ async function runPostgresInit(
   }
 }
 
+/**
+ * If a previous init died leaving our own PostgreSQL running on this data
+ * directory, stop it cleanly so `pg_ctl start` can proceed. `pg_ctl status`
+ * is scoped to pgdata (postmaster.pid), so it only ever sees our own server.
+ */
+async function stopStalePostgres(paths: LocalInitPaths, pgCtlBin: string, runner: ProcessRunner): Promise<void> {
+  try {
+    const status = await runner.run(pgCtlBin, ["-D", paths.pgDataDir, "status"], { ignoreStdio: true });
+    if (status.exitCode !== 0) {
+      return;
+    }
+    const stop = await runner.run(pgCtlBin, ["-D", paths.pgDataDir, "-m", "fast", "-w", "stop"], {
+      ignoreStdio: true,
+    });
+    if (stop.exitCode !== 0) {
+      throw new LocalInitError("INIT_POSTGRES_START_FAILED", "bootstrap_pre_gotrue");
+    }
+  } catch (error) {
+    if (error instanceof LocalInitError) throw error;
+    throw new LocalInitError("INIT_POSTGRES_START_FAILED", "bootstrap_pre_gotrue");
+  }
+}
+
 async function startTemporaryPostgres(
   paths: LocalInitPaths,
   pgCtlBin: string,
@@ -1044,13 +1174,43 @@ async function assignLoginRolePasswords(
   supabaseAuthAdminPassword: string,
   runner: ProcessRunner,
 ): Promise<void> {
+  // PostgreSQL logs the failing statement (including the password literal) on error;
+  // disable statement logging for this session before sending any password.
   const sql = [
+    "SET log_min_error_statement = panic;",
+    "SET log_statement = 'none';",
     `ALTER ROLE sr_api WITH PASSWORD '${escapeSqlLiteral(srApiPassword)}';`,
     `ALTER ROLE supabase_auth_admin WITH PASSWORD '${escapeSqlLiteral(supabaseAuthAdminPassword)}';`,
     "",
   ].join("\n");
 
   await runPsql(paths, psqlBin, pgPort, databaseName, postgresPassword, { sql }, runner);
+}
+
+async function assertAuthAdminNoCreateRole(
+  paths: LocalInitPaths,
+  psqlBin: string,
+  pgPort: number,
+  databaseName: string,
+  postgresPassword: string,
+  runner: ProcessRunner,
+): Promise<void> {
+  const result = await runPsql(
+    paths,
+    psqlBin,
+    pgPort,
+    databaseName,
+    postgresPassword,
+    {
+      sql: "SELECT rolcreaterole FROM pg_catalog.pg_roles WHERE rolname = 'supabase_auth_admin';",
+      tuplesOnly: true,
+    },
+    runner,
+  );
+  // Fail closed: anything other than an explicit false means CREATEROLE may still be granted.
+  if (result.stdout.trim() !== "f") {
+    throw new Error("AUTH_ADMIN_CREATEROLE_ACTIVE");
+  }
 }
 
 async function bestEffortRestoreNoCreaterole(
