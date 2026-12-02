@@ -7,6 +7,7 @@ import test from "node:test";
 
 import { readInstallConfig } from "./config.js";
 import {
+  acquireInitLock,
   DEFAULT_INSTALL_PORTS,
   generateLocalCaAndServerCerts,
   initializeLocalHost,
@@ -867,6 +868,50 @@ test("instance lock: replaces a stale lock from a dead pid and releases it on fa
     const held = JSON.parse(lockContent) as { pid: number };
     assert.equal(held.pid, process.pid, "lock holds the current pid while running");
     assert.equal((await readdir(configDir)).includes(".init.lock"), false, "lock released after success");
+  });
+});
+
+test("instance lock: two claimants racing on the same stale lock yield exactly one owner", async () => {
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    await mkdir(configDir, { recursive: true });
+    const lockPath = join(configDir, ".init.lock");
+    // Dead holder is pid 4242; the current process counts as alive.
+    const isAlive = (pid: number): boolean => pid === process.pid;
+
+    for (let round = 0; round < 25; round += 1) {
+      await writeFile(lockPath, JSON.stringify({ pid: 4242 }), "utf8");
+      const results = await Promise.allSettled([
+        acquireInitLock(configDir, isAlive),
+        acquireInitLock(configDir, isAlive),
+      ]);
+      const winners = results.filter((r) => r.status === "fulfilled");
+      const losers = results.filter((r) => r.status === "rejected");
+      assert.equal(winners.length, 1, `round ${round}: exactly one owner`);
+      assert.equal(losers.length, 1);
+      const reason = (losers[0] as PromiseRejectedResult).reason as unknown;
+      assert.ok(reason instanceof LocalInitError && reason.code === "INIT_ALREADY_RUNNING");
+      assert.deepEqual(
+        (await readdir(configDir)).filter((e) => e.startsWith(".init.lock")),
+        [".init.lock"],
+        "no stale leftovers",
+      );
+      await (winners[0] as PromiseFulfilledResult<() => Promise<void>>).value();
+      assert.equal((await readdir(configDir)).includes(".init.lock"), false);
+    }
+  });
+});
+
+test("instance lock: release does not delete a lock owned by another pid", async () => {
+  await withWorkspace(async (dirs) => {
+    const configDir = join(dirs.dataDir, "config");
+    const release = await acquireInitLock(configDir, () => false);
+    const lockPath = join(configDir, ".init.lock");
+    await writeFile(lockPath, JSON.stringify({ pid: 9999 }), "utf8");
+
+    await release();
+    const kept = JSON.parse(await readFile(lockPath, "utf8")) as { pid: number };
+    assert.equal(kept.pid, 9999);
   });
 });
 

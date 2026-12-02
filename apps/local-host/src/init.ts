@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
-import { access, chmod, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
+import { access, chmod, link, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -381,7 +381,7 @@ export async function initializeLocalHost(options: LocalInitOptions): Promise<Lo
   validateOptions(options);
 
   const lockPaths = buildInitPaths(resolve(options.dataDir));
-  const releaseLock = await acquireInitLock(lockPaths, options.isProcessAlive ?? defaultIsProcessAlive);
+  const releaseLock = await acquireInitLock(lockPaths.configDir, options.isProcessAlive ?? defaultIsProcessAlive);
   try {
     await removeOrphanPgPasswordFiles(lockPaths.configDir);
     return await runLocalInitialization(options);
@@ -403,18 +403,19 @@ function defaultIsProcessAlive(pid: number): boolean {
   }
 }
 
-async function acquireInitLock(
-  paths: LocalInitPaths,
+/** @internal exported for tests. */
+export async function acquireInitLock(
+  configDir: string,
   isProcessAlive: (pid: number) => boolean,
 ): Promise<() => Promise<void>> {
   try {
-    await mkdir(paths.configDir, { recursive: true });
+    await mkdir(configDir, { recursive: true });
   } catch {
     throw new LocalInitError("INIT_DIRECTORIES_FAILED", "directories");
   }
-  const lockPath = join(paths.configDir, INIT_LOCK_FILENAME);
+  const lockPath = join(configDir, INIT_LOCK_FILENAME);
 
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
     let handle: Awaited<ReturnType<typeof open>>;
     try {
       handle = await open(lockPath, "wx", 0o600);
@@ -422,21 +423,34 @@ async function acquireInitLock(
       if (!isNodeErrno(error, "EEXIST")) {
         throw new LocalInitError("INIT_DIRECTORIES_FAILED", "directories");
       }
-      let holderPid: number | undefined;
-      try {
-        const parsed = JSON.parse(await readFile(lockPath, "utf8")) as { pid?: unknown };
-        if (typeof parsed.pid === "number" && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
-          holderPid = parsed.pid;
-        }
-      } catch {
-        holderPid = undefined;
+      const holderPid = await readLockPid(lockPath);
+      if (holderPid === undefined && !(await fileExists(lockPath))) {
+        continue; // lock vanished between open and read (released or claimed); retry
       }
       // Fail closed when the holder is alive or the lock content cannot be trusted.
       if (holderPid === undefined || isProcessAlive(holderPid)) {
         throw new LocalInitError("INIT_ALREADY_RUNNING");
       }
-      // Stale lock from a dead process: replace it and retry the exclusive create once.
-      await rm(lockPath, { force: true }).catch(() => undefined);
+      // Stale lock from a dead process: claim it with an atomic rename to a unique name
+      // (only one claimant can win the rename), then retry the exclusive create.
+      const stalePath = join(configDir, `${INIT_LOCK_FILENAME}.stale-${process.pid}-${randomUUID()}`);
+      try {
+        await rename(lockPath, stalePath);
+      } catch (renameError) {
+        if (isNodeErrno(renameError, "ENOENT")) {
+          continue; // another claimant already took the stale lock; retry
+        }
+        throw new LocalInitError("INIT_ALREADY_RUNNING");
+      }
+      const claimedPid = await readLockPid(stalePath);
+      if (claimedPid !== holderPid) {
+        // We renamed a lock that was replaced by a live claimant between our read and the
+        // rename. Put it back without overwriting anything and fail closed.
+        await link(stalePath, lockPath).catch(() => undefined);
+        await rm(stalePath, { force: true }).catch(() => undefined);
+        throw new LocalInitError("INIT_ALREADY_RUNNING");
+      }
+      await rm(stalePath, { force: true }).catch(() => undefined);
       continue;
     }
 
@@ -450,10 +464,25 @@ async function acquireInitLock(
       throw new LocalInitError("INIT_DIRECTORIES_FAILED", "directories");
     }
     return async (): Promise<void> => {
-      await rm(lockPath, { force: true }).catch(() => undefined);
+      // Only remove the lock if it is still ours.
+      if ((await readLockPid(lockPath)) === process.pid) {
+        await rm(lockPath, { force: true }).catch(() => undefined);
+      }
     };
   }
   throw new LocalInitError("INIT_ALREADY_RUNNING");
+}
+
+async function readLockPid(lockPath: string): Promise<number | undefined> {
+  try {
+    const parsed = JSON.parse(await readFile(lockPath, "utf8")) as { pid?: unknown };
+    if (typeof parsed.pid === "number" && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
+      return parsed.pid;
+    }
+  } catch {
+    // unreadable, missing or malformed
+  }
+  return undefined;
 }
 
 /** Shreds any pg password file left behind by an init process that died mid-run. */
