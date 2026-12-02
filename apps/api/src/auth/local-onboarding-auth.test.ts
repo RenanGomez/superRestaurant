@@ -77,44 +77,36 @@ test("inviteUser supports injected test password generator and rejects empty, wh
   assert.equal(fetchCalls, 0);
 });
 
-test("inviteUser is idempotent on 409 and 422 conflicts by looking up existing user without modifying it", async () => {
+test("inviteUser throws AUTH_USER_ALREADY_EXISTS on 409 and 422 conflicts without returning or deleting existing users", async () => {
   for (const conflictStatus of [409, 422]) {
     const calls: { url: string; method?: string }[] = [];
     const mock: typeof fetch = async (url, init) => {
       calls.push({ url: String(url), ...(init?.method === undefined ? {} : { method: init.method }) });
-      if (init?.method === "POST") {
-        return new Response(JSON.stringify({ msg: "User already registered" }), { status: conflictStatus });
-      }
-      return Response.json({ users: [{ id, email: "EXISTING@example.test" }] });
+      return new Response(JSON.stringify({ id, msg: "User already registered" }), { status: conflictStatus });
     };
     const adapter = new LocalOnboardingAuth("http://127.0.0.1:9999", "test-token", undefined, mock);
-    const result = await adapter.inviteUser("existing@example.test");
-    assert.deepEqual(result, { id });
-    assert.deepEqual(calls, [
-      { url: "http://127.0.0.1:9999/admin/users", method: "POST" },
-      { url: "http://127.0.0.1:9999/admin/users?page=1&per_page=1000", method: "GET" },
-    ]);
+    await assert.rejects(
+      adapter.inviteUser("existing@example.test"),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.equal(err.message, "AUTH_USER_ALREADY_EXISTS");
+        assert.ok(!inspect(err).includes(id));
+        return true;
+      },
+    );
+    assert.deepEqual(calls, [{ url: "http://127.0.0.1:9999/admin/users", method: "POST" }]);
   }
 });
 
-test("inviteUser throws AUTH_INVITE_FAILED when 409/422 lookup finds no user or on other upstream errors", async () => {
-  for (const conflictStatus of [409, 422]) {
-    const mock: typeof fetch = async (_url, init) => {
-      if (init?.method === "POST") return new Response(null, { status: conflictStatus });
-      return Response.json({ users: [] });
-    };
-    const adapter = new LocalOnboardingAuth("http://127.0.0.1:9999", "test-token", undefined, mock);
-    await assert.rejects(adapter.inviteUser("missing@example.test"), /^Error: AUTH_INVITE_FAILED$/u);
-  }
-
-  let getCalled = false;
-  const serverError: typeof fetch = async (_url, init) => {
-    if (init?.method === "GET") getCalled = true;
+test("inviteUser throws AUTH_INVITE_FAILED on other upstream errors without lookup or delete", async () => {
+  const calls: { url: string; method?: string }[] = [];
+  const serverError: typeof fetch = async (url, init) => {
+    calls.push({ url: String(url), ...(init?.method === undefined ? {} : { method: init.method }) });
     return new Response(null, { status: 500 });
   };
   const adapter = new LocalOnboardingAuth("http://127.0.0.1:9999", "test-token", undefined, serverError);
   await assert.rejects(adapter.inviteUser("fail@example.test"), /^Error: AUTH_INVITE_FAILED$/u);
-  assert.equal(getCalled, false);
+  assert.deepEqual(calls, [{ url: "http://127.0.0.1:9999/admin/users", method: "POST" }]);
 });
 
 test("findUserByEmail matches case-insensitively, paginates, skips null emails, and validates id only on match", async () => {

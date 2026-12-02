@@ -104,8 +104,7 @@ export class LocalOnboardingAuth implements SystemOnboardingAuthPort {
     });
     if (!response.ok) {
       if (response.status === 409 || response.status === 422) {
-        const existing = await this.findUserByEmail(email);
-        if (existing !== undefined) return existing;
+        throw new Error("AUTH_USER_ALREADY_EXISTS");
       }
       throw new Error("AUTH_INVITE_FAILED");
     }
