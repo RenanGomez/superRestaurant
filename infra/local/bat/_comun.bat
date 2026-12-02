@@ -1,5 +1,5 @@
 @echo off
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
 set "SR_ROOT="
 set "SR_NODE="
 set "SR_ENTRY="

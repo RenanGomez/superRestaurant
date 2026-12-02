@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
 call "%~dp0_comun.bat"
 if errorlevel 1 goto :error
 
