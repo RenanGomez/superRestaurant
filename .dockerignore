@@ -20,6 +20,9 @@
 **/*.p12
 **/*.pfx
 **/*.jks
+**/*.cer
+**/*.keystore
+**/*.mobileprovision
 
 # Dependencias y artefactos generados (se instalan y compilan dentro de la imagen)
 node_modules
