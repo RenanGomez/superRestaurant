@@ -81,17 +81,28 @@ export class MigrationError extends Error {
   }
 }
 
+const PG_ERROR_CODE_RE = /^[0-9A-Z]{5}$/u;
+const PG_ERROR_SEVERITIES = new Set(["ERROR", "FATAL", "PANIC", "WARNING", "NOTICE", "DEBUG", "INFO", "LOG"]);
+
 function sanitizePgError(error: unknown): SanitizedPgError | undefined {
   if (typeof error !== "object" || error === null) {
     return undefined;
   }
   const record = error as Record<string, unknown>;
-  const sanitized: SanitizedPgError = {};
-  if (typeof record.code === "string" && record.code.length > 0) {
-    sanitized.code = record.code;
+  let code: unknown;
+  let severity: unknown;
+  try {
+    code = record.code;
+    severity = record.severity;
+  } catch {
+    return undefined;
   }
-  if (typeof record.severity === "string" && record.severity.length > 0) {
-    sanitized.severity = record.severity;
+  const sanitized: SanitizedPgError = {};
+  if (typeof code === "string" && PG_ERROR_CODE_RE.test(code)) {
+    sanitized.code = code;
+  }
+  if (typeof severity === "string" && PG_ERROR_SEVERITIES.has(severity)) {
+    sanitized.severity = severity;
   }
   return sanitized.code !== undefined || sanitized.severity !== undefined ? sanitized : undefined;
 }
