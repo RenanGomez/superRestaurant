@@ -336,3 +336,16 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P2 OL-S2: repetir con migraciones propias de GoTrue (sin shim auth.users) dentro de OL-22.
 - P2 OL-S4 vs OL-60-research: alinear versión de Caddy en OL-60.
 - P2 OL-60-research: preservar comandos/salidas de hashes y licencias.
+
+## OL-11 (revisión 2026-12-01)
+- P3: con `servername` = IP (127.0.0.1/::1) Node emite advertencia SNI; omitir servername para IPs y dejar `checkServerIdentity`.
+- P3: `DATABASE_EXPECTED_HOST` acepta etiquetas numéricas y "localhost." con punto final.
+- P2 (#204): campos nuevos de ApiConfig deberían ser requeridos; `trustProxyHops` aún sin consumidor (OL-16).
+
+## crm-consent (revisión 2026-12-01, migración aplicada)
+- P3: `record_customer_consent` en replay devuelve el estado actual, no el evento original.
+- P3: no hay verificación en base de datos del hash del texto contra el catálogo (`text_hash` solo se valida en el contrato TS).
+- P3: el historial expone `actorId`, `deviceId` e `idempotencyKey` a los roles con `customers.read`.
+- P3: sin decisión sobre borrado de datos personales con `on delete restrict` en la tabla inmutable.
+- P3: las pruebas de update/delete/truncate capturan cualquier 42501; comparar el mensaje `CUSTOMER_CONSENTS_IMMUTABLE` para no pasar por falta de GRANT.
+- P3: la paginación no cubre el desempate por `id` con `received_at` igual ni un cursor mal formado.
