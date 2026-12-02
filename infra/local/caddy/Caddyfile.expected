@@ -1,0 +1,73 @@
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static 127.0.0.1/32 ::1/128
+	}
+}
+
+# Web: / -> web (Next standalone)
+https://:8443 {
+	bind 127.0.0.1
+	tls "C:/superRestaurant/data/ca/server.crt" "C:/superRestaurant/data/ca/server.key"
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}
+
+# API: /api -> API, /auth -> GoTrue, /kds -> KDS, /storage -> archivos publicos
+https://:8444 {
+	bind 127.0.0.1
+	tls "C:/superRestaurant/data/ca/server.crt" "C:/superRestaurant/data/ca/server.key"
+
+	# GoTrue sirve sus rutas en la raiz (/health, /token, /user, ...); el prefijo se quita.
+	# Bloquea explicitamente las rutas administrativas de GoTrue: no se exponen por el gateway.
+	@gotrueAdmin path /auth/v1/admin /auth/v1/admin/* /auth/v1/invite /auth/v1/generate_link
+	handle @gotrueAdmin {
+		respond 403
+	}
+
+	handle /auth/v1/* {
+		uri strip_prefix /auth/v1
+		reverse_proxy 127.0.0.1:9999
+	}
+
+	# /api y /kds sin barra final redirigen a la version con barra.
+	handle /api {
+		redir * /api/ 308
+	}
+
+	handle /kds {
+		redir * /kds/ 308
+	}
+
+	handle /api/* {
+		uri strip_prefix /api
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	handle /kds/* {
+		uri strip_prefix /kds
+		reverse_proxy 127.0.0.1:3002
+	}
+
+	# Archivos publicos de almacenamiento (solo lectura, sin listado de directorio).
+	handle /storage/v1/object/public/* {
+		uri strip_prefix /storage/v1/object/public
+		root * "C:/superRestaurant/data/storage"
+		file_server
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:3001
+	}
+}
+
+# KDS: / -> KDS (estatico Vite)
+https://:8445 {
+	bind 127.0.0.1
+	tls "C:/superRestaurant/data/ca/server.crt" "C:/superRestaurant/data/ca/server.key"
+	handle {
+		reverse_proxy 127.0.0.1:3002
+	}
+}
