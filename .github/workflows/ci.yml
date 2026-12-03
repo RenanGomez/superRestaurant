@@ -289,6 +289,7 @@ jobs:
             echo "APP_API_PASSWORD=$(openssl rand -hex 16)"
             echo "SUPABASE_AUTH_ADMIN_PASSWORD=$(openssl rand -hex 16)"
             echo "GOTRUE_JWT_SECRET=$(openssl rand -hex 32)"
+            echo "SYNC_CURSOR_SECRET=$(openssl rand -hex 32)"
             echo "SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_compose_smoke"
             echo "RECEIPT_COOKIE_SECRET=$(openssl rand -hex 16)"
             echo "SUPABASE_SECRET_KEY="
