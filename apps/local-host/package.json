@@ -28,7 +28,7 @@
   "scripts": {
     "build": "tsc --project tsconfig.build.json",
     "lint": "eslint --max-warnings=0 --config ../../eslint.config.mjs src",
-    "test": "node --input-type=module --eval \"import { rmSync } from 'node:fs'; rmSync('.test-dist', { recursive: true, force: true });\" && tsc --project tsconfig.test.build.json && node --test .test-dist/config.test.js .test-dist/secrets.test.js .test-dist/migrate.test.js .test-dist/health.test.js .test-dist/processes.test.js .test-dist/init.test.js .test-dist/status-page/render.test.js .test-dist/status-page/server.test.js && node --input-type=module --eval \"import { rmSync } from 'node:fs'; rmSync('.test-dist', { recursive: true, force: true });\"",
+    "test": "node --input-type=module --eval \"import { rmSync } from 'node:fs'; rmSync('.test-dist', { recursive: true, force: true });\" && tsc --project tsconfig.test.build.json && node --test .test-dist/config.test.js .test-dist/secrets.test.js .test-dist/migrate.test.js .test-dist/health.test.js .test-dist/processes.test.js .test-dist/init.test.js .test-dist/backup.test.js .test-dist/status-page/render.test.js .test-dist/status-page/server.test.js && node --input-type=module --eval \"import { rmSync } from 'node:fs'; rmSync('.test-dist', { recursive: true, force: true });\"",
     "typecheck": "tsc --noEmit --project tsconfig.json"
   }
 }
