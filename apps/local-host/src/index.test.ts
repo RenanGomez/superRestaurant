@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import test from "node:test";
 
 import { parseInstallConfig, type InstallConfig } from "./config.js";
@@ -422,13 +422,12 @@ test("CLI reporta comando desconocido y ayuda", async () => {
 });
 
 test("resolveDataDir toma la carpeta de datos del entorno y exige una", () => {
+  const datos = resolve(tmpdir(), "datos");
+  const explicito = resolve(tmpdir(), "explicito");
+  assert.equal(resolveDataDir({ env: { SR_LOCAL_HOST_DATA_DIR: datos } }), datos);
   assert.equal(
-    resolveDataDir({ env: { SR_LOCAL_HOST_DATA_DIR: "C:\\datos" } }),
-    "C:\\datos",
-  );
-  assert.equal(
-    resolveDataDir({ env: { LOCAL_HOST_DATA_DIR: "C:\\datos2" }, dataDir: "C:\\explicito" }),
-    "C:\\explicito",
+    resolveDataDir({ env: { LOCAL_HOST_DATA_DIR: resolve(tmpdir(), "datos2") }, dataDir: explicito }),
+    explicito,
   );
   assert.throws(() => resolveDataDir({ env: {} }), LocalHostError);
 });
@@ -459,13 +458,14 @@ test("buildServiceSpecs arma el orden canónico con sus puertos", () => {
   assert.ok(specs[3]!.env?.PORT === "18543");
 });
 
-test("las rutas siguen el layout de instalación", () => {
-  const paths = buildLocalHostPaths("C:\\superRestaurant\\data");
-  assert.equal(paths.installRoot, "C:\\superRestaurant");
-  assert.equal(paths.currentDir, "C:\\superRestaurant\\app\\current");
-  assert.equal(paths.migrationsDir, "C:\\superRestaurant\\app\\current\\sql");
-  assert.equal(paths.pgDataDir, "C:\\superRestaurant\\data\\pgdata");
-  assert.equal(paths.installConfigPath, "C:\\superRestaurant\\data\\config\\install.json");
+test("las rutas siguen el layout de instalaci�n", () => {
+  const root = resolve(tmpdir(), "superRestaurant");
+  const paths = buildLocalHostPaths(join(root, "data"));
+  assert.equal(paths.installRoot, root);
+  assert.equal(paths.currentDir, join(root, "app", "current"));
+  assert.equal(paths.migrationsDir, join(root, "app", "current", "sql"));
+  assert.equal(paths.pgDataDir, join(root, "data", "pgdata"));
+  assert.equal(paths.installConfigPath, join(root, "data", "config", "install.json"));
 });
 
 test("el PID y la solicitud de parada viven en config", async () => {
