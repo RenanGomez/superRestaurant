@@ -1,0 +1,128 @@
+// OL-73: smoke del compose selfhost con Playwright (login -> orden -> cobre en efectivo).
+// Se ejecuta desde la raíz del repo después de `pnpm install` y de instalar Chromium.
+// Resuelve @playwright/test desde apps/web para no depender de un node_modules raíz.
+import { mkdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+const requireFromWeb = createRequire(path.resolve(process.env.COMPOSE_SMOKE_WEB_PACKAGE ?? "apps/web/package.json"));
+const { chromium } = requireFromWeb("@playwright/test");
+
+const baseURL = (process.env.COMPOSE_SMOKE_BASE_URL ?? "https://superrestaurant.localhost:8443").replace(/\/+$/u, "");
+const email = process.env.COMPOSE_SMOKE_EMAIL;
+const password = process.env.COMPOSE_SMOKE_PASSWORD;
+const artifactsDir = process.env.COMPOSE_SMOKE_ARTIFACTS ?? "e2e/compose-smoke/test-results";
+
+if (typeof email !== "string" || email.trim() === "") throw new Error("COMPOSE_SMOKE_EMAIL is required");
+if (typeof password !== "string" || password === "") throw new Error("COMPOSE_SMOKE_PASSWORD is required");
+
+function step(name) {
+  console.log(`[compose-smoke] ${name}`);
+}
+
+async function main() {
+  mkdirSync(artifactsDir, { recursive: true });
+  const browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext({
+    baseURL,
+    ignoreHTTPSErrors: true,
+    locale: "es-MX",
+    timezoneId: "America/Hermosillo",
+    viewport: { height: 800, width: 1366 },
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  try {
+    step("iniciar sesión");
+    await page.goto("/login", { waitUntil: "domcontentloaded" });
+    await page.locator('input[name="email"]').waitFor({ state: "visible", timeout: 60_000 });
+    await page.locator('input[name="email"]').fill(email);
+    await page.locator('input[name="password"]').fill(password);
+    await Promise.all([
+      page.waitForURL(/\/app(?:\/|\?|$)/u, { timeout: 90_000 }),
+      page.getByRole("button", { name: "Iniciar sesión", exact: true }).click(),
+    ]);
+
+    step("confirmar sucursal si la app la pide");
+    await page.goto("/app", { waitUntil: "domcontentloaded" });
+    const mainNav = page.locator('nav[aria-label="Navegación principal"]');
+    const branchHeading = page.getByRole("heading", { name: "Elige tu sucursal", exact: true });
+    await page.waitForFunction(
+      () => document.querySelector('nav[aria-label="Navegación principal"]') !== null
+        || document.body.innerText.includes("Elige tu sucursal"),
+      undefined,
+      { timeout: 90_000 },
+    );
+    if (await branchHeading.isVisible().catch(() => false)) {
+      await Promise.all([
+        branchHeading.waitFor({ state: "hidden", timeout: 90_000 }),
+        page.getByRole("button", { name: "Confirmar sucursal", exact: true }).click(),
+      ]);
+    }
+    await mainNav.waitFor({ state: "visible", timeout: 60_000 });
+
+    step("abrir caja");
+    await page.goto("/app/caja", { waitUntil: "domcontentloaded" });
+    const openRegister = page.getByRole("button", { name: "Abrir caja", exact: true });
+    if (await openRegister.isVisible().catch(() => false)) {
+      await Promise.all([
+        page.waitForURL(/cashStatus=opened/u, { timeout: 90_000 }),
+        openRegister.click(),
+      ]);
+    }
+
+    step("crear orden de mostrador");
+    await page.goto("/app/capture", { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Nueva captura", exact: true }).waitFor({ timeout: 60_000 });
+    await page.getByLabel("Cumplimiento", { exact: true }).selectOption("counter");
+    await page.getByRole("button", { name: "Nueva captura", exact: true }).click();
+    await page.getByText("Borrador abierto.", { exact: true }).waitFor({ timeout: 60_000 });
+
+    const search = page.getByLabel("Buscar producto", { exact: true });
+    await search.fill("Pizza de prueba");
+    const tile = page.getByTestId("capture-menu").getByRole("button", { name: /Pizza de prueba/u }).first();
+    await tile.waitFor({ state: "visible", timeout: 30_000 });
+    await tile.click();
+    const sheet = page.getByRole("dialog");
+    await sheet.waitFor({ state: "visible", timeout: 30_000 });
+    await sheet.getByRole("button", { name: /^Grande/u }).click();
+    await sheet.locator("footer").getByRole("button", { name: /^Agregar/u }).click();
+    await sheet.waitFor({ state: "hidden", timeout: 30_000 });
+
+    await page.getByRole("button", { name: "Convertir captura en orden", exact: true }).click();
+    const confirmed = page.getByTestId("confirmed-capture");
+    await confirmed.waitFor({ state: "visible", timeout: 90_000 });
+    const orderLink = confirmed.locator('a[href*="orderId="]').first();
+    await orderLink.waitFor({ state: "visible", timeout: 30_000 });
+    const href = await orderLink.getAttribute("href");
+    const orderId = href === null ? null : new URL(href, `${baseURL}/`).searchParams.get("orderId");
+    if (orderId === null || orderId === "") throw new Error("La captura confirmada no expuso orderId");
+    step(`orden creada: ${orderId}`);
+
+    step("cobrar en efectivo");
+    await page.goto(`/app/caja?orderId=${encodeURIComponent(orderId)}`, { waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Cobrar cuenta", exact: true }).waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Exacto", exact: true }).click();
+    await page.getByText(/Cambio después de propina/u).waitFor({ state: "visible", timeout: 30_000 });
+    await page.getByRole("button", { name: "Cobrar", exact: true }).click();
+    await page.getByText(/Cobro registrado|Recibo no disponible/u).first().waitFor({ state: "visible", timeout: 90_000 });
+
+    if (pageErrors.length > 0) throw new Error(`pageerror en el navegador: ${pageErrors.join(" | ")}`);
+    step("smoke completo: login, orden y cobro en efectivo");
+  } catch (error) {
+    const screenshot = path.join(artifactsDir, `failure-${Date.now()}.png`);
+    await page.screenshot({ fullPage: true, path: screenshot }).catch(() => undefined);
+    console.error(`[compose-smoke] falló; captura en ${screenshot}`);
+    throw error;
+  } finally {
+    await context.close().catch(() => undefined);
+    await browser.close().catch(() => undefined);
+  }
+}
+
+main().catch((error) => {
+  console.error(`[compose-smoke] ${error instanceof Error ? error.message : String(error)}`);
+  if (error instanceof Error && error.stack !== undefined) console.error(error.stack.split("\n").slice(0, 8).join("\n"));
+  process.exitCode = 1;
+});

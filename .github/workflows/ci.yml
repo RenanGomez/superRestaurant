@@ -251,3 +251,75 @@ jobs:
       - run: pnpm --filter @super-restaurant/api... build
       - run: pnpm --filter @super-restaurant/web exec playwright install --with-deps chromium
       - run: pnpm --filter @super-restaurant/web exec playwright test --config playwright.ci.config.ts
+
+  compose-smoke:
+    name: Compose smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COMPOSE_ENV_FILE: ${{ runner.temp }}/compose-smoke.env
+      COMPOSE_SMOKE_BASE_URL: https://superrestaurant.localhost:8443
+      COMPOSE_SMOKE_EMAIL: compose-smoke@invalid.test
+      COMPOSE_SMOKE_PASSWORD: compose-smoke-only-password
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @super-restaurant/web exec playwright install --with-deps chromium
+      - name: Write test-only environment
+        run: |
+          set -euo pipefail
+          {
+            echo "SR_HOST=superrestaurant.localhost"
+            echo "SR_HTTPS_PORT=8443"
+            # Los contenedores api/web alcanzan el gateway por host-gateway
+            # (extra_hosts), así que el puerto debe escuchar en la interfaz del bridge.
+            echo "SR_HTTPS_BIND=0.0.0.0"
+            echo "POSTGRES_DB=superrestaurant"
+            echo "POSTGRES_USER=postgres"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "SR_API_PASSWORD=$(openssl rand -hex 16)"
+            echo "APP_API_PASSWORD=$(openssl rand -hex 16)"
+            echo "SUPABASE_AUTH_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "GOTRUE_JWT_SECRET=$(openssl rand -hex 32)"
+            echo "SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_compose_smoke"
+            echo "RECEIPT_COOKIE_SECRET=$(openssl rand -hex 16)"
+            echo "SUPABASE_SECRET_KEY="
+            echo "METRICS_TOKEN="
+          } > "$COMPOSE_ENV_FILE"
+          chmod 600 "$COMPOSE_ENV_FILE"
+      - name: Bring up compose
+        run: docker compose --env-file "$COMPOSE_ENV_FILE" -f infra/docker/compose.yml up -d --build
+      - name: Wait for healthchecks
+        run: bash e2e/compose-smoke/wait-ready.sh "$COMPOSE_ENV_FILE"
+      - name: Seed test user, restaurant and catalog
+        run: |
+          set -euo pipefail
+          set -a
+          . "$COMPOSE_ENV_FILE"
+          set +a
+          export SMOKE_EMAIL="$COMPOSE_SMOKE_EMAIL" SMOKE_PASSWORD="$COMPOSE_SMOKE_PASSWORD"
+          docker compose --env-file "$COMPOSE_ENV_FILE" -f infra/docker/compose.yml run --rm --no-deps -T \
+            -e GOTRUE_JWT_SECRET -e SMOKE_EMAIL -e SMOKE_PASSWORD \
+            -v "$GITHUB_WORKSPACE/e2e/compose-smoke/seed.mjs:/app/init/seed.mjs:ro" \
+            --entrypoint node init /app/init/seed.mjs
+      - name: Run Playwright compose smoke
+        run: node e2e/compose-smoke/run.mjs
+      - name: Dump compose logs
+        if: failure()
+        run: |
+          docker compose --env-file "$COMPOSE_ENV_FILE" -f infra/docker/compose.yml ps -a || true
+          docker compose --env-file "$COMPOSE_ENV_FILE" -f infra/docker/compose.yml logs --no-color --timestamps || true
+      - name: Upload smoke artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compose-smoke-artifacts
+          path: e2e/compose-smoke/test-results
+          if-no-files-found: ignore
