@@ -3,6 +3,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto"
 import { join } from "node:path";
 
 const certsDir = process.env.CERTS_DIR ?? "/certs";
+const caKeyDir = process.env.CA_KEY_DIR ?? "/ca-key";
 const srHost = process.env.SR_HOST ?? "superrestaurant.localhost";
 const caValidityDays = 3_650;
 const serverValidityDays = 825;
@@ -141,7 +142,7 @@ function writeFile(path, contents, mode, uid, gid) {
 }
 
 function main() {
-  const requiredFiles = ["root.crt", "root.key", "postgres.crt", "postgres.key", "gateway.crt", "gateway.key"];
+  const requiredFiles = ["root.crt", "postgres.crt", "postgres.key", "gateway.crt", "gateway.key"];
   if (requiredFiles.every((name) => existsSync(join(certsDir, name)))) {
     console.log("[certs] Certificados ya presentes; no se regeneran.");
     return;
@@ -208,7 +209,10 @@ function main() {
   }
 
   writeFile(join(certsDir, "root.crt"), toPem("CERTIFICATE", caCert), 0o644);
-  writeFile(join(certsDir, "root.key"), caKeys.privateKey, 0o600);
+  // La clave de la CA vive solo en su propio volumen (montado unicamente en el
+  // servicio certs); ningun otro servicio la ve.
+  mkdirSync(caKeyDir, { recursive: true });
+  writeFile(join(caKeyDir, "root.key"), caKeys.privateKey, 0o600);
   console.log(`[certs] CA y certificados generados para ${srHost}.`);
 }
 

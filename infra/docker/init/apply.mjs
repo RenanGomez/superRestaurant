@@ -18,6 +18,7 @@ const adminUser = env.POSTGRES_USER ?? "postgres";
 const adminPassword = required("POSTGRES_PASSWORD");
 const caCertPath = env.CA_CERT_PATH ?? "/certs/root.crt";
 const bootstrapDir = env.BOOTSTRAP_DIR ?? "/bootstrap";
+const initSqlDir = env.INIT_SQL_DIR ?? "/app/init-sql";
 const migrationsDir = env.MIGRATIONS_DIR ?? "/migrations";
 const backupsDir = env.BACKUPS_DIR ?? "/backups";
 const kdsConfigDir = env.KDS_CONFIG_DIR ?? "/kds-config";
@@ -196,10 +197,7 @@ async function main() {
   await run("psql", psqlArgs(join(bootstrapDir, "00a-pre-gotrue.sql")), { env: pgEnv() });
   log("00a-pre-gotrue.sql aplicado");
 
-  await run("psql", psqlArgs(join(bootstrapDir, "10-passwords.sql"), {
-    sr_api_password: required("SR_API_PASSWORD"),
-    auth_admin_password: required("SUPABASE_AUTH_ADMIN_PASSWORD")
-  }), { env: pgEnv() });
+  await run("psql", psqlArgs(join(initSqlDir, "10-passwords.sql")), { env: { ...pgEnv(), SR_API_PASSWORD: required("SR_API_PASSWORD"), AUTH_ADMIN_PASSWORD: required("SUPABASE_AUTH_ADMIN_PASSWORD") } });
   log("Contraseñas de roles LOGIN asignadas");
 
   await waitForGotrue();
@@ -212,9 +210,7 @@ async function main() {
 
   await applyMigrations();
 
-  await run("psql", psqlArgs(join(bootstrapDir, "20-app-api-password.sql"), {
-    app_api_password: required("APP_API_PASSWORD")
-  }), { env: pgEnv() });
+  await run("psql", psqlArgs(join(initSqlDir, "20-app-api-password.sql")), { env: { ...pgEnv(), APP_API_PASSWORD: required("APP_API_PASSWORD") } });
   log("Login de app_api habilitado");
 
   await writeKdsConfig();

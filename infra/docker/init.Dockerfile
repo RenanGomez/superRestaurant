@@ -30,7 +30,7 @@ WORKDIR /app
 
 COPY --from=jsdeps /app/init/node_modules /app/init/node_modules
 COPY infra/docker/init/apply.mjs /app/init/apply.mjs
-COPY infra/docker/init/*.sql /app/bootstrap/
+COPY infra/docker/init/*.sql /app/init-sql/
 COPY apps/local-host/src/migrate.ts /app/local-host/migrate.ts
 
 ENTRYPOINT ["node", "/app/init/apply.mjs"]

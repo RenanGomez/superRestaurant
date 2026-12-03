@@ -29,6 +29,7 @@ services:
     volumes:
       - ./certs:/scripts:ro
       - certs:/certs
+      - ca_key:/ca-key
     command: ["node", "/scripts/generate-certs.mjs"]
 
   postgres:
@@ -65,8 +66,8 @@ services:
 
   gotrue:
     # Imagen fijada a la versión validada en OL-S1 (supabase/auth v2.198.0).
-    # No se pudo descargar en esta tarea (sin daemon Docker); confirmar el tag
-    # en el registro antes del primer `up` real.
+    # NO VERIFICADO: el tag no se comprobó con `docker manifest inspect`; hacerlo
+    # antes del primer `up` real.
     image: supabase/gotrue:v2.198.0
     restart: unless-stopped
     depends_on:
@@ -123,6 +124,7 @@ services:
       GOTRUE_HEALTH_URL: http://gotrue:9999/health
       CA_CERT_PATH: /certs/root.crt
       BOOTSTRAP_DIR: /bootstrap
+      INIT_SQL_DIR: /app/init-sql
       MIGRATIONS_DIR: /migrations
       BACKUPS_DIR: /backups
       KDS_CONFIG_DIR: /kds-config
@@ -202,6 +204,7 @@ services:
         condition: service_completed_successfully
 
   caddy:
+    # NO VERIFICADO: el tag caddy:2.11.9 no se comprobó con `docker manifest inspect`.
     image: caddy:2.11.9
     restart: unless-stopped
     depends_on:
@@ -214,7 +217,8 @@ services:
       kds:
         condition: service_healthy
     ports:
-      - "${SR_HTTPS_PORT:-8443}:8443"
+      # Solo loopback por defecto; para LAN define SR_HTTPS_BIND=0.0.0.0 (ver README).
+      - "${SR_HTTPS_BIND:-127.0.0.1}:${SR_HTTPS_PORT:-8443}:8443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - certs:/certs:ro
@@ -232,6 +236,7 @@ services:
 volumes:
   pgdata:
   certs:
+  ca_key:
   backups:
   kds_config:
   storage:

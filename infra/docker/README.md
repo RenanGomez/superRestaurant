@@ -57,7 +57,10 @@ como gateway TLS. Es la base de OL-73 (smoke de compose en CI).
 2. Aplica `infra/local/sql/00a-pre-gotrue.sql` (roles, esquema `auth` y
    `CREATEROLE` temporal de `supabase_auth_admin`).
 3. Asigna contraseñas a `sr_api` y `supabase_auth_admin`
-   (`10-passwords.sql`, vía `psql -v`; nunca en argv).
+   (`10-passwords.sql`; las contraseñas viajan por variables de entorno y
+   `\getenv` de psql, no por argv). Los SQL propios de `init` viven en
+   `/app/init-sql` (`INIT_SQL_DIR`); `/bootstrap` (`BOOTSTRAP_DIR`) solo
+   contiene `00a`, `00b` y `01` montados desde `infra/local/sql`.
 4. Espera `GET http://gotrue:9999/health` → 200. GoTrue puede reiniciarse hasta
    que el paso 2 exista; el `restart` del servicio lo recupera.
 5. Aplica `00b-post-gotrue.sql` (quita `CREATEROLE`) y `01-storage-shim.sql`.
@@ -75,7 +78,8 @@ envuelven su contenido con `begin; ... commit;`. Para no editar migraciones ya
 versionadas, `init` copia cada `.sql` a `/tmp/sr-migrations` quitando solo el
 `begin;` inicial y el `commit;` final antes de pasarlo al runner. El checksum que
 registra el runner corresponde a esa copia normalizada; es determinista entre
-arranques. Cuando el repositorio normalice sus migraciones, este paso puede
+arranques, pero **difiere del checksum de la CLI de Supabase** para los mismos
+archivos (no mezclar este historial con `supabase db push`). Cuando el repositorio normalice sus migraciones, este paso puede
 eliminarse.
 
 ## Rutas del gateway (`Caddyfile`)
@@ -103,6 +107,7 @@ con `${VAR:?}`; no hay valores reales en el repositorio.
 |---|---|
 | `SR_HOST` | Host público y SAN del certificado (default `superrestaurant.localhost`). |
 | `SR_HTTPS_PORT` | Puerto publicado del gateway (default `8443`). |
+| `SR_HTTPS_BIND` | Interfaz donde se publica el gateway (default `127.0.0.1`, solo este equipo). Para otros dispositivos de la LAN usa `0.0.0.0` (o la IP de la LAN) y asegúrate de que `SR_HOST` resuelva a esa IP en cada cliente. |
 | `POSTGRES_DB` / `POSTGRES_USER` | Base y superusuario (default `superrestaurant` / `postgres`). |
 | `POSTGRES_PASSWORD` | Superusuario PostgreSQL; solo lo usan `postgres` e `init`. |
 | `SR_API_PASSWORD` | Rol `sr_api` creado por `00a`; se le asigna contraseña para no dejarlo sin credencial. |
@@ -133,6 +138,11 @@ docker compose --env-file infra/docker/.env.example -f infra/docker/compose.yml 
 ```
 
 ## Límites conocidos
+
+- **NO VERIFICADO:** los tags `supabase/gotrue:v2.198.0` y `caddy:2.11.9` no se
+  comprobaron con `docker manifest inspect`; verifícalos antes del primer `up`.
+- **CA:** `root.key` se guarda solo en el volumen `ca_key` (montado únicamente
+  en `certs`); el resto de servicios recibe solo `root.crt`.
 
 - **NO VERIFICADO en ejecución:** en la tarea OL-71 el daemon Docker no estaba
   disponible; no se hizo `docker compose up`, no se descargó
