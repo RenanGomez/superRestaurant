@@ -98,7 +98,7 @@ begin
     ) and (ResultCode = 0);
 end;
 
-; `rmdir` (no /S) removes the junction itself and never its target.
+// `rmdir` (no /S) removes the junction itself and never its target.
 function RemoveCurrentLink(const LinkPath: String): Boolean;
 begin
   Result := RunCmd('/C rmdir "' + LinkPath + '"');
@@ -114,7 +114,7 @@ begin
   LinkPath := ExpandConstant('{app}\app\current');
   TargetPath := ExpandConstant('{app}\app\{#AppVersion}');
 
-  ; Unconditional: also clears a broken junction.
+  // Unconditional: also clears a broken junction.
   RemoveCurrentLink(LinkPath);
 
   if not RunCmd('/C mklink /J "' + LinkPath + '" "' + TargetPath + '"') then
