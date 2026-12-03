@@ -1,0 +1,239 @@
+# ==============================================================================
+# superRestaurant — compose selfhost (nivel B, OL-71)
+# ==============================================================================
+# Topología: postgres + gotrue + api + web + kds + caddy.
+# Servicios de un solo uso:
+#   - certs: genera la CA y los certificados TLS (postgres y gateway) en el
+#     volumen `certs`; postgres los necesita antes de arrancar.
+#   - init: aplica 00a-pre-gotrue.sql, espera a GoTrue, aplica
+#     00b-post-gotrue.sql + 01-storage-shim.sql y ejecuta las migraciones con el
+#     runner de apps/local-host (OL-22). También escribe /config.json de KDS.
+#
+# Uso:
+#   cp .env.example .env    # completar secretos reales fuera de Git
+#   docker compose --env-file .env up -d
+#   docker compose --env-file .env ps
+#
+# Los secretos se inyectan solo por variables de entorno; este archivo no
+# contiene valores reales. Ver README.md para el orden de arranque y TLS.
+# ==============================================================================
+
+name: superrestaurant
+
+services:
+  certs:
+    image: node:24-slim
+    restart: "no"
+    environment:
+      SR_HOST: ${SR_HOST:-superrestaurant.localhost}
+    volumes:
+      - ./certs:/scripts:ro
+      - certs:/certs
+    command: ["node", "/scripts/generate-certs.mjs"]
+
+  postgres:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-superrestaurant}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/certs/postgres.crt
+      - -c
+      - ssl_key_file=/certs/postgres.key
+      - -c
+      - ssl_ca_file=/certs/root.crt
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - certs:/certs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  gotrue:
+    # Imagen fijada a la versión validada en OL-S1 (supabase/auth v2.198.0).
+    # No se pudo descargar en esta tarea (sin daemon Docker); confirmar el tag
+    # en el registro antes del primer `up` real.
+    image: supabase/gotrue:v2.198.0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      certs:
+        condition: service_completed_successfully
+    environment:
+      GOTRUE_DB_DRIVER: postgres
+      # Las contraseñas deben ser URL-safe (sin @ : / ? # %).
+      DATABASE_URL: "postgres://supabase_auth_admin:${SUPABASE_AUTH_ADMIN_PASSWORD:?define SUPABASE_AUTH_ADMIN_PASSWORD}@postgres:5432/${POSTGRES_DB:-superrestaurant}?sslmode=verify-full&sslrootcert=/certs/root.crt"
+      GOTRUE_DB_NAMESPACE: auth
+      GOTRUE_API_HOST: 0.0.0.0
+      PORT: "9999"
+      GOTRUE_SITE_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      API_EXTERNAL_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET:?define GOTRUE_JWT_SECRET (>=32 caracteres)}
+      GOTRUE_JWT_EXP: "3600"
+      GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+      GOTRUE_DISABLE_SIGNUP: "true"
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "0"
+      GOTRUE_LOG_LEVEL: warn
+    volumes:
+      - certs:/certs:ro
+
+  init:
+    build:
+      context: ../..
+      dockerfile: infra/docker/init.Dockerfile
+    image: super-restaurant-init:local
+    restart: "no"
+    depends_on:
+      certs:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      gotrue:
+        condition: service_started
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      POSTGRES_DB: ${POSTGRES_DB:-superrestaurant}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+      SR_API_PASSWORD: ${SR_API_PASSWORD:?define SR_API_PASSWORD en .env}
+      APP_API_PASSWORD: ${APP_API_PASSWORD:?define APP_API_PASSWORD en .env}
+      SUPABASE_AUTH_ADMIN_PASSWORD: ${SUPABASE_AUTH_ADMIN_PASSWORD:?define SUPABASE_AUTH_ADMIN_PASSWORD}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?define SUPABASE_PUBLISHABLE_KEY}
+      SR_HOST: ${SR_HOST:-superrestaurant.localhost}
+      SR_HTTPS_PORT: ${SR_HTTPS_PORT:-8443}
+      GOTRUE_HEALTH_URL: http://gotrue:9999/health
+      CA_CERT_PATH: /certs/root.crt
+      BOOTSTRAP_DIR: /bootstrap
+      MIGRATIONS_DIR: /migrations
+      BACKUPS_DIR: /backups
+      KDS_CONFIG_DIR: /kds-config
+    volumes:
+      - ../local/sql:/bootstrap:ro
+      - ../../supabase/migrations:/migrations:ro
+      - certs:/certs:ro
+      - backups:/backups
+      - kds_config:/kds-config
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/api.Dockerfile
+    image: super-restaurant-api:local
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    extra_hosts:
+      # Permite que api alcance el gateway publicado en el host con el mismo
+      # hostname público que usa el navegador (ver README, TLS/hosts).
+      - "${SR_HOST:-superrestaurant.localhost}:host-gateway"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DEPLOYMENT_MODE: selfhost
+      DATABASE_EXPECTED_HOST: postgres
+      DATABASE_URL: "postgresql://app_api:${APP_API_PASSWORD:?define APP_API_PASSWORD}@postgres:5432/${POSTGRES_DB:-superrestaurant}?sslmode=verify-full"
+      DATABASE_CA_CERT_PATH: /certs/root.crt
+      SUPABASE_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?define SUPABASE_PUBLISHABLE_KEY}
+      CORS_ORIGINS: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      SYSTEM_ONBOARDING_INVITE_REDIRECT_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}/login"
+      NODE_EXTRA_CA_CERTS: /certs/root.crt
+      # Opcionales: sin SUPABASE_SECRET_KEY la subida de imágenes responde
+      # "unconfigured"; sin METRICS_TOKEN /metrics responde 404.
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
+    volumes:
+      - certs:/certs:ro
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/web.Dockerfile
+    image: super-restaurant-web:local
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    extra_hosts:
+      - "${SR_HOST:-superrestaurant.localhost}:host-gateway"
+    environment:
+      NODE_ENV: production
+      SUPABASE_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:?define SUPABASE_PUBLISHABLE_KEY}
+      API_BASE_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      WEB_ORIGIN: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
+      RECEIPT_COOKIE_SECRET: ${RECEIPT_COOKIE_SECRET:-}
+      NODE_EXTRA_CA_CERTS: /certs/root.crt
+    volumes:
+      - certs:/certs:ro
+
+  kds:
+    build:
+      context: ../..
+      dockerfile: infra/docker/kds.Dockerfile
+    image: super-restaurant-kds:local
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+      kds:
+        condition: service_healthy
+    ports:
+      - "${SR_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/certs:ro
+      - kds_config:/srv/kds-config:ro
+      - storage:/srv/storage:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz | grep -q ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+volumes:
+  pgdata:
+  certs:
+  backups:
+  kds_config:
+  storage:
+  caddy_data:
+  caddy_config:
