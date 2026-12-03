@@ -20,6 +20,16 @@ function step(name) {
   console.log(`[compose-smoke] ${name}`);
 }
 
+// URL sin query ni fragmento, para poder registrar peticiones/fallos sin filtrar parámetros.
+function withoutQuery(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    return `${parsed.origin}${parsed.pathname}`;
+  } catch {
+    return String(rawUrl).split(/[?#]/u)[0];
+  }
+}
+
 async function waitForEnabled(locator, timeout) {
   const deadline = Date.now() + timeout;
   let lastError;
@@ -48,6 +58,48 @@ async function main() {
   const page = await context.newPage();
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+
+  // Diagnóstico de red: sólo método, status, URL sin query y, para 404/409/429 JSON, un extracto del cuerpo.
+  const httpErrors = [];
+  const pendingBodyReads = [];
+  page.on("response", (response) => {
+    const status = response.status();
+    if (status < 400 || httpErrors.length >= 200) return;
+    const request = response.request();
+    const entry = {
+      method: request.method(),
+      status,
+      ts: new Date().toISOString(),
+      url: withoutQuery(response.url()),
+    };
+    httpErrors.push(entry);
+    if (status === 404 || status === 409 || status === 429) {
+      const contentType = response.headers()["content-type"] ?? "";
+      if (contentType.includes("json")) {
+        pendingBodyReads.push(
+          response
+            .text()
+            .then((body) => {
+              entry.body = body.slice(0, 200);
+            })
+            .catch(() => {
+              entry.body = "";
+            }),
+        );
+      }
+    }
+  });
+
+  const requestFailures = [];
+  page.on("requestfailed", (request) => {
+    const failure = request.failure();
+    requestFailures.push({
+      method: request.method(),
+      ts: new Date().toISOString(),
+      url: withoutQuery(request.url()),
+      error: failure === null ? "" : failure.errorText,
+    });
+  });
   try {
     step("iniciar sesión");
     await page.goto("/login", { waitUntil: "domcontentloaded" });
@@ -136,16 +188,26 @@ async function main() {
     await exactButton.click();
     await page.getByText(/Cambio después de propina/u).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
-    await page.getByText(/Cobro registrado|Recibo no disponible/u).first().waitFor({ state: "visible", timeout: 90_000 });
+    await page.getByText(/Cobro registrado|Recibo no disponible/u).first().waitFor({ state: "visible", timeout: 45_000 });
 
     if (pageErrors.length > 0) throw new Error(`pageerror en el navegador: ${pageErrors.join(" | ")}`);
     step("smoke completo: login, orden y cobro en efectivo");
   } catch (error) {
-    const bodyText = await page.evaluate(() => document.body.innerText).catch(() => "");
-    console.error(`[compose-smoke] texto visible:\n${bodyText.slice(0, 3000)}`);
     const screenshot = path.join(artifactsDir, `failure-${Date.now()}.png`);
     await page.screenshot({ fullPage: true, path: screenshot }).catch(() => undefined);
+    await Promise.all(pendingBodyReads).catch(() => undefined);
+
+    const bodyText = await page
+      .locator("body")
+      .innerText()
+      .catch((e) => "<innerText falló: " + e.message + ">");
     console.error(`[compose-smoke] falló; captura en ${screenshot}`);
+    console.error(`[compose-smoke] texto visible:\n${bodyText.slice(0, 4000)}`);
+    console.error(`[compose-smoke] URL actual: ${withoutQuery(page.url())}`);
+    console.error(`[compose-smoke] respuestas >= 400 (${httpErrors.length}):`);
+    for (const entry of httpErrors) console.error(JSON.stringify(entry));
+    console.error(`[compose-smoke] peticiones fallidas (${requestFailures.length}):`);
+    for (const entry of requestFailures) console.error(JSON.stringify(entry));
     throw error;
   } finally {
     await context.close().catch(() => undefined);
