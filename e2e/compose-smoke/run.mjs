@@ -117,6 +117,15 @@ async function main() {
     if (orderId === null || orderId === "") throw new Error("La captura confirmada no expuso orderId");
     step(`orden creada: ${orderId}`);
 
+    // La captura confirmada materializa una orden `draft`: sólo pasa a `open` (y por tanto a ser
+    // cobrable) al enviarla a cocina. Sin este paso GET /payments/checkout responde 409 y la caja
+    // muestra "No se pudo cargar esa cuenta".
+    step("enviar la orden a cocina");
+    const sendKitchen = page.getByRole("button", { name: "Enviar a cocina", exact: true });
+    await sendKitchen.waitFor({ state: "visible", timeout: 60_000 });
+    await sendKitchen.click();
+    await page.getByText(/^Enviada a cocina/u).waitFor({ state: "visible", timeout: 60_000 });
+
     step("cobrar en efectivo");
     await page.goto(`/app/caja?orderId=${encodeURIComponent(orderId)}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Cobrar cuenta", exact: true }).waitFor({ timeout: 60_000 });
