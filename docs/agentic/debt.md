@@ -368,3 +368,13 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - Corregido en f479ec0d: TOCTOU del reclamo del lock (rename atomico, release solo con pid propio).
 - P2 residual (codex lo marco P1, reviewer P2): en la rama de restore tras un rename erroneo hay una ventana con 3 procesos donde un tercero puede ganar el lock; init es interactivo y raro. Arreglo: lock auxiliar .init.lock.claim con wx antes del rename.
 - P3: release es read-then-rm no atomico; el test de carrera usa el mismo pid; claimedPid!==holderPid asume pids no reutilizados; pid reutilizado mantiene el lock (falla cerrado).
+
+## Ola 12-14 (2026-12-03) — Operable local
+
+- **OL-28 autostart (P2):** `autostart.ts` guarda el valor de `standby-timeout-ac` pero no el id del plan de energía (si el usuario cambia de plan se restaura en el equivocado); si `powercfg` aplica y el proceso falla/agota tiempo se borra el estado previo; el redondeo s→min no restaura valores no múltiplos de 60. P3: fallo de rollback descartado.
+- **OL-24 Caddy (P2):** prefijo `/kds/`: el HTML del KDS usa rutas absolutas y `/config.json` cae en el proxy del API; el plan sirve KDS en :8445. Sin ejecución real de Caddy.
+- **OL-25 backup (P3):** `*.dump.invalid` no se rotan; `verifyRestore` en base viva puede dar conteos distintos si hay escrituras entre captura y dump; fallback `copyFile` sin hard links (FAT) no probado; rotación externa sin prefijo propio.
+- **OL-16 (P3):** `client-ip.ts:58` recursión `::ffff:`; `authentication.ts:130` lee `process.env.DEPLOYMENT_MODE` directo; falta caso `"*"` en config.test.ts.
+- **OL-13 (P2/P3):** cualquier 422 → AUTH_USER_ALREADY_EXISTS; sin reintento con findUserByEmail tras carrera; BOM; tope de paginación.
+- **OL-22 (P3):** falso positivo en BEGIN ATOMIC; sin prueba contra PG real; filas sin checksum rechazadas por diseño.
+- **Verificación pendiente:** visual de `/estado` (OL-26); OL-70 y OL-24 sin build/ejecución real.
