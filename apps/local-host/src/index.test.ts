@@ -1,0 +1,434 @@
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+import { parseInstallConfig, type InstallConfig } from "./config.js";
+import {
+  LocalHostError,
+  buildLocalHostPaths,
+  buildServiceSpecs,
+  createLocalHost,
+  createVersionJunction,
+  describeError,
+  main,
+  resolveDataDir,
+  type AutostartController,
+  type BackupController,
+  type LocalHostBinaries,
+  type LocalHostPorts,
+  type LocalHostRuntime,
+  type MigrationController,
+  type StatusController,
+  type SupervisorController,
+  type UpdaterController,
+} from "./index.js";
+import type { BackupResult } from "./backup.js";
+import type { AutostartStatus } from "./autostart.js";
+import type { BackupStatus } from "./status-page/index.js";
+import type { UpdateResult } from "./update.js";
+
+interface Calls {
+  readonly items: string[];
+}
+
+interface Faults {
+  supervisorStart?: boolean;
+  schedulerStart?: boolean;
+}
+
+function installConfig(dataDir: string): InstallConfig {
+  return parseInstallConfig({
+    deploymentMode: "local",
+    ports: { web: 18543, api: 18544, kds: 18545, auth: 18546, postgres: 18547, gateway: 18548 },
+    dataDir,
+    corsOrigins: [],
+  });
+}
+
+function autostartStatus(enabled: boolean): AutostartStatus {
+  return {
+    enabled,
+    shortcutInstalled: enabled,
+    shortcutPath: "C:\\Startup\\superRestaurant-autostart.bat",
+    launcherPath: "C:\\superRestaurant\\Iniciar superRestaurant.bat",
+    power: {
+      currentStandbyTimeoutAcMinutes: 30,
+      sleepPrevented: enabled,
+      previousStandbyTimeoutAcMinutes: 30,
+    },
+  };
+}
+
+const backupResult = (path: string): BackupResult => ({
+  reason: "pre-migrate",
+  filename: "superrestaurant-20261203-030000-pre-migrate.dump",
+  path,
+  sizeBytes: 1024,
+  createdAt: new Date("2026-12-03T03:00:00.000Z"),
+  verification: "custom",
+  rotation: { keptDaily: [], keptWeekly: [], keptProtected: [], deleted: [] },
+  externalCopy: { copied: false, skippedReason: "not_configured" },
+});
+
+const updateResult = (version: string): UpdateResult => ({
+  status: "updated",
+  fromVersion: "1.0.0",
+  toVersion: version,
+  activeVersion: version,
+  migrationsApplied: ["20261203000100"],
+  databaseRestored: false,
+  servicesRunning: true,
+});
+
+interface Harness {
+  readonly ports: LocalHostPorts;
+  readonly calls: Calls;
+  readonly faults: Faults;
+  readonly restored: string[];
+  readonly updated: string[];
+  readonly lastBackup: BackupStatus | null;
+}
+
+function createHarness(dataDir: string, faults: Faults = {}): Harness {
+  const calls: Calls = { items: [] };
+  const restored: string[] = [];
+  const updated: string[] = [];
+  const state: { lastBackup: BackupStatus | null } = { lastBackup: null };
+  const scheduler = {
+    async start(): Promise<void> {
+      calls.items.push("scheduler:start");
+      if (faults.schedulerStart === true) throw new Error("scheduler roto");
+    },
+    stop(): void {
+      calls.items.push("scheduler:stop");
+    },
+  };
+  const backup: BackupController = {
+    scheduler,
+    async run(reason) {
+      calls.items.push(`backup:${reason}`);
+      return backupResult("C:\\backups\\pre.dump");
+    },
+    async backupBeforeMigrate() {
+      calls.items.push("backup:pre-migrate");
+    },
+    async restore(path) {
+      calls.items.push("restore");
+      restored.push(path);
+    },
+    async lastBackup() {
+      return state.lastBackup;
+    },
+  };
+  const migration: MigrationController = {
+    async run() {
+      calls.items.push("migrate");
+      return ["20261203000100"];
+    },
+  };
+  const status: StatusController = {
+    async start() {
+      calls.items.push("status:start");
+    },
+    async stop() {
+      calls.items.push("status:stop");
+    },
+    url: "http://127.0.0.1:8440/estado",
+  };
+  const supervisor: SupervisorController = {
+    async start() {
+      calls.items.push("supervisor:start");
+      if (faults.supervisorStart === true) throw new Error("servicio roto password=hunter2");
+    },
+    async stop() {
+      calls.items.push("supervisor:stop");
+    },
+    async restart() {
+      calls.items.push("supervisor:restart");
+    },
+    getStatus() {
+      return [{ name: "postgres", state: "healthy", pid: 10, restarts: 0 }];
+    },
+    async waitForHealth() {
+      calls.items.push("supervisor:health");
+    },
+  };
+  const updater: UpdaterController = {
+    async run(version) {
+      updated.push(version);
+      calls.items.push(`update:${version}`);
+      return updateResult(version);
+    },
+  };
+  const autostart: AutostartController = {
+    async enable() {
+      calls.items.push("autostart:enable");
+      return autostartStatus(true);
+    },
+    async disable() {
+      calls.items.push("autostart:disable");
+      return autostartStatus(false);
+    },
+    async status() {
+      calls.items.push("autostart:status");
+      return autostartStatus(true);
+    },
+  };
+  return {
+    ports: {
+      paths: buildLocalHostPaths(dataDir),
+      config: installConfig(dataDir),
+      supervisor,
+      backup,
+      migration,
+      status,
+      updater,
+      autostart,
+    },
+    calls,
+    faults,
+    restored,
+    updated,
+    lastBackup: state.lastBackup,
+  };
+}
+
+const binaries: LocalHostBinaries = {
+  node: "C:\\runtime\\node\\node.exe",
+  postgres: "C:\\runtime\\pgsql\\bin\\postgres.exe",
+  pgCtl: "C:\\runtime\\pgsql\\bin\\pg_ctl.exe",
+  pgDump: "C:\\runtime\\pgsql\\bin\\pg_dump.exe",
+  pgRestore: "C:\\runtime\\pgsql\\bin\\pg_restore.exe",
+  psql: "C:\\runtime\\pgsql\\bin\\psql.exe",
+  gotrue: "C:\\runtime\\gotrue\\gotrue.exe",
+  caddy: "C:\\runtime\\caddy\\caddy.exe",
+};
+
+test("start arranca respaldo, estado y servicios en orden y stop los baja al revés", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-start-"));
+  try {
+    const harness = createHarness(dir);
+    const runtime = await createLocalHost({ ports: harness.ports });
+    await runtime.start();
+    assert.deepEqual(harness.calls.items, ["scheduler:start", "status:start", "supervisor:start"]);
+
+    await runtime.stop();
+    assert.deepEqual(harness.calls.items.slice(3), ["supervisor:stop", "status:stop", "scheduler:stop"]);
+    await runtime.stop();
+    assert.equal(harness.calls.items.length, 6);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("start espera a que el respaldo diario quede armado antes de los servicios", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-await-"));
+  try {
+    const harness = createHarness(dir);
+    let armed = false;
+    const scheduler = {
+      async start(): Promise<void> {
+        await new Promise<void>((resolve) => setTimeout(resolve, 10));
+        armed = true;
+      },
+      stop(): void {
+        armed = false;
+      },
+    };
+    harness.ports.backup.scheduler.start = scheduler.start;
+    const runtime = await createLocalHost({ ports: harness.ports });
+    const observer = harness.ports.status;
+    const originalStart = observer.start.bind(observer);
+    observer.start = async () => {
+      assert.equal(armed, true, "el scheduler debe estar armado antes de abrir /estado");
+      await originalStart();
+    };
+    await runtime.start();
+    assert.equal(armed, true);
+    await runtime.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("si un servicio falla, start apaga respaldo y estado y no deja el runtime iniciado", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-fail-"));
+  try {
+    const harness = createHarness(dir, { supervisorStart: true });
+    const runtime = await createLocalHost({ ports: harness.ports });
+    await assert.rejects(runtime.start(), (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.ok(!error.message.includes("hunter2"));
+      return true;
+    });
+    assert.deepEqual(harness.calls.items, [
+      "scheduler:start",
+      "status:start",
+      "supervisor:start",
+      "status:stop",
+      "scheduler:stop",
+    ]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("autostartEnabled activa el arranque automático después de los servicios", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-autostart-"));
+  try {
+    const harness = createHarness(dir);
+    const runtime = await createLocalHost({ ports: harness.ports, autostartEnabled: true });
+    await runtime.start();
+    assert.equal(harness.calls.items.at(-1), "autostart:enable");
+    await runtime.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("update pasa por el controlador y devuelve el resultado del actualizador", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-update-"));
+  try {
+    const harness = createHarness(dir);
+    const runtime = await createLocalHost({ ports: harness.ports });
+    const result = await runtime.update("1.1.0");
+    assert.equal(result.status, "updated");
+    assert.deepEqual(harness.updated, ["1.1.0"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("la junction cambia la versión activa y rechaza una versión no descargada", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol29-junction-"));
+  try {
+    const paths = buildLocalHostPaths(join(root, "data"), { installRoot: root });
+    await mkdir(join(root, "app", "1.0.0"), { recursive: true });
+    await mkdir(join(root, "app", "1.1.0"), { recursive: true });
+    const junction = createVersionJunction(paths);
+    await junction.switchCurrent("1.0.0");
+    assert.equal(await junction.currentVersion(), "1.0.0");
+    await junction.switchCurrent("1.1.0");
+    assert.equal(await junction.currentVersion(), "1.1.0");
+    await assert.rejects(junction.prepareVersion("9.9.9"), LocalHostError);
+    await junction.prepareVersion("1.1.0");
+    await rm(join(root, "app", "current"), { force: true });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI start escribe el pid y stop deja la solicitud de parada", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-cli-"));
+  try {
+    const lines: string[] = [];
+    const errors: string[] = [];
+    const harness = createHarness(dir);
+    const runtime: LocalHostRuntime = {
+      ports: harness.ports,
+      start: async () => undefined,
+      stop: async () => undefined,
+      update: async (version) => updateResult(version),
+    };
+    const startCode = await main(["start", "--data-dir", dir], {
+      stdout: (line) => lines.push(line),
+      stderr: (line) => errors.push(line),
+      createRuntime: async () => runtime,
+      waitForStop: false,
+    });
+    assert.equal(startCode, 0);
+    assert.equal(await readFile(join(dir, "config", "local-host.pid"), "utf8"), `${process.pid}\n`);
+
+    const stopCode = await main(["stop", "--data-dir", dir], {
+      stdout: (line) => lines.push(line),
+      stderr: (line) => errors.push(line),
+      stopWaitTimeoutMs: 20,
+      stopPollIntervalMs: 5,
+    });
+    assert.equal(stopCode, 1);
+    const request = JSON.parse(await readFile(join(dir, "config", ".stop-request"), "utf8")) as {
+      pid: number;
+    };
+    assert.equal(request.pid, process.pid);
+
+    await rm(join(dir, "config", "local-host.pid"), { force: true });
+    const idleCode = await main(["stop", "--data-dir", dir], {
+      stdout: (line) => lines.push(line),
+      stderr: (line) => errors.push(line),
+    });
+    assert.equal(idleCode, 0);
+    assert.ok(lines.some((line) => line.includes("no está corriendo")));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI reporta comando desconocido y ayuda", async () => {
+  const lines: string[] = [];
+  const errors: string[] = [];
+  assert.equal(await main(["nada"], { stdout: (l) => lines.push(l), stderr: (e) => errors.push(e) }), 2);
+  assert.equal(await main(["help"], { stdout: (l) => lines.push(l), stderr: (e) => errors.push(e) }), 0);
+  assert.ok(lines.some((line) => line.includes("Uso: local-host")));
+});
+
+test("resolveDataDir toma la carpeta de datos del entorno y exige una", () => {
+  assert.equal(
+    resolveDataDir({ env: { SR_LOCAL_HOST_DATA_DIR: "C:\\datos" } }),
+    "C:\\datos",
+  );
+  assert.equal(
+    resolveDataDir({ env: { LOCAL_HOST_DATA_DIR: "C:\\datos2" }, dataDir: "C:\\explicito" }),
+    "C:\\explicito",
+  );
+  assert.throws(() => resolveDataDir({ env: {} }), LocalHostError);
+});
+
+test("describeError redacta secretos", () => {
+  const text = describeError(new Error("fallo password=hunter2 Authorization: Bearer abc123"));
+  assert.ok(!text.includes("hunter2"));
+  assert.ok(!text.includes("abc123"));
+  assert.ok(text.includes("password="));
+});
+
+test("buildServiceSpecs arma el orden canónico con sus puertos", () => {
+  const dir = "C:\\superRestaurant\\data";
+  const paths = buildLocalHostPaths(dir, { installRoot: "C:\\superRestaurant" });
+  const specs = buildServiceSpecs({
+    config: installConfig(dir),
+    paths,
+    binaries,
+    secrets: { jwtSecret: "jwt", supabaseAuthAdminPassword: "auth" },
+  });
+  assert.deepEqual(
+    specs.map((spec) => spec.name),
+    ["postgres", "gotrue", "api", "web", "kds", "caddy"],
+  );
+  assert.ok(specs.every((spec) => typeof spec.health === "function"));
+  assert.ok(specs[0]!.args?.includes("18547"));
+  assert.ok(specs[1]!.env?.GOTRUE_API_PORT === "18546");
+  assert.ok(specs[3]!.env?.PORT === "18543");
+});
+
+test("las rutas siguen el layout de instalación", () => {
+  const paths = buildLocalHostPaths("C:\\superRestaurant\\data");
+  assert.equal(paths.installRoot, "C:\\superRestaurant");
+  assert.equal(paths.currentDir, "C:\\superRestaurant\\app\\current");
+  assert.equal(paths.migrationsDir, "C:\\superRestaurant\\app\\current\\sql");
+  assert.equal(paths.pgDataDir, "C:\\superRestaurant\\data\\pgdata");
+  assert.equal(paths.installConfigPath, "C:\\superRestaurant\\data\\config\\install.json");
+});
+
+test("el PID y la solicitud de parada viven en config", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-files-"));
+  try {
+    const paths = buildLocalHostPaths(dir);
+    assert.equal(paths.pidFile, join(dir, "config", "local-host.pid"));
+    await mkdir(paths.configDir, { recursive: true });
+    await writeFile(paths.stopRequestFile, "x");
+    assert.ok((await stat(paths.stopRequestFile)).isFile());
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
