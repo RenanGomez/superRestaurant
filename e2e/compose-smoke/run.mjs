@@ -46,7 +46,9 @@ async function main() {
 
     step("confirmar sucursal si la app la pide");
     await page.goto("/app", { waitUntil: "domcontentloaded" });
-    const mainNav = page.locator('nav[aria-label="Navegación principal"]');
+    // La app monta dos nav con la misma etiqueta (barra lateral sm+ y barra inferior móvil);
+    // sólo una es visible por viewport, así que se filtra por :visible para evitar strict mode.
+    const mainNav = page.locator('nav[aria-label="Navegación principal"]:visible').first();
     const branchHeading = page.getByRole("heading", { name: "Elige tu sucursal", exact: true });
     await page.waitForFunction(
       () => document.querySelector('nav[aria-label="Navegación principal"]') !== null
