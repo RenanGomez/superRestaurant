@@ -384,3 +384,14 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - **OL-63 update (P2):** la comparacion de `current` debe ser sin distinguir mayusculas (`Current`/`CURRENT` colisiona con la junction `app\current` en Windows). P2: si falla el health tras migrar, se restaura el backup pre-update y se pierden las escrituras de esa ventana (documentar en runbook); `restoreBackup`/junction/descarga reales los cablea OL-29 y siguen sin probarse. Fallback: implementer-claude (codex sandbox colgado, gemini ocupado por crm-consent-web).
 - **OL-71 compose (P3):** `.env.example` con placeholders `change-me-*` arrancan sin editar (apply.mjs deberia abortar si un secreto empieza por `change-me`); tags `gotrue:v2.198.0`/`caddy:2.11.9` sin `docker manifest inspect`; sin `up` real (lo cubre OL-73); gotrue sin healthcheck de compose.
 - **OL-60 lock (P3):** MAX_BYTES solo al recibir datos (sin Content-Length); allowlist `github.com` amplia (mitigado por hash fijo); gotrue sha256 null: `--all` falla hasta construir desde fuente con Go.
+
+## Ola 16
+
+### OL-61 (bundle, #231) — P2
+- `--force` borra `out` antes de construir (pierde el bundle previo si falla) y `--out` no está acotado (`--out . --force`). Construir en staging, rechazar `out` que contenga `sources`/`root`, y recién después rotar el viejo.
+- `--fetch-runtime` deja .zip/.tar sin extraer en `runtime/` y no valida `RUNTIME_PARTS`; resolver en OL-64 o fallar explícito.
+- `copyEntry` desreferencia symlinks sin comprobar que salgan de `sources`/`runtimeSrc`.
+- P3: `scanForbidden` salta `node_modules` y recorre `runtime/`; `scanDevModules` es lista fija; `parseArgs` no valida opciones sin valor.
+
+### OL-29 (cableado, #230) — P3
+- `redactSecrets` no se aplica a stdout del CLI; backslash cosmético en rutas de ayuda.
