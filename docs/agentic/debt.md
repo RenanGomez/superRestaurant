@@ -378,3 +378,9 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - **OL-13 (P2/P3):** cualquier 422 → AUTH_USER_ALREADY_EXISTS; sin reintento con findUserByEmail tras carrera; BOM; tope de paginación.
 - **OL-22 (P3):** falso positivo en BEGIN ATOMIC; sin prueba contra PG real; filas sin checksum rechazadas por diseño.
 - **Verificación pendiente:** visual de `/estado` (OL-26); OL-70 y OL-24 sin build/ejecución real.
+
+## Ola 15 (2026-12-03) — OL-63, OL-71, OL-60 (fusionados #228, #226, #227)
+
+- **OL-63 update (P2):** la comparacion de `current` debe ser sin distinguir mayusculas (`Current`/`CURRENT` colisiona con la junction `app\current` en Windows). P2: si falla el health tras migrar, se restaura el backup pre-update y se pierden las escrituras de esa ventana (documentar en runbook); `restoreBackup`/junction/descarga reales los cablea OL-29 y siguen sin probarse. Fallback: implementer-claude (codex sandbox colgado, gemini ocupado por crm-consent-web).
+- **OL-71 compose (P3):** `.env.example` con placeholders `change-me-*` arrancan sin editar (apply.mjs deberia abortar si un secreto empieza por `change-me`); tags `gotrue:v2.198.0`/`caddy:2.11.9` sin `docker manifest inspect`; sin `up` real (lo cubre OL-73); gotrue sin healthcheck de compose.
+- **OL-60 lock (P3):** MAX_BYTES solo al recibir datos (sin Content-Length); allowlist `github.com` amplia (mitigado por hash fijo); gotrue sha256 null: `--all` falla hasta construir desde fuente con Go.
