@@ -20,6 +20,21 @@ function step(name) {
   console.log(`[compose-smoke] ${name}`);
 }
 
+async function waitForEnabled(locator, timeout) {
+  const deadline = Date.now() + timeout;
+  let lastError;
+  while (Date.now() < deadline) {
+    try {
+      if (await locator.isVisible() && await locator.isEnabled()) return;
+    } catch (error) {
+      lastError = error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  const detail = lastError === undefined ? "" : `: ${lastError instanceof Error ? lastError.message : String(lastError)}`;
+  throw new Error(`El control no quedó visible y habilitado en ${timeout} ms${detail}`);
+}
+
 async function main() {
   mkdirSync(artifactsDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
@@ -105,7 +120,11 @@ async function main() {
     step("cobrar en efectivo");
     await page.goto(`/app/caja?orderId=${encodeURIComponent(orderId)}`, { waitUntil: "domcontentloaded" });
     await page.getByRole("heading", { name: "Cobrar cuenta", exact: true }).waitFor({ timeout: 60_000 });
-    await page.getByRole("button", { name: "Exacto", exact: true }).click();
+    // El panel arranca en efectivo, pero se asegura el método antes de pedir el monto exacto.
+    await page.getByRole("button", { name: /^Efectivo/u }).click();
+    const exactButton = page.getByRole("button", { name: "Exacto", exact: true });
+    await waitForEnabled(exactButton, 30_000);
+    await exactButton.click();
     await page.getByText(/Cambio después de propina/u).waitFor({ state: "visible", timeout: 30_000 });
     await page.getByRole("button", { name: "Cobrar", exact: true }).click();
     await page.getByText(/Cobro registrado|Recibo no disponible/u).first().waitFor({ state: "visible", timeout: 90_000 });
@@ -113,6 +132,8 @@ async function main() {
     if (pageErrors.length > 0) throw new Error(`pageerror en el navegador: ${pageErrors.join(" | ")}`);
     step("smoke completo: login, orden y cobro en efectivo");
   } catch (error) {
+    const bodyText = await page.evaluate(() => document.body.innerText).catch(() => "");
+    console.error(`[compose-smoke] texto visible:\n${bodyText.slice(0, 3000)}`);
     const screenshot = path.join(artifactsDir, `failure-${Date.now()}.png`);
     await page.screenshot({ fullPage: true, path: screenshot }).catch(() => undefined);
     console.error(`[compose-smoke] falló; captura en ${screenshot}`);
