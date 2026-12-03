@@ -257,12 +257,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      COMPOSE_ENV_FILE: ${{ runner.temp }}/compose-smoke.env
       COMPOSE_SMOKE_BASE_URL: https://superrestaurant.localhost:8443
       COMPOSE_SMOKE_EMAIL: compose-smoke@invalid.test
       COMPOSE_SMOKE_PASSWORD: compose-smoke-only-password
     steps:
       - uses: actions/checkout@v7
+      - name: Define env file path
+        run: echo "COMPOSE_ENV_FILE=$RUNNER_TEMP/compose-smoke.env" >> "$GITHUB_ENV"
       - uses: pnpm/action-setup@v6
         with:
           version: 11.19.0
@@ -323,3 +324,6 @@ jobs:
           name: compose-smoke-artifacts
           path: e2e/compose-smoke/test-results
           if-no-files-found: ignore
+      - name: Tear down compose
+        if: always()
+        run: docker compose --env-file "$COMPOSE_ENV_FILE" -f infra/docker/compose.yml down -v || true
