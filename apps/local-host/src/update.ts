@@ -9,7 +9,7 @@
  */
 import { redactSecrets } from "./processes.js";
 
-export type UpdateStep = "backup" | "stop" | "prepare" | "switch" | "migrate" | "start" | "health";
+export type UpdateStep = "version" | "backup" | "stop" | "prepare" | "switch" | "migrate" | "start" | "health";
 
 export interface UpdateBackupInfo {
   readonly path: string;
@@ -51,7 +51,8 @@ export interface UpdateResult {
   readonly servicesRunning: boolean;
 }
 
-const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z._-]{0,63}$/u;
+const VERSION_RE = /^[0-9A-Za-z](?:[0-9A-Za-z._-]{0,62}[0-9A-Za-z_-])?$/u;
+const WINDOWS_RESERVED_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/iu;
 
 export class UpdateError extends Error {
   readonly code: "UPDATE_INVALID_VERSION";
@@ -68,17 +69,22 @@ function describe(error: unknown): string {
 }
 
 export async function runUpdate(targetVersion: string, ports: UpdatePorts): Promise<UpdateResult> {
-  if (!VERSION_RE.test(targetVersion) || targetVersion === "current") {
+  if (
+    !VERSION_RE.test(targetVersion) ||
+    targetVersion.includes("..") ||
+    targetVersion === "current" ||
+    WINDOWS_RESERVED_RE.test(targetVersion)
+  ) {
     throw new UpdateError("UPDATE_INVALID_VERSION");
   }
   const log = (message: string): void => ports.logger?.(redactSecrets(message));
 
-  const fromVersion = await ports.currentVersion();
+  let fromVersion = "desconocida";
   let backupPath: string | undefined;
   let switched = false;
   let migrationAttempted = false;
   let migrationsApplied: readonly string[] = [];
-  let step: UpdateStep = "backup";
+  let step: UpdateStep = "version";
 
   const rollback = async (error: string, failedStep: UpdateStep): Promise<UpdateResult> => {
     log(`update: fallo en ${failedStep}; revirtiendo a ${fromVersion}`);
@@ -125,26 +131,16 @@ export async function runUpdate(targetVersion: string, ports: UpdatePorts): Prom
     };
   };
 
-  // 1. Respaldo: si falla no se ha tocado nada.
   try {
-    backupPath = (await ports.backup()).path;
-  } catch (error) {
-    return {
-      status: "aborted",
-      fromVersion,
-      toVersion: targetVersion,
-      activeVersion: fromVersion,
-      migrationsApplied: [],
-      failedStep: "backup",
-      error: describe(error),
-      databaseRestored: false,
-      servicesRunning: true,
-    };
-  }
+    fromVersion = await ports.currentVersion();
 
-  try {
+    // El respaldo va con los servicios parados: asi captura un estado consistente y no pierde
+    // escrituras entre el respaldo y el cambio de version.
     step = "stop";
     await ports.stopServices();
+
+    step = "backup";
+    backupPath = (await ports.backup()).path;
 
     step = "prepare";
     await ports.prepareVersion(targetVersion);
@@ -164,6 +160,30 @@ export async function runUpdate(targetVersion: string, ports: UpdatePorts): Prom
     await ports.waitForHealth();
   } catch (error) {
     const message = describe(error);
+    if (step === "version" || step === "backup") {
+      // No se cambio nada: se reinician los servicios (si se pararon) y se aborta.
+      let servicesRunning = step === "version";
+      let detail = message;
+      if (step === "backup") {
+        try {
+          await ports.startServices();
+          servicesRunning = true;
+        } catch (startError) {
+          detail = `${message}; reinicio: ${describe(startError)}`;
+        }
+      }
+      return {
+        status: "aborted",
+        fromVersion,
+        toVersion: targetVersion,
+        activeVersion: fromVersion,
+        migrationsApplied: [],
+        failedStep: step,
+        error: detail,
+        databaseRestored: false,
+        servicesRunning,
+      };
+    }
     return rollback(message, step);
   }
 
