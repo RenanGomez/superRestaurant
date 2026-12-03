@@ -70,5 +70,11 @@ docs
 supabase
 tools
 data
-infra
+# infra se excluye salvo infra/docker/init, que init.Dockerfile copia.
+# compose.yml, Caddyfile, Dockerfiles y certs se leen/montan fuera del contexto.
+infra/local
+infra/docker/*.Dockerfile
+infra/docker/compose.yml
+infra/docker/Caddyfile
+infra/docker/certs
 *.md

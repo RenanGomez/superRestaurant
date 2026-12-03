@@ -1,0 +1,83 @@
+{
+	auto_https off
+	admin off
+}
+
+# Solo healthcheck interno del contenedor. El tráfico de usuario va por HTTPS.
+http://:8080 {
+	handle /healthz {
+		respond "ok" 200
+	}
+	handle {
+		respond "superRestaurant: use HTTPS" 404
+	}
+}
+
+https://:8443 {
+	tls /certs/gateway.crt /certs/gateway.key
+
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+	}
+
+	# GoTrue sirve sus rutas en la raíz (/health, /token, /user, ...); el
+	# prefijo /auth/v1 se quita. Las rutas administrativas nunca se exponen.
+	@gotrueAdmin path /auth/v1/admin /auth/v1/admin/* /auth/v1/invite /auth/v1/invite/* /auth/v1/generate_link /auth/v1/generate_link/*
+	handle @gotrueAdmin {
+		respond 403
+	}
+
+	handle /auth/v1/* {
+		uri strip_prefix /auth/v1
+		reverse_proxy gotrue:9999
+	}
+
+	# La API sirve /api/v1/*, /health y /ready en su raíz: no se quita /api.
+	handle /api {
+		redir * /api/ 308
+	}
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle /health {
+		reverse_proxy api:3000
+	}
+	handle /ready {
+		reverse_proxy api:3000
+	}
+
+	# KDS: /kds/ -> kds (estático Vite). Su configuración runtime se sirve
+	# desde el volumen generado por init.
+	handle /kds {
+		redir * /kds/ 308
+	}
+	handle /kds/config.json {
+		uri strip_prefix /kds
+		root * /srv/kds-config
+		file_server
+	}
+	handle /kds/* {
+		uri strip_prefix /kds
+		reverse_proxy kds:8080
+	}
+	# apps/kds hace fetch('/config.json'); se atiende en la raíz del gateway.
+	handle /config.json {
+		root * /srv/kds-config
+		file_server
+	}
+
+	# Archivos públicos de almacenamiento (solo lectura, sin listado de
+	# directorio). Storage no forma parte de este compose: la ruta existe para
+	# paridad con el gateway local y devuelve 404 si el volumen está vacío.
+	handle /storage/v1/object/public/* {
+		uri strip_prefix /storage/v1/object/public
+		root * /srv/storage
+		file_server
+	}
+
+	handle {
+		reverse_proxy web:3000
+	}
+}
