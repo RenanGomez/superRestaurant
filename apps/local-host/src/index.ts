@@ -789,6 +789,7 @@ export async function createLocalHost(options: LocalHostOptions = {}): Promise<L
           await ports.autostart.enable();
         }
       } catch (error) {
+        await ports.supervisor.stop().catch(() => undefined);
         await ports.status.stop().catch(() => undefined);
         ports.backup.scheduler.stop();
         started = false;
@@ -805,8 +806,8 @@ export async function createLocalHost(options: LocalHostOptions = {}): Promise<L
       stopped = true;
       try {
         await ports.supervisor.stop();
-        await ports.status.stop();
       } finally {
+        await ports.status.stop().catch(() => undefined);
         ports.backup.scheduler.stop();
         started = false;
       }

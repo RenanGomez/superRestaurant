@@ -267,6 +267,7 @@ test("si un servicio falla, start apaga respaldo y estado y no deja el runtime i
       "scheduler:start",
       "status:start",
       "supervisor:start",
+      "supervisor:stop",
       "status:stop",
       "scheduler:stop",
     ]);
@@ -283,6 +284,53 @@ test("autostartEnabled activa el arranque automático después de los servicios"
     await runtime.start();
     assert.equal(harness.calls.items.at(-1), "autostart:enable");
     await runtime.stop();
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("si autostart falla tras arrancar el supervisor, start baja supervisor y estado", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-autostart-fail-"));
+  try {
+    const harness = createHarness(dir);
+    const ports: LocalHostPorts = {
+      ...harness.ports,
+      autostart: {
+        ...harness.ports.autostart,
+        async enable() {
+          throw new Error("autostart roto");
+        },
+      },
+    };
+    const runtime = await createLocalHost({ ports, autostartEnabled: true });
+    await assert.rejects(runtime.start());
+    assert.ok(harness.calls.items.includes("supervisor:stop"));
+    assert.ok(harness.calls.items.includes("status:stop"));
+    assert.ok(harness.calls.items.includes("scheduler:stop"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("si supervisor.stop lanza, stop igualmente baja estado y respaldo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-stop-fail-"));
+  try {
+    const harness = createHarness(dir);
+    const ports: LocalHostPorts = {
+      ...harness.ports,
+      supervisor: {
+        ...harness.ports.supervisor,
+        async stop() {
+          harness.calls.items.push("supervisor:stop");
+          throw new Error("supervisor roto");
+        },
+      },
+    };
+    const runtime = await createLocalHost({ ports });
+    await runtime.start();
+    await assert.rejects(runtime.stop());
+    assert.ok(harness.calls.items.includes("status:stop"));
+    assert.ok(harness.calls.items.includes("scheduler:stop"));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
