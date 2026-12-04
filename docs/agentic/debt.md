@@ -406,3 +406,10 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ### OL-63 (#233) — P3
 - La actualización no limpia directorios de versión antiguos.
+
+## OL-30b (#237) · revisión Sonnet, 0 P1
+- P2: compensación Auth traga el fallo de `deleteUser` (`local-setup.controller.ts`): usuario huérfano y reintento con 409 permanente. Pendiente: log `LOCAL_SETUP_COMPENSATION_FAILED` (solo ownerId), reutilizar dueño huérfano, pruebas.
+- P2: `app.module.ts` mapea todo 422 de GoTrue a «dueño ya existe»; debe distinguir `email_exists` de contraseña débil/email inválido.
+- P3: endpoint `@Public` solo protegido por loopback + rate limit; no valida `Host`/`Origin` (DNS rebinding). Considerar token de setup.
+- P3: tras puerto publicado en Docker `remoteAddress` no es loopback (403 posible en OL-73/OL-33): verificar.
+- P3: mutex/latch por proceso; prueba SQL no aserta `membership.status` activo; `must_change_password` sin lector.
