@@ -111,7 +111,13 @@ import {
   TableOrderContextService,
 } from "./table-order-context.js";
 import { SystemOnboardingController } from "./system-onboarding.controller.js";
-import { SYSTEM_ONBOARDING_AUTH, SystemOnboardingService, createSystemOnboardingAuth, type SystemOnboardingAuthPort } from "./system-onboarding.js";
+import { SYSTEM_ONBOARDING_AUTH, SystemOnboardingService, createSystemOnboardingAuth } from "./system-onboarding.js";
+import {
+  LOCAL_SETUP_RESTAURANT_PROBE,
+  LocalSetupController,
+  PostgresLocalSetupRestaurantProbe,
+  type LocalSetupAuthPort,
+} from "./local-setup.controller.js";
 import { OperationalWorkTrayController } from "./operational-work-tray.controller.js";
 import {
   OPERATIONAL_WORK_TRAY_PORT,
@@ -163,7 +169,7 @@ function isLocalDeployment(environment: NodeJS.ProcessEnv): boolean {
   return environment.DEPLOYMENT_MODE === "local";
 }
 
-function createLocalOnboardingAuth(environment: NodeJS.ProcessEnv): SystemOnboardingAuthPort {
+function createLocalOnboardingAuth(environment: NodeJS.ProcessEnv): LocalSetupAuthPort {
   const url = environment.LOCAL_AUTH_URL?.trim() || "http://127.0.0.1:9999";
   const adminToken = environment.LOCAL_AUTH_ADMIN_TOKEN?.trim() ?? "";
   let adapter: LocalOnboardingAuth | undefined;
@@ -175,7 +181,44 @@ function createLocalOnboardingAuth(environment: NodeJS.ProcessEnv): SystemOnboar
     findUserByEmail: (email: string) => load().findUserByEmail(email),
     inviteUser: (email: string) => load().inviteUser(email),
     deleteUser: (id: string) => load().deleteUser(id),
+    createUserWithPassword: (email: string, password: string) => {
+      load();
+      return createLocalUserWithPassword(new URL(url).origin, adminToken, email, password);
+    },
   });
+}
+
+async function createLocalUserWithPassword(
+  baseUrl: string,
+  adminToken: string,
+  email: string,
+  password: string,
+): Promise<Readonly<{ id: string }>> {
+  if (password.trim().length < 12 || password.includes("\u0000")) throw new Error("AUTH_PASSWORD_REQUIRED");
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/admin/users`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${adminToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { must_change_password: true } }),
+    });
+  } catch {
+    throw new Error("AUTH_REQUEST_FAILED");
+  }
+  if (!response.ok) {
+    if (response.status === 409 || response.status === 422) throw new Error("AUTH_USER_ALREADY_EXISTS");
+    throw new Error("AUTH_CREATE_FAILED");
+  }
+  let data: unknown;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("AUTH_CREATE_FAILED");
+  }
+  if (typeof data !== "object" || data === null || !("id" in data) || typeof data.id !== "string" || data.id.length === 0) {
+    throw new Error("AUTH_CREATE_FAILED");
+  }
+  return Object.freeze({ id: data.id });
 }
 
 function localCatalogImageStorageConfig(environment: NodeJS.ProcessEnv): CatalogImageStorageConfigSource {
@@ -227,6 +270,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     BranchOrderWorkTrayController,
     ReportsController,
     SystemOnboardingController,
+    LocalSetupController,
     DeliveryZonesController,
     TableBoardController,
     OrderWaiterController,
@@ -397,6 +441,8 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
         : createSystemOnboardingAuth(process.env),
     },
     SystemOnboardingService,
+    PostgresLocalSetupRestaurantProbe,
+    { provide: LOCAL_SETUP_RESTAURANT_PROBE, useExisting: PostgresLocalSetupRestaurantProbe },
     {
       provide: APP_GUARD,
       useClass: SupabaseAuthGuard,
