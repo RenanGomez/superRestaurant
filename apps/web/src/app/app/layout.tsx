@@ -7,6 +7,7 @@ import { OfflineRuntimeMount } from "../../components/offline-runtime-mount";
 import { SyncStatusBar } from "../../components/sync-status-bar";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../lib/memberships";
 import { getRequestMemberships, getRequestSession, getRequestSystemAdminAccess, getRequestUser } from "../../lib/request-context";
+import { canViewStaff } from "../../lib/staff";
 
 import { AppNav } from "./app-nav";
 import { GlobalShortcuts } from "./global-shortcuts";
@@ -49,13 +50,14 @@ export default async function AppLayout({ children }: { readonly children: React
   const scope = parseBranchPreference((await cookies()).get(BRANCH_PREFERENCE_COOKIE)?.value);
   const membership = memberships === undefined || scope === undefined ? undefined : findMembership(memberships.memberships, scope);
   const canReadReports = membership?.roles.some((role) => REPORT_ROLES.has(role)) ?? false;
+  const canAccessStaff = membership !== undefined && canViewStaff(membership.roles);
   const canSwitchBranch = (memberships?.memberships.length ?? 0) > 1;
 
   return (
     <div className="flex min-h-screen bg-bg">
       <GlobalShortcuts />
       <OfflineRuntimeMount scope={membership?.scope} actorId={user.id} />
-      <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
+      <AppNav canAccessStaff={canAccessStaff} canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
 
       <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
         <header className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-8">
