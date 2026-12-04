@@ -25,6 +25,8 @@ type DialogState =
   | Readonly<{ readonly kind: "deactivate"; readonly member: BranchMemberV1; readonly title: string }>
   | Readonly<{ readonly kind: "reset"; readonly member: BranchMemberV1; readonly title: string }>;
 
+type Feedback = Readonly<{ readonly text: string; readonly tone: "error" | "info" | "success" }>;
+
 const panelClass = "min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5";
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 const labelClass = "flex flex-col gap-1 text-sm font-medium";
@@ -45,7 +47,7 @@ export function StaffPanel({ actions, branchName, canManage, initialError, initi
   const [role, setRole] = useState<MembershipRoleCode>("waiter");
   const [initialPassword, setInitialPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<Readonly<{ tone: "error" | "info" | "success"; text: string }>();
+  const [feedback, setFeedback] = useState<Feedback>();
   const [dialog, setDialog] = useState<DialogState>();
   const [dialogPassword, setDialogPassword] = useState("");
   const [dialogReason, setDialogReason] = useState("");

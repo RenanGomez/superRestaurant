@@ -163,6 +163,9 @@ export async function createStaffMember(
   _baseUrl: string,
   _command: CreateStaffMemberCommandV1,
 ): Promise<never> {
+  void _token;
+  void _baseUrl;
+  void _command;
   throw new StaffFeatureUnavailableError();
 }
 
@@ -172,6 +175,9 @@ export async function setStaffMemberActive(
   _baseUrl: string,
   _command: SetStaffMemberActiveCommandV1,
 ): Promise<never> {
+  void _token;
+  void _baseUrl;
+  void _command;
   throw new StaffFeatureUnavailableError();
 }
 
@@ -181,6 +187,9 @@ export async function resetStaffPassword(
   _baseUrl: string,
   _command: ResetStaffPasswordCommandV1,
 ): Promise<never> {
+  void _token;
+  void _baseUrl;
+  void _command;
   throw new StaffFeatureUnavailableError();
 }
 
