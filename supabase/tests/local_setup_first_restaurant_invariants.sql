@@ -18,7 +18,7 @@ begin
     foreach role_name in array array['anon','authenticated','service_role'] loop
       if has_function_privilege(role_name, fn, 'EXECUTE') then raise exception 'LOCAL_SETUP_ROLE_EXECUTE: %', role_name; end if;
     end loop;
-    if not (select prosecdef and coalesce(proconfig::text,'') like '%search_path=""%' from pg_proc where oid = fn) then
+    if not (select prosecdef and coalesce(pg_catalog.array_to_string(proconfig,','),'') in ('search_path=','search_path=""') from pg_proc where oid = fn) then
       raise exception 'LOCAL_SETUP_NOT_SECURITY_DEFINER_EMPTY_SEARCH_PATH';
     end if;
   end loop;

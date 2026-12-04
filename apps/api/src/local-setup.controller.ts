@@ -168,7 +168,9 @@ export class LocalSetupController {
     try {
       owner = await this.auth.createUserWithPassword(input.ownerEmail, input.ownerPassword);
     } catch (error: unknown) {
-      if (error instanceof Error && error.message === "AUTH_USER_ALREADY_EXISTS") throw alreadyDone();
+      if (error instanceof Error && error.message === "AUTH_USER_ALREADY_EXISTS") {
+        throw new ConflictException({ code: "LOCAL_SETUP_OWNER_EXISTS" });
+      }
       throw unavailable();
     }
     if (!UUID_PATTERN.test(owner.id)) {
@@ -191,10 +193,8 @@ export class LocalSetupController {
     } catch (error: unknown) {
       await this.auth.deleteUser(owner.id).catch(() => undefined);
       if (error instanceof SystemOnboardingError) {
-        if (error.code === "duplicate" || error.code === "idempotency") {
-          this.completed = true;
-          throw alreadyDone();
-        }
+        // `completed` is only latched when the probe confirms restaurants; SQL refusal is just a 409.
+        if (error.code === "duplicate" || error.code === "idempotency") throw alreadyDone();
         if (error.code === "request") throw requestRejected();
       }
       throw unavailable();
@@ -225,6 +225,8 @@ function assertLocalRequest(request: unknown): string {
   const remoteAddress = typeof socket === "object" && socket !== null
     ? (socket as { readonly remoteAddress?: unknown }).remoteAddress
     : undefined;
+  // NOTE: under docker compose a published port can reach the API with the bridge gateway IP instead of
+  // loopback, which this strict check would reject. OL-73/OL-33 must verify the compose path; do not relax this rule.
   if (!isLoopback(remoteAddress)) throw localSetupForbidden();
   if (headers !== undefined) {
     if (typeof headers !== "object" || headers === null) throw localSetupForbidden();

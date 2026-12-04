@@ -379,3 +379,14 @@ test("provisioner calls provision_local_first_restaurant with the owner as actor
   assert.ok(malformedError instanceof SystemOnboardingError);
   assert.equal(malformedError.code, "unavailable");
 });
+
+test("orphan Auth email returns LOCAL_SETUP_OWNER_EXISTS without latching completion", async () => {
+  const auth = fakeAuth({ createError: new Error("AUTH_USER_ALREADY_EXISTS") });
+  const onboarding = fakeOnboarding();
+  const controller = makeController(auth.auth, onboarding.onboarding, fakeProbe(false).probe);
+  await withMode("local", async () => {
+    await expectHttpError(controller.bootstrap(request(), body()), 409, "LOCAL_SETUP_OWNER_EXISTS");
+    await expectHttpError(controller.bootstrap(request(), body()), 409, "LOCAL_SETUP_OWNER_EXISTS");
+  });
+  assert.equal(onboarding.calls.length, 0);
+});
