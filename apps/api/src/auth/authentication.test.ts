@@ -5,6 +5,7 @@ import test from "node:test";
 import { APP_GUARD, Reflector } from "@nestjs/core";
 import { Test } from "@nestjs/testing";
 
+import { BranchAccessController } from "../access.controller.js";
 import type { ApiConfig, RateLimitPolicy } from "../config.js";
 import { OperationalShiftsController } from "../operational-shifts.controller.js";
 import {
@@ -25,6 +26,7 @@ import {
   SupabaseAuthPrincipalVerifier,
   tokenFingerprint,
 } from "./authentication.js";
+import { MembershipAuthorizationService } from "./membership-authorization.js";
 
 const config: ApiConfig = Object.freeze({
   port: 3000,
@@ -471,6 +473,40 @@ test("HTTP integration: the 61st collect attempt returns a generic 429 before th
     assert.deepEqual(body, { code: "RATE_LIMITED" });
     assert.equal(JSON.stringify(body).includes("a-long-enough-token"), false);
     assert.equal(served, 60);
+  } finally {
+    await app.close();
+  }
+});
+
+test("HTTP integration: repeated branch selection from one actor stays under the render budget", async () => {
+  const restaurantId = "11111111-1111-4111-8111-111111111111";
+  const branchId = "22222222-2222-4222-8222-222222222222";
+  const moduleRef = await Test.createTestingModule({
+    controllers: [BranchAccessController],
+    providers: [
+      { provide: AUTH_PRINCIPAL_VERIFIER, useValue: { verifyAccessToken: async () => ({ actorId: "8cc7eb84-af2a-4e84-95de-967c39af86ab" }) } },
+      { provide: APP_GUARD, useClass: SupabaseAuthGuard },
+      {
+        provide: MembershipAuthorizationService,
+        useValue: {
+          authorizeBranch: async () => ({ roles: ["manager"], scope: { branchId, restaurantId } }),
+        },
+      },
+    ],
+  }).compile();
+  const app = moduleRef.createNestApplication({ logger: false });
+  await app.listen(0, "127.0.0.1");
+  try {
+    const address = app.getHttpServer().address() as { port: number };
+    const url = `http://127.0.0.1:${address.port}/access/branch`;
+    const headers = { authorization: "Bearer a-long-enough-token-value", "content-type": "application/json" };
+    const statuses: number[] = [];
+    for (let i = 0; i < 100; i += 1) {
+      const response = await fetch(url, { body: JSON.stringify({ branchId, restaurantId }), headers, method: "POST" });
+      statuses.push(response.status);
+      assert.notEqual(response.status, 429);
+    }
+    assert.deepEqual(statuses, Array.from({ length: 100 }, () => 200));
   } finally {
     await app.close();
   }

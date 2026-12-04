@@ -114,6 +114,7 @@ con `${VAR:?}`; no hay valores reales en el repositorio.
 | `APP_API_PASSWORD` | Rol `app_api` que usa `apps/api` (login habilitado tras migrar). |
 | `SUPABASE_AUTH_ADMIN_PASSWORD` | Rol `supabase_auth_admin` de GoTrue. |
 | `GOTRUE_JWT_SECRET` | Firma JWT de GoTrue (≥ 32 caracteres). |
+| `SYNC_CURSOR_SECRET` | Firma de cursores de sincronización que exige `apps/api` al arrancar (≥ 32 caracteres); genera con `openssl rand -hex 32`. |
 | `SUPABASE_PUBLISHABLE_KEY` | Clave pública exigida por `apps/api`; formato `sb_publishable_*`. En selfhost GoTrue no la valida. |
 | `SUPABASE_SECRET_KEY` | Opcional; sin ella la subida de imágenes responde `unconfigured`. |
 | `RECEIPT_COOKIE_SECRET` | Opcional; sin ella no se muestra el recibo. |

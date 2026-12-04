@@ -66,15 +66,25 @@ COPY apps/web ./apps/web
 
 RUN pnpm --filter @super-restaurant/web... build
 
-# Prepara /prod/web con node_modules de producción, public, next.config.ts y .next (sin caché)
+# Prepara /prod/web con node_modules de producción, public, next.config.ts y .next (sin caché).
+# `deploy --legacy` deja los paquetes workspace como symlinks a /workspace/packages/*,
+# ruta que no existe en el runner; se sustituyen por copias reales de package.json + dist.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-  pnpm --filter @super-restaurant/web deploy --prod --legacy /prod/web \
-  && rm -rf /prod/web/src /prod/web/e2e /prod/web/test /prod/web/playwright \
+  set -eu; \
+  pnpm --filter @super-restaurant/web deploy --prod --legacy /prod/web; \
+  rm -rf /prod/web/src /prod/web/e2e /prod/web/test /prod/web/playwright \
     /prod/web/*.config.* /prod/web/tsconfig*.json /prod/web/next-env.d.ts \
-    /prod/web/.next /prod/web/.env* \
-  && cp /workspace/apps/web/next.config.ts /prod/web/next.config.ts \
-  && cp -r /workspace/apps/web/.next /prod/web/.next \
-  && rm -rf /prod/web/.next/cache
+    /prod/web/.next /prod/web/.env*; \
+  cp /workspace/apps/web/next.config.ts /prod/web/next.config.ts; \
+  cp -r /workspace/apps/web/.next /prod/web/.next; \
+  rm -rf /prod/web/.next/cache; \
+  for pkg in shared-types sync-engine; do \
+    dest="/prod/web/node_modules/@super-restaurant/$pkg"; \
+    rm -rf "$dest"; \
+    mkdir -p "$dest"; \
+    cp "/workspace/packages/$pkg/package.json" "$dest/package.json"; \
+    cp -r "/workspace/packages/$pkg/dist" "$dest/dist"; \
+  done
 
 # ------------------------------------------------------------------------------
 # Etapa 3: runtime mínimo no root

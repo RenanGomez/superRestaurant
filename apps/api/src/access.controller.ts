@@ -10,7 +10,8 @@ export class BranchAccessController {
     @Inject(MembershipAuthorizationService) private readonly authorization: MembershipAuthorizationService,
   ) {}
 
-  @RateLimited({ limit: 60, windowMs: 60_000 }) @Post()
+  // Se invoca una vez por render de servidor, incluidos los prefetch del menú; no es un intento de login.
+  @RateLimited({ limit: 1200, windowMs: 60_000 }) @Post()
   @HttpCode(200)
   @Header("Cache-Control", "private, no-store")
   public async selectBranch(@Req() request: unknown, @Body() body: unknown): Promise<BranchAuthorizationV1> {

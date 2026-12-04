@@ -66,11 +66,21 @@ COPY apps/api ./apps/api
 
 RUN pnpm --filter @super-restaurant/api... build
 
-# Genera un paquete autónomo solo con dependencias de producción y el dist compilado
+# Genera un paquete autónomo solo con dependencias de producción y el dist compilado.
+# `deploy --legacy` deja los paquetes workspace como symlinks a /workspace/packages/*,
+# ruta que no existe en el runner; se sustituyen por copias reales de package.json + dist.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-  pnpm --filter @super-restaurant/api deploy --prod --legacy /prod/api \
-  && rm -rf /prod/api/src /prod/api/tmp /prod/api/dist /prod/api/tsconfig*.json /prod/api/.env* \
-  && cp -r /workspace/apps/api/dist /prod/api/dist
+  set -eu; \
+  pnpm --filter @super-restaurant/api deploy --prod --legacy /prod/api; \
+  rm -rf /prod/api/src /prod/api/tmp /prod/api/dist /prod/api/tsconfig*.json /prod/api/.env*; \
+  cp -r /workspace/apps/api/dist /prod/api/dist; \
+  for pkg in shared-types domain; do \
+    dest="/prod/api/node_modules/@super-restaurant/$pkg"; \
+    rm -rf "$dest"; \
+    mkdir -p "$dest"; \
+    cp "/workspace/packages/$pkg/package.json" "$dest/package.json"; \
+    cp -r "/workspace/packages/$pkg/dist" "$dest/dist"; \
+  done
 
 # ------------------------------------------------------------------------------
 # Etapa 3: runtime mínimo no root (sin pnpm, sin devDependencies, sin fuentes TS)

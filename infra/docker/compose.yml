@@ -162,6 +162,8 @@ services:
       CORS_ORIGINS: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}"
       SYSTEM_ONBOARDING_INVITE_REDIRECT_URL: "https://${SR_HOST:-superrestaurant.localhost}:${SR_HTTPS_PORT:-8443}/login"
       NODE_EXTRA_CA_CERTS: /certs/root.crt
+      # Firma de cursores de sync: apps/api exige >= 32 caracteres al arrancar.
+      SYNC_CURSOR_SECRET: ${SYNC_CURSOR_SECRET:?define SYNC_CURSOR_SECRET (>=32 caracteres)}
       # Opcionales: sin SUPABASE_SECRET_KEY la subida de imágenes responde
       # "unconfigured"; sin METRICS_TOKEN /metrics responde 404.
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY:-}
