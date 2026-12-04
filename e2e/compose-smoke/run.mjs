@@ -30,6 +30,44 @@ function withoutQuery(rawUrl) {
   }
 }
 
+async function gotoStable(page, url) {
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      await page.goto(url, { waitUntil: "domcontentloaded" });
+      return;
+    } catch (error) {
+      lastError = error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.includes("ERR_ABORTED") || attempt === 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  throw lastError;
+}
+
+async function ensureBranch(page) {
+  const branchHeading = page.getByRole("heading", { name: "Elige tu sucursal", exact: true });
+  const stateHandle = await page.waitForFunction(
+    () => {
+      const text = document.body.innerText;
+      if (text.includes("Elige tu sucursal")) return "prompt";
+      if (!text.includes("Sin sucursal") && text.includes("Sucursal activa")) return "active";
+      return false;
+    },
+    undefined,
+    { timeout: 90_000 },
+  );
+  const state = await stateHandle.jsonValue();
+  if (state !== "prompt") return;
+
+  await Promise.all([
+    branchHeading.waitFor({ state: "hidden", timeout: 90_000 }),
+    page.waitForFunction(() => !document.body.innerText.includes("Sin sucursal"), undefined, { timeout: 90_000 }),
+    page.getByRole("button", { name: "Confirmar sucursal", exact: true }).click(),
+  ]);
+}
+
 async function waitForEnabled(locator, timeout) {
   const deadline = Date.now() + timeout;
   let lastError;
@@ -112,27 +150,16 @@ async function main() {
     ]);
 
     step("confirmar sucursal si la app la pide");
-    await page.goto("/app", { waitUntil: "domcontentloaded" });
+    await gotoStable(page, "/app");
     // La app monta dos nav con la misma etiqueta (barra lateral sm+ y barra inferior móvil);
     // sólo una es visible por viewport, así que se filtra por :visible para evitar strict mode.
     const mainNav = page.locator('nav[aria-label="Navegación principal"]:visible').first();
-    const branchHeading = page.getByRole("heading", { name: "Elige tu sucursal", exact: true });
-    await page.waitForFunction(
-      () => document.querySelector('nav[aria-label="Navegación principal"]') !== null
-        || document.body.innerText.includes("Elige tu sucursal"),
-      undefined,
-      { timeout: 90_000 },
-    );
-    if (await branchHeading.isVisible().catch(() => false)) {
-      await Promise.all([
-        branchHeading.waitFor({ state: "hidden", timeout: 90_000 }),
-        page.getByRole("button", { name: "Confirmar sucursal", exact: true }).click(),
-      ]);
-    }
+    await ensureBranch(page);
     await mainNav.waitFor({ state: "visible", timeout: 60_000 });
 
     step("abrir caja");
-    await page.goto("/app/caja", { waitUntil: "domcontentloaded" });
+    await gotoStable(page, "/app/caja");
+    await ensureBranch(page);
     const openRegister = page.getByRole("button", { name: "Abrir caja", exact: true });
     if (await openRegister.isVisible().catch(() => false)) {
       await Promise.all([
@@ -142,7 +169,8 @@ async function main() {
     }
 
     step("crear orden de mostrador");
-    await page.goto("/app/capture", { waitUntil: "domcontentloaded" });
+    await gotoStable(page, "/app/capture");
+    await ensureBranch(page);
     await page.getByRole("heading", { name: "Nueva captura", exact: true }).waitFor({ timeout: 60_000 });
     await page.getByLabel("Cumplimiento", { exact: true }).selectOption("counter");
     await page.getByRole("button", { name: "Nueva captura", exact: true }).click();
