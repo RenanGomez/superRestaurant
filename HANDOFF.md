@@ -3354,3 +3354,7 @@ Inspección inicial: CodeGraph actualizado, resolvedor legado de una variante y 
 - P3: `asSlice` valida que `restaurantId`/`branchId` del contenido coincidan con el scope autenticado de la entrada; se exige ciphertext de al menos 16 bytes (tag GCM). Prueba de ciphertext corto.
 - Verificacion real con Node 24.19.0: mobile `lint`/`typecheck`/`test` PASS; puertas globales `pnpm lint` 10/10, `pnpm typecheck` 14/14, `pnpm test` 14/14, EXIT=0; `git diff --check` OK. Un solo commit adicional; sin push (instruccion vigente).
 - Delta (tercera revision, APROBAR): `releaseLocalData` ya no cierra ni limpia `runtimeRef`/`closedRef` si `prepareSignOut` falla; el memo se descarta y el reintento repite la purga sobre el mismo runtime abierto. Pruebas nuevas: `keyFor` recupera tras rechazo transitorio de `rawKey`; `asSlice` rechaza contenido con `restaurantId`/`branchId` ajeno en scope, outbox y replica; rotacion con fallo inyectado (clave N+1 irresoluble) conserva los sobres previos legibles. Gates globales lint 10/10, typecheck 14/14, test 14/14, EXIT=0; `git diff --check` OK.
+
+## Operable local · 2026-12-03 · gemini sin cuota
+- Gemini (agy) sin cuota semanal: por decisión de Emmanuel no se lanza nada a gemini hasta que avise que volvió. Su trabajo (UI, lectura, revisión) se reparte entre codex y dsh.
+- OL-30b (#237, nivel A): revisión cruzada reasignada a Codex (OL-30c) + `reviewer` Sonnet como segunda familia (§19.1). Gemini no estuvo disponible (OL-30r anulada).
