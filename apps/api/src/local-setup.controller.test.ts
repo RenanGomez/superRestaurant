@@ -8,10 +8,14 @@ import type { SystemOnboardingResultV1 } from "@super-restaurant/shared-types";
 import { PUBLIC_ROUTE, RATE_LIMIT } from "./auth/authentication.js";
 import {
   LocalSetupController,
+  PostgresLocalSetupProvisioner,
+  PostgresLocalSetupRestaurantProbe,
   type LocalSetupAuthPort,
+  type LocalSetupProvisionerPort,
   type LocalSetupRestaurantProbePort,
 } from "./local-setup.controller.js";
-import { SystemOnboardingError, type SystemOnboardingService } from "./system-onboarding.js";
+import type { DatabaseClientPort } from "./database.js";
+import { SystemOnboardingError } from "./system-onboarding.js";
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const restaurantId = "22222222-2222-4222-8222-222222222222";
@@ -57,14 +61,14 @@ function fakeAuth(options: { readonly delayMs?: number; readonly createError?: E
 
 function fakeOnboarding(
   handler: (actorId: string, input: unknown) => Promise<SystemOnboardingResultV1> = async () => successResult,
-): { readonly onboarding: SystemOnboardingService; readonly calls: readonly { actorId: string; input: unknown }[] } {
+): { readonly onboarding: LocalSetupProvisionerPort; readonly calls: readonly { actorId: string; input: unknown }[] } {
   const calls: { actorId: string; input: unknown }[] = [];
-  const onboarding = {
+  const onboarding: LocalSetupProvisionerPort = {
     provision: async (principal: { readonly actorId: string }, input: unknown) => {
       calls.push({ actorId: principal.actorId, input });
       return handler(principal.actorId, input);
     },
-  } as unknown as SystemOnboardingService;
+  };
   return { onboarding, calls };
 }
 
@@ -85,7 +89,7 @@ function fakeProbe(hasAny = false, fail = false): {
 
 function makeController(
   auth: LocalSetupAuthPort = fakeAuth().auth,
-  onboarding: SystemOnboardingService = fakeOnboarding().onboarding,
+  onboarding: LocalSetupProvisionerPort = fakeOnboarding().onboarding,
   probe: LocalSetupRestaurantProbePort = fakeProbe().probe,
 ): LocalSetupController {
   return new LocalSetupController(onboarding, auth, probe);
@@ -316,4 +320,62 @@ test("rate limits the sixth loopback request within a minute", async () => {
     }
     await expectHttpError(controller.bootstrap(request(), body()), 429, "RATE_LIMITED");
   });
+});
+
+function fakeDatabase(handler: (sql: string, parameters: readonly unknown[]) => Promise<readonly unknown[]>): {
+  readonly database: DatabaseClientPort;
+  readonly calls: { sql: string; parameters: readonly unknown[] }[];
+} {
+  const calls: { sql: string; parameters: readonly unknown[] }[] = [];
+  const database: DatabaseClientPort = {
+    query: async (sql, parameters) => {
+      calls.push({ sql, parameters });
+      return { rows: await handler(sql, parameters) };
+    },
+  };
+  return { database, calls };
+}
+
+test("probe asks the narrow SQL function instead of reading app.restaurants", async () => {
+  const fake = fakeDatabase(async () => [{ has_any: true }]);
+  assert.equal(await new PostgresLocalSetupRestaurantProbe(fake.database).hasAnyRestaurant(), true);
+  assert.match(fake.calls[0]?.sql ?? "", /app_private\.local_setup_has_restaurant\(\)/u);
+  assert.doesNotMatch(fake.calls[0]?.sql ?? "", /app\.restaurants/u);
+  const empty = fakeDatabase(async () => [{ has_any: false }]);
+  assert.equal(await new PostgresLocalSetupRestaurantProbe(empty.database).hasAnyRestaurant(), false);
+});
+
+test("provisioner calls provision_local_first_restaurant with the owner as actor and maps SQL errors", async () => {
+  const controllerInput = (() => {
+    const calls: unknown[] = [];
+    const onboarding = fakeOnboarding();
+    return { calls, onboarding };
+  })();
+  await withMode("local", () =>
+    makeController(undefined, controllerInput.onboarding.onboarding).bootstrap(request(), body()));
+  const input = controllerInput.onboarding.calls[0]?.input;
+
+  const ok = fakeDatabase(async () => [{ result: successResult }]);
+  const result = await new PostgresLocalSetupProvisioner(ok.database).provision({ actorId: ownerId }, input);
+  assert.equal(result.restaurantId, restaurantId);
+  assert.match(ok.calls[0]?.sql ?? "", /provision_local_first_restaurant/u);
+  assert.equal(ok.calls[0]?.parameters[0], ownerId);
+  assert.equal(ok.calls[0]?.parameters[1], "duena@example.com");
+  assert.equal(String(ok.calls[0]?.parameters[3]).length, 64);
+
+  const cases: readonly [string, string][] = [["LS409", "duplicate"], ["22023", "request"], ["XX000", "unavailable"]];
+  for (const [code, expected] of cases) {
+    const failing = fakeDatabase(async () => {
+      throw Object.assign(new Error("db"), { code });
+    });
+    const error = await rejection(new PostgresLocalSetupProvisioner(failing.database).provision({ actorId: ownerId }, input));
+    assert.ok(error instanceof SystemOnboardingError);
+    assert.equal(error.code, expected);
+  }
+  const malformed = fakeDatabase(async () => [{ result: { status: "forbidden" } }]);
+  const malformedError = await rejection(
+    new PostgresLocalSetupProvisioner(malformed.database).provision({ actorId: ownerId }, input),
+  );
+  assert.ok(malformedError instanceof SystemOnboardingError);
+  assert.equal(malformedError.code, "unavailable");
 });

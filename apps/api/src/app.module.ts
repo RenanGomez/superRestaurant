@@ -113,8 +113,10 @@ import {
 import { SystemOnboardingController } from "./system-onboarding.controller.js";
 import { SYSTEM_ONBOARDING_AUTH, SystemOnboardingService, createSystemOnboardingAuth } from "./system-onboarding.js";
 import {
+  LOCAL_SETUP_PROVISIONER,
   LOCAL_SETUP_RESTAURANT_PROBE,
   LocalSetupController,
+  PostgresLocalSetupProvisioner,
   PostgresLocalSetupRestaurantProbe,
   type LocalSetupAuthPort,
 } from "./local-setup.controller.js";
@@ -443,6 +445,8 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     SystemOnboardingService,
     PostgresLocalSetupRestaurantProbe,
     { provide: LOCAL_SETUP_RESTAURANT_PROBE, useExisting: PostgresLocalSetupRestaurantProbe },
+    PostgresLocalSetupProvisioner,
+    { provide: LOCAL_SETUP_PROVISIONER, useExisting: PostgresLocalSetupProvisioner },
     {
       provide: APP_GUARD,
       useClass: SupabaseAuthGuard,

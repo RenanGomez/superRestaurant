@@ -15,14 +15,19 @@ import {
 } from "@nestjs/common";
 import { createHash } from "node:crypto";
 
-import type { SystemRestaurantOnboardingRequestV1 } from "@super-restaurant/shared-types";
+import {
+  parseSystemOnboardingResultV1,
+  parseSystemRestaurantOnboardingRequestV1,
+  type SystemOnboardingResultV1,
+  type SystemRestaurantOnboardingRequestV1,
+} from "@super-restaurant/shared-types";
 
 import { Public, RateLimited, RateLimitStore } from "./auth/authentication.js";
 import { DATABASE_CLIENT, type DatabaseClientPort } from "./database.js";
 import {
   SYSTEM_ONBOARDING_AUTH,
   SystemOnboardingError,
-  SystemOnboardingService,
+  hashRequest,
   type SystemOnboardingAuthPort,
 } from "./system-onboarding.js";
 
@@ -49,6 +54,11 @@ const MAX_TIME_ZONE_LENGTH = 100;
 const LOCAL_SETUP_RATE_LIMIT = Object.freeze({ limit: 5, windowMs: 60_000 });
 
 export const LOCAL_SETUP_RESTAURANT_PROBE = Symbol("LOCAL_SETUP_RESTAURANT_PROBE");
+export const LOCAL_SETUP_PROVISIONER = Symbol("LOCAL_SETUP_PROVISIONER");
+
+const hasRestaurantSql = "select app_private.local_setup_has_restaurant() as has_any";
+const provisionFirstSql =
+  "select app_private.provision_local_first_restaurant($1::uuid,$2::text,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::text) as result";
 
 export interface LocalSetupAuthPort extends SystemOnboardingAuthPort {
   createUserWithPassword(email: string, password: string): Promise<Readonly<{ id: string }>>;
@@ -58,12 +68,51 @@ export interface LocalSetupRestaurantProbePort {
   hasAnyRestaurant(): Promise<boolean>;
 }
 
+export interface LocalSetupProvisionerPort {
+  provision(principal: Readonly<{ actorId: string }>, input: unknown): Promise<SystemOnboardingResultV1>;
+}
+
+/** Calls the narrow app_private.provision_local_first_restaurant function (one atomic transaction in SQL). */
+@Injectable()
+export class PostgresLocalSetupProvisioner implements LocalSetupProvisionerPort {
+  public constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClientPort) {}
+
+  public async provision(principal: Readonly<{ actorId: string }>, input: unknown): Promise<SystemOnboardingResultV1> {
+    const request = parseSystemRestaurantOnboardingRequestV1(input);
+    if (request === undefined) throw new SystemOnboardingError("request");
+    let rows: readonly unknown[];
+    try {
+      rows = (await this.database.query(provisionFirstSql, [
+        principal.actorId,
+        request.manager.email,
+        request.idempotencyKey,
+        hashRequest(request),
+        request.restaurant.name,
+        request.restaurant.timeZone,
+        request.restaurant.currency,
+        request.branch.name,
+      ])).rows;
+    } catch (error: unknown) {
+      const code = typeof error === "object" && error !== null ? (error as { readonly code?: unknown }).code : undefined;
+      if (code === "LS409") throw new SystemOnboardingError("duplicate");
+      if (code === "22023") throw new SystemOnboardingError("request");
+      throw new SystemOnboardingError("unavailable");
+    }
+    const row = rows[0];
+    const parsed = rows.length === 1 && typeof row === "object" && row !== null
+      ? parseSystemOnboardingResultV1((row as { readonly result?: unknown }).result)
+      : undefined;
+    if (parsed === undefined || parsed.status !== "invitation_pending") throw new SystemOnboardingError("unavailable");
+    return parsed;
+  }
+}
+
 @Injectable()
 export class PostgresLocalSetupRestaurantProbe implements LocalSetupRestaurantProbePort {
   public constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClientPort) {}
 
   public async hasAnyRestaurant(): Promise<boolean> {
-    const { rows } = await this.database.query("select exists (select 1 from app.restaurants) as has_any", []);
+    const { rows } = await this.database.query(hasRestaurantSql, []);
     const row = rows[0];
     return typeof row === "object" && row !== null && (row as { readonly has_any?: unknown }).has_any === true;
   }
@@ -84,7 +133,7 @@ export class LocalSetupController {
   private completed = false;
 
   public constructor(
-    @Inject(SystemOnboardingService) private readonly onboarding: SystemOnboardingService,
+    @Inject(LOCAL_SETUP_PROVISIONER) private readonly onboarding: LocalSetupProvisionerPort,
     @Inject(SYSTEM_ONBOARDING_AUTH) private readonly auth: LocalSetupAuthPort,
     @Inject(LOCAL_SETUP_RESTAURANT_PROBE) private readonly restaurants: LocalSetupRestaurantProbePort,
   ) {}
