@@ -118,6 +118,8 @@
     "src/lib/shortcut-dispatch.test.ts",
     "src/lib/system-onboarding.ts",
     "src/lib/system-onboarding.test.ts",
+    "src/lib/staff.ts",
+    "src/lib/staff.test.ts",
     "src/lib/delivery-board.ts",
     "src/lib/delivery-board.test.ts",
     "src/lib/finance.ts",

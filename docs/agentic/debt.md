@@ -395,3 +395,14 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ### OL-29 (cableado, #230) — P3
 - `redactSecrets` no se aplica a stdout del CLI; backslash cosmético en rutas de ayuda.
+
+## Ola 17
+
+### OL-73 (compose smoke, #234) — P2/P3
+- P2: `/access/branch` sube a 1200/min por actor porque el nav usa `prefetch` y cada render de servidor llama `POST /access/branch`; reducir el prefetch o cachear la selección de sucursal por sesión. Capturas siguen en 60/min.
+- P2: el cliente llama `POST /api/sync/devices` y el API responde 404 (ruta inexistente); alinear contrato.
+- P3: `upload-artifact@v4`; volcado duplicado de logs; comentario `SR_HTTPS_BIND`; paquetes workspace copiados en el Dockerfile sin deps propias; el generador de secretos de local-host podria faltar `SYNC_CURSOR_SECRET`; arranque gotrue/init con errores SASL transitorios.
+- Revisión cruzada de OL-73i/k (dsh) pendiente por cuota de gemini; el cambio es solo e2e + un límite de tasa con test.
+
+### OL-63 (#233) — P3
+- La actualización no limpia directorios de versión antiguos.
