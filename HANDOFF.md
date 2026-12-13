@@ -1,3 +1,14 @@
+## Cierre MVP 1.0 — M-21 verificada y cerrada (2026-12-12, iteración 4)
+
+- **Unidad:** M-21 (W2, nivel B) — `resolveAddress` debe devolver `settlement_unknown` y no propagar un `settlementId` que el catálogo de la sucursal no confirme. Primera unidad elegible de la ola más baja: W1 sigue bloqueada (M-10 por B-3; M-11/M-12 dependen de la corrida o de una decisión de producto).
+- **Estado real:** el cambio ya está en `main` desde `4d8d3639` (PR #11); esta iteración no reimplementó nada, solo verificó y cerró con evidencia.
+- **Código:** `apps/api/src/delivery-zones.ts` — cuando `facts.settlementId` no coincide con una fila confirmada del catálogo, `resolveAddress` devuelve `resolution(null, null, null, "settlement_unknown", …)` sin hacer eco del id del cliente. La prueba de contrato es `apps/api/src/delivery-zones.test.ts:463`.
+- **Corridas de esta sesión:** en `apps/api`, `tsc` de test + `delivery-zones.test.js` → **44/44 verdes** (incluye #29 `settlement_unknown` y #38 contrato HTTP 401/400/200/403/503). `tsc --noEmit` y `eslint` del archivo y su test → exit 0.
+- **Migración/remoto:** ninguna. Sin push, sin credenciales.
+- **Archivos:** `TODO.md` (fila P2 con evidencia de la corrida), `docs/agentic/ol-evidence/m21-resolve-address-2026-12-12.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html` regenerado.
+- **Riesgos/deuda:** la suite HTTP real contra un stack levantado no se repitió aquí (B-3); el contrato HTTP de `/delivery-zones/match` queda cubierto por el test #38 y por `test:http:local`/CI ya registrados.
+- **Siguiente acción mínima:** M-22 (K3, UI) o M-23 (consentimiento CRM) en W2.
+
 ## Cierre MVP 1.0 — M-20 verificada y cerrada (2026-12-12, iteración 3)
 
 - **Unidad:** M-20 (W2, nivel A) — contacto de Recoger en el borrador y regla «Domicilio exige cliente» en servidor. Era la primera pendiente no bloqueada (M-10 sigue en B-3; M-11/M-12/M-13 dependen de ella o de una decisión de producto).
