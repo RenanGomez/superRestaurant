@@ -140,14 +140,14 @@
           "title": "Cierre Día operable D1–D7, T1–T4",
           "level": "D",
           "status": "pending",
-          "detail": "Auditoría de cobertura ejecutada el 2026-12-13 sobre el run 49094929767 (6/6 jobs verdes: Verify, PostgreSQL verification, Playwright journeys desktop y mobile, Playwright smoke y Compose smoke). Pasan a DONE solo T1 (J10: comanda y ticket) y D5 (J1+J11: Corte X/Z, esperado, contado, diferencia y cobros). Las otras 9 filas siguen REVIEW con evidencia de servidor (test:http:local + SQL/rollback) o de lógica web, pero sin la ruta de UI que la fila describe: D1 (confirmación y fotos), D2 (/app/tables), D3 (entregada, cancelar línea, KDS), D4 (transferencia UI), D6 (liquidación y Ver pedido), D7 (editor y fotos), T2 (cancelar orden + Canceladas), T3 (/app/reports/day) y T4 (pantalla apps/kds). No se declaran verdes. M-13 no se cierra: su gate exige que todas las filas salgan de REVIEW y eso requiere specs nuevas, no una cita.",
+          "detail": "Cierre 2026-12-13 (iteración 22): el run 49099752820 (PR #243, 6/6 jobs verdes) corre 16 journeys en desktop (1.4 m) y mobile 390x844 (8.6 m). Cinco filas pasan a DONE con ruta de UI automatizada: D2 (journey-14: plano, abrir cuenta, primera línea y mesero en /app/tables), D3 (journey-15: marcar entregada y cancelar línea), D4 (journey-16: cobro por transferencia en caja), T2 (journey-17: cancelar orden y pestaña Canceladas) y T3 (journey-18: /app/reports/day con venta y cancelación). Siguen REVIEW D1 (confirmación de captura desde la UI y fotos), D6 (Ver pedido del repartidor y liquidación; el seed no crea repartidores), D7 (editor de menú y fotos) y T4 (pantalla apps/kds, que el stack de journeys no sirve). M-13 no se cierra: su gate exige que las 9 filas salgan de REVIEW.",
           "gate": "Sin REVIEW en Día operable con evidencia enlazada.",
-          "evidence": "docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md x https://github.com/RenanGomez/superRestaurant/actions/runs/49094929767",
-          "nextAction": "Escribir y correr en CI las specs del §3 de la evidencia: tables (D2), confirmación de captura y fotos (D1/D7), entregada y cancelar línea (D3), transferencia en caja UI (D4), liquidación y Ver pedido del repartidor (D6), cancelar orden + Canceladas (T2), /app/reports/day (T3) y pantalla KDS (T4). T1 y D5 ya están DONE."
+          "evidence": "docs/agentic/ol-evidence/m13-specs-2026-12-13.md x https://github.com/RenanGomez/superRestaurant/actions/runs/49099752820 x PR #243",
+          "nextAction": "Cubrir las 4 filas restantes: D1/D7 (confirmar desde la UI y publicar una imagen en el seed), D6 (fixture de repartidor + Ver pedido y liquidación) y T4 (levantar apps/kds en el job o spec propia); después M-13 pasa a DONE."
         }
       ],
-      "next": "M-13 auditada contra el run 49094929767: T1 y D5 en DONE; 9 filas siguen REVIEW porque su UI no está automatizada. Siguiente: escribir las specs del §3 de m13-dia-operable-2026-12-13.md y correrlas en e2e-journeys (desktop/mobile).",
-      "built": 90
+      "next": "M-13 avanzó con 5 specs nuevas (D2, D3, D4, T2, T3) verdes en el run 49099752820. Quedan D1, D6, D7 y T4 sin ruta de UI automatizada. Siguiente: D1/D7 (confirmación y fotos), D6 (repartidor) y T4 (apps/kds).",
+      "built": 95
     },
     {
       "id": "W2",
@@ -476,6 +476,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-13T11:05:00-07:00",
+      "text": "M-13 (W1, nivel C) avanza con cinco specs de Día operable en el job e2e-journeys: journey-14 (D2, /app/tables con abrir cuenta, primera línea y mesero), journey-15 (D3, marcar entregada y cancelar línea), journey-16 (D4, cobro por transferencia desde caja), journey-17 (T2, cancelar orden y Canceladas) y journey-18 (T3, /app/reports/day con venta y cancelación). Corrida real: run 49099752820 (PR #243), 6/6 jobs verdes, desktop 16/16 (1.4 m) y mobile 390x844 16/16 (8.6 m). Dos defectos de arnés corregidos tras la primera corrida (el resumen del pedido vive en el detalle, no en la captura; en móvil el menú de agregar oculta el detalle). Quedan D1, D6, D7 y T4 sin ruta de UI; M-13 sigue abierta."
+    },
+    {
       "at": "2026-12-13T12:00:00-07:00",
       "text": "M-13 (W1, nivel D) auditoría de cobertura «Día operable» contra el run 49094929767: 6/6 jobs verdes (journeys desktop 11/11 y mobile 11/11, PostgreSQL verification, Verify, smoke y compose). Pasan a DONE solo T1 y D5; las 9 filas restantes (D1, D2, D3, D4, D6, D7, T2, T3, T4) conservan evidencia de servidor/lógica pero no tienen ruta de UI automatizada, así que NO se marcan verdes. M-13 sigue abierta con el backlog de specs de la evidencia. Sin cambios de producto, sin migración, sin push."
     },
@@ -615,7 +619,7 @@
   "highlights": [
     {
       "s": "pending",
-      "t": "M-13: auditoría de cobertura; T1 y D5 a DONE, 9 filas con hueco de UI"
+      "t": "M-13: specs D2-D4, T2 y T3 verdes (16/16 desktop y mobile); quedan D1/D6/D7/T4"
     },
     {
       "s": "done",

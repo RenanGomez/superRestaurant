@@ -1,3 +1,15 @@
+## Cierre MVP 1.0 — M-13: specs de «Día operable» D2–D4, T2 y T3 (2026-12-13, iteración 22)
+
+- **Unidad:** M-13 (W1, nivel C) — cierre D1–D7/T1–T4. Era el `next` del loop. Se atacó el backlog §3 de la auditoría anterior: cinco specs nuevas cubren las filas con hueco de UI.
+- **Cambio:** `journey-14-tables` (D2: plano, abrir cuenta, primera línea y mesero), `journey-15-fulfillment` (D3: marcar entregada y cancelar línea), `journey-16-transfer` (D4: cobro por transferencia en caja), `journey-17-cancel-order` (T2: cancelar orden + Canceladas) y `journey-18-day-summary` (T3: `/app/reports/day` con venta y cancelación). `e2e/fixtures/journey-api.ts` gana `createDiningZone`/`createDiningTable`; `.github/workflows/ci.yml` añade las cinco specs al job `e2e-journeys` (desktop/mobile). Sin cambios de producto.
+- **Verificación (corrida real):** run [49099752820](https://github.com/RenanGomez/superRestaurant/actions/runs/49099752820) (PR #243), **6/6 jobs verdes**: journeys desktop **16 passed (1.4 m)** y mobile 390×844 **16 passed (8.6 m)**; Verify, PostgreSQL verification, Playwright smoke y Compose smoke verdes. Antes: `e2e:typecheck` y `typecheck` de web en 0. La primera corrida destapó tres defectos de arnés (resumen del pedido es del detalle, no de la captura; en móvil el menú de agregar oculta el detalle; el detalle no muestra el motivo de cancelación) y se corrigieron en las specs.
+- **Archivos:** `apps/web/e2e/journeys/journey-14..18*.spec.ts` (nuevos), `apps/web/e2e/fixtures/journey-api.ts`, `.github/workflows/ci.yml`, `docs/agentic/ol-evidence/m13-specs-2026-12-13.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`, `docs/smoke/smoke-2026-12-13.data.json/.html`.
+- **CodeGraph:** no se usó; cambios de arnés E2E y workflow, sin símbolos compartidos de producto.
+- **Migración/remoto/offline:** sin migraciones, sin credenciales reales, sin datos de producción. Push de `feat/m13-dia-operable-specs` y PR #243 (base desechable en CI).
+- **Riesgos/deuda:** M-13 sigue abierta: **D1** (confirmación de captura desde la UI y fotos), **D6** (repartidor: «Ver pedido» y liquidación; falta fixture `courier`), **D7** (editor de menú y fotos) y **T4** (pantalla `apps/kds` fuera del stack) no tienen ruta de UI. T1/D5/D2/D3/D4/T2/T3 quedan cubiertas. Sin segunda sesión DeepSeek independiente; revisión contra diff, typechecks y tres corridas reales.
+- **Siguiente acción mínima:** cubrir D1/D7 (confirmar desde la UI y publicar una imagen en el seed), D6 (fixture de repartidor + liquidación) y T4 (servir `apps/kds` en un job Playwright o spec propia); con esas cuatro, M-13 pasa a DONE.
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-13: auditoría de cobertura «Día operable» (2026-12-13, iteración 21)
 
 - **Unidad:** M-13 (W1, nivel D) — cierre D1–D7/T1–T4. Era el `next` del loop y ya no dependía de M-10/M-11.

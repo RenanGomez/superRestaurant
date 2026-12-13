@@ -178,6 +178,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "M-13: cinco specs de Día operable verdes en CI",
+      "p": "El job `e2e-journeys` corre ahora journey-14 (D2: /app/tables, abrir cuenta, primera línea y mesero), journey-15 (D3: marcar entregada y cancelar línea), journey-16 (D4: cobro por transferencia en caja), journey-17 (T2: cancelar orden y Canceladas) y journey-18 (T3: /app/reports/day con venta y cancelación). Run 49099752820 (PR #243): 6/6 jobs verdes, desktop 16/16 (1.4 m) y mobile 390x844 16/16 (8.6 m). Quedan REVIEW D1, D6, D7 y T4; M-13 sigue abierta."
+    },
+    {
       "h": "M-13: auditoría de cobertura «Día operable»",
       "p": "Contra el run 49094929767 (6/6 jobs verdes) pasan a DONE T1 (J10: comanda y ticket) y D5 (J1+J11: Corte X/Z y conciliación). Las otras 9 filas quedan REVIEW con evidencia de servidor (test:http:local + SQL) pero sin ruta de UI: D1/D2/D3/D4/D6/D7/T2/T3/T4. M-13 no se cierra; el backlog de specs está en docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md §3."
     },
@@ -267,7 +271,7 @@
     }
   ],
   "decisions": [
-    "M-13 no se marca verde: la corrida citada no ejercita la UI de mesas, cancelación de orden, resumen del día, KDS ni la liquidación del repartidor. T1 y D5 sí se cierran con evidencia; el resto espera specs nuevas en CI.",
+    "M-13 avanza a 7 de 11 filas con ruta automatizada (T1, D5, D2, D3, D4, T2, T3). No se marca DONE: D1 (confirmación/fotos), D6 (repartidor y liquidación), D7 (editor/fotos) y T4 (pantalla KDS) siguen sin ruta de UI.",
     "M-10 se cierra con la corrida real 49091018566 (11/11 en CI); el PR #241 queda listo y no se fusiona en esta iteraci?n por instrucci?n de la misma (solo push de rama y PR).",
     "El plan de cierre queda CERRADO el 2026-12-13 con 23 done, 11 blocked y 0 pendientes; las unidades bloqueadas llevan motivo y siguiente acción y no se marcan verdes.",
     "M-25 se cierra con medición real en build de producción; el «antes» es la recarga completa del documento en la misma build, no una reconstrucción del commit anterior.",
