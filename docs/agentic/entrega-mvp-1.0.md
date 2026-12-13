@@ -48,7 +48,7 @@ Diez filas pasaron a DONE con evidencia reproducible:
 |---|---|---|
 | Journeys J1–J12 | pendiente | el smoke de rutas pasa en CI; falta correr los journeys con catálogo sembrado y sesión autenticada |
 | J8 descuentos | deuda | no existe `orders.discount.apply`; implementarlo exige reglas de auditoría/RBAC y migración |
-| Operable local S1–S10 | pendiente | Ola 8: instalación limpia, día sobre el paquete, resiliencia y guías |
+| Operable local S1–S10 | parcial | Ola 8: instalación limpia (S1), asistente (S3), E2E sobre el paquete (S4) y caos/restauración (S6–S8) siguen abiertos. Ruta y estado por criterio en `docs/agentic/s1-s10-evidence-2026-12-12.md` (M-34); ningún S se declara verde completo. |
 | Mobile APK y túnel | parcial | falta workflow de release y emulador por quick tunnel |
 | Lote H | abierto | PC real, teléfonos, impresora Bluetooth, firma de código y credenciales reales de Cloudflare |
 

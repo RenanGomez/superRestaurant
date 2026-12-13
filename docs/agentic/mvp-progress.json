@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T22:55:00-07:00",
+    "updatedAt": "2026-12-12T21:36:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24 y M-50 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34 y M-50 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only y en el proyecto mobile se saltan todos."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -123,10 +123,12 @@
           "id": "M-11",
           "title": "J1–J12 en 390×844",
           "level": "C",
-          "status": "pending",
-          "detail": "Mismo recorrido con perfil Pixel 7; targets ≥ 44 px y sin scroll horizontal.",
+          "status": "blocked",
+          "detail": "Intento real del 2026-12-12: `--project=mobile` sobre journey-1 da 1 skipped. `beforeJourney()` en `apps/web/e2e/fixtures/journey-test.ts` salta todo lo que no sea `desktop`; los 12 journeys están declarados sólo para escritorio. Correr el proyecto mobile produce 11–12 skips, no un recorrido en 390×844. Además persiste B-3 (PostgreSQL desechable inestable bajo carga).",
           "gate": "Playwright mobile verde.",
-          "evidence": "docs/agentic/ol-evidence/e2e-mobile-2026-12-12.md"
+          "evidence": "docs/agentic/ol-evidence/m11-mobile-2026-12-12.md · apps/web/e2e/fixtures/journey-test.ts (beforeJourney)",
+          "blockedReason": "Los journeys son desktop-only por diseño de pruebas; el gate «mobile verde» no se puede cumplir sin habilitarlos en mobile o redefinirlo.",
+          "nextAction": "Decidir si se habilitan los journeys en mobile (targets ≥ 44 px, sin scroll horizontal) o si el gate pasa a las specs visuales/ci-smoke en 390×844; después correr la suite elegida en CI con postgres:17."
         },
         {
           "id": "M-12",
@@ -147,7 +149,7 @@
           "evidence": "TODO.md"
         }
       ],
-      "next": "M-10 bloqueada por entorno (B-3); M-11 depende de la misma corrida E2E (B-3); M-12 cerrada como deuda explícita; M-13 depende de M-10/M-11. Siguiente unidad elegible fuera de W1: W2 (M-24 dry-run de ingredientes bloqueados o M-25 nav perf).",
+      "next": "M-10 y M-11 bloqueadas (B-3 y journeys desktop-only); M-12 cerrada como deuda explícita; M-13 depende de M-10/M-11. W1 no tiene unidades ejecutables hasta que se corra E2E en CI o se decida el alcance mobile. Siguiente: W3 (M-33 guías o M-34 tabla S1–S10, ya cerrada) y W5 (M-51 health/logs).",
       "built": 90
     },
     {
@@ -273,13 +275,13 @@
           "id": "M-34",
           "title": "S1–S10 con evidencia",
           "level": "D",
-          "status": "pending",
-          "detail": "Tabla final de criterios, ruta de evidencia y lote H pendiente.",
+          "status": "done",
+          "detail": "Cerrada el 2026-12-12 con `docs/agentic/s1-s10-evidence-2026-12-12.md`: cada S tiene evidencia enlazada (S2, S5, S6, S7, S8, S9) o sustituto declarado (S1, S3, S4, S10). Ningún S se declara verde completo: S9 tiene compose verificado y S5 el APK, pero el instalador (S1), el asistente (S3), el E2E sobre paquete (S4) y el drill de caos/restauración (S6–S8) siguen abiertos. Corridas de esta iteración: suite local-host 156/156; CI 49057906956 con Verify/Compose/PostgreSQL/Playwright success; APK run 46760629358 con build/inspect/upload success.",
           "gate": "Todos los S con archivo de evidencia o sustituto declarado.",
-          "evidence": "PLAN_CIERRE_MVP_1.0.md"
+          "evidence": "docs/agentic/s1-s10-evidence-2026-12-12.md · docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "Ola 8: instalación limpia y día completo sobre el paquete.",
+      "next": "M-34 cerrada: la tabla S1–S10 existe y dice la verdad (ningún S verde completo). Siguiente: M-30 (instalador + Windows Sandbox) y M-33 (guías), que dependen de un paquete empaquetado; M-31/M-32 después.",
       "built": 75
     },
     {
@@ -463,6 +465,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T21:36:00-07:00",
+      "text": "M-34 (W3, nivel D) cerrada: se creó docs/agentic/s1-s10-evidence-2026-12-12.md con la tabla S1–S10 completa. Corridas reales de esta iteración: suite local-host 156/156 (init, processes, health, autostart, backup, update, status-page), CI 49057906956 con Verify/Compose/PostgreSQL/Playwright success y APK run 46760629358 con build/inspect/upload success. La tabla no marca ningún S verde completo: S1/S3/S4/S10 pendientes, S2/S5/S6/S7/S8/S9 parciales con evidencia o sustituto declarado. Además se intentó M-11 y quedó blocked: en el proyecto mobile los journeys se saltan todos porque beforeJourney los declara desktop-only (evidencia docs/agentic/ol-evidence/m11-mobile-2026-12-12.md). Sin cambios de producto, sin migración, sin push."
+    },
+    {
       "at": "2026-12-12T23:30:00-07:00",
       "text": "M-50 (W5, nivel A) cerrada con corrida real: config.test 12/12, client-ip.test 4/4 y auth/authentication.test 25/25 (41/41, exit 0). El gate «pruebas de límite + 429» se cumple por HTTP real: el intento 61 de POST /payments/collect responde 429 antes del servicio y la apertura de caja/turno se mide igual. La implementación ya estaba en main (authentication.ts, config.ts, payments.controller.ts, operational-shifts.controller.ts); esta iteración sólo verificó y registró, sin cambios de producto. Límite conocido: el limitador es por proceso, no global entre réplicas. Evidencia en docs/agentic/ol-evidence/m50-rate-limiting-2026-12-12.md. Sin migración, sin credenciales, sin push."
     },
@@ -548,6 +554,14 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-34: tabla S1–S10 con evidencia y sustitutos (ningún S verde completo)"
+    },
+    {
+      "s": "blocked",
+      "t": "M-11: journeys desktop-only, mobile los salta todos"
+    },
     {
       "s": "done",
       "t": "M-50: rate limiting en auth, pagos y caja (41/41, 429 por HTTP real)"

@@ -1,4 +1,20 @@
-## Cierre MVP 1.0 — M-50: rate limiting verificado (2026-12-12, iteración 9)
+## Cierre MVP 1.0 — M-34: tabla S1–S10 con evidencia (2026-12-12, iteración 10)
+
+- **Unidad:** M-34 (W3, nivel D) — «Cerrar S1–S10 en el tablero con ruta de evidencia». Es la primera unidad ejecutable de la ola más baja: M-10/M-11 bloqueadas (B-3 y journeys desktop-only), M-13 depende de ellas, M-22/M-23/M-25 por B-3, y M-30/M-31/M-32/M-33 exigen paquete instalable o capturas reales que no existen. M-34 sólo exige la tabla y se puede verificar con el repo.
+- **Entregable:** `docs/agentic/s1-s10-evidence-2026-12-12.md`. Tabla S1–S10 con qué exige cada criterio, estado real, evidencia enlazada o sustituto declarado y siguiente acción. **Ningún S queda verde completo**: S1/S3/S4/S10 pendientes; S2/S5/S6/S7/S8/S9 parciales.
+- **Corridas reales (esta iteración):**
+  - `pnpm --filter @super-restaurant/local-host test` → **156/156 tests pass**, 0 fail, exit 0 (init, processes, health, autostart, backup, update, status-page).
+  - `gh run view 49057906956 --json jobs` → Verify, **Compose smoke**, PostgreSQL verification y Playwright smoke: **success**.
+  - `gh run view 46760629358 --json jobs` → Build release APK, Inspect APK with aapt y Upload APK artifact: **success** (workflow `ol-apk-spike.yml`).
+  - `node node_modules/@playwright/test/cli.js test --project=mobile e2e/journeys/journey-1-...` → **1 skipped**: `beforeJourney()` declara los journeys desktop-only. Evidencia en `docs/agentic/ol-evidence/m11-mobile-2026-12-12.md`.
+- **Hallazgo y corrección de tablero:** M-11 pasa a `blocked` con motivo y siguiente acción (no es producto: es diseño de pruebas). No se marcó nada verde de lo no corrido.
+- **Archivos:** `docs/agentic/s1-s10-evidence-2026-12-12.md` (nuevo), `docs/agentic/ol-evidence/m11-mobile-2026-12-12.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html` (regenerado, 31 % cerrado, 15/34 items).
+- **CodeGraph:** no se usó; el cambio es documental y se verificó por inspección dirigida de rutas y workflows.
+- **Riesgos/deuda:** el instalador (S1), el asistente `/bienvenida` (S3), el E2E sobre el paquete (S4) y el drill de caos/restauración (S6–S8) siguen abiertos y son trabajo de W3, no de documentación. S9 tiene compose verde pero no exportación local→hosting.
+- **Siguiente acción mínima:** construir/ubicar el paquete instalable (OL-62/OL-64) para M-30, o ejecutar el drill de caos (M-32) sobre un stack estable; M-33 puede redactarse en paralelo y se revisa contra capturas del paquete.
+- **Subagentes:** ninguno. Sin migraciones, sin credenciales, sin push, sin cambios remotos.
+
+
 
 - **Unidad:** M-50 (W5, nivel A) — rate limiting en auth, pagos y caja. W1 sigue no-elegible (M-10/M-11 por B-3; M-13 depende de ellas). W2 quedó sin pendientes verificables (M-22/M-23/M-25 por B-3). W3 (M-30…M-34) depende del paquete instalable y de capturas del paquete real, que no existen en esta ejecución (Ola 6/8 sin cerrar), así que se considera no-elegible. M-50 es la primera pendiente de W5 y se verificó sin hardware ni credenciales.
 - **Estado real:** la implementación ya está en `main`: `apps/api/src/auth/authentication.ts` (`RateLimitStore` + cubetas por IP/huella de token/actor verificado y handler decorado, `429 {code:"RATE_LIMITED"}` con `Retry-After`), `apps/api/src/config.ts` (política acotada y fail-closed), `apps/api/src/client-ip.ts`, y `@RateLimited` en pagos y caja (`payments.controller.ts`, `operational-shifts.controller.ts`). Esta iteración no cambió código de producto: verificó y cerró.
