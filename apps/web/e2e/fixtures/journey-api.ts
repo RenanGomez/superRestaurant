@@ -53,7 +53,11 @@ export interface CaptureWorkspaceDetail {
   readonly version: number;
   readonly attentionLeaseExpiresAt: string | null;
   readonly attentionLeaseId: string | null;
-  readonly selectionPlan?: { readonly lines?: readonly unknown[] } | null;
+}
+
+export interface CaptureWorkspaceV4 {
+  readonly detail: CaptureWorkspaceDetail;
+  readonly selectionPlan: { readonly lineCount: number } | null;
 }
 
 export interface CaptureWorkspace {
@@ -354,6 +358,11 @@ export class JourneyApi {
 
   public readWorkspace(captureDraftId: string): Promise<CaptureWorkspace> {
     return this.request("POST", "/captures/workspace", { captureDraftId, schemaVersion: 3, scope: this.scope });
+  }
+
+  /** Workspace v4 adds the durable selection-plan summary (line count), needed to wait before confirming. */
+  public readWorkspaceV4(captureDraftId: string): Promise<CaptureWorkspaceV4> {
+    return this.request("POST", "/captures/workspace", { captureDraftId, schemaVersion: 4, scope: this.scope });
   }
 
   public listActiveShifts(): Promise<{ readonly shifts: readonly { readonly shiftId: string; readonly status: string; readonly name: string }[] }> {

@@ -32,15 +32,17 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
   // El plan de selección debe estar persistido antes de confirmar; si no, la confirmación choca
   // con la versión que sigue escribiendo la pantalla de pedido.
   await expect.poll(async () => {
-    const workspace = await api.readWorkspace(draft.captureDraftId);
-    return workspace.detail.selectionPlan?.lines?.length ?? 0;
+    const workspace = await api.readWorkspaceV4(draft.captureDraftId);
+    return workspace.selectionPlan?.lineCount ?? 0;
   }, { message: "El servidor debe tener la línea del pedido antes de confirmar", timeout: 20_000 }).toBeGreaterThan(0);
 
   // En móvil la sección «Confirmar» vive en el último paso; en escritorio se ve completa.
   await goToCaptureStep(page, "delivery");
 
   // Confirmación desde la UI: el servidor vuelve a cotizar y crea la orden.
-  await page.getByRole("button", { name: "Convertir captura en orden", exact: true }).click();
+  const convert = page.getByRole("button", { name: "Convertir captura en orden", exact: true });
+  await expect(convert).toBeEnabled({ timeout: 20_000 });
+  await convert.click();
   const heading = page.getByRole("heading", { name: "Captura convertida en orden" });
   await expect.poll(async () => (await heading.isVisible()) || (await nonEmptyAlerts(page)).length > 0, {
     message: "La captura debe convertirse en orden o mostrar el rechazo del servidor",
