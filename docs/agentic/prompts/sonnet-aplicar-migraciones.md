@@ -28,11 +28,14 @@ $vars = @{}
 Get-Content ".env.adr010.local" | ForEach-Object { if ($_ -match '^\s*([A-Z0-9_]+)\s*=\s*"(.*)"\s*$') { $vars[$matches[1]] = $matches[2] } }
 $env:SCHEMA_VERIFICATION_CONFIRMATION = "READ_ONLY"
 $env:SCHEMA_VERIFICATION_EXPECTED_PROJECT_REF = "zwbyiefqeujstyzysydn"
-$env:SCHEMA_VERIFICATION_DATABASE_URL = $vars['ADR010_DATABASE_URL']
+# Los scripts de verificación rechazan cualquier parámetro que no sea sslmode:
+# quita sslrootcert de la URL EN MEMORIA (no edites el archivo); el CA va por variable.
+$verifyUrl = ($vars['ADR010_DATABASE_URL'] -replace '&sslrootcert=[^&]*', '')
+$env:SCHEMA_VERIFICATION_DATABASE_URL = $verifyUrl
 $env:SCHEMA_VERIFICATION_CA_CERT_PATH = (Resolve-Path ".certs/prod-ca-2021.crt").Path
 pnpm --filter @super-restaurant/api run preflight:migrations
 
-Registra `lastRemote`, `localMissingInRemote` y `remoteMissingLocally`. Si `localMissingInRemote` está vacío, reporta "nada que aplicar" y termina.
+Registra `lastRemote`, `localMissingInRemote` y `remoteMissingLocally`. `20260908000100` es esperada y no es candidata (ya aplicada de otra forma). Si no queda ninguna otra, reporta "nada que aplicar" y termina. # Para `supabase db push --db-url` sí se usa la URL completa con sslrootcert.
 
 PASO 2 — Sonda rollback-only por cada candidata
 Para cada archivo de `localMissingInRemote`, en orden:
