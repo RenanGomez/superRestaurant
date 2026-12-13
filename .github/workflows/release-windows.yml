@@ -117,7 +117,8 @@ jobs:
         run: |
           $auth = Join-Path $env:RUNNER_TEMP "auth-src"
           git clone --depth 1 --branch v2.198.0 https://github.com/supabase/auth $auth
-          git -C $auth apply (Join-Path $env:GITHUB_WORKSPACE "tools/release/gotrue-windows.patch")
+          git -C $auth apply --ignore-whitespace (Join-Path $env:GITHUB_WORKSPACE "tools/release/gotrue-windows.patch")
+          if ($LASTEXITCODE -ne 0) { throw "GoTrue Windows patch did not apply" }
           $gotrueDir = Join-Path $env:RUNNER_TEMP "runtime\gotrue"
           New-Item -ItemType Directory -Force $gotrueDir | Out-Null
           Push-Location $auth
