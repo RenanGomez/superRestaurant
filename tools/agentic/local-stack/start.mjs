@@ -38,7 +38,10 @@ try {
   auth = await startStubAuth({ users: credentials.map(c => ({ ...c, id: fixtures.actorIds[c.name] })), port: Number(process.env.LOCAL_STACK_AUTH_PORT ?? 5443), principals });
   api = await bootstrapHttpApp(local.appApiUrl, principals, { port: 3000 });
   const env = { ...process.env, SUPABASE_URL: auth.url, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_stack_only', API_BASE_URL: 'http://127.0.0.1:3000', WEB_ORIGIN: 'http://localhost:8082', NODE_EXTRA_CA_CERTS: tls.caPemPath, NODE_ENV: 'development' };
-  web = spawn(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['--filter', '@super-restaurant/web', 'exec', 'next', 'dev', '-p', '8082'], { env, stdio: 'inherit', shell: process.platform === 'win32', windowsHide: true });
+  // Web: se lanza `next` directamente con el Node actual en lugar de `pnpm exec`.
+  // En Windows el shim de pnpm no siempre resuelve `next` y el stack se quedaba esperando
+  // una web que nunca arrancaba. `next` vive en apps/web/node_modules (dependencia del workspace).
+  web = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '-p', '8082'], { cwd: resolve('apps/web'), env, stdio: 'inherit', windowsHide: true });
   let spawnError; web.on('error', e => { spawnError = e; });
   const deadline = Date.now() + 180000; let ready = false;
   while (Date.now() < deadline) {
