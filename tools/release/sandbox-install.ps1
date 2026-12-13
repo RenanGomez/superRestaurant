@@ -128,9 +128,19 @@ try {
   Assert-True (Test-Path -LiteralPath $desktopShortcut -PathType Leaf) 'desktop-shortcut' $desktopShortcut
   $desktopTarget = Get-ShortcutTarget $desktopShortcut
   Assert-True ($desktopTarget -eq $launcher) 'desktop-shortcut-target' "target=$desktopTarget expected=$launcher"
-  foreach ($name in @('Iniciar superRestaurant.lnk', 'Detener.lnk', 'Estado.lnk', 'Desinstalar.lnk')) {
+  foreach ($name in @('Iniciar superRestaurant.lnk', 'Detener superRestaurant.lnk', 'Estado.lnk', 'Desinstalar superRestaurant.lnk')) {
     $shortcut = Join-Path $startMenuGroup $name
     Assert-True (Test-Path -LiteralPath $shortcut -PathType Leaf) "start-menu-$($name -replace '\.lnk$', '')" $shortcut
+  }
+  $startMenuTargets = @{
+    'Iniciar superRestaurant.lnk' = 'Iniciar superRestaurant.bat'
+    'Detener superRestaurant.lnk' = 'Detener.bat'
+    'Estado.lnk'                  = 'Estado.bat'
+  }
+  foreach ($name in $startMenuTargets.Keys) {
+    $target = Get-ShortcutTarget (Join-Path $startMenuGroup $name)
+    $expected = Join-Path $root $startMenuTargets[$name]
+    Assert-True ($target -eq $expected) "start-menu-target-$($name -replace '\.lnk$', '')" "target=$target expected=$expected"
   }
 
   $sentinel = Join-Path $root 'data\pgdata\clean-install-sentinel.txt'
