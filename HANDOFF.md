@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 — M-61: smoke y tablero sin verdes sin evidencia (2026-12-12, iteración 17)
+
+- **Unidad:** M-61 (W6, nivel D) — «Smoke de la fecha y tablero sin estados verdes sin evidencia». Primera pendiente ejecutable: W1 sólo tiene M-13, que depende de M-10/M-11 (bloqueadas por B-3 y journeys desktop-only); W2 sólo conserva bloqueadas; W3 (M-30–M-33) exige paquete instalable y capturas del paquete real, que no existen; W4 (M-41/M-42) exige emulador/túnel; W5 está cerrada. M-61 se verifica sólo con el repo.
+- **Corrida real:** script de auditoría sobre `docs/agentic/mvp-progress.json` → **34 items (22 done, 8 pending, 4 blocked), 48 rutas de evidencia comprobadas en disco y 0 faltantes**; los 22 `done` tienen campo `evidence`. Salida guardada en `docs/agentic/ol-evidence/m61-evidence-audit-2026-12-12.json`. Comprobación TODO↔JSON: las **26 filas de W1–W6** coinciden 1:1 en estado; los 8 items de W0 van resumidos en la cabecera de la sección, como en M-60.
+- **Smoke:** `docs/smoke/smoke-2026-12-12.data.json` actualizado con los cierres que faltaban (M-20/M-21/M-23a, M-34, M-52), los bloqueos vigentes por item (`block`: B-3, journeys desktop-only, paquete instalable, emulador, lote H) y la entrada de M-61. Regenerado: `docs/smoke/smoke-2026-12-12.html` (25 436 bytes). El tablero se regeneró: `MVP_PROGRESS.html` (49 %, 22/34 items).
+- **Standalone:** ninguno de los dos HTML usa `src="http…"`, `href="http…"`, `@import` ni `url(http…)`; las URLs de `evidence` son texto informativo. `git diff --check` → limpio.
+- **Archivos:** `docs/agentic/ol-evidence/m61-smoke-board-2026-12-12.md` (nuevo), `docs/agentic/ol-evidence/m61-evidence-audit-2026-12-12.json` (nuevo), `docs/smoke/smoke-2026-12-12.data.json`/`.html`, `MVP_PROGRESS.html`, `docs/agentic/mvp-progress.json`, `TODO.md`, `HANDOFF.md`.
+- **CodeGraph:** no se usó; cambio documental sin símbolos compartidos.
+- **Migración/remoto/offline:** sin migración, sin credenciales, sin datos reales, sin push; Git remoto no se tocó.
+- **Riesgos/deuda:** la auditoría comprueba existencia de evidencia, no re-ejecuta cada suite; eso queda en la evidencia de cada unidad. `mvp-progress-status.mjs` propone M-13 como «next» porque es el primer `pending` del array, pero M-13 depende de M-10/M-11 bloqueadas: la siguiente unidad realmente ejecutable es M-62. Sin segunda sesión DeepSeek independiente en esta iteración (unidad documental), como en las anteriores.
+- **Siguiente acción mínima:** M-62 (`docs/agentic/entrega-mvp-1.0.md`): reescribir el informe con lo hecho, lo verificado, la deuda y el lote H. Después el plan queda cerrado con B-1/B-2/B-3 declarados.
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-25: medición real de navegación en producción (2026-12-12, iteración 16)
 
 - **Unidad:** M-25 (W2, nivel B/C) — `web-nav-perf-r1`; gate «Build + medición de navegación antes/después». Primera pendiente elegible: W1 sólo tiene M-13, que depende de M-10/M-11 (bloqueadas por B-3 y specs desktop-only); M-25 era la única pendiente de W2 y su implementación ya estaba en `main`; faltaba la medición real. W3 exige paquete instalable/capturas reales y W4 emulador/túnel; W6 queda para el cierre.

@@ -1,0 +1,22 @@
+﻿{
+  "totalItems": 34,
+  "done": 22,
+  "pending": 8,
+  "blocked": 4,
+  "evidencePathsChecked": 48,
+  "missing": [],
+  "open": [
+    "W1 M-10 blocked",
+    "W1 M-11 blocked",
+    "W1 M-13 pending",
+    "W2 M-22 blocked",
+    "W2 M-23 blocked",
+    "W3 M-30 pending",
+    "W3 M-31 pending",
+    "W3 M-32 pending",
+    "W3 M-33 pending",
+    "W4 M-41 pending",
+    "W4 M-42 pending",
+    "W6 M-62 pending"
+  ]
+}

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T22:55:00-07:00",
+    "updatedAt": "2026-12-12T23:40:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-25, M-34, M-50, M-40, M-51, M-52, M-53 y M-60 cerradas con evidencia real. M-25 midió la navegación en build de producción: 52–195 ms con Link frente a 864–1015 ms de recarga completa, consola limpia. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-30–M-33 requieren paquete instalable/capturas reales; M-41/M-42 emulador o stack estable; M-13 depende de M-10/M-11. Siguiente unidad elegible: M-61 (smoke y tablero final) y M-62 (informe de entrega)."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-25, M-34, M-50, M-40, M-51, M-52, M-53, M-60 y M-61 cerradas con evidencia real. M-61 auditó el tablero: 22 items done con 48 rutas de evidencia existentes y 0 faltantes; smoke de la fecha regenerado sin referencias externas. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-30–M-33 requieren paquete instalable/capturas reales; M-41/M-42 emulador o stack estable; M-13 depende de M-10/M-11. Siguiente unidad elegible: M-62 (informe de entrega final); el resto queda bloqueado por entorno o hardware."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -386,10 +386,10 @@
           "id": "M-61",
           "title": "Smoke y tablero al día",
           "level": "D",
-          "status": "pending",
-          "detail": "Smoke de la fecha y MVP_PROGRESS con evidencia real.",
+          "status": "done",
+          "detail": "Cerrada el 2026-12-12 con auditoría real del tablero: 34 items (22 done, 8 pending, 4 blocked), 48 rutas de evidencia comprobadas en disco y 0 faltantes; los 26 items de W1–W6 coinciden 1:1 con las filas de TODO.md (los 8 de W0 van resumidos en la cabecera). Smoke 2026-12-12 actualizado con los cierres M-20/M-21/M-23a/M-34/M-52, los bloqueos vigentes (B-3, journeys desktop-only, paquete/emulador) y regenerado sin referencias externas. Sin cambios de producto, sin migración, sin push.",
           "gate": "Sin estados verdes sin evidencia.",
-          "evidence": "docs/smoke/"
+          "evidence": "docs/agentic/ol-evidence/m61-smoke-board-2026-12-12.md · docs/agentic/ol-evidence/m61-evidence-audit-2026-12-12.json · docs/smoke/smoke-2026-12-12.data.json"
         },
         {
           "id": "M-62",
@@ -401,8 +401,8 @@
           "evidence": "docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "M-60 cerrada: TODO y HANDOFF coherentes con el tablero. Siguiente: M-61 (smoke y tablero final sin estados verdes sin evidencia) y M-62 (informe de entrega) al cerrar el plan.",
-      "built": 45
+      "next": "M-60 y M-61 cerradas: TODO/HANDOFF coherentes y smoke/tablero sin verdes sin evidencia. Siguiente y última unidad: M-62 (reescribir el informe de entrega con lo hecho, lo verificado, la deuda y el lote H); después el plan queda cerrado con los bloqueos B-1/B-2/B-3 declarados.",
+      "built": 50
     }
   ],
   "gates": [
@@ -464,6 +464,10 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-13T02:05:00-07:00",
+      "text": "M-61 (W6, nivel D) cerrada con auditoría real del tablero y el smoke: script de evidencias sobre docs/agentic/mvp-progress.json -> 34 items (22 done, 8 pending, 4 blocked), 48 rutas de evidencia comprobadas en disco y 0 faltantes; comprobación de coherencia TODO <-> JSON -> los 26 items de W1–W6 coinciden 1:1 (los 8 de W0 van resumidos en la cabecera). Se actualizó docs/smoke/smoke-2026-12-12.data.json con M-20/M-21/M-23a/M-34/M-52, los bloqueos vigentes (B-3, journeys desktop-only, paquete/emulador, lote H) y la entrada de M-61, y se regeneraron MVP_PROGRESS.html y smoke-2026-12-12.html sin referencias externas. Evidencia en docs/agentic/ol-evidence/m61-smoke-board-2026-12-12.md. Sin cambios de producto, sin migración, sin credenciales, sin push."
+    },
     {
       "at": "2026-12-12T22:55:00-07:00",
       "text": "M-25 (W2, nivel B/C) cerrada con medición real en build de producción (`next start`): navegación cliente con `Link` entre menú, clientes, órdenes y caja en 52–195 ms (medianas 53–69 ms, 3 rondas, 1366×800) frente a 864–1015 ms de recarga completa del documento en la misma build (medianas 885–933 ms). Consola sin errores; los 3 fallos de red son `/app/orders/ready-stream` abortados por el cambio de sección (SSE esperado). Implementación ya en `main`: 12 `loading.tsx`, `request-context.ts` memoizado en 10 páginas, `Promise.all` en capture/reports-day/deliveries y `Link` con prefetch. El arnés `tools/agentic/local-stack/start.mjs` gana `LOCAL_STACK_WEB_MODE=prod` (next start + gateway TLS para el API local) y registra en `stack.json` la URL del gateway. Puertas del paquete web: build exit 0, lint exit 0, typecheck exit 0, tests exit 0 con `# fail 0`; `git diff --check` limpio. Evidencia en docs/agentic/ol-evidence/m25-nav-perf-2026-12-12.md y los dos JSON crudos. Sin cambios de producto, sin migración, sin credenciales, sin push."
@@ -578,6 +582,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-61: tablero auditado (22 done, 48 rutas de evidencia, 0 faltantes) y smoke regenerado"
+    },
     {
       "s": "done",
       "t": "M-25: navegación 52–195 ms con Link vs 864–1015 ms con recarga completa (build de producción)"
