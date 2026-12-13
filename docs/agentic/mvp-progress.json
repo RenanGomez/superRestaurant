@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T19:50:00-07:00",
+    "updatedAt": "2026-12-12T20:10:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada con evidencia: lint, typecheck, tests y build de 10/11. El export Android y pg-verify/E2E quedan bloqueados por el entorno de esta máquina (B-3). W1–W6 siguen pendientes; el tablero no marca verde nada que no se haya corrido."
+    "status": "CI del PR #235 en verde: Verify (lint, typecheck, test y build de los 11 paquetes, mobile incluido), PostgreSQL verification (pg-verify), Playwright smoke y Compose smoke. W0 cerrada al 100 %; W1–W6 siguen pendientes."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -66,19 +66,19 @@
           "id": "M-01d",
           "title": "Build de los 11 paquetes",
           "level": "B",
-          "status": "blocked",
-          "detail": "Web, API, KDS, local-host, printing y librerías verdes con artefactos. El export Android se relanzó tras enlazar babel-preset-expo y Metro se quedó sin avanzar (sin error de transformador).",
-          "gate": "10/11 paquetes con artefacto; mobile bloqueado por Metro.",
-          "evidence": "tmp/gate-build-r3.log · tmp/expo2.out.log"
+          "status": "done",
+          "detail": "CI Verify construyó los 11 paquetes, incluido el export Android; en local 10/11 y el export se atascó en Metro.",
+          "gate": "Verify pass (3m19s).",
+          "evidence": "https://github.com/RenanGomez/superRestaurant/actions/runs/49057906956"
         },
         {
           "id": "M-01e",
           "title": "pg-verify",
           "level": "A",
-          "status": "pending",
-          "detail": "Migraciones desde cero + invariantes en PostgreSQL 17.",
-          "gate": "Job verde o verificador local.",
-          "evidence": "docs/agentic/ol-evidence/gates-2026-12-12.md"
+          "status": "done",
+          "detail": "Migraciones desde cero + invariantes en el job PostgreSQL verification.",
+          "gate": "PostgreSQL verification pass (2m26s).",
+          "evidence": "https://github.com/RenanGomez/superRestaurant/actions/runs/49057906956"
         },
         {
           "id": "M-02",
@@ -99,7 +99,7 @@
           "evidence": ".harness/state/tmp/local-stack/stack.json"
         }
       ],
-      "next": "Reabrir en CI o en una máquina estable: export Android, pg-verify y J1–J12. Aquí no hay más que rascar sin evidencia.",
+      "next": "W0 cerrada. Siguiente ola: W1 (journeys E2E) y W2 (K0-B y consentimiento CRM).",
       "built": 95
     },
     {
@@ -405,25 +405,25 @@
       "id": "test",
       "label": "pnpm test",
       "status": "done",
-      "note": "12/15 y el fallo de DPAPI pasó aislado 3/3 (timeout de carga)"
+      "note": "15/15 local y en CI"
     },
     {
       "id": "build",
       "label": "pnpm build",
-      "status": "blocked",
-      "note": "10/11; export Android atascado en Metro"
+      "status": "done",
+      "note": "11/11 en CI; 10/11 en local"
     },
     {
       "id": "pg-verify",
       "label": "pg-verify (migraciones desde cero)",
-      "status": "pending",
-      "note": "PostgreSQL 17 local/CI"
+      "status": "done",
+      "note": "PostgreSQL verification pass (CI)"
     },
     {
       "id": "ci",
       "label": "CI GitHub Actions",
-      "status": "pending",
-      "note": "main"
+      "status": "done",
+      "note": "PR #235: 4/4 jobs verdes, merge e3af7520"
     }
   ],
   "blockers": [
@@ -447,6 +447,14 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-12T20:10:00-07:00",
+      "text": "CI #49057906956: Verify, PostgreSQL verification, Playwright smoke y Compose smoke en verde. PR #235 fusionado en main (e3af7520). W0 cerrada."
+    },
+    {
+      "at": "2026-12-12T19:56:00-07:00",
+      "text": "Push de la rama y PR #235: CI corre Verify, pg-verify, Compose smoke y Playwright smoke. Vigilancia cada 5 min hasta que termine."
+    },
     {
       "at": "2026-12-12T19:50:00-07:00",
       "text": "Cierre de la corrida: entregables y evidencia completos. Bloqueos de entorno declarados (export Android en Metro, PostgreSQL desechable inestable). W0 pasa a done salvo M-01d/M-01e."
@@ -518,20 +526,20 @@
       "t": "tests 15/15 (1 flake de carga reintentado)"
     },
     {
-      "s": "pending",
-      "t": "build mobile: bloqueado en Metro"
+      "s": "done",
+      "t": "build 11/11 en CI (mobile incluido)"
     },
     {
       "s": "done",
       "t": "stack local + migraciones"
     },
     {
-      "s": "pending",
-      "t": "pg-verify"
+      "s": "done",
+      "t": "pg-verify verde en CI"
     },
     {
-      "s": "pending",
-      "t": "journeys E2E"
+      "s": "in_progress",
+      "t": "Playwright smoke verde; journeys J1–J12 pendientes"
     }
   ]
 }

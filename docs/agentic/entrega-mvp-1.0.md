@@ -25,8 +25,10 @@ Se creó `PLAN_CIERRE_MVP_1.0.md` como plan operativo vigente y `MVP_PROGRESS.ht
 - **Typecheck:** 15/15, exit 0.
 - **Lint:** 11/11, 35 s, exit 0 (el shim `pnpm→eslint` cuelga; se usó el binario directo y quedó en deuda P3).
 - **Tests:** 15/15 paquetes verdes. El único fallo fue el timeout de 30 s de la prueba real de DPAPI bajo carga; aislada pasó en 1,3 s. Deuda P3.
-- **Build:** web, API, KDS, local-host, printing, domain, shared-types, sync-engine y adr-010-spike verdes, con artefactos reales. Mobile fallaba por `babel-preset-expo` no declarado; se añadió la dependencia y el export Android se relanzó con el paquete enlazado.
-- **pg-verify:** pendiente. Depende del PostgreSQL desechable, que en esta máquina cayó dos veces por conexión (`Connection terminated unexpectedly`) incluso después de llegar a estar operativo.
+- **Build:** 11/11 en CI (`Verify`, 3m19s), incluido el export Android en Linux. En local, 10/11; el export se atascó en Metro tras corregir `babel-preset-expo`.
+- **pg-verify:** verde en CI (`PostgreSQL verification`, 2m26s): migraciones desde cero + invariantes.
+- **Playwright smoke:** verde en CI (1m41s). **Compose smoke:** verde (3m31s).
+- **PR #235:** 4/4 jobs verdes y fusionado en `main` como `e3af7520`.
 
 ## 4. Defectos reales corregidos
 
@@ -41,7 +43,7 @@ Cinco filas REVIEW pasaron a DONE sólo con registrar evidencia ya presente en `
 
 | Frente | Estado | Motivo |
 |---|---|---|
-| Journeys J1–J12 | bloqueado en esta máquina | el stack local llegó a estar operativo y cayó por el PostgreSQL desechable bajo carga (B-3); debe correrse en CI o en una máquina estable |
+| Journeys J1–J12 | pendiente | el smoke de rutas pasa en CI; falta correr los journeys con catálogo sembrado y sesión autenticada |
 | J8 descuentos | deuda | no existe `orders.discount.apply`; implementarlo exige reglas de auditoría/RBAC y migración |
 | Operable local S1–S10 | pendiente | Ola 8: instalación limpia, día sobre el paquete, resiliencia y guías |
 | Mobile APK y túnel | parcial | falta workflow de release y emulador por quick tunnel |

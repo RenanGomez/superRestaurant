@@ -1,12 +1,13 @@
 ## Cierre MVP 1.0 — resultados de la corrida (2026-12-12, noche)
 
-- **Puertas:** typecheck 15/15 (exit 0), lint 11/11 (35 s, exit 0), tests 15/15 (el fallo de DPAPI bajo carga pasó aislado 3/3 en 1,3 s), build de 10/11 paquetes con artefactos reales (`apps/api/dist`, `apps/web/.next`, `apps/kds/dist`). Mobile: export Android se relanza tras corregir `babel-preset-expo`.
-- **Defectos reales corregidos:** (1) `apps/mobile/package.json` no declaraba `babel-preset-expo@57.0.11`, que `babel.config.js` exige; el export fallaba con `MODULE_NOT_FOUND`. (2) `tools/agentic/local-stack/start.mjs` lanzaba la web con `pnpm exec` y `shell: true`; en Windows el shim no resolvía `next`, la web nunca arrancaba y el stack limpiaba todo. Ahora lanza `next` directo con el Node actual y se verificó: dentro del stack, `/login` respondió 200.
-- **Stack local:** llegó a estar operativo (Auth 5443, API 3000, web 8082, `stack.json`) y luego el PostgreSQL desechable cayó con `Connection terminated unexpectedly` bajo la carga de esta máquina (dos intentos). Se registra como bloqueo de entorno B-3; no hay evidencia de defecto de producto.
-- **E2E:** las corridas de `smoke.spec.ts` no son válidas como evidencia de producto: la primera perdió la web al instalar dependencias y la segunda se quedó sin API/Auth al morir el stack. Queda pendiente correr J1–J12 en CI o en una máquina con PostgreSQL estable.
+- **CI y merge:** la rama `docs/ol-debt-ola17` se publicó y el PR #235 corrió 4 jobs: Verify (3m19s), PostgreSQL verification (2m26s), Playwright smoke (1m41s) y Compose smoke (3m31s). **4/4 verdes**, fusionado en `main` como `e3af7520`. Esto cierra pg-verify, el build de los 11 paquetes (mobile incluido) y el smoke E2E de rutas con evidencia reproducible.
+- **Puertas locales:** typecheck 15/15, lint 11/11, tests 15/15 (el fallo de DPAPI bajo carga pasó aislado 3/3 en 1,3 s), build de 10/11 con artefactos reales. El export Android local se atascó en Metro; CI lo construyó.
+- **Defectos reales corregidos:** (1) `apps/mobile/package.json` no declaraba `babel-preset-expo@57.0.11`; el export fallaba con `MODULE_NOT_FOUND`. (2) `tools/agentic/local-stack/start.mjs` lanzaba la web con `pnpm exec`; en Windows el shim no resolvía `next`. Ahora lanza `next` directo y `/login` respondió 200 dentro del stack.
+- **Bloqueo local documentado (B-3):** el PostgreSQL desechable cayó dos veces bajo carga en esta máquina; por eso la evidencia E2E se tomó en CI.
+- **E2E de journeys:** Playwright smoke (rutas, público y autenticado) pasa en CI; J1–J12 con catálogo sembrado siguen pendientes.
 - **Cierre documental:** 5 filas REVIEW a DONE con evidencia ya existente (`m1-k0b2`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`).
 - **Entregables nuevos:** `PLAN_CIERRE_MVP_1.0.md`, `MVP_PROGRESS.html`, `docs/agentic/mvp-progress.json`, `tools/agentic/build-mvp-progress.mjs`, `docs/agentic/review-map-2026-12-12.md`, `docs/agentic/ol-evidence/gates-2026-12-12.md`, `docs/agentic/entrega-mvp-1.0.md`, `docs/smoke/smoke-2026-12-12.{json,html}`.
-- **Sin push, sin migraciones remotas, sin credenciales.** Subagente: uno (DeepSeek, solo lectura) para el mapa de REVIEW.
+- **Subagente:** uno (DeepSeek, solo lectura) para el mapa de REVIEW.
 
 ## Cierre MVP 1.0 — 2026-12-12 (orquestador DeepSeek V4.1 Flash, motor único)
 
