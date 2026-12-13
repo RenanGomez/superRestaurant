@@ -203,7 +203,11 @@ jobs:
           $json = Join-Path $env:GITHUB_WORKSPACE "first-boot.json"
           & powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/first-boot-smoke.ps1 `
             -InstallDir "C:\superRestaurant" -TimeoutSeconds 90 -JsonOut $json
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $code = $LASTEXITCODE
+          Get-ChildItem -LiteralPath "C:\superRestaurant\data\logs" -Filter "*.log" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $env:GITHUB_WORKSPACE $_.Name) -Force }
+          if (Test-Path -LiteralPath $json) { Get-Content -LiteralPath $json }
+          if ($code -ne 0) { exit $code }
 
       - name: Upload first boot evidence
         if: always()
@@ -213,5 +217,5 @@ jobs:
           path: |
             first-boot.json
             installer-harness.json
-            C:/superRestaurant/data/logs/*.log
+            *.log
           if-no-files-found: warn
