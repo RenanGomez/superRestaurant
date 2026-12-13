@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T21:20:00-07:00",
+    "updatedAt": "2026-12-12T22:55:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a y M-12 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12 y M-24 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -209,10 +209,10 @@
           "id": "M-24",
           "title": "menu-locked-ingredients",
           "level": "A",
-          "status": "pending",
-          "detail": "Mapeo etiqueta→opción con dry-run antes del paso de datos.",
-          "gate": "Dry-run + invariantes.",
-          "evidence": ".agents/reports/p2-locked-ingredients-research.md"
+          "status": "done",
+          "detail": "La migración 20261102000100 ya estaba aplicada en dev desde 2026-11-05. Verificado el 2026-12-12 con el verificador rollback-only local: 63 migraciones previas desde cero, backfill con etiqueta mapeada, no mapeada, ambigua y lista vacía según la regla, invariantes SQL verdes, snapshot sin cambios y postcheck == baseline (49/5/99). Pruebas de cliente api 41/41.",
+          "gate": "Dry-run + invariantes (PostgreSQL 17 desechable, rollback, sin estado persistente).",
+          "evidence": "docs/agentic/ol-evidence/m24-menu-locked-ingredients-2026-12-12.md · apps/api/src/operations/run-menu-locked-ingredients-schema-verification.ts · supabase/tests/menu_locked_ingredients_invariants.sql"
         },
         {
           "id": "M-25",
@@ -224,8 +224,8 @@
           "evidence": ".claude/packets/web-nav-perf-r1.md"
         }
       ],
-      "next": "M-20, M-21 y M-23a cerradas. M-23 (BFF+UI) implementado y bloqueado sólo por la corrida de navegador (B-3); M-22 igual. Siguiente: M-24 (dry-run de ingredientes bloqueados) o M-25 (nav perf), ambas verificables sin stack local.",
-      "built": 80
+      "next": "M-20, M-21, M-23a y M-24 cerradas. M-23 (BFF+UI) implementado y bloqueado sólo por la corrida de navegador (B-3); M-22 igual. M-25 (nav perf) ya está implementado en main (loading.tsx, request-context, Promise.all, Link) y sólo le falta la medición de navegador, bloqueada por B-3; queda pending con nota, no verde. Siguiente unidad elegible: W3 (M-33 guías o M-34 tabla S1–S10) o W5 (M-51 health/logs), siempre que no dependa de B-3.",
+      "built": 85
     },
     {
       "id": "W3",
@@ -463,6 +463,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T22:55:00-07:00",
+      "text": "M-24 (W2, nivel A) cerrada con corrida real: el verificador rollback-only de menu-locked-ingredients aplicó 63 migraciones previas desde cero en un PostgreSQL 17 desechable, comprobó el backfill etiqueta→opción (mapeada/no mapeada/ambigua/lista vacía), corrió supabase/tests/menu_locked_ingredients_invariants.sql, dejó el snapshot sin cambios y postcheck == baseline (49 tablas/5 políticas/99 definer); exit 0 y cleanup ok. Pruebas api asociadas 41/41. La migración ya estaba aplicada en dev desde 2026-11-05. Evidencia en docs/agentic/ol-evidence/m24-menu-locked-ingredients-2026-12-12.md. Sin cambios de producto, sin migración remota, sin push."
+    },
+    {
       "at": "2026-12-12T21:20:00-07:00",
       "text": "M-12 (W1) cerrada: J8 descuentos/cortesías queda fuera del MVP 1.0 como deuda explícita, conforme a la decisión de alcance ya registrada en PLAN_CIERRE_MVP_1.0.md §1. Verificado que no existe `orders.discount.apply` en RBAC/API/SQL/orden y que `journey-8` se salta siempre con motivo. Entrada P2 en docs/agentic/debt.md y comentario de la spec actualizados. Sin cambios de producto, sin migración, sin push."
     },
@@ -540,6 +544,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-24: menu-locked-ingredients verificado (rollback 63 migraciones + invariantes)"
+    },
     {
       "s": "done",
       "t": "M-12: J8 descuentos/cortesías diferida como deuda explícita"

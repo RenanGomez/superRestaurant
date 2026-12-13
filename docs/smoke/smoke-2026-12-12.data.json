@@ -141,6 +141,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Ingredientes bloqueados: mapeo e invariantes verificados (M-24)",
+      "p": "Corrida real del verificador rollback-only de `menu-locked-ingredients`: PostgreSQL 17 desechable, 63 migraciones previas desde cero, backfill etiqueta→opción (mapeada/no mapeada/ambigua/lista vacía), invariantes SQL verdes, snapshot sin cambios y postcheck == baseline (49/5/99); pruebas api 41/41. La migración `20261102000100` ya estaba aplicada en dev. Evidencia en `docs/agentic/ol-evidence/m24-menu-locked-ingredients-2026-12-12.md`. Sin cambios de producto."
+    },
+    {
       "h": "J8 descuentos y cortesías: deuda explícita (M-12)",
       "p": "Se comprobó que no existe `orders.discount.apply` (RBAC, API, SQL ni control en la orden) y que la spec `journey-8` se salta siempre con motivo. La decisión de alcance ya estaba en `PLAN_CIERRE_MVP_1.0.md` §1; ahora queda registrada en `docs/agentic/debt.md` con dueño y siguiente acción. Sin cambios de producto."
     },
