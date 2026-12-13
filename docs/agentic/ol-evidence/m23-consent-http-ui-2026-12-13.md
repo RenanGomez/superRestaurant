@@ -52,7 +52,7 @@ la prueba «record treats an identical idempotent replay as a successful write»
 
 La spec se añadió a la lista explícita del paso `Run ${{ matrix.project }} journeys` en
 `.github/workflows/ci.yml`, por lo que corre en `desktop` y `mobile` con `postgres:17` en el
-job `Playwright journeys`.
+job `Playwright journeys`. Rama `feat/m23-crm-consent-http-ui`, PR #246 (apilado sobre #245).
 
 ## Archivos
 
@@ -64,3 +64,4 @@ job `Playwright journeys`.
   `docs/smoke/smoke-2026-12-13.data.json/.html`
 
 Sin migraciones, sin credenciales reales, sin datos de producción; solo la base desechable.
+Push de rama `feat/*` y PR #246; sin push a `main`.
