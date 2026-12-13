@@ -29,6 +29,16 @@ export interface CustomerConsentStateV1 {
   readonly channels: readonly CustomerConsentChannelV1[]; readonly events: readonly CustomerConsentEventV1[];
   readonly nextCursor: string | null;
 }
+export interface CustomerConsentsQueryV1 {
+  readonly schemaVersion: 1; readonly restaurantId: string; readonly customerId: string;
+  readonly limit?: number; readonly cursor?: string | null;
+}
+export interface CustomerConsentMutationResultV1 {
+  readonly status: "ok"; readonly schemaVersion: 1; readonly restaurantId: string; readonly customerId: string;
+  readonly eventId: string; readonly channel: Channel; readonly state: State; readonly allowed: boolean;
+  readonly textVersion: string; readonly textHash: string; readonly occurredAt: string; readonly receivedAt: string;
+  readonly reason: string | null;
+}
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const hashPattern = /^[0-9a-f]{64}$/u;
@@ -65,6 +75,33 @@ export function parseRecordCustomerConsentCommandV1(value: unknown): RecordCusto
     const r = record(value, ["schemaVersion","restaurantId","customerId","channel","state","deviceId","occurredAt","idempotencyKey","textVersion","textHash"], ["reason"]);
     if (!r || r.schemaVersion !== 1 || !uuid(r.restaurantId) || !uuid(r.customerId) || !channel(r.channel) || !state(r.state) || !uuid(r.deviceId) || !timestamp(r.occurredAt) || !uuid(r.idempotencyKey) || !version(r.textVersion) || !hash(r.textHash) || r.textVersion !== CUSTOMER_CONSENT_TEXTS[r.channel].version || r.textHash !== CUSTOMER_CONSENT_TEXTS[r.channel].sha256 || (Object.hasOwn(r,"reason") && !reason(r.reason)) || (r.state === "revoked" && (r.reason === null || r.reason === undefined))) return undefined;
     return Object.freeze({ ...r }) as unknown as RecordCustomerConsentCommandV1;
+  } catch { return undefined; }
+}
+export function parseCustomerConsentsQueryV1(value: unknown): CustomerConsentsQueryV1 | undefined {
+  try {
+    const r = record(value, ["schemaVersion", "restaurantId", "customerId"], ["limit", "cursor"]);
+    if (!r || r.schemaVersion !== 1 || !uuid(r.restaurantId) || !uuid(r.customerId)) return undefined;
+    if (Object.hasOwn(r, "limit") && r.limit !== null
+      && (typeof r.limit !== "number" || !Number.isInteger(r.limit) || r.limit < 1 || r.limit > 50)) return undefined;
+    if (Object.hasOwn(r, "cursor") && r.cursor !== null) {
+      if (typeof r.cursor !== "string" || r.cursor.length < 1 || r.cursor.length > 128) return undefined;
+      const parts = r.cursor.split("|");
+      const [version, stamp, cursorId] = parts;
+      if (parts.length !== 3 || version !== "v1" || stamp === undefined || cursorId === undefined
+        || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(stamp) || !timestamp(stamp)
+        || !uuid(cursorId) || cursorId !== cursorId.toLowerCase()) return undefined;
+    }
+    return Object.freeze({ ...r }) as unknown as CustomerConsentsQueryV1;
+  } catch { return undefined; }
+}
+export function parseCustomerConsentMutationResultV1(value: unknown): CustomerConsentMutationResultV1 | undefined {
+  try {
+    const r = record(value, ["status", "schemaVersion", "restaurantId", "customerId", "eventId", "channel", "state", "allowed", "textVersion", "textHash", "occurredAt", "receivedAt", "reason"]);
+    if (!r || r.status !== "ok" || r.schemaVersion !== 1 || !uuid(r.restaurantId) || !uuid(r.customerId)
+      || !uuid(r.eventId) || !channel(r.channel) || !state(r.state) || r.allowed !== (r.state === "granted")
+      || !version(r.textVersion) || !hash(r.textHash) || !responseTimestamp(r.occurredAt) || !responseTimestamp(r.receivedAt)
+      || !reason(r.reason) || (r.state === "revoked" && r.reason === null)) return undefined;
+    return Object.freeze({ ...r }) as unknown as CustomerConsentMutationResultV1;
   } catch { return undefined; }
 }
 export function parseCustomerConsentStateV1(value: unknown): CustomerConsentStateV1 | undefined {

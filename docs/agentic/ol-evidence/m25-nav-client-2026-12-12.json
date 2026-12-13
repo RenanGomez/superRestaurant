@@ -1,0 +1,28 @@
+{
+  "mode": "client-link-navigation",
+  "baseURL": "http://localhost:8082",
+  "build": "next build (production)",
+  "viewport": "1366x800",
+  "rounds": 3,
+  "results": [
+    { "round": 1, "href": "/app/menu", "ms": 73 },
+    { "round": 1, "href": "/app/customers", "ms": 195 },
+    { "round": 1, "href": "/app/orders", "ms": 145 },
+    { "round": 1, "href": "/app/caja", "ms": 70 },
+    { "round": 2, "href": "/app/menu", "ms": 69 },
+    { "round": 2, "href": "/app/customers", "ms": 52 },
+    { "round": 2, "href": "/app/orders", "ms": 55 },
+    { "round": 2, "href": "/app/caja", "ms": 53 },
+    { "round": 3, "href": "/app/menu", "ms": 55 },
+    { "round": 3, "href": "/app/customers", "ms": 53 },
+    { "round": 3, "href": "/app/orders", "ms": 55 },
+    { "round": 3, "href": "/app/caja", "ms": 69 }
+  ],
+  "consoleErrors": [],
+  "failedRequests": [
+    "GET http://localhost:8082/app/orders/ready-stream net::ERR_ABORTED",
+    "GET http://localhost:8082/app/orders/ready-stream net::ERR_ABORTED",
+    "GET http://localhost:8082/app/orders/ready-stream net::ERR_ABORTED"
+  ],
+  "note": "Los ERR_ABORTED son el stream SSE de cocina cancelado por la navegación, no un error de producto."
+}

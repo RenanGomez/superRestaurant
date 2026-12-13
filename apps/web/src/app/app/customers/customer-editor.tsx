@@ -14,7 +14,9 @@ import { matchDeliveryAddress } from "../delivery-match-action";
 import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
 import { setUnsavedChanges } from "../../../lib/unsaved-changes";
+import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerSegmentSummary } from "./customer-segment-summary";
+import type { CustomerConsentReadResult, CustomerConsentSaveResult } from "../../../lib/customer-consents";
 
 export type CustomerAction = "search" | "detail" | "profile" | "address" | "validate";
 export type CustomerActionResult = CustomerRequestResult<CustomerDirectorySearchResultV1 | CustomerDirectoryDetailV1> & { readonly command?: unknown };
@@ -24,6 +26,8 @@ export interface CustomerEditorProps {
   readonly action: (operation: CustomerAction, input: unknown) => Promise<CustomerActionResult>;
   readonly historyAction: (input: unknown) => Promise<{ ok: true; value: CustomerRecentOrderListV1 } | { ok: false }>;
   readonly openCapturesAction: (input: unknown) => Promise<{ ok: true; value: CaptureWorkTrayResultV1 } | { ok: false }>;
+  readonly consentsReadAction: (input: unknown) => Promise<CustomerConsentReadResult>;
+  readonly consentsSaveAction: (input: unknown) => Promise<CustomerConsentSaveResult>;
   /** Customer opened from a capture or directory deep link. */
   readonly initialCustomerId?: string | undefined;
   /** Branch time zone when the role may read segments; enables the per-customer period summary. */
@@ -50,7 +54,7 @@ function searchTarget(command: unknown): CustomerAutocompleteRequest | undefined
   return { mode, query: query.trim() };
 }
 
-export function CustomerEditor({ scope, branchName, action, historyAction, openCapturesAction, initialCustomerId, timeZone }: CustomerEditorProps): ReactNode {
+export function CustomerEditor({ scope, branchName, action, historyAction, openCapturesAction, consentsReadAction, consentsSaveAction, initialCustomerId, timeZone }: CustomerEditorProps): ReactNode {
   const [busy, setBusy] = useState(false);
   const [busyOperation, setBusyOperation] = useState<CustomerAction>();
   const [validatingAddressId, setValidatingAddressId] = useState<string>();
@@ -288,6 +292,7 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
       {!addingAddress && <button type="button" className={`${buttonClass} mt-4`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
     </section>}
     {detail !== undefined && <CustomerHistory key={detail.customer.customerId} customerId={detail.customer.customerId} scope={scope} action={historyAction} />}
+    {detail !== undefined && <CustomerConsentPanel key={`consent/${detail.customer.customerId}`} customerId={detail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />}
     {detail !== undefined && timeZone !== undefined && segmentsRange !== undefined && <CustomerSegmentSummary key={`segments/${detail.customer.customerId}`} customerId={detail.customer.customerId} scope={scope} from={segmentsRange.from} to={segmentsRange.to} timeZone={timeZone} />}
     {detail !== undefined && <CustomerOpenCaptures key={`captures/${detail.customer.customerId}`} customerId={detail.customer.customerId} scope={scope} action={openCapturesAction} />}
     </div></div>

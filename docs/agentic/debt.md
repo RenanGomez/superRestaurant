@@ -12,6 +12,10 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 ## Activa - muerde hoy
 
 ### Cierre MVP 1.0 (2026-12-12)
+- **P2 — `zod` y `brace-expansion` altos en el CLI de Expo (M-53, 2026-12-12)** — `pnpm audit --prod` los reporta desde `apps/mobile` porque `expo` es dependencia de producción, pero el CLI sólo corre en build/desarrollo, no en el servidor. `zod` está en 3.25.76 y el parche publicado es 4.6.6 (salto de major); `brace-expansion` exige otro salto dentro de `glob`/`minimatch` de Expo. Dueño: mobile/tooling. Acción: subir el SDK de Expo o fijar overrides con `expo export` verde. Impacto: ninguno en el runtime del MVP.
+- **P3 — `glob` y `uuid` moderados dentro de `exceljs` (M-53, 2026-12-12)** — la exportación de reportes usa `exceljs`; `pnpm audit --prod` reporta `glob` y `uuid` moderados en su árbol. Dueño: API/reportes. Acción: actualizar `exceljs` cuando publique versiones compatibles o evaluar override con pruebas de CSV/XLSX/PDF. Impacto: bajo (herramienta interna, entradas propias).
+- **P3 — `.env.adr010.local` con credenciales reales en el workspace local (M-53, 2026-12-12)** — el archivo está ignorado por `.gitignore` y no aparece en el historial, pero contiene credenciales de desarrollo. Dueño: operación/seguridad. Acción: mover los valores al gestor de secretos del proyecto y rotarlos si el archivo se compartió fuera de la máquina. Impacto: local, no versionado.
+- **P2 — J8 descuentos y cortesías queda fuera del MVP 1.0 y no hay comando autorizado (decisión registrada 2026-12-12, M-12)** — no existe `orders.discount.apply` en la matriz RBAC, ni endpoint, ni SQL, ni control en la orden: `apps/web/e2e/journeys/journey-8-discount-courtesy.spec.ts` se salta siempre con motivo y no cuenta como verde. La decisión de alcance ya está en `PLAN_CIERRE_MVP_1.0.md` §1 (J8 diferida = deuda explícita); esta entrada la registra, no la crea. Dueño: dominio + API + caja. Acción: cuando se abra `m1-cov-discounts-courtesies`, añadir el permiso `orders.discount.apply`, su migración con auditoría de actor/sucursal/motivo, reglas de apilado y reversa, y pruebas de dinero y RBAC; entonces se activa la spec. Impacto: el operador no aplica descuentos ni cortesías desde la UI; J1–J7 y J9–J12 no dependen de ello.
 - **P3 — `pnpm lint` cuelga en Windows por el shim pnpm→eslint** — el proceso `eslint --max-warnings=0 eslint.config.mjs`
   lanzado por el script raíz no produce salida ni termina (>10 min, CPU ~2 s), mientras el mismo comando con
   `node node_modules/eslint/bin/eslint.js` termina en segundos. `turbo run lint` directo también pasa (11/11, 35 s).
@@ -22,6 +26,12 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
   la prueba real de DPAPI agotó 30 s; aislada tarda 1,3 s. Dueño: local-host/harness. Acción: ejecutar las suites
   que invocan PowerShell con menos concurrencia o elevar el timeout de esa prueba; no relajar la aserción de
   cifrado/descifrado real.
+- **P3 — `/ready` sondea la base de datos pero no el proveedor de Auth (hallazgo M-51, 2026-12-12)** — el middleware de
+  `apps/api/src/app-setup.ts` ejecuta `select 1` con timeout de 2 s y responde 503 si la base no contesta, pero no
+  comprueba el endpoint de Auth de Supabase; una caída sólo de Auth no cambiaría `/ready`. Dueño: API/observabilidad.
+  Acción: añadir un sondeo acotado y cacheado del proveedor de Auth (o declarar que la readiness es sólo de base y
+  exponer un `/ready/auth` separado) con timeout propio y prueba de 200/503. Impacto: bajo hoy porque los clientes
+  fallan cerrados ante tokens inválidos; relevante para orquestadores que reinician el proceso por readiness.
 
 ### Continuación 2026-12-01 (auditoría de la Fase 1)
 - **P3 — el pase visual intercepta `POST /api/sync/devices` con un 200 falso** — el stack local no siembra

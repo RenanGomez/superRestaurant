@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { CUSTOMER_CONSENT_TEXTS, parseCustomerConsentStateV1, parseRecordCustomerConsentCommandV1 } from "./customer-consents.js";
+import { CUSTOMER_CONSENT_TEXTS, parseCustomerConsentMutationResultV1, parseCustomerConsentStateV1, parseCustomerConsentsQueryV1, parseRecordCustomerConsentCommandV1 } from "./customer-consents.js";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const command = { schemaVersion: 1, restaurantId: id, customerId: id, channel: "marketing_email", state: "granted", deviceId: id,
@@ -21,3 +21,23 @@ for (const [channel, entry] of Object.entries(CUSTOMER_CONSENT_TEXTS)) {
 }
 assert.equal(parseRecordCustomerConsentCommandV1({ ...command, textHash: "0".repeat(64) }), undefined);
 assert.equal(parseRecordCustomerConsentCommandV1({ ...command, textVersion: "2" }), undefined);
+
+const query = { schemaVersion: 1, restaurantId: id, customerId: id };
+assert.ok(parseCustomerConsentsQueryV1(query));
+assert.ok(parseCustomerConsentsQueryV1({ ...query, limit: 50 }));
+assert.ok(parseCustomerConsentsQueryV1({ ...query, limit: null, cursor: null }));
+assert.equal(parseCustomerConsentsQueryV1({ ...query, limit: 0 }), undefined);
+assert.equal(parseCustomerConsentsQueryV1({ ...query, limit: 51 }), undefined);
+assert.equal(parseCustomerConsentsQueryV1({ ...query, limit: 2.5 }), undefined);
+assert.equal(parseCustomerConsentsQueryV1({ ...query, cursor: "v1|x|y" }), undefined);
+assert.equal(parseCustomerConsentsQueryV1({ ...query, extra: 1 }), undefined);
+assert.ok(parseCustomerConsentsQueryV1({ ...query, cursor: "v1|2026-12-01T12:00:00.000000Z|" + id }));
+
+const mutation = { status: "ok", schemaVersion: 1, restaurantId: id, customerId: id, eventId: id, channel: "marketing_email",
+  state: "granted", allowed: true, textVersion: "1", textHash: CUSTOMER_CONSENT_TEXTS.marketing_email.sha256,
+  occurredAt: "2026-12-12T10:00:00.000Z", receivedAt: "2026-12-12T10:00:01.000Z", reason: null };
+assert.ok(parseCustomerConsentMutationResultV1(mutation));
+assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, allowed: false }), undefined);
+assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, state: "revoked" }), undefined);
+assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, receivedAt: "2026-12-12T10:00:01Z" }), undefined);
+assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, extra: true }), undefined);
