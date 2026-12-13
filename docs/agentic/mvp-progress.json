@@ -4,7 +4,7 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-13T12:00:00-07:00",
+    "updatedAt": "2026-12-13T14:00:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
     "status": "Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales)."
@@ -138,15 +138,14 @@
         {
           "id": "M-13",
           "title": "Cierre Día operable D1–D7, T1–T4",
-          "level": "D",
-          "status": "pending",
-          "detail": "Cierre 2026-12-13 (iteración 22): el run 49099752820 (PR #243, 6/6 jobs verdes) corre 16 journeys en desktop (1.4 m) y mobile 390x844 (8.6 m). Cinco filas pasan a DONE con ruta de UI automatizada: D2 (journey-14: plano, abrir cuenta, primera línea y mesero en /app/tables), D3 (journey-15: marcar entregada y cancelar línea), D4 (journey-16: cobro por transferencia en caja), T2 (journey-17: cancelar orden y pestaña Canceladas) y T3 (journey-18: /app/reports/day con venta y cancelación). Siguen REVIEW D1 (confirmación de captura desde la UI y fotos), D6 (Ver pedido del repartidor y liquidación; el seed no crea repartidores), D7 (editor de menú y fotos) y T4 (pantalla apps/kds, que el stack de journeys no sirve). M-13 no se cierra: su gate exige que las 9 filas salgan de REVIEW.",
+          "level": "C",
+          "status": "done",
+          "detail": "Cerrada el 2026-12-13 con cuatro specs nuevas y el KDS servido en CI (iteración 23). D1 (journey-19: la foto publicada del catálogo se renderiza en el menú de captura y «Convertir captura en orden» crea la orden desde la UI), D6 (journey-21: repartidor con sesión propia abre «Ver pedido», marca Entregada y el encargado liquida en efectivo con la caja conciliada), D7 (journey-20: el editor muestra la foto y publica un producto nuevo que el catálogo devuelve activo) y T4 (journey-22 en el proyecto kds: el tablero Vite muestra la comanda de kitchen y la mueve a preparación/lista). Con D2/D3/D4/D5/T1/T2/T3, las 11 filas tienen ruta automatizada. Arnés: el stub de Auth sirve las fotos de catalog-images con CORS, el seed publica imagePath válido, hay credencial y sesión courier, y el job desktop levanta apps/kds. Corrida real: run 49116311119 (PR #244, 6/6 jobs verdes, desktop 19 passed (1.2 m) + KDS 1 passed (6.4 s), mobile 17 passed (9.0 m)). Deuda P2: la pizza entera del catálogo legado con mitades devuelve 409 al confirmar; mitad y mitad confirma.",
           "gate": "Sin REVIEW en Día operable con evidencia enlazada.",
-          "evidence": "docs/agentic/ol-evidence/m13-specs-2026-12-13.md x https://github.com/RenanGomez/superRestaurant/actions/runs/49099752820 x PR #243",
-          "nextAction": "Cubrir las 4 filas restantes: D1/D7 (confirmar desde la UI y publicar una imagen en el seed), D6 (fixture de repartidor + Ver pedido y liquidación) y T4 (levantar apps/kds en el job o spec propia); después M-13 pasa a DONE."
+          "evidence": "docs/agentic/ol-evidence/m13-restantes-2026-12-13.md x https://github.com/RenanGomez/superRestaurant/actions/runs/49116311119 x PR #244"
         }
       ],
-      "next": "M-13 avanzó con 5 specs nuevas (D2, D3, D4, T2, T3) verdes en el run 49099752820. Quedan D1, D6, D7 y T4 sin ruta de UI automatizada. Siguiente: D1/D7 (confirmación y fotos), D6 (repartidor) y T4 (apps/kds).",
+      "next": "M-13 cerrada: las 11 filas de «Día operable» tienen ruta de UI automatizada y el run 49116311119 (PR #244) tiene los 6 jobs verdes. Siguiente unidad elegible: M-22 (spec E2E de capturas abiertas) o M-23 (BFF+UI de consentimiento).",
       "built": 95
     },
     {
@@ -475,6 +474,10 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-13T14:00:00-07:00",
+      "text": "M-13 (W1, nivel C) CERRADA: D1, D6, D7 y T4 ganan ruta de UI automatizada y las 11 filas de «Día operable» quedan cubiertas. Cuatro specs nuevas: journey-19 (foto publicada + «Convertir captura en orden» desde la UI, orden en draft verificada por API), journey-20 (editor muestra la foto y publica un producto nuevo), journey-21 (repartidor con sesión propia: Ver pedido, Entregada y liquidación en efectivo con caja conciliada) y journey-22 en el proyecto kds (tablero Vite de apps/kds: comanda de kitchen a preparación y lista). Arnés: stub de Auth sirve catalog-images con CORS, el seed publica imagePath válido, credencial/sesión courier, KDS levantado en el job desktop y opt-in E2E_IGNORE_HTTPS_ERRORS en CI. Corrida real: run 49116311119 (PR #244), 6/6 jobs verdes — desktop 19 passed (1.2 m) + KDS 1 passed (6.4 s), mobile 17 passed (9.0 m), Verify, PostgreSQL verification, smoke y Compose (reejecutado por un timeout intermitente preexistente) —. Deuda P2: la pizza entera del catálogo legado con mitades devuelve 409 al confirmar desde la UI; mitad y mitad confirma. Sin cambios de producto, sin migración, sin merge; push de feat/m13-dia-operable-restante."
+    },
     {
       "at": "2026-12-13T11:05:00-07:00",
       "text": "M-13 (W1, nivel C) avanza con cinco specs de Día operable en el job e2e-journeys: journey-14 (D2, /app/tables con abrir cuenta, primera línea y mesero), journey-15 (D3, marcar entregada y cancelar línea), journey-16 (D4, cobro por transferencia desde caja), journey-17 (T2, cancelar orden y Canceladas) y journey-18 (T3, /app/reports/day con venta y cancelación). Corrida real: run 49099752820 (PR #243), 6/6 jobs verdes, desktop 16/16 (1.4 m) y mobile 390x844 16/16 (8.6 m). Dos defectos de arnés corregidos tras la primera corrida (el resumen del pedido vive en el detalle, no en la captura; en móvil el menú de agregar oculta el detalle). Quedan D1, D6, D7 y T4 sin ruta de UI; M-13 sigue abierta."

@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). M-10 y M-11 cerradas con corridas reales en CI: los 11 journeys J1–J7 y J9–J12 pasan en escritorio y a 390×844 sobre postgres:17 (run 49094929767, PR #242, 11/11 en cada proyecto). M-13 quedó abierta tras la auditoría de cobertura: con ese run solo T1 y D5 pasan a DONE; las otras 9 filas de «Día operable» tienen evidencia de servidor/lógica pero su ruta de UI no está automatizada (ver docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md). Siguen abiertos M-22/M-23 (UI en navegador), M-30–M-33 (paquete instalable) y el lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestacion DeepSeek V4.1 Flash). M-10, M-11 y M-13 cerradas con corridas reales en CI. El run 49116311119 (PR #244) tiene los 6 jobs verdes: journeys desktop 19 passed (1.2 m), KDS 1 passed (6.4 s), mobile 390x844 17 passed (9.0 m), Verify, PostgreSQL verification, Playwright smoke y Compose smoke. Las 11 filas de «Dia operable» (D1-D7, T1-T4) tienen ruta de UI automatizada. Quedan pendientes M-22, M-23 y M-30-M-33; blocked externas M-41/M-42; deuda P2: pizza entera del catalogo legado. Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -178,6 +178,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "M-13 DONE: las 11 filas de Dia operable con ruta de UI",
+      "p": "Cuatro specs nuevas cierran D1 (journey-19: foto publicada + «Convertir captura en orden» desde la UI), D7 (journey-20: editor muestra la foto y publica un producto), D6 (journey-21: repartidor con sesion propia, Ver pedido, Entregada y liquidacion en efectivo) y T4 (journey-22 en --project=kds: tablero Vite de apps/kds a preparacion/lista). Arnes: el stub sirve catalog-images con CORS, el seed publica imagePath valido, sesion courier y KDS levantado en CI. Run 49116311119 (PR #244): 6/6 jobs verdes, desktop 19 passed (1.2 m) + KDS 1 passed (6.4 s), mobile 17 passed (9.0 m). Deuda P2: confirmar una pizza entera del catalogo legado devuelve 409; mitad y mitad confirma."
+    },
+    {
       "h": "M-13: cinco specs de Día operable verdes en CI",
       "p": "El job `e2e-journeys` corre ahora journey-14 (D2: /app/tables, abrir cuenta, primera línea y mesero), journey-15 (D3: marcar entregada y cancelar línea), journey-16 (D4: cobro por transferencia en caja), journey-17 (T2: cancelar orden y Canceladas) y journey-18 (T3: /app/reports/day con venta y cancelación). Run 49099752820 (PR #243): 6/6 jobs verdes, desktop 16/16 (1.4 m) y mobile 390x844 16/16 (8.6 m). Quedan REVIEW D1, D6, D7 y T4; M-13 sigue abierta."
     },
@@ -271,7 +275,7 @@
     }
   ],
   "decisions": [
-    "M-13 avanza a 7 de 11 filas con ruta automatizada (T1, D5, D2, D3, D4, T2, T3). No se marca DONE: D1 (confirmación/fotos), D6 (repartidor y liquidación), D7 (editor/fotos) y T4 (pantalla KDS) siguen sin ruta de UI.",
+    "M-13 se cierra el 2026-12-13: las 11 filas de «Dia operable» tienen ruta de UI automatizada (run 49116311119, PR #244). Deuda P2: la pizza entera del catalogo legado (con mitades) devuelve 409 al confirmar desde la UI; mitad y mitad confirma.",
     "M-10 se cierra con la corrida real 49091018566 (11/11 en CI); el PR #241 queda listo y no se fusiona en esta iteraci?n por instrucci?n de la misma (solo push de rama y PR).",
     "El plan de cierre queda CERRADO el 2026-12-13 con 23 done, 11 blocked y 0 pendientes; las unidades bloqueadas llevan motivo y siguiente acción y no se marcan verdes.",
     "M-25 se cierra con medición real en build de producción; el «antes» es la recarga completa del documento en la misma build, no una reconstrucción del commit anterior.",

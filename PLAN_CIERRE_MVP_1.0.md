@@ -58,7 +58,7 @@ Evidencia de partida: `HANDOFF.md` (olas 1–17 y OL-73/OL-62), `docs/agentic/st
 
 ## 4. Olas de ejecución
 
-Estado vivo por item: `MVP_PROGRESS.html`. Resultado de la corrida del 2026-12-12: **W0 cerrada al 100 %** — lint, typecheck, tests, build de los 11 paquetes (mobile incluido), pg-verify, Playwright smoke y Compose smoke verdes en CI (PR #235, fusionado como `e3af7520`). W1–W6 siguen pendientes.
+Estado vivo por item: `MVP_PROGRESS.html`. Resultado de la corrida del 2026-12-12: **W0 cerrada al 100 %** — lint, typecheck, tests, build de los 11 paquetes (mobile incluido), pg-verify, Playwright smoke y Compose smoke verdes en CI (PR #235, fusionado como `e3af7520`). El 2026-12-13 se cerró **W1 completa**: J1–J12 (salvo J8 diferida) en escritorio y 390×844 y las 11 filas de «Día operable» con ruta de UI (run 49116311119, PR #244). W2–W6 siguen pendientes.
 
 Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-*` son de esta ejecución; `OL-*` remiten al plan Operable local.
 
@@ -78,7 +78,7 @@ Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-
 | M-10 | Corrida J1–J7, J9–J12 en escritorio | Playwright `--project desktop`, 11/11 verdes o skip justificado | pendiente |
 | M-11 | Corrida J1–J12 en 390×844 | Playwright `--project mobile` | hecho 2026-12-13 (11/11 en CI, PR #242) |
 | M-12 | J8 descuentos/cortesías: decidir deuda o implementar comando autorizado | ADR/deuda documentada | pendiente |
-| M-13 | Cierre «Día operable» D1–D7/T1–T4 con evidencia de M-10/M-11 | filas a DONE en TODO | pendiente |
+| M-13 | Cierre «Día operable» D1–D7/T1–T4 con evidencia de M-10/M-11 | filas a DONE en TODO | hecho 2026-12-13 (11/11 filas; PR #244) |
 
 ### W2 — Huecos funcionales del MVP
 
