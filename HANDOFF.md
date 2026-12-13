@@ -5,7 +5,7 @@
 - **Defectos reales corregidos:** (1) `apps/mobile/package.json` no declaraba `babel-preset-expo@57.0.11`; el export fallaba con `MODULE_NOT_FOUND`. (2) `tools/agentic/local-stack/start.mjs` lanzaba la web con `pnpm exec`; en Windows el shim no resolvía `next`. Ahora lanza `next` directo y `/login` respondió 200 dentro del stack.
 - **Bloqueo local documentado (B-3):** el PostgreSQL desechable cayó dos veces bajo carga en esta máquina; por eso la evidencia E2E se tomó en CI.
 - **E2E de journeys:** Playwright smoke (rutas, público y autenticado) pasa en CI; J1–J12 con catálogo sembrado siguen pendientes.
-- **Cierre documental:** 5 filas REVIEW a DONE con evidencia ya existente (`m1-k0b2`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`).
+- **Cierre documental:** 10 filas pasaron a DONE con evidencia reproducible. Cinco sólo necesitaban el registro (`m1-k0b2`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`). Otras cinco quedaron respaldadas por CI (`tech-block-20261006`, `api-http-flow-iteration-2`, `api-http-postgres-tests`, `order-account-name`, `resolveAddress`).
 - **Entregables nuevos:** `PLAN_CIERRE_MVP_1.0.md`, `MVP_PROGRESS.html`, `docs/agentic/mvp-progress.json`, `tools/agentic/build-mvp-progress.mjs`, `docs/agentic/review-map-2026-12-12.md`, `docs/agentic/ol-evidence/gates-2026-12-12.md`, `docs/agentic/entrega-mvp-1.0.md`, `docs/smoke/smoke-2026-12-12.{json,html}`.
 - **Subagente:** uno (DeepSeek, solo lectura) para el mapa de REVIEW.
 
