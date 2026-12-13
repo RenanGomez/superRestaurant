@@ -1,6 +1,6 @@
 import {
   addWholePizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, registerDraftSweep,
-  requirePizzaCatalog, test,
+  requirePizzaCatalog, test, waitForNewDraft,
 } from "../fixtures/journey-test.ts";
 
 /**
@@ -20,6 +20,7 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
   await page.getByLabel("Cumplimiento", { exact: true }).selectOption("counter");
   await page.getByRole("button", { name: "Nueva captura", exact: true }).click();
   await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible({ timeout: 30_000 });
+  const draft = await waitForNewDraft(api, before, () => true);
 
   // La foto del producto es la del catálogo sembrado (`imagePath` real, servido por el stub local).
   const section = page.getByTestId("capture-menu-section");
@@ -27,6 +28,13 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
 
   await addWholePizza(page, `Foto ${runId}`);
   await expect(section.locator('img[src*="/storage/v1/object/public/catalog-images/"]').first()).toBeVisible();
+
+  // El plan de selección debe estar persistido antes de confirmar; si no, la confirmación choca
+  // con la versión que sigue escribiendo la pantalla de pedido.
+  await expect.poll(async () => {
+    const workspace = await api.readWorkspace(draft.captureDraftId);
+    return workspace.detail.selectionPlan?.lines?.length ?? 0;
+  }, { message: "El servidor debe tener la línea del pedido antes de confirmar", timeout: 20_000 }).toBeGreaterThan(0);
 
   // En móvil la sección «Confirmar» vive en el último paso; en escritorio se ve completa.
   await goToCaptureStep(page, "delivery");

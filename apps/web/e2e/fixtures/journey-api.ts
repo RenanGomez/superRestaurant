@@ -53,6 +53,7 @@ export interface CaptureWorkspaceDetail {
   readonly version: number;
   readonly attentionLeaseExpiresAt: string | null;
   readonly attentionLeaseId: string | null;
+  readonly selectionPlan?: { readonly lines?: readonly unknown[] } | null;
 }
 
 export interface CaptureWorkspace {
