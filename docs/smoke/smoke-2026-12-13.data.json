@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestacion DeepSeek V4.1 Flash). M-10, M-11 y M-13 cerradas con corridas reales en CI. El run 49120037405 (commit a7404c40, PR #244) tiene los 6 jobs verdes sin reejecuciones: journeys desktop 19 passed (1.6 m), KDS 1 passed (10.0 s), mobile 390x844 17 passed (9.1 m), Verify, PostgreSQL verification, Playwright smoke y Compose smoke. Las 11 filas de «Dia operable» (D1-D7, T1-T4) tienen ruta de UI automatizada. M-22 (K3 capturas abiertas) cerrada en el run 49123598388 (PR #245): 6/6 jobs verdes, desktop 21 passed + KDS 1, mobile 19 passed. Quedan pendientes M-23 y M-30-M-33; blocked externas M-41/M-42; deuda P2: pizza entera del catalogo legado. Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestacion DeepSeek V4.1 Flash). M-10, M-11, M-13 y M-22 cerradas con corridas reales en CI. M-23 (consentimiento CRM) cerrada el 2026-12-13 con la spec journey-24 sobre el stack local real: HTTP (grant, replay idempotente, revocacion con motivo, 403 de viewer) y UI (otorgar/revocar con motivo e historial) en desktop y 390x844; la verificacion destapo y corrigio un 503 en el replay identico. Quedan pendientes M-30-M-33; blocked externas M-41/M-42; deuda P2: pizza entera del catalogo legado. Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -178,6 +178,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "M-23 DONE: consentimiento CRM verificado por HTTP y en la UI",
+      "p": "La spec journey-24-customer-consents siembra un cliente y comprueba sobre el stack real (PG 17 + Auth stub + API + web): GET inicial con 3 canales no contactables, grant 200, replay identico 200 sin duplicar evento, revocar sin motivo 400, revocar con motivo 200, estado final con 2 eventos y 403 para el rol viewer; en la ficha /app/customers?customerId= ve «Revocado», otorga WhatsApp, revoca con motivo obligatorio y el motivo aparece en el historial, con consola/red limpias. La prueba HTTP destapo un defecto real: la funcion SQL devuelve status=replayed y el API lo mapeaba a 503; ahora el replay idempotente es 200 ok, con prueba unitaria. Corrida local: api test 7/7 y suite completa exit 0; typecheck/lint/build en 0; desktop 1/1 (4.4 s) y mobile 1/1 (3.6 s). CI la ejecuta en Playwright journeys."
+    },
+    {
       "h": "M-22 DONE: spec E2E de K3 capturas abiertas verde en CI",
       "p": "Nueva journey-23-customer-open-captures: siembra un cliente, abre un borrador a domicilio desde la UI y en /app/customers?customerId= comprueba la region «Capturas abiertas» (folio C-<uuid>, Telefono/Domicilio, enlace Retomar con el draftId exacto y min-h-11), que el enlace NO reclama el borrador («Borrador cargado; pulsa Retomar para continuar.») y que solo al pulsar Retomar dentro de la captura queda «Borrador abierto.» con el cliente; ademas verifica el estado vacio y consola/red limpias. Encolada en el job Playwright journeys (desktop y mobile). Run 49123598388 (PR #245): 6/6 jobs verdes, desktop 21 passed (1.5 m) + KDS 1 passed y mobile 19 passed (9.2 m), con las dos pruebas nuevas en verde en ambos proyectos."
     },
@@ -279,6 +283,7 @@
     }
   ],
   "decisions": [
+    "M-23 queda DONE el 2026-12-13: e imprescindible que un reintento identico de consentimiento sea exito idempotente (200), no 503; el API normaliza status=replayed a ok.",
     "M-13 se cierra el 2026-12-13: las 11 filas de «Dia operable» tienen ruta de UI automatizada (run 49116311119, PR #244). Deuda P2: la pizza entera del catalogo legado (con mitades) devuelve 409 al confirmar desde la UI; mitad y mitad confirma.",
     "M-10 se cierra con la corrida real 49091018566 (11/11 en CI); el PR #241 queda listo y no se fusiona en esta iteraci?n por instrucci?n de la misma (solo push de rama y PR).",
     "El plan de cierre queda CERRADO el 2026-12-13 con 23 done, 11 blocked y 0 pendientes; las unidades bloqueadas llevan motivo y siguiente acción y no se marcan verdes.",

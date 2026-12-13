@@ -113,6 +113,14 @@ test("record rejects a forged text hash, a mismatched route customer and a revok
   assert.equal(untouched.calls.length, 0);
 });
 
+test("record treats an identical idempotent replay as a successful write", async () => {
+  const service = new CustomerConsentsService(fakeDatabase({ ...event, status: "replayed" }));
+  const result = await service.record(principal, command, customerId);
+  assert.equal(result.status, "ok");
+  assert.equal(result.eventId, eventId);
+  assert.equal(result.allowed, true);
+});
+
 test("record maps denied and conflict from the function and refuses foreign results", async () => {
   await assert.rejects(new CustomerConsentsService(fakeDatabase(undefined, "denied")).record(principal, command, customerId),
     isError("authorization"));

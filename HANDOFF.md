@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 — M-23 DONE: consentimiento CRM HTTP+UI y replay idempotente (2026-12-13, iteración 25)
+
+- **Unidad:** M-23 (W2, nivel B) — consentimiento CRM (BFF + UI). Era el `next` del loop (`node tools/agentic/mvp-progress-status.mjs`).
+- **Cambio:** nueva spec `apps/web/e2e/journeys/journey-24-customer-consents.spec.ts`, añadida a la lista explícita del job `Playwright journeys` (desktop y mobile). Siembra un cliente por API y verifica por HTTP el GET inicial (3 canales no contactables), grant, **replay idéntico 200 sin duplicar evento**, revoke sin motivo 400, revoke con motivo 200, estado con 2 eventos y 403 para `viewer`; en la UI abre la ficha y comprueba «Revocado», «Otorgar» WhatsApp, el diálogo de revocación con motivo obligatorio, el estado «Revocado» y el motivo en el historial, con consola/red limpias.
+- **Defecto real corregido:** la función SQL devuelve `status:"replayed"` en un reintento idéntico (`20261202000100_customer_consents.sql:274`), pero `CustomerConsentsService` no lo conocía y el parser fail-closed lo convertía en **503 `CUSTOMER_CONSENT_UNAVAILABLE`**. Un reintento tras una respuesta perdida ahora es éxito idempotente: `apps/api/src/customer-consents.ts` normaliza `replayed → ok`; prueba unitaria nueva en `customer-consents.test.ts`.
+- **Verificación (corrida real, local):** `apps/api` `typecheck`, `build`, `lint` y suite completa `test` exit 0 (consentimiento **7/7**); web `typecheck`/`e2e:typecheck` y `lint` exit 0; stack desechable (PG 17.6 + Auth stub + API + web) con migraciones desde cero y sesiones guardadas; spec **1/1 desktop (4.4 s)** y **1/1 mobile 390×844 (3.6 s)**. `git diff --check` limpio.
+- **Archivos:** `apps/web/e2e/journeys/journey-24-customer-consents.spec.ts` (nuevo), `apps/api/src/customer-consents.ts`, `apps/api/src/customer-consents.test.ts`, `.github/workflows/ci.yml`, `docs/agentic/ol-evidence/m23-consent-http-ui-2026-12-13.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`, smoke de la fecha.
+- **CodeGraph:** no se usó; cambio localizado en un servicio del API, su prueba y una spec E2E, sin símbolos compartidos de dominio ni de contrato.
+- **Migración/remoto/offline:** sin migraciones (la de consentimiento ya estaba), sin credenciales reales ni datos de producción; base desechable local. Sin push ni PR en esta iteración; el trabajo queda en commits locales sobre la rama actual.
+- **Riesgos/bloqueos:** el tablero queda **4 pending ejecutables (M-30–M-33)** y **2 blocked externas (M-41/M-42, emulador/túnel)**; `finished=false`. La UI solo muestra el panel a roles con `customers.update` (decisión de producto existente, no un defecto de esta unidad).
+- **Siguiente acción mínima:** M-30 (OL-80 instalación limpia): mover el arnés de instalación a un job `windows-latest` o Windows Sandbox y ejecutarlo.
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
+
 ## Cierre MVP 1.0 — M-22 DONE: K3 capturas abiertas verificado en CI (2026-12-13, iteración 24)
 
 - **Unidad:** M-22 (W2, nivel C) — K3 «Capturas abiertas del cliente». Era el `next` del loop y estaba BLOCKED sin `external` por B-3.
