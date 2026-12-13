@@ -176,12 +176,10 @@
           "id": "M-22",
           "title": "K3 capturas abiertas del cliente",
           "level": "C",
-          "status": "pending",
-          "detail": "La UI ya existe en main (`CustomerOpenCaptures`). Falta escribir la spec E2E y correrla; es trabajo de código, no un bloqueo externo.",
+          "status": "done",
+          "detail": "Spec `journey-23-customer-open-captures` en el job `Playwright journeys` de CI (desktop 1366×800 y mobile 390×844). Siembra un cliente, abre un borrador a domicilio desde la UI y verifica la región «Capturas abiertas» (folio C-<uuid>, Teléfono/Domicilio, «Retomar» con el draftId exacto y min-h-11), que el enlace no reclama el borrador y que sólo al pulsar «Retomar» dentro de la captura queda «Borrador abierto.» con el cliente; además, estado vacío sin alertas y consola/red limpias. Corrida real 2026-12-13: run 49123598388 (PR #245), 6/6 jobs verdes; desktop 21 passed (1.5 m) + KDS 1 passed, mobile 19 passed (9.2 m), con las dos pruebas nuevas en verde en ambos proyectos (desktop 5.9 s/1.8 s, mobile 20.0 s/1.2 s).",
           "gate": "Spec E2E + corrida en CI.",
-          "evidence": "apps/web/e2e/",
-          "blockedReason": "B-3: el PostgreSQL desechable cae bajo carga en esta máquina; la verificación E2E de la ficha no se puede correr aquí.",
-          "nextAction": "Escribir la spec de la ficha (capturas abiertas + Retomar) y correrla en CI (ubuntu-latest + postgres:17)."
+          "evidence": "apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts · docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md · https://github.com/RenanGomez/superRestaurant/actions/runs/49123598388"
         },
         {
           "id": "M-23a",
