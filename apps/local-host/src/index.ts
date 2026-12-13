@@ -8,6 +8,7 @@
  * Todo el estado externo se concentra en puertos inyectables (`LocalHostPorts`),
  * de modo que las pruebas ejercitan el ciclo completo sin PostgreSQL real.
  */
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
   mkdir,
@@ -23,7 +24,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readInstallConfig, type InstallConfig } from "./config.js";
 import { DEFAULT_INSTALL_PORTS, initializeLocalHost } from "./init.js";
@@ -1125,9 +1126,19 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
 // ---------------------------------------------------------------------------
 
 const entry = process.argv[1];
-const isDirectRun =
-  entry !== undefined && import.meta.url === pathToFileURL(resolve(entry)).href;
-if (isDirectRun) {
+
+/** Compares real paths so `app\current` (junction) also starts the CLI. */
+export function isDirectRun(entryPath: string | undefined, moduleUrl: string): boolean {
+  if (entryPath === undefined) return false;
+  const fallback = moduleUrl === pathToFileURL(resolve(entryPath)).href;
+  try {
+    return realpathSync(resolve(entryPath)) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return fallback;
+  }
+}
+
+if (isDirectRun(entry, import.meta.url)) {
   void main(process.argv.slice(2)).then((code) => {
     if (code !== 0) process.exitCode = code;
   });

@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { parseInstallConfig, type InstallConfig } from "./config.js";
 import {
@@ -12,6 +13,7 @@ import {
   createLocalHost,
   createVersionJunction,
   describeError,
+  isDirectRun,
   main,
   resolveDataDir,
   type AutostartController,
@@ -369,6 +371,27 @@ test("la junction cambia la versión activa y rechaza una versión no descargada
   }
 });
 
+test("isDirectRun reconoce la ruta real y la ruta de la junction app\\current", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol80-direct-run-"));
+  try {
+    const versionDir = join(root, "app", "1.0.0");
+    await mkdir(join(versionDir, "local-host", "dist"), { recursive: true });
+    const entry = join(versionDir, "local-host", "dist", "index.js");
+    await writeFile(entry, "export {};\n", "utf8");
+    const currentDir = join(root, "app", "current");
+    await symlink(versionDir, currentDir, process.platform === "win32" ? "junction" : "dir");
+
+    assert.equal(isDirectRun(entry, pathToFileURL(entry).href), true);
+    assert.equal(
+      isDirectRun(join(currentDir, "local-host", "dist", "index.js"), pathToFileURL(entry).href),
+      true,
+    );
+    assert.equal(isDirectRun(undefined, pathToFileURL(entry).href), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("CLI start escribe el pid y stop deja la solicitud de parada", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol29-cli-"));
   try {
@@ -466,7 +489,7 @@ test("buildServiceSpecs arma el orden canónico con sus puertos", () => {
   assert.equal(specs[4]!.env?.KDS_API_BASE_URL, "https://localhost:18544");
 });
 
-test("las rutas siguen el layout de instalaci�n", () => {
+test("las rutas siguen el layout de instalaci�n", () => {
   const root = resolve(tmpdir(), "superRestaurant");
   const paths = buildLocalHostPaths(join(root, "data"));
   assert.equal(paths.installRoot, root);
