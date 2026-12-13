@@ -1,5 +1,6 @@
 import {
-  addWholePizza, beforeJourney, expect, newTrayIds, openCapture, registerDraftSweep, requirePizzaCatalog, test,
+  addWholePizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, registerDraftSweep,
+  requirePizzaCatalog, test,
 } from "../fixtures/journey-test.ts";
 
 /**
@@ -27,9 +28,19 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
   await addWholePizza(page, `Foto ${runId}`);
   await expect(section.locator('img[src*="/storage/v1/object/public/catalog-images/"]').first()).toBeVisible();
 
+  // En móvil la sección «Confirmar» vive en el último paso; en escritorio se ve completa.
+  await goToCaptureStep(page, "delivery");
+
   // Confirmación desde la UI: el servidor vuelve a cotizar y crea la orden.
   await page.getByRole("button", { name: "Convertir captura en orden", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Captura convertida en orden" })).toBeVisible({ timeout: 30_000 });
+  const heading = page.getByRole("heading", { name: "Captura convertida en orden" });
+  await expect.poll(async () => (await heading.isVisible()) || (await nonEmptyAlerts(page)).length > 0, {
+    message: "La captura debe convertirse en orden o mostrar el rechazo del servidor",
+    timeout: 30_000,
+  }).toBe(true);
+  if (!(await heading.isVisible())) {
+    throw new Error(`Confirmación rechazada: ${(await nonEmptyAlerts(page)).join(" / ")}`);
+  }
 
   const orderLink = page.getByRole("link", { name: "Ver orden", exact: true });
   await expect(orderLink).toBeVisible();
@@ -43,3 +54,9 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
   expect(order.status).toBe("open");
   expect(order.items ?? []).toHaveLength(1);
 });
+
+/** Mensajes de alerta visibles de la captura; vacío cuando no hubo rechazo. */
+async function nonEmptyAlerts(page: import("@playwright/test").Page): Promise<readonly string[]> {
+  const texts = await page.getByRole("alert").allInnerTexts().catch(() => []);
+  return texts.map((text) => text.trim()).filter((text) => text.length > 0);
+}
