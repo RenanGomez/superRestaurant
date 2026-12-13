@@ -18,6 +18,7 @@
 
 param(
   [int]$MaxIterations = 40,
+  [int]$MaxMinutesPerIteration = 25,
   [int]$PauseSeconds = 20,
   [string]$Model = "opencode-go/deepseek-v4.1-flash"
 )
@@ -55,6 +56,8 @@ Reglas:
 - «Blocked» solo vale para hardware físico, emulador Android, credenciales reales o decisión de producto. Debe llevar `external: true` y motivo concreto en el JSON. Un bloqueo sin `external` NO cierra el plan y el loop seguirá insistiendo.
 - Si el entorno local falla (PostgreSQL inestable, Metro colgado), NO bloquees: mueve la verificación a CI (job de GitHub Actions), publica una rama y abre/actualiza un PR. El CI de este repo ya corre Verify, PostgreSQL verification, Playwright smoke y Compose smoke.
 - Puedes hacer push de ramas `feat/*` o `docs/*` y abrir PR. PROHIBIDO push directo a main, force-push sobre main y migraciones remotas.
+- Si tu PR anterior ya tiene CI verde y es la base de lo nuevo, **fusiónalo antes de abrir otra unidad** (`gh pr merge <n> --merge`). No acumules más de dos PR abiertos. Si hay conflicto, actualiza la rama con `main` y resuélvelo.
+- Presupuesto: máximo ~20 minutos de trabajo por iteración. Si no llegas a cerrar, deja el estado escrito y termina la iteración; no te quedes esperando CI indefinidamente (máximo 2 ciclos de espera).
 - Trabaja con evidencia: implementa, corre pruebas del alcance, revisa el diff. Sin corrida real no hay DONE.
 - Al terminar: actualiza TODO.md, HANDOFF.md y docs/agentic/mvp-progress.json; regenera `MVP_PROGRESS.html` con `node tools/agentic/build-mvp-progress.mjs`; commit local.
 - Máximo por iteración: una unidad y sus pruebas. Si se complica, deja nota y termina la iteración sin marcar verde.
@@ -78,8 +81,23 @@ try {
     Write-LoopLog "Iteración $i/$MaxIterations · cerrado $($status.closed)% · construido $($status.built)% · siguiente: $($status.next.id) ($($status.next.wave)) $($status.next.title)"
 
     $before = $status.closed
-    & opencode run $prompt --model $Model --auto --dir $repo --title ("MVP loop {0}" -f $i)
-    $code = $LASTEXITCODE
+    # Una iteración no puede durar una hora: se corta a los MaxMinutesPerIteration.
+    $job = Start-Job -ScriptBlock {
+      param($repoPath, $model, $text, $title)
+      Set-Location $repoPath
+      & opencode run $text --model $model --auto --dir $repoPath --title $title
+      $LASTEXITCODE
+    } -ArgumentList $repo, $Model, $prompt, ("MVP loop {0}" -f $i)
+    $completed = Wait-Job $job -Timeout ($MaxMinutesPerIteration * 60)
+    if ($null -eq $completed) {
+      Stop-Job $job -ErrorAction SilentlyContinue
+      Write-LoopLog "Iteración $i cortada: superó $MaxMinutesPerIteration minutos."
+      $code = 124
+    }
+    else {
+      $code = Receive-Job $job
+    }
+    Remove-Job $job -Force -ErrorAction SilentlyContinue
 
     if (Test-Path $stopFile) { Write-LoopLog "STOP solicitado tras la iteración $i."; break }
     $after = (& node "$repo\tools\agentic\mvp-progress-status.mjs" | ConvertFrom-Json).closed

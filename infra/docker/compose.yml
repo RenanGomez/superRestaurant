@@ -44,6 +44,10 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
       POSTGRES_HOST_AUTH_METHOD: scram-sha-256
       POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      # Disponibles para los scripts de /docker-entrypoint-initdb.d: los roles LOGIN
+      # existen con contraseña antes de que GoTrue intente conectar.
+      SR_API_PASSWORD: ${SR_API_PASSWORD:?define SR_API_PASSWORD en .env}
+      AUTH_ADMIN_PASSWORD: ${SUPABASE_AUTH_ADMIN_PASSWORD:?define SUPABASE_AUTH_ADMIN_PASSWORD}
     command:
       - postgres
       - -c
@@ -57,6 +61,10 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
       - certs:/certs:ro
+      # Bootstrap mínimo en el primer arranque: roles y contraseñas antes de GoTrue.
+      # El servicio `init` los vuelve a aplicar (idempotente) y completa el resto.
+      - ../local/sql/00a-pre-gotrue.sql:/docker-entrypoint-initdb.d/00a-pre-gotrue.sql:ro
+      - ./init/10-passwords.sql:/docker-entrypoint-initdb.d/10-passwords.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
