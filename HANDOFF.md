@@ -1,3 +1,14 @@
+## Cierre MVP 1.0 — M-20 verificada y cerrada (2026-12-12, iteración 3)
+
+- **Unidad:** M-20 (W2, nivel A) — contacto de Recoger en el borrador y regla «Domicilio exige cliente» en servidor. Era la primera pendiente no bloqueada (M-10 sigue en B-3; M-11/M-12/M-13 dependen de ella o de una decisión de producto).
+- **Estado real:** la funcionalidad ya estaba en `main` desde el PR #20 (`f7a1891f`, 2026-11-23). No se requirió cambio de producto: la unidad consistió en verificar y cerrar con evidencia, no en reimplementar.
+- **Qué se comprobó:** `autosave_capture_draft` acepta y valida `pickupContact` solo con `fulfillmentChannel=pickup`, `read_capture_workspace_v2` lo devuelve y `confirm_capture_draft`/`v3` responden `delivery_customer_required` sin cliente. La UI de captura queda fuera (es K3 / M-22).
+- **Corridas de esta sesión:** en `packages/shared-types`, `tsc` de test + `commercial-capture.runtime.test.js` → exit 0. En `apps/api`, `tsc` de test + `captures.test.js` → **69/69 verdes** (incluye «delivery customer requirement follows version and lease validation»).
+- **Migración/rollback-only:** `20261123000100_capture_pickup_contact.sql` y `supabase/tests/capture_pickup_contact_invariants.sql` están cableados en `.github/workflows/ci.yml` (job PostgreSQL verification) y corrieron verdes en el PR #235 (`49057906956`). No se aplicó nada remoto ni se tocaron credenciales. No se repitió el invariante en local por la inestabilidad de B-3.
+- **Archivos:** `TODO.md` (fila K0-B a DONE), `docs/agentic/mvp-progress.json` (M-20 done, historial y next), `MVP_PROGRESS.html` regenerado (9/33 items).
+- **Riesgos/deuda:** la UI no persiste aún el contacto de Recoger en el borrador (K3/M-22); no bloquea el servidor. Sin push.
+- **Siguiente acción mínima:** M-21 (`resolveAddress`), ya registrada como DONE en TODO y pendiente de reflejar con evidencia; después M-22 (K3) y M-23 (consentimiento CRM).
+
 ## Cierre MVP 1.0 — M-10 intentada y bloqueada por entorno (2026-12-12, iteración 2)
 
 - **Unidad:** M-10 (W1) — corrida E2E de escritorio J1–J7, J9–J12 con Playwright contra el stack local real.

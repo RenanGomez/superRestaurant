@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T21:00:00-07:00",
+    "updatedAt": "2026-12-12T20:49:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-10 se intentó con corrida real y quedó bloqueada por B-3 (el PostgreSQL desechable cayó a mitad de la ejecución); no se marcó verde nada sin evidencia."
+    "status": "W0 cerrada. M-20 (contacto de Recoger y «Domicilio exige cliente») verificada y cerrada con evidencia; M-10 sigue bloqueada por B-3."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -160,10 +160,10 @@
           "id": "M-20",
           "title": "Contacto de Recoger y «Domicilio exige cliente»",
           "level": "A",
-          "status": "pending",
-          "detail": "Campo de contacto en el borrador para pickup y regla de servidor para delivery sin cliente.",
+          "status": "done",
+          "detail": "Ya en main desde el PR #20 (`f7a1891f`): autosave valida y persiste `pickupContact` solo con canal pickup, el workspace lo recupera y la confirmación devuelve `delivery_customer_required` sin cliente. Migración `20261123000100` y su invariante SQL corren en el job PostgreSQL verification de CI. Verificado de nuevo 2026-12-12 con las suites de contratos y API.",
           "gate": "Migración rollback-only + prueba de dominio + HTTP.",
-          "evidence": "docs/agentic/ol-evidence/"
+          "evidence": "supabase/migrations/20261123000100_capture_pickup_contact.sql · supabase/tests/capture_pickup_contact_invariants.sql · apps/api/src/captures.test.ts (69/69) · packages/shared-types/src/commercial-capture.runtime.test.ts"
         },
         {
           "id": "M-21",
@@ -211,7 +211,7 @@
           "evidence": ".claude/packets/web-nav-perf-r1.md"
         }
       ],
-      "next": "K0-B (contacto de Recoger) y consentimiento CRM.",
+      "next": "M-20 cerrada. Siguiente unidad en W2: M-21 (`resolveAddress`), que el TODO ya registra como DONE y solo falta reflejar con evidencia; después M-22 (K3 UI) y M-23 (consentimiento CRM).",
       "built": 80
     },
     {
@@ -450,6 +450,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T20:49:00-07:00",
+      "text": "M-20 (W2) verificada y cerrada: el PR #20 (`f7a1891f`) ya trae contacto de Recoger y «Domicilio exige cliente»; migración `20261123000100` e invariante SQL corren en CI. Corrida local de esta sesión: shared-types commercial-capture y api captures 69/69 verdes. Sin cambios de producto en esta iteración."
+    },
+    {
       "at": "2026-12-12T21:00:00-07:00",
       "text": "M-10 ejecutada y bloqueada por entorno (B-3): catálogo y turno sembrados, sesiones guardadas, 11 specs lanzadas; el PostgreSQL desechable cayó en el journey 1 y los otros 10 abortaron con ECONNREFUSED. 11/11 fallidas, sin cambios de producto; evidencia en docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md."
     },
@@ -507,6 +511,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-20: contacto de Recoger + Domicilio exige cliente (verificado)"
+    },
     {
       "s": "done",
       "t": "Fix: babel-preset-expo en mobile"
