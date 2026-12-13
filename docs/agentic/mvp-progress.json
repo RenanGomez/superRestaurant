@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T23:40:00-07:00",
+    "updatedAt": "2026-12-13T03:05:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-25, M-34, M-50, M-40, M-51, M-52, M-53, M-60 y M-61 cerradas con evidencia real. M-61 auditó el tablero: 22 items done con 48 rutas de evidencia existentes y 0 faltantes; smoke de la fecha regenerado sin referencias externas. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-30–M-33 requieren paquete instalable/capturas reales; M-41/M-42 emulador o stack estable; M-13 depende de M-10/M-11. Siguiente unidad elegible: M-62 (informe de entrega final); el resto queda bloqueado por entorno o hardware."
+    "status": "PLAN CERRADO con M-62. 34 unidades: 23 done, 11 blocked, 0 pending, 0 en curso. M-62 reescribió docs/agentic/entrega-mvp-1.0.md con lo hecho y verificado por ola, puertas, defectos corregidos, deuda, lote H y siguiente acción, y declaró bloqueadas las unidades que sólo dependen de entorno/hardware: M-13 (depende de M-10/M-11), M-30–M-33 (sin paquete instalable), M-41/M-42 (emulador/túnel o stack estable). Siguen bloqueadas M-10 y M-22/M-23 por B-3 y M-11 por journeys desktop-only. El MVP 1.0 completo no se declara terminado: la deuda (J8, S1–S10, P2/P3) y el lote H quedan documentados."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -143,13 +143,15 @@
           "id": "M-13",
           "title": "Cierre Día operable D1–D7, T1–T4",
           "level": "D",
-          "status": "pending",
-          "detail": "Pasar a DONE las filas con evidencia de M-10/M-11, citando archivo.",
+          "status": "blocked",
+          "detail": "No se puede pasar ninguna fila de «Día operable» a DONE: depende de la evidencia de M-10/M-11, que siguen bloqueadas (B-3 y journeys desktop-only). Los journeys no se corrieron; no se marca nada verde por documento.",
           "gate": "Sin REVIEW sin evidencia en la lista Día operable.",
-          "evidence": "TODO.md"
+          "evidence": "TODO.md",
+          "blockedReason": "Depende de M-10 (B-3) y M-11 (journeys desktop-only); no hay corrida real que citar.",
+          "nextAction": "Correr J1–J12 en CI (ubuntu-latest + postgres:17) y decidir el alcance mobile; después pasar cada fila con su archivo de evidencia."
         }
       ],
-      "next": "M-10 y M-11 bloqueadas (B-3 y journeys desktop-only); M-12 cerrada como deuda explícita; M-13 depende de M-10/M-11. W1 no tiene unidades ejecutables hasta que se corra E2E en CI o se decida el alcance mobile. Siguiente: W3 (M-33 guías o M-34 tabla S1–S10, ya cerrada) y W5 (M-51 health/logs).",
+      "next": "M-10 y M-11 bloqueadas (B-3 y journeys desktop-only); M-12 cerrada como deuda explícita; M-13 bloqueada por depender de M-10/M-11. W1 no tiene unidades ejecutables hasta que se corra E2E en CI o se decida el alcance mobile.",
       "built": 90
     },
     {
@@ -239,37 +241,45 @@
           "id": "M-30",
           "title": "OL-80 Instalación limpia",
           "level": "B",
-          "status": "pending",
-          "detail": "setup.exe en Windows Sandbox o runner windows-latest; primer arranque medido.",
+          "status": "blocked",
+          "detail": "No existe paquete instalable (`setup.exe`/bundle) ni arnés de Windows Sandbox en esta ejecución; sin paquete no hay instalación limpia que medir.",
           "gate": "Primer arranque < 90 s y /estado todo verde.",
-          "evidence": "docs/agentic/ol-evidence/ol-80.md"
+          "evidence": "docs/agentic/ol-evidence/ol-80.md (aún no existe)",
+          "blockedReason": "Entorno: falta el bundle/instalador (OL-62/OL-64) y un Windows limpio.",
+          "nextAction": "Construir bundle + Inno Setup y correr la instalación en Windows Sandbox o runner windows-latest."
         },
         {
           "id": "M-31",
           "title": "OL-81 Día completo sobre el paquete",
           "level": "B",
-          "status": "pending",
-          "detail": "operable-local.spec.ts: bienvenida, menú, personal, D1–D7/T1–T4 y corte.",
+          "status": "blocked",
+          "detail": "`apps/web/e2e/operable-local.spec.ts` no existe y el gate exige correrlo sobre la instalación real, que tampoco existe.",
           "gate": "Playwright desktop + 390×844 sobre la instalación.",
-          "evidence": "apps/web/e2e/operable-local.spec.ts"
+          "evidence": "apps/web/e2e/operable-local.spec.ts (aún no existe)",
+          "blockedReason": "Depende de M-30 (paquete instalable).",
+          "nextAction": "Escribir el spec y ejecutarlo sobre la instalación de M-30."
         },
         {
           "id": "M-32",
           "title": "OL-83 Resiliencia y restauración",
           "level": "A",
-          "status": "pending",
-          "detail": "Matar Postgres/API/supervisor, reiniciar, restaurar respaldo.",
+          "status": "blocked",
+          "detail": "`tools/release/chaos.mjs` no existe y el drill necesita el paquete instalable y un stack observable estable.",
           "gate": "Cero operaciones confirmadas perdidas; vuelta automática.",
-          "evidence": "tools/release/chaos.mjs"
+          "evidence": "tools/release/chaos.mjs (aún no existe)",
+          "blockedReason": "Depende de M-30 y de un entorno estable (B-3).",
+          "nextAction": "Implementar chaos.mjs y correr el drill sobre el paquete con PostgreSQL/API/supervisor reales."
         },
         {
           "id": "M-33",
           "title": "OL-84 Guía del dueño y runbook del técnico",
           "level": "D",
-          "status": "pending",
-          "detail": "Una página para el dueño y runbook de instalación/operación.",
+          "status": "blocked",
+          "detail": "`docs/guias/dueño.md` y `docs/runbooks/tecnico-instalacion.md` no existen; el gate pide revisarlas contra capturas del paquete real, que no existe.",
           "gate": "Revisión contra capturas del paquete real.",
-          "evidence": "docs/guias/dueño.md · docs/runbooks/tecnico-instalacion.md"
+          "evidence": "docs/guias/dueño.md · docs/runbooks/tecnico-instalacion.md (aún no existen)",
+          "blockedReason": "Depende de M-30 (paquete y capturas reales).",
+          "nextAction": "Redactar las guías y revisarlas contra capturas de la instalación de M-30."
         },
         {
           "id": "M-34",
@@ -281,7 +291,7 @@
           "evidence": "docs/agentic/s1-s10-evidence-2026-12-12.md · docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "M-34 cerrada: la tabla S1–S10 existe y dice la verdad (ningún S verde completo). Siguiente: M-30 (instalador + Windows Sandbox) y M-33 (guías), que dependen de un paquete empaquetado; M-31/M-32 después.",
+      "next": "M-34 cerrada: la tabla S1–S10 existe y dice la verdad (ningún S verde completo). M-30–M-33 bloqueadas por falta de paquete instalable; se desbloquean construyendo el bundle/instalador (OL-62/OL-64).",
       "built": 75
     },
     {
@@ -303,22 +313,26 @@
           "id": "M-41",
           "title": "Emparejamiento por QR y login por túnel",
           "level": "B",
-          "status": "pending",
-          "detail": "QR en /estado; emulador Android por quick tunnel.",
+          "status": "blocked",
+          "detail": "Requiere emulador Android y quick tunnel; no ejecutable en esta máquina. El APK ya se construye en CI (M-40).",
           "gate": "Login y pedido en emulador con capturas.",
-          "evidence": "apps/mobile/harness/"
+          "evidence": "apps/mobile/harness/",
+          "blockedReason": "Entorno: emulador Android + túnel no disponibles aquí.",
+          "nextAction": "Levantar emulador y quick tunnel, emparejar por QR y capturar login/pedido."
         },
         {
           "id": "M-42",
           "title": "Offline real: modo avión y reconciliación",
           "level": "A",
-          "status": "pending",
-          "detail": "3 operaciones encoladas, reconexión, sync sin duplicados.",
+          "status": "blocked",
+          "detail": "Requiere emulador y un stack observable estable; la corrida offline con 3 operaciones encoladas y reconciliación no se ejecutó.",
           "gate": "E2E offline + ledger sin duplicados.",
-          "evidence": "docs/agentic/ol-evidence/ol-82.md"
+          "evidence": "docs/agentic/ol-evidence/ol-82.md (aún no existe)",
+          "blockedReason": "Entorno: emulador + stack estable (B-3).",
+          "nextAction": "E2E de modo avión sobre emulador con ledger sin duplicados."
         }
       ],
-      "next": "M-40 cerrada con run real (success) y artefacto verificado. M-41 (emulador + túnel) y M-42 (modo avión + reconciliación) dependen de emulador Android/túnel, no ejecutables en esta máquina; quedan pendientes o se bloquean cuando se intenten. M-51 ya está cerrada; siguiente unidad elegible fuera de W4: M-53 (auditoría de seguridad) o M-52 (runbooks).",
+      "next": "M-40 cerrada con run real (success) y artefacto verificado. M-41 (emulador + túnel) y M-42 (modo avión + reconciliación) quedan bloqueadas por emulador Android/túnel y stack estable (B-3).",
       "built": 65
     },
     {
@@ -395,13 +409,13 @@
           "id": "M-62",
           "title": "Informe de entrega MVP 1.0",
           "level": "D",
-          "status": "pending",
-          "detail": "Hecho, verificado, deuda, lote H y siguiente acción.",
-          "gate": "Revisión final.",
+          "status": "done",
+          "detail": "Informe reescrito el 2026-12-13 con: estado de cierre (23 done / 11 blocked / 0 pending), lo hecho y verificado por ola con evidencia, puertas globales, tres defectos reales corregidos, deuda explícita, lote H y siguiente acción mínima. Declara PLAN CERRADO y deja abiertas sólo las unidades bloqueadas por entorno/hardware: M-13, M-30–M-33, M-41, M-42, además de M-10, M-11, M-22 y M-23. No declara el MVP 1.0 completo como terminado.",
+          "gate": "Revisión final: coherencia con TODO.md y mvp-progress.json; git diff --check.",
           "evidence": "docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "M-60 y M-61 cerradas: TODO/HANDOFF coherentes y smoke/tablero sin verdes sin evidencia. Siguiente y última unidad: M-62 (reescribir el informe de entrega con lo hecho, lo verificado, la deuda y el lote H); después el plan queda cerrado con los bloqueos B-1/B-2/B-3 declarados.",
+      "next": "PLAN CERRADO con M-62: informe de entrega actualizado con lo hecho, lo verificado, la deuda y el lote H. No quedan unidades pendientes; 11 quedan bloqueadas por entorno/hardware con motivo y siguiente acción.",
       "built": 50
     }
   ],
@@ -464,6 +478,10 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-13T03:05:00-07:00",
+      "text": "M-62 (W6, nivel D) cerrada y PLAN CERRADO. Se reescribió docs/agentic/entrega-mvp-1.0.md con: estado final (23 done / 11 blocked / 0 pending), tabla de lo hecho y verificado por ola con evidencia, puertas globales (lint 11/11, typecheck 15/15, tests 15/15, build 11/11, pg-verify, CI PR #235), tres defectos reales corregidos (babel-preset-expo, start.mjs, dependencias), deuda explícita (J8, S1–S10, P2/P3), lote H y siguiente acción. Se reclassificaron a blocked las unidades sin ejecución posible aquí: M-13 (depende de M-10/M-11), M-30–M-33 (sin paquete instalable), M-41/M-42 (emulador/túnel o stack estable). Verificación: JSON parseado, tablero regenerado y git diff --check. No se declara el MVP 1.0 completo como terminado. Sin cambios de producto, sin migración, sin credenciales, sin push."
+    },
     {
       "at": "2026-12-13T02:05:00-07:00",
       "text": "M-61 (W6, nivel D) cerrada con auditoría real del tablero y el smoke: script de evidencias sobre docs/agentic/mvp-progress.json -> 34 items (22 done, 8 pending, 4 blocked), 48 rutas de evidencia comprobadas en disco y 0 faltantes; comprobación de coherencia TODO <-> JSON -> los 26 items de W1–W6 coinciden 1:1 (los 8 de W0 van resumidos en la cabecera). Se actualizó docs/smoke/smoke-2026-12-12.data.json con M-20/M-21/M-23a/M-34/M-52, los bloqueos vigentes (B-3, journeys desktop-only, paquete/emulador, lote H) y la entrada de M-61, y se regeneraron MVP_PROGRESS.html y smoke-2026-12-12.html sin referencias externas. Evidencia en docs/agentic/ol-evidence/m61-smoke-board-2026-12-12.md. Sin cambios de producto, sin migración, sin credenciales, sin push."
@@ -582,6 +600,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "PLAN CERRADO: 23 done, 11 blocked, 0 pending (M-62 informe de entrega)"
+    },
     {
       "s": "done",
       "t": "M-61: tablero auditado (22 done, 48 rutas de evidencia, 0 faltantes) y smoke regenerado"

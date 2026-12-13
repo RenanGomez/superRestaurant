@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 — M-62: informe de entrega y PLAN CERRADO (2026-12-13, iteración 18)
+
+- **Unidad:** M-62 (W6, nivel D) — informe de entrega final. Era la única pendiente ejecutable: W1 sólo tenía M-13 (dependiente de M-10/M-11), W2 sólo bloqueadas, W3 requiere paquete instalable/capturas reales, W4 emulador/túnel y W5 estaba cerrada.
+- **Hallazgo real:** `docs/agentic/entrega-mvp-1.0.md` seguía en la foto del 2026-12-12 (10 filas DONE, «pg-verify pendiente», defectos ya corregidos); no recogía M-20…M-53 ni la deuda/lote H vigentes.
+- **Cambio:** se reescribió el informe con (1) estado final 23 `done` / 11 `blocked` / 0 `pending`, (2) tabla por ola con evidencia, (3) puertas globales, (4) tres defectos reales corregidos, (5) bloqueos B-1/B-2/B-3 y unidades dependientes, (6) deuda J8/S1–S10/P2–P3, (7) lote H y (8) siguiente acción. Se reclassificaron a `blocked` con motivo y siguiente acción M-13, M-30–M-33, M-41 y M-42; el plan queda CERRADO sin declarar el MVP 1.0 completo como terminado.
+- **Verificación (corrida real):** `node -e "JSON.parse(...)"` sobre `docs/agentic/mvp-progress.json` OK; `node tools/agentic/build-mvp-progress.mjs` regenera `MVP_PROGRESS.html`; `node tools/agentic/mvp-progress-status.mjs --json` → 23 done / 0 pending / 11 blocked; `git diff --check` limpio.
+- **Archivos:** `docs/agentic/entrega-mvp-1.0.md` (reescrito), `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html` (regenerado), `TODO.md`, `HANDOFF.md`.
+- **CodeGraph:** no se usó; cambio documental sin símbolos compartidos.
+- **Migración/remoto/offline:** sin migración, sin credenciales, sin datos reales, sin push; Git remoto no se tocó.
+- **Riesgos/deuda:** el cierre es documental: las 11 unidades bloqueadas siguen sin corrida real y no se marcan verdes. Queda pendiente la revisión cruzada con segunda sesión DeepSeek independiente para las unidades que sólo verificaron código ya en `main` (se anota como límite, igual que en iteraciones previas).
+- **Siguiente acción mínima:** correr J1–J12 en CI (`ubuntu-latest` + `postgres:17`) para desbloquear M-10/M-13; decidir el alcance mobile de M-11; construir el paquete instalable (OL-62/OL-64) para M-30–M-33; aplicar pizza v2 en remoto con §19.6 (B-1).
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-61: smoke y tablero sin verdes sin evidencia (2026-12-12, iteración 17)
 
 - **Unidad:** M-61 (W6, nivel D) — «Smoke de la fecha y tablero sin estados verdes sin evidencia». Primera pendiente ejecutable: W1 sólo tiene M-13, que depende de M-10/M-11 (bloqueadas por B-3 y journeys desktop-only); W2 sólo conserva bloqueadas; W3 (M-30–M-33) exige paquete instalable y capturas del paquete real, que no existen; W4 (M-41/M-42) exige emulador/túnel; W5 está cerrada. M-61 se verifica sólo con el repo.

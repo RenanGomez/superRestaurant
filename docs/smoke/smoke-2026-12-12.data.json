@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-12 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). Esta ronda sustituye la prueba manual por evidencia automatizada. Puertas de lint, typecheck, tests y build 11/11 en CI; pg-verify, Playwright smoke y Compose smoke verdes en CI (PR #235). M-61 auditó el tablero: 22 items done con 48 rutas de evidencia existentes y 0 faltantes. Las corridas E2E y pg-verify sobre esta máquina siguen bloqueadas por B-3 (el PostgreSQL desechable cae bajo carga). Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-12 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). Esta ronda sustituye la prueba manual por evidencia automatizada. Puertas de lint, typecheck, tests y build 11/11 en CI; pg-verify, Playwright smoke y Compose smoke verdes en CI (PR #235). Tablero final auditado: 34 items, 23 done y 11 blocked, 0 pendientes; el plan queda CERRADO sin declarar el MVP 1.0 completo como terminado. Las corridas E2E y pg-verify sobre esta máquina siguen bloqueadas por B-3 (el PostgreSQL desechable cae bajo carga). Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -179,6 +179,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "PLAN CERRADO e informe de entrega (M-62)",
+      "p": "`docs/agentic/entrega-mvp-1.0.md` reescrito con el estado final (23 done / 11 blocked / 0 pending), tabla por ola con evidencia, puertas globales, tres defectos reales corregidos, deuda (J8, S1–S10, P2/P3), lote H y siguiente acción. Se reclassificaron a blocked M-13, M-30–M-33, M-41 y M-42 por dependencia de E2E en CI, paquete instalable o emulador/túnel. No se declara el MVP 1.0 completo como terminado. Sin cambios de producto, sin push."
+    },
+    {
       "h": "Smoke y tablero auditados (M-61)",
       "p": "Auditoría real de `docs/agentic/mvp-progress.json`: 34 items (22 done, 8 pendientes, 4 bloqueados), 48 rutas de evidencia comprobadas en disco y 0 faltantes; los 26 items de W1–W6 coinciden 1:1 con `TODO.md` (los 8 de W0 van resumidos). Smoke actualizado con los cierres recientes y los bloqueos vigentes, y regenerado sin referencias externas. Evidencia en `docs/agentic/ol-evidence/m61-smoke-board-2026-12-12.md`."
     },
@@ -252,6 +256,7 @@
     }
   ],
   "decisions": [
+    "El plan de cierre queda CERRADO el 2026-12-13 con 23 done, 11 blocked y 0 pendientes; las unidades bloqueadas llevan motivo y siguiente acción y no se marcan verdes.",
     "M-25 se cierra con medición real en build de producción; el «antes» es la recarga completa del documento en la misma build, no una reconstrucción del commit anterior.",
     "M-53: los críticos de dependencias se cierran (6→0); los altos de tooling de Expo (`zod`, `brace-expansion`) y los moderados de `exceljs`/tooling quedan como deuda con dueño y acción, no como verdes.",
     "M-23 (panel de consentimiento) no se marca verde: el código y las unitarias están, pero el gate exige navegador y B-3 lo impide. Queda `blocked` con siguiente acción en CI.",

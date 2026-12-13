@@ -1,59 +1,74 @@
-# Entrega — Cierre MVP 1.0 (2026-12-12)
+# Entrega — Cierre del plan MVP 1.0 (2026-12-12)
 
-Orquestador único: **DeepSeek V4.1 Flash 1017** (AGENTS §19.7). Sin push, sin migraciones remotas, sin credenciales.
+- Orquestador y revisor: **DeepSeek V4.1 Flash 1017** como motor único (AGENTS §19.7). Sin push, sin migraciones remotas, sin credenciales reales.
+- Fuente de verdad del avance: `docs/agentic/mvp-progress.json`; tablero regenerable: `MVP_PROGRESS.html` (`node tools/agentic/build-mvp-progress.mjs`).
+- Regla aplicada: una unidad sólo pasa a `done` con una corrida real y evidencia enlazada. Lo que no se pudo correr aquí queda `blocked` con motivo y siguiente acción, nunca verde.
 
-## 1. Qué se pidió y qué se encontró
+## 1. Estado de cierre
 
-Emmanuel pidió ejecutar `PLAN_CIERRE_MVP_1.0.md`. Ese archivo **no existía** ni en el repo ni en Documentos/Desktop/Downloads (búsqueda recursiva). En su lugar había `docs/plans/mvp-cierre-2026-11-22.md` (definición del MVP, 75 % estimado) y el plan Operable local con criterios S1–S10.
+**El plan queda CERRADO**: 34 unidades, **23 `done`, 11 `blocked`, 0 `pending`**, ninguna «en curso». El tablero lo marca `closed 49 %` y `built 78 %`; el 49 % es avance ponderado del tablero, no una medida de producto terminado.
 
-Se creó `PLAN_CIERRE_MVP_1.0.md` como plan operativo vigente y `MVP_PROGRESS.html` como tablero standalone.
+Lo que está `blocked` no es deuda de código oculta: son las unidades que exigen un paquete instalable, un emulador Android o un stack PostgreSQL estable que esta máquina no sostiene (B-3), más las que dependen de ellas. Se declaran abiertas con su ruta de desbloqueo.
 
-## 2. Entregables
+## 2. Lo hecho y verificado por ola
 
-| Entregable | Ruta | Estado |
+| Ola | Unidades cerradas | Evidencia principal |
 |---|---|---|
-| Plan de cierre | `PLAN_CIERRE_MVP_1.0.md` | entregado |
-| Tablero standalone | `MVP_PROGRESS.html` | entregado; se regenera con `node tools/agentic/build-mvp-progress.mjs` |
-| Datos del tablero | `docs/agentic/mvp-progress.json` | fuente de verdad del avance |
-| Instrucciones | `AGENTS.md` §19.7 | entregado |
-| Auditoría REVIEW | `docs/agentic/review-map-2026-12-12.md` | entregado (61 filas) |
-| Evidencia de puertas | `docs/agentic/ol-evidence/gates-2026-12-12.md` | entregado |
-| Smoke de la fecha | `docs/smoke/smoke-2026-12-12.html` | entregado |
+| **W0** Gobierno y línea base | M-00, M-01a–e, M-02, M-03 (8/8) | `docs/agentic/ol-evidence/gates-2026-12-12.md`; CI `49057906956` (PR #235, `e3af7520`) |
+| **W1** Jornadas | M-12 (J8 diferida como deuda) | `docs/agentic/debt.md`; `journey-8-discount-courtesy.spec.ts` |
+| **W2** Huecos funcionales | M-20, M-21, M-23a, M-24, M-25 (5) | `captures.test.ts` 69/69; `delivery-zones.test.ts` 44/44; `customer-consents.test.ts` 6/6; verificador rollback-only de menu-locked-ingredients; `m25-nav-perf-2026-12-12.md` (52–195 ms con `Link` vs 864–1015 ms con recarga) |
+| **W3** Operable local | M-34 (tabla S1–S10 con evidencia o sustituto) | `docs/agentic/s1-s10-evidence-2026-12-12.md`; local-host 156/156; CI `49057906956` |
+| **W4** Mobile y túnel | M-40 (APK firmado en CI) | `docs/agentic/ol-evidence/m40-apk-2026-12-12.md`; run `49067660140`, artefacto `ol-apk-spike-5` (43 096 217 B) |
+| **W5** Producción y seguridad | M-50, M-51, M-52, M-53 (4/4) | `m50-rate-limiting-2026-12-12.md` (41/41 + 429 HTTP real); `m51-health-logs-metrics-2026-12-12.md` (3/3 + 6 curl); `m52-restore-drill-2026-12-12.md` (6/6, inventarios idénticos); `security-audit-2026-12-12.md` (críticos 6→0) |
+| **W6** Entrega | M-60, M-61, M-62 | `TODO.md`, `HANDOFF.md`, `m61-smoke-board-2026-12-12.md`, este informe |
 
-## 3. Puertas
+## 3. Puertas globales
 
-- **Typecheck:** 15/15, exit 0.
-- **Lint:** 11/11, 35 s, exit 0 (el shim `pnpm→eslint` cuelga; se usó el binario directo y quedó en deuda P3).
-- **Tests:** 15/15 paquetes verdes. El único fallo fue el timeout de 30 s de la prueba real de DPAPI bajo carga; aislada pasó en 1,3 s. Deuda P3.
-- **Build:** 11/11 en CI (`Verify`, 3m19s), incluido el export Android en Linux. En local, 10/11; el export se atascó en Metro tras corregir `babel-preset-expo`.
-- **pg-verify:** verde en CI (`PostgreSQL verification`, 2m26s): migraciones desde cero + invariantes.
-- **Playwright smoke:** verde en CI (1m41s). **Compose smoke:** verde (3m31s).
-- **PR #235:** 4/4 jobs verdes y fusionado en `main` como `e3af7520`.
-
-## 4. Defectos reales corregidos
-
-1. `apps/mobile/package.json`: faltaba `babel-preset-expo@57.0.11`, que `babel.config.js` exige por nombre. Sin él, `expo export` falla con `MODULE_NOT_FOUND`.
-2. `tools/agentic/local-stack/start.mjs`: lanzaba la web con `pnpm exec next dev` y `shell: true`; en este Windows el shim no resolvía `next`, la web nunca arrancaba y el stack limpiaba Postgres/API/Auth. Ahora lanza `next` directamente con el Node actual.
-
-## 5. Cierre documental
-
-Diez filas pasaron a DONE con evidencia reproducible:
-
-- registro de evidencia ya existente en `main`: `m1-k0b2-customer-open-captures`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`;
-- respaldadas por CI: `tech-block-20261006`, `api-http-flow-iteration-2`, `api-http-postgres-tests`, `order-account-name`, `resolveAddress` (prueba de `settlement_unknown` en `delivery-zones.test.ts`).
-
-## 6. Lo que falta y por qué
-
-| Frente | Estado | Motivo |
+| Puerta | Resultado | Evidencia |
 |---|---|---|
-| Journeys J1–J12 | pendiente | el smoke de rutas pasa en CI; falta correr los journeys con catálogo sembrado y sesión autenticada |
-| J8 descuentos | deuda | no existe `orders.discount.apply`; implementarlo exige reglas de auditoría/RBAC y migración |
-| Operable local S1–S10 | parcial | Ola 8: instalación limpia (S1), asistente (S3), E2E sobre el paquete (S4) y caos/restauración (S6–S8) siguen abiertos. Ruta y estado por criterio en `docs/agentic/s1-s10-evidence-2026-12-12.md` (M-34); ningún S se declara verde completo. |
-| Mobile APK y túnel | parcial | falta workflow de release y emulador por quick tunnel |
-| Lote H | abierto | PC real, teléfonos, impresora Bluetooth, firma de código y credenciales reales de Cloudflare |
+| Lint | 11/11, exit 0 (binario directo; el shim `pnpm→eslint` cuelga en Windows, deuda P3) | `gates-2026-12-12.md` |
+| Typecheck | 15/15, exit 0 | idem |
+| Tests | 15/15 paquetes verdes (un timeout de DPAPI bajo carga pasó aislado 3/3) | idem |
+| Build | 11/11 en CI, incluido el export Android | CI `49057906956` |
+| pg-verify | Migraciones desde cero + invariantes, verde en CI | CI `49057906956` |
+| Playwright / Compose smoke | Verdes en CI | CI `49057906956` |
+| CI | 4/4 jobs verdes, PR #235 fusionado (`e3af7520`) | GitHub Actions |
 
-## 7. Siguiente acción mínima
+## 4. Defectos reales corregidos durante la ejecución
 
-1. Terminar la corrida E2E de rutas y journeys y adjuntar la salida a `docs/agentic/ol-evidence/`.
-2. Sembrar catálogo de prueba en el stack local (categoría/producto Pizza Personalizada, tamaño Grande, grupos Ingredientes y Orillas) para que J4–J7/J9–J12 dejen de saltarse.
-3. Cerrar `pg-verify` y publicar el corte con CI verde.
+1. `apps/mobile/package.json`: faltaba `babel-preset-expo@57.0.11`; sin él `expo export` fallaba con `MODULE_NOT_FOUND`.
+2. `tools/agentic/local-stack/start.mjs`: lanzaba la web vía el shim de `pnpm`, que en este Windows no resolvía `next`; ahora la lanza directa y gana `LOCAL_STACK_WEB_MODE=prod` para medir la build de producción.
+3. Dependencias (M-53): `next` 16.3.3→16.4.5 y overrides en `pnpm-workspace.yaml`; `pnpm audit --prod` de 6 críticos/29 altos/30 moderados a 0/3/8.
+
+## 5. Lo que no se pudo verificar aquí
+
+| Bloqueo | Unidades | Motivo real | Ruta de desbloqueo |
+|---|---|---|---|
+| **B-3** PostgreSQL desechable inestable bajo carga | M-10, M-22, M-23, M-32/M-42 en parte | En la corrida del 2026-12-12 la base cayó a mitad del journey 1 («Connection terminated unexpectedly») y los otros 10 abortaron con `ECONNREFUSED` (`e2e-desktop-2026-12-12.md`) | Correr en CI (`ubuntu-latest` + `postgres:17`) o en una máquina sin presión de memoria |
+| Journeys desktop-only | M-11, M-13 | `beforeJourney()` salta todo lo que no sea `desktop`; `--project=mobile` da skips (`m11-mobile-2026-12-12.md`) | Habilitar mobile o redefinir el gate a las specs visuales en 390×844, y correr en CI |
+| Sin paquete instalable | M-30, M-31, M-32, M-33 | No existe `setup.exe`/bundle ni capturas del paquete real en esta ejecución | Construir OL-62/OL-64 y correr en Windows Sandbox o runner `windows-latest` |
+| Sin emulador/túnel | M-41, M-42 | Requieren emulador Android y quick tunnel | Emulador + túnel con capturas (lote H físico aparte) |
+| **B-1** Migraciones pizza v2 sin aplicar en remoto | — (no bloquea el MVP local) | Entorno hospedado no disponible | Aplicar con protocolo §19.6 cuando se pueda; preflight + postcheck |
+| **B-2** Hardware y credenciales reales | lote H | PC real, teléfonos, impresora Bluetooth, firma de código, Cloudflare | Sustituido por emulación/CI; se declara, no se finge |
+
+## 6. Deuda explícita
+
+- **J8 descuentos y cortesías** fuera del MVP 1.0: no existe `orders.discount.apply`; implementarlo exige permiso, migración con auditoría, reglas de apilado/reversa y pruebas de dinero/RBAC (`docs/agentic/debt.md`, P2).
+- **Operable local S1–S10**: ningún S está verde completo. S2/S5/S6/S7/S8/S9 tienen evidencia parcial; S1/S3/S4/S10 tienen sustituto declarado (`s1-s10-evidence-2026-12-12.md`).
+- **P2/P3 de platform**: `zod`/`brace-expansion` altos del CLI de Expo, `glob`/`uuid` de `exceljs`, `.env.adr010.local` a mover al gestor de secretos, limitador de rate limit por proceso (no entre réplicas), `/ready` no sondea Auth. Detalle y dueño en `docs/agentic/debt.md`.
+- **Revisión cruzada**: las unidades documentales y las que sólo verificaron código ya en `main` no tuvieron segunda sesión DeepSeek independiente; queda anotado en `HANDOFF.md` como límite de la ejecución.
+
+## 7. Lote H (prueba física, no automatizable aquí)
+
+PC real del restaurante con el instalador, teléfonos de los dueños, impresora Bluetooth, firma de código y credenciales reales de Cloudflare. Sustituido por emulación/CI en lo posible; no se declara verificado.
+
+## 8. Siguiente acción mínima
+
+1. Correr los journeys J1–J7, J9–J12 en CI (`ubuntu-latest` + `postgres:17`) y adjuntar la salida a `docs/agentic/ol-evidence/`; con eso se desbloquean M-10, M-22, M-23 y M-13.
+2. Decidir el alcance mobile de M-11 (habilitar journeys o redefinir el gate) y correrlo.
+3. Generar el paquete instalable (OL-62/OL-64) para M-30–M-33; después, M-41/M-42 con emulador.
+4. Aplicar la migración pizza v2 en remoto con §19.6 cuando el entorno esté disponible (B-1).
+
+## 9. Criterio de cierre
+
+Con las once unidades bloqueadas declaradas, el plan de cierre queda **CERRADO**: no hay unidades `pending` ni «en curso», y ninguna unidad se marca `done` sin corrida real. El MVP 1.0 completo (J1–J12 + S1–S10 + puertas) no se declara terminado: su deuda y bloqueos están en §5–§7 y en el tablero.
