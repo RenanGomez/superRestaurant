@@ -197,6 +197,7 @@ function createHarness(dataDir: string, faults: Faults = {}): Harness {
 
 const binaries: LocalHostBinaries = {
   node: "C:\\runtime\\node\\node.exe",
+  initdb: "C:\\runtime\\pgsql\\bin\\initdb.exe",
   postgres: "C:\\runtime\\pgsql\\bin\\postgres.exe",
   pgCtl: "C:\\runtime\\pgsql\\bin\\pg_ctl.exe",
   pgDump: "C:\\runtime\\pgsql\\bin\\pg_dump.exe",
@@ -384,6 +385,7 @@ test("CLI start escribe el pid y stop deja la solicitud de parada", async () => 
       stdout: (line) => lines.push(line),
       stderr: (line) => errors.push(line),
       createRuntime: async () => runtime,
+      firstBoot: async () => undefined,
       waitForStop: false,
     });
     assert.equal(startCode, 0);
@@ -455,7 +457,13 @@ test("buildServiceSpecs arma el orden canÃ³nico con sus puertos", () => {
   assert.ok(specs.every((spec) => typeof spec.health === "function"));
   assert.ok(specs[0]!.args?.includes("18547"));
   assert.ok(specs[1]!.env?.GOTRUE_API_PORT === "18546");
-  assert.ok(specs[3]!.env?.PORT === "18543");
+  assert.ok(specs[3]!.env?.PORT === "3000");
+  assert.ok(specs[2]!.env?.PORT === "3001");
+  assert.ok(specs[4]!.env?.PORT === "3002");
+  assert.equal(specs[2]!.env?.SUPABASE_URL, "https://localhost:18544");
+  assert.equal(specs[2]!.env?.DATABASE_EXPECTED_HOST, "127.0.0.1");
+  assert.equal(specs[3]!.env?.API_BASE_URL, "https://localhost:18544");
+  assert.equal(specs[4]!.env?.KDS_API_BASE_URL, "https://localhost:18544");
 });
 
 test("las rutas siguen el layout de instalación", () => {
@@ -476,6 +484,51 @@ test("el PID y la solicitud de parada viven en config", async () => {
     await mkdir(paths.configDir, { recursive: true });
     await writeFile(paths.stopRequestFile, "x");
     assert.ok((await stat(paths.stopRequestFile)).isFile());
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI start ejecuta el primer arranque antes de crear el runtime", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol80-boot-"));
+  try {
+    const order: string[] = [];
+    const harness = createHarness(dir);
+    const code = await main(["start", "--data-dir", dir], {
+      stdout: () => undefined,
+      stderr: () => undefined,
+      firstBoot: async () => { order.push("firstBoot"); },
+      createRuntime: async () => {
+        order.push("runtime");
+        return {
+          ports: harness.ports,
+          start: async () => undefined,
+          stop: async () => undefined,
+          update: async (version) => updateResult(version),
+        };
+      },
+      waitForStop: false,
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(order, ["firstBoot", "runtime"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI init ejecuta el primer arranque y devuelve 0", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol80-init-"));
+  try {
+    const lines: string[] = [];
+    let calls = 0;
+    const code = await main(["init", "--data-dir", dir], {
+      stdout: (line) => lines.push(line),
+      stderr: () => undefined,
+      firstBoot: async () => { calls += 1; },
+    });
+    assert.equal(code, 0);
+    assert.equal(calls, 1);
+    assert.ok(lines.some((line) => line.includes("Instalaci")));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

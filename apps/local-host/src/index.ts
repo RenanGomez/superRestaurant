@@ -26,6 +26,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { readInstallConfig, type InstallConfig } from "./config.js";
+import { DEFAULT_INSTALL_PORTS, initializeLocalHost } from "./init.js";
 import { readSecrets, type SecretValues } from "./secrets.js";
 import { runMigrations, type MigrationClient } from "./migrate.js";
 import {
@@ -227,6 +228,7 @@ export interface LocalHostRuntime {
 
 export interface LocalHostBinaries {
   readonly node: string;
+  readonly initdb: string;
   readonly postgres: string;
   readonly pgCtl: string;
   readonly pgDump: string;
@@ -250,6 +252,7 @@ function runtimeBinaries(installRoot: string, overrides: Partial<LocalHostBinari
   const pgBin = join(runtime, "pgsql", "bin");
   return {
     node: overrides.node ?? process.execPath,
+    initdb: overrides.initdb ?? join(pgBin, exe("initdb")),
     postgres: overrides.postgres ?? join(pgBin, exe("postgres")),
     pgCtl: overrides.pgCtl ?? join(pgBin, exe("pg_ctl")),
     pgDump: overrides.pgDump ?? join(pgBin, exe("pg_dump")),
@@ -263,6 +266,12 @@ function runtimeBinaries(installRoot: string, overrides: Partial<LocalHostBinari
 function loopbackUrl(port: number, path = "/"): string {
   return `http://127.0.0.1:${port}${path}`;
 }
+
+/**
+ * Internal ports of the services behind Caddy. The Caddyfile template proxies
+ * the public gateway ports (install.json `ports`) to these upstreams.
+ */
+export const SERVICE_PORTS = Object.freeze({ web: 3000, api: 3001, kds: 3002 });
 
 /** Servicios del supervisor en el orden de `SERVICE_ORDER`. */
 export function buildServiceSpecs(context: ServiceBuildContext): readonly ServiceSpec[] {
@@ -315,26 +324,48 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         NODE_ENV: "production",
         DEPLOYMENT_MODE: "local",
         HOST: "127.0.0.1",
-        PORT: String(ports.api),
+        PORT: String(SERVICE_PORTS.api),
         SR_DATA_DIR: paths.dataDir,
+        SUPABASE_URL: `https://localhost:${ports.api}`,
+        SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
+        DATABASE_URL: `postgresql://sr_api:${encodeURIComponent(secrets.srApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
+        DATABASE_CA_CERT_PATH: paths.caCertPath,
+        DATABASE_EXPECTED_HOST: "127.0.0.1",
+        CORS_ORIGINS: `https://localhost:${ports.web},https://localhost:${ports.api},https://localhost:${ports.kds}`,
       },
-      health: httpHealthProbe({ url: loopbackUrl(ports.api, "/health") }),
+      health: httpHealthProbe({ url: loopbackUrl(SERVICE_PORTS.api, "/health") }),
     },
     {
       name: "web",
       command: node,
       args: [join(app, "web", "server.js")],
       cwd: join(app, "web"),
-      env: { NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(ports.web) },
-      health: httpHealthProbe({ url: loopbackUrl(ports.web) }),
+      env: {
+        NODE_ENV: "production",
+        HOSTNAME: "127.0.0.1",
+        PORT: String(SERVICE_PORTS.web),
+        SUPABASE_URL: `https://localhost:${ports.api}`,
+        SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
+        API_BASE_URL: `https://localhost:${ports.api}`,
+        WEB_ORIGIN: `https://localhost:${ports.web}`,
+        RECEIPT_COOKIE_SECRET: secrets.jwtSecret ?? "",
+      },
+      health: httpHealthProbe({ url: loopbackUrl(SERVICE_PORTS.web) }),
     },
     {
       name: "kds",
       command: node,
       args: [join(app, "kds", "server.js")],
       cwd: join(app, "kds"),
-      env: { NODE_ENV: "production", HOSTNAME: "127.0.0.1", PORT: String(ports.kds) },
-      health: httpHealthProbe({ url: loopbackUrl(ports.kds) }),
+      env: {
+        NODE_ENV: "production",
+        HOSTNAME: "127.0.0.1",
+        PORT: String(SERVICE_PORTS.kds),
+        KDS_API_BASE_URL: `https://localhost:${ports.api}`,
+        KDS_SUPABASE_URL: `https://localhost:${ports.api}`,
+        KDS_SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
+      },
+      health: httpHealthProbe({ url: loopbackUrl(SERVICE_PORTS.kds, "/health") }),
     },
     {
       name: "caddy",
@@ -344,6 +375,74 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
       health: tcpHealthProbe({ host: "127.0.0.1", port: ports.gateway }),
     },
   ];
+}
+
+// ---------------------------------------------------------------------------
+// Primer arranque (OL-80): init + Caddyfile antes de levantar el supervisor
+// ---------------------------------------------------------------------------
+
+/** Renders `data\config\Caddyfile` from the installed renderer when present. */
+export async function renderInstalledCaddyfile(paths: LocalHostPaths): Promise<boolean> {
+  const renderer = join(paths.currentDir, "local-host", "caddy", "render-caddyfile.mjs");
+  if (!(await fileExists(renderer))) return false;
+  const template = join(paths.currentDir, "local-host", "Caddyfile.tmpl");
+  const module = (await import(pathToFileURL(renderer).href)) as {
+    generateCaddyfile(options: {
+      installConfigPath: string;
+      templatePath?: string;
+      outputPath?: string;
+    }): Promise<{ outputPath: string }>;
+  };
+  await module.generateCaddyfile({
+    installConfigPath: paths.installConfigPath,
+    ...(await fileExists(template) ? { templatePath: template } : {}),
+    outputPath: join(paths.configDir, "Caddyfile"),
+  });
+  return true;
+}
+
+/**
+ * First boot: when `data\config\install.json` is missing, runs the full local
+ * initialization (PostgreSQL, GoTrue, bootstrap SQL, migrations) and renders the
+ * Caddyfile. Idempotent: later starts only refresh the Caddyfile.
+ */
+export async function ensureFirstBoot(options: LocalHostOptions, paths: LocalHostPaths): Promise<void> {
+  const logger = options.logger ?? ((message: string) => console.log(redactSecrets(message)));
+  const binaries = runtimeBinaries(paths.installRoot, options.binaries ?? {});
+  if (!(await fileExists(paths.installConfigPath))) {
+    logger("Primer arranque: preparando la instalaci?n local...");
+    const installConfig = {
+      deploymentMode: "local" as const,
+      ports: DEFAULT_INSTALL_PORTS,
+      dataDir: paths.dataDir,
+      corsOrigins: [
+        `https://localhost:${DEFAULT_INSTALL_PORTS.web}`,
+        `https://localhost:${DEFAULT_INSTALL_PORTS.kds}`,
+      ],
+    };
+    await initializeLocalHost({
+      dataDir: paths.dataDir,
+      bootstrapSqlDir: join(paths.currentDir, "sql", "bootstrap"),
+      binaries: {
+        initdb: binaries.initdb,
+        pgCtl: binaries.pgCtl,
+        psql: binaries.psql,
+        gotrue: binaries.gotrue,
+      },
+      migrationRunner: {
+        async migrate(): Promise<void> {
+          const secrets = await readSecrets(paths.secretsPath);
+          const client = await createPgMigrationClient({ paths, config: installConfig, secrets });
+          await runMigrations(client, join(paths.currentDir, "sql"), {
+            backupBeforeMigrate: async () => undefined,
+          });
+        },
+      },
+      logger,
+    });
+    logger("Primer arranque completado.");
+  }
+  await renderInstalledCaddyfile(paths);
 }
 
 // ---------------------------------------------------------------------------
@@ -827,6 +926,8 @@ export interface CliDependencies {
   readonly stdout?: (line: string) => void;
   readonly stderr?: (line: string) => void;
   readonly createRuntime?: (options: LocalHostOptions) => Promise<LocalHostRuntime>;
+  /** First-boot hook; tests inject a fake. Defaults to `ensureFirstBoot`. */
+  readonly firstBoot?: (options: LocalHostOptions, paths: LocalHostPaths) => Promise<void>;
   /** Para pruebas: arranca y devuelve el control sin esperar la señal de parada. */
   readonly waitForStop?: boolean;
   readonly stopWaitTimeoutMs?: number;
@@ -888,6 +989,7 @@ async function runStart(
   paths: LocalHostPaths,
   deps: Required<Pick<CliDependencies, "stdout">> & CliDependencies,
 ): Promise<number> {
+  await (deps.firstBoot ?? ensureFirstBoot)(options, paths);
   const runtime = await (deps.createRuntime ?? createLocalHost)(options);
   await runtime.start();
   await writePidFile(paths);
@@ -960,6 +1062,12 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         const paths = buildLocalHostPaths(resolveDataDir(options), options);
         return await runStop(paths, { ...deps, stdout, stderr });
       }
+      case "init": {
+        const paths = buildLocalHostPaths(resolveDataDir(options), options);
+        await (deps.firstBoot ?? ensureFirstBoot)(options, paths);
+        stdout("Instalaci?n local preparada.");
+        return 0;
+      }
       case "update": {
         const version = positionalArgs(args)[0];
         if (version === undefined) {
@@ -1000,7 +1108,7 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         return 0;
       }
       case "help":
-        stdout("Uso: local-host <start|stop|update <version>|autostart <on|off|status>|status>");
+        stdout("Uso: local-host <init|start|stop|update <version>|autostart <on|off|status>|status>");
         return 0;
       default:
         stderr(userMessage("LOCAL_HOST_COMMAND_UNKNOWN"));

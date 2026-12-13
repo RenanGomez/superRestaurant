@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   agentRules: false,
+  output: "standalone",
   experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async headers() {
     return [

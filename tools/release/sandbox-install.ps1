@@ -32,6 +32,7 @@ param(
   [Parameter(Mandatory = $true)][string]$Version,
   [string]$InstallDir = 'C:\superRestaurant',
   [switch]$Force,
+  [switch]$KeepInstalled,
   [string]$JsonOut
 )
 
@@ -143,26 +144,33 @@ try {
     Assert-True ($target -eq $expected) "start-menu-target-$($name -replace '\.lnk$', '')" "target=$target expected=$expected"
   }
 
-  $sentinel = Join-Path $root 'data\pgdata\clean-install-sentinel.txt'
-  Set-Content -LiteralPath $sentinel -Value 'keep-me' -Encoding Ascii
-  Assert-True (Test-Path -LiteralPath $sentinel -PathType Leaf) 'sentinel-written' $sentinel
+  $result.checks['keep-installed'] = if ($KeepInstalled) { 'ok' } else { 'skipped' }
+  if (-not $KeepInstalled) {
+    $sentinel = Join-Path $root 'data\pgdata\clean-install-sentinel.txt'
+    Set-Content -LiteralPath $sentinel -Value 'keep-me' -Encoding Ascii
+    Assert-True (Test-Path -LiteralPath $sentinel -PathType Leaf) 'sentinel-written' $sentinel
 
-  $uninstaller = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' | Select-Object -First 1
-  if ($null -eq $uninstaller) { Fail "uninstaller not found in $root" }
-  $watch = [System.Diagnostics.Stopwatch]::StartNew()
-  Stop-InstallExit $uninstaller.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' 'uninstaller'
-  $watch.Stop()
-  $result.uninstallMs = [int]$watch.ElapsedMilliseconds
+    $uninstaller = Get-ChildItem -LiteralPath $root -Filter 'unins*.exe' | Select-Object -First 1
+    if ($null -eq $uninstaller) { Fail "uninstaller not found in $root" }
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    Stop-InstallExit $uninstaller.FullName '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' 'uninstaller'
+    $watch.Stop()
+    $result.uninstallMs = [int]$watch.ElapsedMilliseconds
 
-  Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'app'))) 'uninstall-removed-app' 'app'
-  Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'runtime'))) 'uninstall-removed-runtime' 'runtime'
-  Assert-True (-not (Test-Path -LiteralPath $desktopShortcut)) 'uninstall-removed-desktop-shortcut' $desktopShortcut
-  Assert-True (-not (Test-Path -LiteralPath $startMenuGroup)) 'uninstall-removed-start-menu' $startMenuGroup
-  Assert-True (Test-Path -LiteralPath $sentinel -PathType Leaf) 'uninstall-kept-data' $sentinel
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'app'))) 'uninstall-removed-app' 'app'
+    Assert-True (-not (Test-Path -LiteralPath (Join-Path $root 'runtime'))) 'uninstall-removed-runtime' 'runtime'
+    Assert-True (-not (Test-Path -LiteralPath $desktopShortcut)) 'uninstall-removed-desktop-shortcut' $desktopShortcut
+    Assert-True (-not (Test-Path -LiteralPath $startMenuGroup)) 'uninstall-removed-start-menu' $startMenuGroup
+    Assert-True (Test-Path -LiteralPath $sentinel -PathType Leaf) 'uninstall-kept-data' $sentinel
 
-  Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+  }
   $result.status = 'passed'
-  Write-Output "installer harness passed: install $($result.installMs) ms, uninstall $($result.uninstallMs) ms"
+  if ($KeepInstalled) {
+    Write-Output "installer harness passed: install $($result.installMs) ms (kept installed)"
+  } else {
+    Write-Output "installer harness passed: install $($result.installMs) ms, uninstall $($result.uninstallMs) ms"
+  }
 }
 catch {
   $result.status = 'failed'
