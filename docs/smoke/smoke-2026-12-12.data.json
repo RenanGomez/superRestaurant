@@ -86,8 +86,8 @@
         {
           "id": "j8",
           "h": "J8 descuentos y cortesías",
-          "s": ["Diferida: no existe el comando autorizado `orders.discount.apply`"],
-          "e": "Se registra como deuda explícita, no como verde.",
+          "s": ["Diferida por decisión de alcance: no existe el comando autorizado `orders.discount.apply`", "M-12 (2026-12-12): registrada en `docs/agentic/debt.md` como deuda explícita"],
+          "e": "Deuda explícita, no verde; la spec `journey-8` se salta siempre con motivo.",
           "checked": false
         }
       ]
@@ -140,6 +140,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "J8 descuentos y cortesías: deuda explícita (M-12)",
+      "p": "Se comprobó que no existe `orders.discount.apply` (RBAC, API, SQL ni control en la orden) y que la spec `journey-8` se salta siempre con motivo. La decisión de alcance ya estaba en `PLAN_CIERRE_MVP_1.0.md` §1; ahora queda registrada en `docs/agentic/debt.md` con dueño y siguiente acción. Sin cambios de producto."
+    },
     {
       "h": "Consentimiento CRM: BFF y panel en la ficha (M-23, bloqueado por B-3)",
       "p": "Nuevas server actions `crm-preferences` y panel con tres canales, otorgar/revocar con motivo 1..200 e historial con cursor. Unitarias 8/8, suite web, typecheck, eslint y `next build` en 0. **No verificado en navegador**: falta la corrida visual/E2E que B-3 impide en esta máquina; no se marca verde."

@@ -12,6 +12,7 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 ## Activa - muerde hoy
 
 ### Cierre MVP 1.0 (2026-12-12)
+- **P2 — J8 descuentos y cortesías queda fuera del MVP 1.0 y no hay comando autorizado (decisión registrada 2026-12-12, M-12)** — no existe `orders.discount.apply` en la matriz RBAC, ni endpoint, ni SQL, ni control en la orden: `apps/web/e2e/journeys/journey-8-discount-courtesy.spec.ts` se salta siempre con motivo y no cuenta como verde. La decisión de alcance ya está en `PLAN_CIERRE_MVP_1.0.md` §1 (J8 diferida = deuda explícita); esta entrada la registra, no la crea. Dueño: dominio + API + caja. Acción: cuando se abra `m1-cov-discounts-courtesies`, añadir el permiso `orders.discount.apply`, su migración con auditoría de actor/sucursal/motivo, reglas de apilado y reversa, y pruebas de dinero y RBAC; entonces se activa la spec. Impacto: el operador no aplica descuentos ni cortesías desde la UI; J1–J7 y J9–J12 no dependen de ello.
 - **P3 — `pnpm lint` cuelga en Windows por el shim pnpm→eslint** — el proceso `eslint --max-warnings=0 eslint.config.mjs`
   lanzado por el script raíz no produce salida ni termina (>10 min, CPU ~2 s), mientras el mismo comando con
   `node node_modules/eslint/bin/eslint.js` termina en segundos. `turbo run lint` directo también pasa (11/11, 35 s).

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T22:40:00-07:00",
+    "updatedAt": "2026-12-12T21:20:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21 y M-23a cerrados con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
+    "status": "W0 cerrada. M-20, M-21, M-23a y M-12 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -132,10 +132,10 @@
           "id": "M-12",
           "title": "J8 descuentos y cortesías",
           "level": "A",
-          "status": "pending",
-          "detail": "Decidir: implementar orders.discount.apply con auditoría, o declarar deuda explícita fuera del MVP.",
-          "gate": "Decisión registrada; si se implementa, pruebas de dinero y RBAC.",
-          "evidence": "TODO.md / docs/agentic/debt.md"
+          "status": "done",
+          "detail": "Decisión registrada el 2026-12-12: J8 queda fuera del MVP 1.0 como deuda explícita. No existe `orders.discount.apply` (RBAC, endpoint, SQL ni control en la orden) y la spec `journey-8` se salta siempre con motivo; no cuenta como verde. No se implementa aquí porque toca dinero, autorización de supervisor y auditoría (nivel A). La decisión de alcance ya estaba en PLAN_CIERRE_MVP_1.0.md §1.",
+          "gate": "Decisión registrada en docs/agentic/debt.md; la spec documenta el motivo. Si se implementa, exige pruebas de dinero y RBAC.",
+          "evidence": "docs/agentic/debt.md (P2 «J8 descuentos y cortesías») · apps/web/e2e/journeys/journey-8-discount-courtesy.spec.ts · PLAN_CIERRE_MVP_1.0.md §1"
         },
         {
           "id": "M-13",
@@ -147,7 +147,7 @@
           "evidence": "TODO.md"
         }
       ],
-      "next": "M-10 bloqueada por entorno (B-3). M-11/M-12/M-13 dependen de la misma corrida E2E o de una decisión de producto; siguiente unidad elegible fuera de W1: W2 (M-20).",
+      "next": "M-10 bloqueada por entorno (B-3); M-11 depende de la misma corrida E2E (B-3); M-12 cerrada como deuda explícita; M-13 depende de M-10/M-11. Siguiente unidad elegible fuera de W1: W2 (M-24 dry-run de ingredientes bloqueados o M-25 nav perf).",
       "built": 90
     },
     {
@@ -463,6 +463,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T21:20:00-07:00",
+      "text": "M-12 (W1) cerrada: J8 descuentos/cortesías queda fuera del MVP 1.0 como deuda explícita, conforme a la decisión de alcance ya registrada en PLAN_CIERRE_MVP_1.0.md §1. Verificado que no existe `orders.discount.apply` en RBAC/API/SQL/orden y que `journey-8` se salta siempre con motivo. Entrada P2 en docs/agentic/debt.md y comentario de la spec actualizados. Sin cambios de producto, sin migración, sin push."
+    },
+    {
       "at": "2026-12-12T22:40:00-07:00",
       "text": "M-23 (W2, nivel B) entregada como código y bloqueada sólo por la corrida de navegador (B-3): BFF `crm-preferences` y panel de consentimiento en la ficha del cliente sobre el endpoint M-23a. Corridas reales de esta sesión: `customer-consents` 8/8 (nuevas), suite web completa exit 0, `tsc --noEmit` (web) 0, eslint web 0 y `next build` 0. Sin migración, sin push; falta la verificación de navegador y la revisión por sesión independiente."
     },
@@ -536,6 +540,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-12: J8 descuentos/cortesías diferida como deuda explícita"
+    },
     {
       "s": "blocked",
       "t": "M-23: BFF+UI de consentimiento (8/8 unitarias; navegador por B-3)"

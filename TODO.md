@@ -7,6 +7,7 @@ Plan operativo: `PLAN_CIERRE_MVP_1.0.md` (raíz). Tablero vivo: `MVP_PROGRESS.ht
 Resultado de la corrida 2026-12-12: lint 11/11, typecheck 15/15, tests 15/15 y build de 10/11 paquetes. Bloqueados por el entorno: export Android (Metro no avanza) y pg-verify/E2E (el PostgreSQL desechable cae bajo carga). Evidencia en `docs/agentic/ol-evidence/gates-2026-12-12.md`.
 
 - [ ] **BLOCKED · B · M-10 (W1)** — Corrida E2E de escritorio J1–J7, J9–J12 intentada el 2026-12-12 sobre el stack local: catálogo y turno sembrados, sesiones guardadas y 11 specs lanzadas. El PostgreSQL desechable cayó a mitad del journey 1 (`Connection terminated unexpectedly`) y los otros 10 abortaron con `ECONNREFUSED`. 11/11 fallidas; **no es defecto de producto**. Evidencia: `docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md`. Siguiente: repetir el comando documentado en CI (`ubuntu-latest` + `postgres:17`) o en una máquina sin presión de memoria.
+- [x] **DONE — A→D — M-12 (W1)** — J8 descuentos/cortesías: decisión registrada el 2026-12-12 como deuda explícita fuera del MVP 1.0. No existe `orders.discount.apply` (ni RBAC, ni endpoint, ni SQL, ni control en la orden); `apps/web/e2e/journeys/journey-8-discount-courtesy.spec.ts` se salta siempre con motivo y no cuenta como verde. No se implementa en este cierre porque toca dinero, autorización de supervisor y auditoría (nivel A), y el alcance ya está decidido en `PLAN_CIERRE_MVP_1.0.md` §1. Evidencia: `docs/agentic/debt.md` (entrada P2 «J8 descuentos y cortesías»). Sin cambios de producto.
 
 ## Operable local (OL) — plan del 2026-12-01
 

@@ -1,3 +1,13 @@
+## Cierre MVP 1.0 — M-12: J8 diferido como deuda explícita (2026-12-12, iteración 7)
+
+- **Unidad:** M-12 (W1) — J8 descuentos/cortesías: decidir entre implementar `orders.discount.apply` o declarar deuda. M-10/M-11 siguen no-elegibles por el entorno (B-3) y M-13 depende de esas corridas; la decisión de alcance para J8 ya estaba fijada en `PLAN_CIERRE_MVP_1.0.md` §1 («J8 diferida = deuda explícita»), así que esta iteración la registra, no crea una decisión nueva.
+- **Qué se comprobó:** no existe `orders.discount.apply` en la matriz RBAC, ni endpoint/controlador, ni SQL, ni control en la orden; `apps/web/e2e/journeys/journey-8-discount-courtesy.spec.ts` se salta siempre con motivo explícito y no cuenta como verde.
+- **Cambios (documentales, nivel D):** entrada P2 en `docs/agentic/debt.md` con dueño y siguiente acción; comentario de la spec actualizado para citar la decisión y el archivo de deuda; `TODO.md` (M-12 DONE); `docs/agentic/mvp-progress.json`; `docs/smoke/smoke-2026-12-12.data.json`.
+- **Corridas de esta sesión:** `git diff --check` limpio; `node tools/agentic/build-mvp-progress.mjs` regenera el tablero; JSON validado. No hay código de producto que ejecutar: no se implementó descuento.
+- **Migración/remoto:** ninguna. Sin push, sin credenciales, sin datos reales.
+- **Riesgos/deuda:** J8 sigue fuera del MVP 1.0; si se quiere descuento/cortesía hay que abrir `m1-cov-discounts-courtesies` (nivel A: permiso, migración, auditoría, apilado y reversa) y activar la spec. La revisión cruzada por sesión independiente no se hizo en esta iteración (documental).
+- **Siguiente acción mínima:** M-24 (dry-run de ingredientes bloqueados) o M-25 (`web-nav-perf-r1`) en W2, ambas pendientes. M-25 ya está implementada en main (loading.tsx, request-context, Promise.all, Link); su medición de navegador sigue bloqueada por B-3.
+
 ## Cierre MVP 1.0 — M-23: BFF y UI de consentimiento CRM (2026-12-12, iteración 6)
 
 - **Unidad:** M-23 (W2, nivel B) — BFF y UI del consentimiento de marketing CRM. W1 sigue no-elegible (M-10 y M-11 dependen del stack local B-3; M-12 es decisión de producto; M-13 depende de M-10/M-11). M-22 ya está bloqueada por B-3. La API de M-23a y la migración `20261202000100` ya estaban aplicadas; faltaba la web.
