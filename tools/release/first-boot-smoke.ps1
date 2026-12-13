@@ -57,7 +57,10 @@ try {
   if (-not (Test-Path -LiteralPath $launcher)) { throw "launcher not found: $launcher" }
 
   $watch = [System.Diagnostics.Stopwatch]::StartNew()
-  Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$launcher`"" -WindowStyle Hidden | Out-Null
+  $launcherOut = Join-Path $InstallDir 'data\logs\launcher.out.log'
+  $launcherErr = Join-Path $InstallDir 'data\logs\launcher.err.log'
+  Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$launcher`"" -WindowStyle Hidden `
+    -RedirectStandardOutput $launcherOut -RedirectStandardError $launcherErr | Out-Null
 
   $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
   while ([DateTime]::UtcNow -lt $deadline) {

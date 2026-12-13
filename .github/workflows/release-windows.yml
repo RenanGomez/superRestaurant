@@ -63,7 +63,7 @@ jobs:
         shell: pwsh
         run: |
           $setup = Join-Path $env:RUNNER_TEMP "dist-installer\superRestaurant-1.0.0-setup.exe"
-          $json = Join-Path $env:RUNNER_TEMP "installer-harness.json"
+          $json = Join-Path $env:GITHUB_WORKSPACE "installer-harness.json"
           & powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/sandbox-install.ps1 `
             -SetupExe $setup -Version 1.0.0 -InstallDir "C:\superRestaurant" -Force -JsonOut $json
           $code = $LASTEXITCODE
@@ -141,8 +141,10 @@ jobs:
           $nodeDir = Join-Path $env:RUNNER_TEMP "node-extract"
           Expand-Archive -LiteralPath $nodeZip.FullName -DestinationPath $nodeDir -Force
           $nodeRoot = Get-ChildItem -LiteralPath $nodeDir -Directory | Select-Object -First 1
-          New-Item -ItemType Directory -Force (Join-Path $runtime "node") | Out-Null
-          Move-Item -LiteralPath $nodeRoot.FullName -Destination (Join-Path $runtime "node") -Force
+          $nodeDest = Join-Path $runtime "node"
+          New-Item -ItemType Directory -Force $nodeDest | Out-Null
+          Move-Item -Path (Join-Path $nodeRoot.FullName "*") -Destination $nodeDest -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $nodeDest "node.exe"))) { throw "node.exe not extracted" }
 
           $pgZip = Get-ChildItem -LiteralPath $downloads -Filter "postgresql-*-binaries.zip" | Select-Object -First 1
           $pgDir = Join-Path $env:RUNNER_TEMP "pg-extract"
@@ -190,7 +192,7 @@ jobs:
         shell: pwsh
         run: |
           $setup = Join-Path $env:RUNNER_TEMP "dist-installer\superRestaurant-1.0.0-setup.exe"
-          $json = Join-Path $env:RUNNER_TEMP "installer-harness.json"
+          $json = Join-Path $env:GITHUB_WORKSPACE "installer-harness.json"
           & powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/sandbox-install.ps1 `
             -SetupExe $setup -Version 1.0.0 -InstallDir "C:\superRestaurant" -Force -KeepInstalled -JsonOut $json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -198,7 +200,7 @@ jobs:
       - name: First boot gate (Iniciar -> /estado under 90 s)
         shell: pwsh
         run: |
-          $json = Join-Path $env:RUNNER_TEMP "first-boot.json"
+          $json = Join-Path $env:GITHUB_WORKSPACE "first-boot.json"
           & powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/first-boot-smoke.ps1 `
             -InstallDir "C:\superRestaurant" -TimeoutSeconds 90 -JsonOut $json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -209,8 +211,7 @@ jobs:
         with:
           name: first-boot-evidence
           path: |
-            ${{ runner.temp }}/first-boot.json
-            ${{ runner.temp }}/installer-harness.json
+            first-boot.json
+            installer-harness.json
             C:/superRestaurant/data/logs/*.log
-            ${{ runner.temp }}/dist-installer/*.exe
           if-no-files-found: warn
