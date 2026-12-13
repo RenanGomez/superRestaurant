@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). M-10 y M-11 cerradas con corridas reales en CI: los 11 journeys J1–J7 y J9–J12 pasan en escritorio y a 390×844 sobre postgres:17 (run 49094929767, PR #242, 11/11 en cada proyecto). B-3 solo afecta las corridas locales y el export Android en Metro. Siguen abiertos M-13 (cierre Día operable), M-22/M-23 (UI en navegador), M-30–M-33 (paquete instalable) y el lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). M-10 y M-11 cerradas con corridas reales en CI: los 11 journeys J1–J7 y J9–J12 pasan en escritorio y a 390×844 sobre postgres:17 (run 49094929767, PR #242, 11/11 en cada proyecto). M-13 quedó abierta tras la auditoría de cobertura: con ese run solo T1 y D5 pasan a DONE; las otras 9 filas de «Día operable» tienen evidencia de servidor/lógica pero su ruta de UI no está automatizada (ver docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md). Siguen abiertos M-22/M-23 (UI en navegador), M-30–M-33 (paquete instalable) y el lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -178,6 +178,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "M-13: auditoría de cobertura «Día operable»",
+      "p": "Contra el run 49094929767 (6/6 jobs verdes) pasan a DONE T1 (J10: comanda y ticket) y D5 (J1+J11: Corte X/Z y conciliación). Las otras 9 filas quedan REVIEW con evidencia de servidor (test:http:local + SQL) pero sin ruta de UI: D1/D2/D3/D4/D6/D7/T2/T3/T4. M-13 no se cierra; el backlog de specs está en docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md §3."
+    },
+    {
       "h": "M-10 cierra la brecha de B-3",
       "p": "La verificaci?n E2E de escritorio ya no depende de esta m?quina: corre en el runner de GitHub Actions con una base desechable. La corrida local sigue siendo inestable y se documenta como l?mite, no como bloqueo del plan."
     },
@@ -263,6 +267,7 @@
     }
   ],
   "decisions": [
+    "M-13 no se marca verde: la corrida citada no ejercita la UI de mesas, cancelación de orden, resumen del día, KDS ni la liquidación del repartidor. T1 y D5 sí se cierran con evidencia; el resto espera specs nuevas en CI.",
     "M-10 se cierra con la corrida real 49091018566 (11/11 en CI); el PR #241 queda listo y no se fusiona en esta iteraci?n por instrucci?n de la misma (solo push de rama y PR).",
     "El plan de cierre queda CERRADO el 2026-12-13 con 23 done, 11 blocked y 0 pendientes; las unidades bloqueadas llevan motivo y siguiente acción y no se marcan verdes.",
     "M-25 se cierra con medición real en build de producción; el «antes» es la recarga completa del documento en la misma build, no una reconstrucción del commit anterior.",

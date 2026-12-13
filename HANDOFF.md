@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 — M-13: auditoría de cobertura «Día operable» (2026-12-13, iteración 21)
+
+- **Unidad:** M-13 (W1, nivel D) — cierre D1–D7/T1–T4. Era el `next` del loop y ya no dependía de M-10/M-11.
+- **Hallazgo real (no cosmético):** la corrida 49094929767 no cubre todas las filas. Sus 11 journeys ejercitan captura, cocina por detalle de orden, cobros, caja y redes, pero **no** `/app/tables` (D2), la confirmación de captura desde la UI ni las fotos (D1/D7), «Marcar entregada»/«Cancelar línea»/KDS (D3/T4), la transferencia en caja UI (D4), la liquidación y «Ver pedido» del repartidor (D6), «Cancelar orden» + «Canceladas» (T2) ni `/app/reports/day` (T3). Sin esas rutas, citar el run como cierre sería un verde falso.
+- **Cambio:** se creó `docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md` con el veredicto por fila, la evidencia exacta de cada job (`gh run view` 6/6 `success`) y el backlog mínimo de specs. En `TODO.md`, **T1** (J10) y **D5** (J1+J11) pasan a **DONE**; las otras 9 filas quedan **REVIEW** con el hueco de UI localizado. `docs/agentic/mvp-progress.json` mantiene M-13 en `pending` con el resultado de la auditoría y la siguiente acción; `MVP_PROGRESS.html` se regenera.
+- **Verificación (corrida real):** `gh run view 49094929767 --json jobs` → 6 jobs `success` (Playwright journeys desktop `11 passed (57.0 s)`, mobile `11 passed (5.6 m)`, PostgreSQL verification con `test:http:local`, Verify, smoke y compose). No se ejecutó una corrida local nueva: B-3 sigue haciendo inestable el PostgreSQL desechable. `node tools/agentic/mvp-progress-status.mjs` → 25 done / 7 pending / 2 blocked, `next = M-13`; `git diff --check` limpio.
+- **Archivos:** `docs/agentic/ol-evidence/m13-dia-operable-2026-12-13.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html` y el smoke de la fecha.
+- **CodeGraph:** no se usó; cambio documental sin símbolos compartidos.
+- **Migración/remoto/offline:** sin migración, sin credenciales, sin datos reales, sin push en esta iteración. Git remoto no se tocó (solo lectura con `gh`).
+- **Riesgos/deuda:** M-13 sigue abierta y el loop la volverá a proponer; el siguiente trabajo ya está acotado al §3 de la evidencia (7 specs/frentes). No se declara el MVP 1.0 completo ni «Día operable» cerrado. Sin segunda sesión DeepSeek independiente (unidad de auditoría documental, sin código de producto).
+- **Siguiente acción mínima:** escribir `journey-14-tables` (D2) y la confirmación de captura (D1/D7) y correrlas en el job `e2e-journeys`; después T2/T3 y las restantes del backlog.
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-11: journeys a 390×844 en CI (2026-12-13, iteración 20)
 
 - **Unidad:** M-11 (W1, nivel C) — J1–J7 y J9–J12 en 390×844. Era la primera abierta del loop y estaba marcada BLOCKED sin `external`; el loop la reabrió porque era trabajo ejecutable.
