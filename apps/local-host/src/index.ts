@@ -333,6 +333,9 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         DEPLOYMENT_MODE: "local",
         HOST: "127.0.0.1",
         PORT: String(SERVICE_PORTS.api),
+        // The API reads DATA_DIR for local catalog images; SR_DATA_DIR stays as
+        // the local-host convention for other launch paths.
+        DATA_DIR: paths.dataDir,
         SR_DATA_DIR: paths.dataDir,
         SUPABASE_URL: `https://localhost:${ports.api}`,
         SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",

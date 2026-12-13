@@ -509,6 +509,8 @@ test("buildServiceSpecs arma el orden canónico con sus puertos", () => {
   assert.ok(specs[4]!.env?.PORT === "3002");
   assert.equal(specs[2]!.env?.SUPABASE_URL, "https://localhost:18544");
   assert.equal(specs[2]!.env?.DATABASE_EXPECTED_HOST, "127.0.0.1");
+  // Regresion: la API aborta con DATA_DIR_REQUIRED si no recibe la carpeta de datos.
+  assert.equal(specs[2]!.env?.DATA_DIR, paths.dataDir);
   // La API exige un secreto HMAC de >= 32 caracteres para los cursores de sync.
   assert.ok((specs[2]!.env?.SYNC_CURSOR_SECRET ?? "").length >= 32);
   assert.notEqual(specs[2]!.env?.SYNC_CURSOR_SECRET, "jwt");
