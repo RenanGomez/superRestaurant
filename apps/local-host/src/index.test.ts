@@ -498,7 +498,12 @@ test("buildServiceSpecs arma el orden canónico con sus puertos", () => {
   assert.equal(specs[0]!.daemon, true);
   assert.ok(specs[0]!.args?.includes("start"));
   assert.ok(specs[0]!.args?.includes(paths.pgDataDir));
-  assert.ok(specs[1]!.env?.GOTRUE_API_PORT === "18546");
+  assert.ok(specs[1]!.env?.PORT === "18546");
+  // Regresion: el supervisor debe arrancar GoTrue con el mismo contrato que
+  // `init` (API_EXTERNAL_URL, base `superrestaurant` y TLS verificado).
+  assert.equal(specs[1]!.env?.API_EXTERNAL_URL, "https://localhost:18544");
+  assert.equal(specs[1]!.env?.GOTRUE_DB_NAMESPACE, "auth");
+  assert.match(specs[1]!.env?.DATABASE_URL ?? "", /\/superrestaurant\?sslmode=verify-full/u);
   assert.ok(specs[3]!.env?.PORT === "3000");
   assert.ok(specs[2]!.env?.PORT === "3001");
   assert.ok(specs[4]!.env?.PORT === "3002");

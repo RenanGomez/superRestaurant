@@ -27,7 +27,12 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readInstallConfig, type InstallConfig } from "./config.js";
-import { DEFAULT_INSTALL_PORTS, describeInitCause, initializeLocalHost } from "./init.js";
+import {
+  DEFAULT_INSTALL_PORTS,
+  buildGotrueEnvironment,
+  describeInitCause,
+  initializeLocalHost,
+} from "./init.js";
 import { readSecrets, type SecretValues } from "./secrets.js";
 import { runMigrations, type MigrationClient } from "./migrate.js";
 import {
@@ -309,17 +314,12 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
       command: binaries.gotrue,
       args: ["serve"],
       cwd: app,
-      env: {
-        GOTRUE_API_HOST: "127.0.0.1",
-        GOTRUE_API_PORT: String(ports.auth),
-        GOTRUE_SITE_URL: loopbackUrl(ports.web),
-        GOTRUE_JWT_SECRET: secrets.jwtSecret ?? "",
-        GOTRUE_JWT_EXP: "3600",
-        GOTRUE_DB_DRIVER: "postgres",
-        GOTRUE_DB_DATABASE_URL: `postgres://supabase_auth_admin:${encodeURIComponent(
-          secrets.supabaseAuthAdminPassword ?? "",
-        )}@127.0.0.1:${ports.postgres}/postgres`,
-      },
+      env: buildGotrueEnvironment({
+        ports,
+        jwtSecret: secrets.jwtSecret ?? "",
+        supabaseAuthAdminPassword: secrets.supabaseAuthAdminPassword ?? "",
+        caCertPath: paths.caCertPath,
+      }),
       health: httpHealthProbe({ url: loopbackUrl(ports.auth, "/health") }),
     },
     {

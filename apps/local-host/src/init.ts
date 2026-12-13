@@ -259,6 +259,43 @@ const PHASE_ORDER: readonly InitPhase[] = [
 
 const DEFAULT_DATABASE_NAME = "superrestaurant";
 const DEFAULT_GOTRUE_HEALTH_TIMEOUT_MS = 30_000;
+
+/**
+ * Entorno canonico de GoTrue. Lo usan tanto la preparacion inicial (migraciones
+ * de `auth` durante `init`) como el supervisor de estado estable; compartir el
+ * mapa evita que ambos arranques se desincronicen (API_EXTERNAL_URL, base de
+ * datos o TLS distintos).
+ */
+export function buildGotrueEnvironment(params: {
+  readonly ports: InstallPorts;
+  readonly jwtSecret: string;
+  readonly supabaseAuthAdminPassword: string;
+  readonly caCertPath: string;
+  readonly databaseName?: string;
+}): Record<string, string> {
+  const databaseName = params.databaseName ?? DEFAULT_DATABASE_NAME;
+  const encodedPassword = encodeURIComponent(params.supabaseAuthAdminPassword);
+  const encodedRootCert = encodeURIComponent(params.caCertPath);
+  return {
+    GOTRUE_DB_DRIVER: "postgres",
+    DATABASE_URL: `postgres://supabase_auth_admin:${encodedPassword}@127.0.0.1:${params.ports.postgres}/${databaseName}?sslmode=verify-full&sslrootcert=${encodedRootCert}`,
+    GOTRUE_DB_NAMESPACE: "auth",
+    GOTRUE_API_HOST: "127.0.0.1",
+    PORT: String(params.ports.auth),
+    GOTRUE_SITE_URL: `https://localhost:${params.ports.web}`,
+    API_EXTERNAL_URL: `https://localhost:${params.ports.api}`,
+    GOTRUE_JWT_SECRET: params.jwtSecret,
+    GOTRUE_JWT_EXP: "3600",
+    GOTRUE_JWT_DEFAULT_GROUP_NAME: "authenticated",
+    GOTRUE_DISABLE_SIGNUP: "true",
+    GOTRUE_MAILER_AUTOCONFIRM: "true",
+    GOTRUE_EXTERNAL_EMAIL_ENABLED: "true",
+    GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true",
+    GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "0",
+    GOTRUE_LOG_LEVEL: "warn",
+  };
+}
+
 const DEFAULT_GOTRUE_HEALTH_POLL_MS = 250;
 const DEFAULT_PROCESS_TIMEOUT_MS = 120_000;
 const CA_VALIDITY_DAYS = 3650;
@@ -1369,30 +1406,15 @@ async function runGotrueMigrations(params: {
   readonly timeoutMs: number;
   readonly pollIntervalMs: number;
 }): Promise<void> {
-  const encodedPassword = encodeURIComponent(params.secrets.supabaseAuthAdminPassword);
-  const encodedRootCert = encodeURIComponent(params.paths.caCertPath);
-  const databaseUrl = `postgres://supabase_auth_admin:${encodedPassword}@127.0.0.1:${params.ports.postgres}/${params.databaseName}?sslmode=verify-full&sslrootcert=${encodedRootCert}`;
-
   const proc = params.runner.spawnBackground(params.gotrueBin, [], {
     cwd: params.paths.dataDir,
-    env: {
-      GOTRUE_DB_DRIVER: "postgres",
-      DATABASE_URL: databaseUrl,
-      GOTRUE_DB_NAMESPACE: "auth",
-      GOTRUE_API_HOST: "127.0.0.1",
-      PORT: String(params.ports.auth),
-      GOTRUE_SITE_URL: `https://localhost:${params.ports.web}`,
-      API_EXTERNAL_URL: `https://localhost:${params.ports.api}`,
-      GOTRUE_JWT_SECRET: params.secrets.jwtSecret,
-      GOTRUE_JWT_EXP: "3600",
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: "authenticated",
-      GOTRUE_DISABLE_SIGNUP: "true",
-      GOTRUE_MAILER_AUTOCONFIRM: "true",
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true",
-      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true",
-      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "0",
-      GOTRUE_LOG_LEVEL: "warn",
-    },
+    env: buildGotrueEnvironment({
+      ports: params.ports,
+      jwtSecret: params.secrets.jwtSecret,
+      supabaseAuthAdminPassword: params.secrets.supabaseAuthAdminPassword,
+      caCertPath: params.paths.caCertPath,
+      databaseName: params.databaseName,
+    }),
   });
 
   const healthUrl = `http://127.0.0.1:${params.ports.auth}/health`;
