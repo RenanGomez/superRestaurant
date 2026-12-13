@@ -282,6 +282,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @super-restaurant/api... build
+      # `next dev` compiles /app on first request; the web imports sync-engine, so build every
+      # workspace dependency of the web too (the API build does not include it).
+      - run: pnpm --filter "@super-restaurant/web^..." build
       - run: pnpm --filter @super-restaurant/web exec playwright install --with-deps chromium
       # The local stack applies the migrations to a fresh disposable database, seeds catalog and
       # shift, and serves API+web against the stub Auth. It refuses any non-loopback database.
