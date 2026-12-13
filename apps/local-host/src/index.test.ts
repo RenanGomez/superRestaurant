@@ -27,6 +27,8 @@ import {
   type UpdaterController,
 } from "./index.js";
 import type { BackupResult } from "./backup.js";
+import { MigrationError } from "./migrate.js";
+import { LocalInitError } from "./init.js";
 import type { AutostartStatus } from "./autostart.js";
 import type { BackupStatus } from "./status-page/index.js";
 import type { UpdateResult } from "./update.js";
@@ -462,6 +464,19 @@ test("describeError redacta secretos", () => {
   assert.ok(!text.includes("hunter2"));
   assert.ok(!text.includes("abc123"));
   assert.ok(text.includes("password="));
+});
+
+test("describeError agrega el diagnostico de la causa de un LocalInitError", () => {
+  const cause = new MigrationError("MIGRATION_EXECUTION_FAILED", "Migration failed", {
+    file: "20260830000100_create_tenancy_memberships.sql",
+    cause: { code: "42501", severity: "ERROR" },
+  });
+  const error = new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations", cause);
+  const text = describeError(error);
+  assert.ok(text.includes("No se pudieron aplicar las actualizaciones iniciales"));
+  assert.match(text, /codigo=MIGRATION_EXECUTION_FAILED/u);
+  assert.match(text, /archivo=20260830000100_create_tenancy_memberships\.sql/u);
+  assert.match(text, /postgres=42501\/ERROR/u);
 });
 
 test("buildServiceSpecs arma el orden canónico con sus puertos", () => {

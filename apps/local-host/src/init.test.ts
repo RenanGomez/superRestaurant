@@ -22,6 +22,7 @@ import {
   type SpawnedProcess,
 } from "./init.js";
 import { readSecrets, type Protector } from "./secrets.js";
+import { MigrationError } from "./migrate.js";
 
 /**
  * Deterministic XOR protector for unit tests (never stores plaintext on disk).
@@ -527,13 +528,17 @@ test("resumes cleanly from app_migrations failure without repeating GoTrue or bo
   await withWorkspace(async (dirs) => {
     const protector = createFakeProtector();
     const firstRunner = new FakeProcessRunner();
+    const logs: string[] = [];
     let migrateAttempts = 0;
 
     const flakyMigrator: MigrationRunnerPort = {
       async migrate(): Promise<void> {
         migrateAttempts += 1;
         if (migrateAttempts === 1) {
-          throw new Error("simulated migration error");
+          throw new MigrationError("MIGRATION_EXECUTION_FAILED", "Migration failed", {
+            file: "20260830000100_create_tenancy_memberships.sql",
+            cause: { code: "42501", severity: "ERROR" },
+          });
         }
         secondRunner.events.push("app:migrate");
       },
@@ -544,14 +549,24 @@ test("resumes cleanly from app_migrations failure without repeating GoTrue or bo
         createOptions(dirs, {
           runner: firstRunner,
           protector,
+          logs,
           migrationRunner: flakyMigrator,
         }),
       ),
       (error: unknown) =>
         error instanceof LocalInitError &&
         error.code === "INIT_APP_MIGRATIONS_FAILED" &&
-        error.phase === "app_migrations",
+        error.phase === "app_migrations" &&
+        error.cause instanceof MigrationError &&
+        (error.cause as MigrationError).file === "20260830000100_create_tenancy_memberships.sql",
     );
+
+    const diagnostic = logs.find((line) => line.startsWith("Diagnostico de preparacion (app_migrations)"));
+    assert.ok(diagnostic !== undefined);
+    assert.match(diagnostic, /codigo=MIGRATION_EXECUTION_FAILED/u);
+    assert.match(diagnostic, /archivo=20260830000100_create_tenancy_memberships\.sql/u);
+    assert.match(diagnostic, /postgres=42501\/ERROR/u);
+    assert.ok(!diagnostic.includes("super-secret"));
 
     assert.equal(firstRunner.pgRunning, false);
 

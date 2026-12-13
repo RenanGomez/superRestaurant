@@ -27,7 +27,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readInstallConfig, type InstallConfig } from "./config.js";
-import { DEFAULT_INSTALL_PORTS, initializeLocalHost } from "./init.js";
+import { DEFAULT_INSTALL_PORTS, describeInitCause, initializeLocalHost } from "./init.js";
 import { readSecrets, type SecretValues } from "./secrets.js";
 import { runMigrations, type MigrationClient } from "./migrate.js";
 import {
@@ -105,7 +105,10 @@ function userMessage(code: string): string {
 
 export function describeError(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  return redactSecrets(text).slice(0, 500);
+  const record = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : undefined;
+  const cause = record?.cause;
+  const suffix = cause === undefined ? "" : ` [${describeInitCause(cause)}]`;
+  return redactSecrets(`${text}${suffix}`).slice(0, 500);
 }
 
 // ---------------------------------------------------------------------------
@@ -844,9 +847,20 @@ async function createDefaultPorts(options: LocalHostOptions): Promise<LocalHostP
   const migration: MigrationController = {
     run: async () => {
       const client = await migrationClientFactory({ paths, config, secrets });
-      return runMigrations(client, paths.migrationsDir, {
-        backupBeforeMigrate: backup.backupBeforeMigrate,
-      });
+      try {
+        return await runMigrations(client, paths.migrationsDir, {
+          backupBeforeMigrate: backup.backupBeforeMigrate,
+        });
+      } finally {
+        // Never leave the session open: `pg_ctl stop` during first boot would
+        // otherwise have to terminate an idle connection on every run.
+        try {
+          if (typeof client.release === "function") await client.release();
+          else if (typeof client.end === "function") await client.end();
+        } catch {
+          // Session already destroyed by the runner; nothing else to do.
+        }
+      }
     },
   };
   const specs = (options.buildServices ?? buildServiceSpecs)({

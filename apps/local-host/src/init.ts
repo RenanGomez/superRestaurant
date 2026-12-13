@@ -120,14 +120,52 @@ export class LocalInitError extends Error {
   public readonly code: LocalInitErrorCode;
   public readonly phase?: InitPhase;
 
-  public constructor(code: LocalInitErrorCode, phase?: InitPhase) {
+  public constructor(code: LocalInitErrorCode, phase?: InitPhase, cause?: unknown) {
     super(USER_ERROR_MESSAGES[code]);
     this.name = "LocalInitError";
     this.code = code;
     if (phase !== undefined) {
       this.phase = phase;
     }
+    if (cause !== undefined) {
+      // Non-enumerable so logs/serialization keep the friendly message.
+      Object.defineProperty(this, "cause", {
+        value: cause,
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      });
+    }
   }
+}
+
+/**
+ * Redacted, structured description of a failed init phase for launcher logs.
+ * Only exposes codes, file names and short (sanitized) messages.
+ */
+export function describeInitCause(error: unknown): string {
+  if (typeof error !== "object" || error === null) {
+    return `tipo=${typeof error}`;
+  }
+  const record = error as Record<string, unknown>;
+  const code = typeof record.code === "string" ? record.code : undefined;
+  const file = typeof record.file === "string" ? record.file : undefined;
+  const cause = record.cause;
+  const causeRecord =
+    typeof cause === "object" && cause !== null ? (cause as Record<string, unknown>) : undefined;
+  const pgCode = causeRecord !== undefined && typeof causeRecord.code === "string" ? causeRecord.code : undefined;
+  const pgSeverity =
+    causeRecord !== undefined && typeof causeRecord.severity === "string" ? causeRecord.severity : undefined;
+  const message = error instanceof Error ? error.message.slice(0, 240) : undefined;
+  const parts = [
+    code === undefined ? undefined : `codigo=${code}`,
+    file === undefined ? undefined : `archivo=${file}`,
+    pgCode === undefined && pgSeverity === undefined
+      ? undefined
+      : `postgres=${[pgCode, pgSeverity].filter((part) => part !== undefined).join("/")}`,
+    message === undefined ? undefined : `detalle=${message}`,
+  ].filter((part): part is string => part !== undefined);
+  return parts.length === 0 ? `tipo=${typeof error}` : parts.join(" ");
 }
 
 export interface LocalInitOptions {
@@ -686,8 +724,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
             runner,
           );
           await markPhase("bootstrap_pre_gotrue");
-        } catch {
-          throw new LocalInitError("INIT_BOOTSTRAP_PRE_FAILED", "bootstrap_pre_gotrue");
+        } catch (error) {
+          log(`Diagnostico de preparacion (bootstrap_pre_gotrue): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_BOOTSTRAP_PRE_FAILED", "bootstrap_pre_gotrue", error);
         }
       }
 
@@ -708,8 +747,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
             pollIntervalMs: options.gotrueHealthPollIntervalMs ?? DEFAULT_GOTRUE_HEALTH_POLL_MS,
           });
           await markPhase("gotrue_migrate");
-        } catch {
-          throw new LocalInitError("INIT_GOTRUE_MIGRATE_FAILED", "gotrue_migrate");
+        } catch (error) {
+          log(`Diagnostico de preparacion (gotrue_migrate): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_GOTRUE_MIGRATE_FAILED", "gotrue_migrate", error);
         }
       }
 
@@ -729,8 +769,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
           preGotrueActiveWithoutPost = false;
           await runPsqlFile(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, storageShimPath, runner);
           await markPhase("bootstrap_post_gotrue");
-        } catch {
-          throw new LocalInitError("INIT_BOOTSTRAP_POST_FAILED", "bootstrap_post_gotrue");
+        } catch (error) {
+          log(`Diagnostico de preparacion (bootstrap_post_gotrue): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_BOOTSTRAP_POST_FAILED", "bootstrap_post_gotrue", error);
         }
       }
 
@@ -740,8 +781,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
         try {
           await options.migrationRunner.migrate();
           await markPhase("app_migrations");
-        } catch {
-          throw new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations");
+        } catch (error) {
+          log(`Diagnostico de preparacion (app_migrations): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations", error);
         }
       }
     } finally {
