@@ -11,6 +11,18 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
+### Cierre MVP 1.0 (2026-12-12)
+- **P3 — `pnpm lint` cuelga en Windows por el shim pnpm→eslint** — el proceso `eslint --max-warnings=0 eslint.config.mjs`
+  lanzado por el script raíz no produce salida ni termina (>10 min, CPU ~2 s), mientras el mismo comando con
+  `node node_modules/eslint/bin/eslint.js` termina en segundos. `turbo run lint` directo también pasa (11/11, 35 s).
+  Dueño: config/herramientas. Acción: en el script raíz, invocar el binario con el Node del proyecto o añadir un
+  runner que evite el shim; documentar el workaround en `docs/agentic/NODE.md`. Impacto: la puerta de CI en Linux
+  no se ve afectada; sí la reproducibilidad local en Windows.
+- **P3 — `local-host` mide DPAPI con un timeout de 30 s que falla bajo carga** — con build, stack y suite en paralelo,
+  la prueba real de DPAPI agotó 30 s; aislada tarda 1,3 s. Dueño: local-host/harness. Acción: ejecutar las suites
+  que invocan PowerShell con menos concurrencia o elevar el timeout de esa prueba; no relajar la aserción de
+  cifrado/descifrado real.
+
 ### Continuación 2026-12-01 (auditoría de la Fase 1)
 - **P3 — el pase visual intercepta `POST /api/sync/devices` con un 200 falso** — el stack local no siembra
   `app.sync_devices` y la API responde 403 `SYNC_SCOPE_FORBIDDEN`; el spec lo enmascara para no ensuciar la consola.

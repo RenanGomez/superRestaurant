@@ -518,6 +518,20 @@ Decisión de Emmanuel del 2026-11-23: el orquestador no espera aprobación human
 
 Si el entorno de ejecución (por ejemplo el modo de permisos de la sesión de Claude Code) bloquea una acción, ese bloqueo no se esquiva: se resuelve cambiando la configuración de la sesión o se registra como BLOCKED.
 
+### 19.7. Modo DeepSeek único y cierre del MVP 1.0 (vigente desde 2026-12-12)
+
+Decisión de Emmanuel del 2026-12-12: durante el cierre del MVP 1.0, **todos** los agentes de la sesión —orquestador, implementadores y revisores— usan exclusivamente **DeepSeek V4.1 Flash 1017** (`opencode-go/deepseek-v4.1-flash`). Se suspende el reparto multi-motor de §19.4 y las cuotas de Codex/Gemini mientras dure esta ejecución; no se lanza ningún worker a otro modelo aunque una tarea parezca de su especialidad.
+
+Reglas mientras esté vigente:
+
+- la revisión cruzada se hace con una **sesión DeepSeek independiente** (contexto limpio, sin el hilo del autor) sobre el diff y las pruebas; un revisor que no puede ejecutar pruebas lo declara y el orquestador las corre;
+- el plan operativo es `PLAN_CIERRE_MVP_1.0.md`; el seguimiento vivo es `MVP_PROGRESS.html` en la raíz, generado con `node tools/agentic/build-mvp-progress.mjs` desde `docs/agentic/mvp-progress.json`;
+- las verificaciones humanas intermedias se sustituyen por Playwright/HTTP/SQL con evidencia en `docs/agentic/ol-evidence/`; la prueba física o con credenciales reales se documenta como lote H y no se finge;
+- al terminar cada unidad se actualiza `MVP_PROGRESS.html` en el mismo commit o en uno `docs:` inmediato;
+- el MVP 1.0 se define en `PLAN_CIERRE_MVP_1.0.md` §1 (J1–J12 automatizadas, S1–S10 con evidencia, puertas globales verdes). J8 diferida es deuda explícita, no verde.
+
+Al cerrar la ejecución, esta sección se retira o se marca como histórica y se restaura §19.4.
+
 ---
 
 ## 20. Definition of Done
