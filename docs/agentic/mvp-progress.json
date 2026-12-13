@@ -7,7 +7,7 @@
     "updatedAt": "2026-12-12T22:55:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12 y M-24 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24 y M-50 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -329,10 +329,10 @@
           "id": "M-50",
           "title": "Rate limiting en auth, pagos y caja",
           "level": "A",
-          "status": "pending",
-          "detail": "Límites por IP/actor con respuesta 429 y auditoría.",
-          "gate": "Pruebas de límite.",
-          "evidence": "apps/api/src"
+          "status": "done",
+          "detail": "Verificado el 2026-12-12 con corrida real: config 12/12, client-ip 4/4 y auth 25/25 (41/41). Cubre cuota por actor verificado en mutaciones financieras, 429 genérico con Retry-After en el intento 61 de POST /payments/collect por HTTP real, apertura de caja/turno metrada igual, límites por IP y por huella de token para credenciales inválidas, expiración de ventanas, configuración fail-closed y ausencia de credenciales/direcciones en logs. Implementación ya en main (authentication.ts, config.ts, payments.controller.ts, operational-shifts.controller.ts); esta unidad sólo verificó y cerró. Límite conocido: limitador por proceso, no global entre réplicas.",
+          "gate": "Pruebas de límite + 429.",
+          "evidence": "docs/agentic/ol-evidence/m50-rate-limiting-2026-12-12.md · apps/api/src/auth/authentication.test.ts (25/25) · apps/api/src/client-ip.test.ts (4/4) · apps/api/src/config.test.ts (12/12)"
         },
         {
           "id": "M-51",
@@ -362,8 +362,8 @@
           "evidence": "docs/agentic/debt.md"
         }
       ],
-      "next": "Rate limiting y observabilidad.",
-      "built": 55
+      "next": "M-50 cerrada con corrida real (41/41). Siguiente unidad elegible: M-51 (health/logs) que ya está implementado en main y se puede verificar sin B-3; después M-53 (auditoría de seguridad, nivel A) y M-52 (runbooks, nivel D).",
+      "built": 60
     },
     {
       "id": "W6",
@@ -463,6 +463,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T23:30:00-07:00",
+      "text": "M-50 (W5, nivel A) cerrada con corrida real: config.test 12/12, client-ip.test 4/4 y auth/authentication.test 25/25 (41/41, exit 0). El gate «pruebas de límite + 429» se cumple por HTTP real: el intento 61 de POST /payments/collect responde 429 antes del servicio y la apertura de caja/turno se mide igual. La implementación ya estaba en main (authentication.ts, config.ts, payments.controller.ts, operational-shifts.controller.ts); esta iteración sólo verificó y registró, sin cambios de producto. Límite conocido: el limitador es por proceso, no global entre réplicas. Evidencia en docs/agentic/ol-evidence/m50-rate-limiting-2026-12-12.md. Sin migración, sin credenciales, sin push."
+    },
+    {
       "at": "2026-12-12T22:55:00-07:00",
       "text": "M-24 (W2, nivel A) cerrada con corrida real: el verificador rollback-only de menu-locked-ingredients aplicó 63 migraciones previas desde cero en un PostgreSQL 17 desechable, comprobó el backfill etiqueta→opción (mapeada/no mapeada/ambigua/lista vacía), corrió supabase/tests/menu_locked_ingredients_invariants.sql, dejó el snapshot sin cambios y postcheck == baseline (49 tablas/5 políticas/99 definer); exit 0 y cleanup ok. Pruebas api asociadas 41/41. La migración ya estaba aplicada en dev desde 2026-11-05. Evidencia en docs/agentic/ol-evidence/m24-menu-locked-ingredients-2026-12-12.md. Sin cambios de producto, sin migración remota, sin push."
     },
@@ -544,6 +548,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-50: rate limiting en auth, pagos y caja (41/41, 429 por HTTP real)"
+    },
     {
       "s": "done",
       "t": "M-24: menu-locked-ingredients verificado (rollback 63 migraciones + invariantes)"

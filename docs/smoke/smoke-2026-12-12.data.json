@@ -141,6 +141,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Rate limiting verificado en auth, pagos y caja (M-50)",
+      "p": "Corrida real: `config.test.js` 12/12, `client-ip.test.js` 4/4 y `auth/authentication.test.js` 25/25 (41/41, exit 0). El intento 61 de `POST /payments/collect` responde 429 por HTTP real antes del servicio; abrir caja/turno se mide igual; los límites por IP y por huella de token no bloquean clientes válidos; el 429 no filtra credenciales y los logs no guardan direcciones. Implementación ya en `main`; esta unidad sólo verificó y cerró. Evidencia en `docs/agentic/ol-evidence/m50-rate-limiting-2026-12-12.md`. Límite conocido: el limitador es por proceso, no global entre réplicas."
+    },
+    {
       "h": "Ingredientes bloqueados: mapeo e invariantes verificados (M-24)",
       "p": "Corrida real del verificador rollback-only de `menu-locked-ingredients`: PostgreSQL 17 desechable, 63 migraciones previas desde cero, backfill etiqueta→opción (mapeada/no mapeada/ambigua/lista vacía), invariantes SQL verdes, snapshot sin cambios y postcheck == baseline (49/5/99); pruebas api 41/41. La migración `20261102000100` ya estaba aplicada en dev. Evidencia en `docs/agentic/ol-evidence/m24-menu-locked-ingredients-2026-12-12.md`. Sin cambios de producto."
     },
