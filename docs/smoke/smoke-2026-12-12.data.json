@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-12 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). Esta ronda sustituye la prueba manual por evidencia automatizada. Resultado honesto: puertas de lint, typecheck, tests y build de 10/11 paquetes verdes; el export Android y la corrida E2E quedan bloqueados por el entorno de esta máquina. Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-12 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). Esta ronda sustituye la prueba manual por evidencia automatizada. Puertas de lint, typecheck, tests y build 11/11 en CI; pg-verify, Playwright smoke y Compose smoke verdes en CI (PR #235). Las corridas E2E y pg-verify sobre esta máquina siguen bloqueadas por B-3 (el PostgreSQL desechable cae bajo carga). Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -63,7 +63,7 @@
             "Web, API, KDS, local-host, printing y librerías con artefactos",
             "Mobile: `babel-preset-expo` añadido; Metro no avanzó en esta máquina"
           ],
-          "e": "10/11; mobile bloqueado por Metro, no por error de código.",
+          "e": "11/11 en CI, mobile incluido (Verify, 3m19s). En local mobile se atasca en Metro: limitación de la máquina, no de código.",
           "checked": false
         },
         {
@@ -72,7 +72,7 @@
           "s": [
             "Migraciones desde cero sobre PostgreSQL 17 + invariantes"
           ],
-          "e": "Bloqueado por la inestabilidad del PostgreSQL desechable (B-3).",
+          "e": "Verde en CI (PostgreSQL verification): migraciones desde cero + invariantes. En local persiste B-3.",
           "checked": false
         }
       ]
@@ -170,6 +170,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "TODO y HANDOFF al día (M-60)",
+      "p": "Se corrigió el resumen de puertas de la sección «Cierre MVP 1.0» (decía build 10/11 y pg-verify bloqueado; CI tiene build 11/11 y PostgreSQL verification/Playwright/Compose smoke verdes en PR #235) y se añadieron las 12 filas del tablero que faltaban: M-20, M-21 y M-23a done; M-22/M-23 blocked; M-25, M-30–M-33, M-13, M-41 y M-42 pendientes con motivo y siguiente acción; M-60–M-62. Verificado con JSON del tablero, `git diff --check` y regeneración de `MVP_PROGRESS.html`. Sin cambios de producto, sin migración, sin push."
+    },
     {
       "h": "Auditoría de seguridad y dependencias (M-53)",
       "p": "Corrida real: `pnpm audit --prod` bajó de 6 críticos/29 altos/30 moderados a 0/3/8 (árbol completo 6/30/34 → 0/4/12). Se subió `next` 16.3.3→16.4.5 y se fijaron overrides en `pnpm-workspace.yaml` (proxy-addr 2.0.8, body-parser 2.4.0, compression 1.8.2, multer 2.5.0, qs 6.16.1, engine.io 6.6.13, ws 8.23.0/7.5.14, unzipper 0.12.5, cross-spawn 7.1.1, shell-quote 1.11.0, node-forge 1.4.4, sharp 0.35.5, source-map-js 1.2.2). Puertas tras el cambio: typecheck 15/15, tests 15/15, lint 11/11 y builds de web/API/KDS exit 0. RBAC sin hallazgos, sin secretos versionados, sin alert/confirm/prompt ni dangerouslySetInnerHTML. Quedan 3 altos de tooling de Expo y moderados de exceljs/tooling como deuda P2/P3. Evidencia en `docs/agentic/security-audit-2026-12-12.md`."

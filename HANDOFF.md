@@ -1,3 +1,20 @@
+## Cierre MVP 1.0 — M-60: TODO y HANDOFF al día (2026-12-12, iteración 15)
+
+- **Unidad:** M-60 (W6, nivel D) — «TODO y HANDOFF al día»; gate «Coherencia + `git diff --check`». Primera pendiente elegible: W1 sólo tiene M-13, que depende de M-10/M-11 (bloqueadas por B-3 y por specs desktop-only); W2 sólo tiene M-25 (medición de navegador, B-3); W3 (M-30–M-33) exige paquete instalable y capturas del paquete real, que no existen en esta ejecución; W4 (M-41/M-42) exige emulador/túnel o stack estable. W5 está cerrada. M-60 es la primera pendiente de la ola más baja con un gate verificable aquí.
+- **Hallazgo real (no cosmético):** la sección «Cierre MVP 1.0» de `TODO.md` (a) afirmaba que el build quedó en 10/11 y que `pg-verify` estaba bloqueado, cuando CI tiene build 11/11 y PostgreSQL verification/Playwright/Compose smoke verdes (PR #235, `e3af7520`); y (b) omitía 12 ítems del tablero. Se corrigió el párrafo de puertas y se añadieron las filas de M-20, M-21 y M-23a (`done`), M-22 y M-23 (`blocked`), M-25, M-30–M-33, M-13, M-41 y M-42 (`pendiente`, con motivo y siguiente acción) y M-60–M-62, cada una con evidencia o ruta de evidencia.
+- **Verificación (corrida real):**
+  - `git diff --check` → sin errores (`diff-check-ok`).
+  - Script de coherencia contra `docs/agentic/mvp-progress.json`: los 26 ítems de W1–W6 están presentes en la sección y sus marcas coinciden 1:1 con el estado del tablero (`estados TODO == JSON (W1-W6)`); 0 faltantes.
+  - `node tools/agentic/build-mvp-progress.mjs` → `MVP_PROGRESS.html generado (44%) — 20/34 items`; el HTML no tiene referencias `http(s)` externas (standalone verificado por regex).
+  - `node tools/agentic/build-smoke-html.mjs 2026-12-12` → `22293 bytes`; smoke sin referencias externas. El `.data.json` del smoke se corrigió en las dos afirmaciones falsas sobre build y pg-verify (mismo defecto que TODO) y recibió la entrada de M-60.
+  - `node tools/agentic/mvp-progress-status.mjs --json` → `closed 44`, `built 77`, `done 20 / pending 10 / blocked 4`.
+- **Archivos:** `TODO.md` (resumen de puertas + 12 filas), `HANDOFF.md`, `docs/agentic/mvp-progress.json` (M-60 `done`, historial, próximos pasos), `MVP_PROGRESS.html` (regenerado), `docs/smoke/smoke-2026-12-12.data.json`/`.html` (regenerado).
+- **CódigoGraph:** no se usó; cambio documental sin símbolos compartidos.
+- **Migración/remoto/offline:** sin migración, sin credenciales, sin datos reales, sin push; Git remoto no se tocó.
+- **Riesgos/deuda:** M-13 queda `pendiente` (no `blocked`) porque no se intentó ejecutar; su bloqueo efectivo es la falta de evidencia de M-10/M-11. M-30–M-33 y M-41/M-42 siguen `pendiente` con motivo: no se reclassifican a `blocked` para no declarar el plan cerrado con trabajo real sin hacer. No hubo segunda sesión DeepSeek independiente en esta iteración (unidad documental, sin código); queda como deuda de revisión cruzada, igual que en M-20/M-21/M-24/M-50/M-51.
+- **Siguiente acción mínima:** M-61 (pasada final de smoke y tablero sin estados verdes sin evidencia) y M-62 (`docs/agentic/entrega-mvp-1.0.md`, hoy desactualizado). Para desbloquear producto: estabilizar el stack local (B-3) para M-10 o generar el paquete instalable para M-30.
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-53: auditoría de seguridad y dependencias (2026-12-12, iteración 14)
 
 - **Unidad:** M-53 (W5, nivel A) — RBAC, sanitización, secretos y dependencias. Primera pendiente elegible: W1 sigue no-ejecutable (M-10/M-11 por B-3 y specs desktop-only; M-13 depende de ellas), W2 sólo tiene M-25 (medición de navegador por B-3), W3 exige paquete instalable/capturas reales (M-30–M-33) y W4 emulador/túnel (M-41/M-42). M-53 era la última pendiente de W5 y se verifica con el repo, sin hardware ni credenciales.

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-13T00:20:00-07:00",
+    "updatedAt": "2026-12-13T01:10:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34, M-50, M-40, M-51, M-52 y M-53 cerradas con evidencia real. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-53 ejecutó la auditoría de seguridad: críticos de dependencias 6→0, RBAC/sanitización/secretos sin hallazgos nuevos, y dejó los altos de tooling de Expo como deuda P2. Siguiente unidad elegible: W6 (cierre documental M-60/M-61/M-62) o M-30/M-33 si aparece el paquete instalable."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34, M-50, M-40, M-51, M-52, M-53 y M-60 cerradas con evidencia real. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-30–M-33 requieren paquete instalable/capturas reales; M-41/M-42 emulador o stack estable; M-13 depende de M-10/M-11. M-53 ejecutó la auditoría de seguridad: críticos de dependencias 6→0, RBAC/sanitización/secretos sin hallazgos nuevos, y dejó los altos de tooling de Expo como deuda P2. Siguiente unidad elegible: M-61 (smoke y tablero final) y M-62 (informe de entrega)."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -377,10 +377,10 @@
           "id": "M-60",
           "title": "TODO y HANDOFF al día",
           "level": "D",
-          "status": "pending",
-          "detail": "Estado, decisiones, deuda y siguiente acción.",
-          "gate": "Coherencia + git diff --check.",
-          "evidence": "TODO.md · HANDOFF.md"
+          "status": "done",
+          "detail": "Cerrada el 2026-12-13: la sección «Cierre MVP 1.0» de TODO.md decía que pg-verify y el build estaban bloqueados (falso: build 11/11 y pg-verify/smoke verdes en CI) y omitía 12 ítems del tablero. Se corrigió el resumen de puertas y se añadieron las filas de M-20, M-21, M-23a (done), M-22, M-23 (blocked), M-25, M-30–M-33, M-13, M-41, M-42 (pendientes con motivo) y M-60–M-62, cada una con evidencia o siguiente acción. HANDOFF.md recibe la entrada de iteración 15. Sin cambios de código, sin migración, sin push.",
+          "gate": "Coherencia 1:1 con docs/agentic/mvp-progress.json + git diff --check.",
+          "evidence": "TODO.md · HANDOFF.md · docs/agentic/mvp-progress.json"
         },
         {
           "id": "M-61",
@@ -401,7 +401,7 @@
           "evidence": "docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "Cierre documental e informe.",
+      "next": "M-60 cerrada: TODO y HANDOFF coherentes con el tablero. Siguiente: M-61 (smoke y tablero final sin estados verdes sin evidencia) y M-62 (informe de entrega) al cerrar el plan.",
       "built": 45
     }
   ],
@@ -464,6 +464,10 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-13T01:10:00-07:00",
+      "text": "M-60 (W6, nivel D) cerrada: TODO.md y HANDOFF.md puestos al día con el tablero. Se corrigió el resumen de puertas de «Cierre MVP 1.0», que afirmaba build 10/11 y pg-verify bloqueado cuando CI tiene build 11/11 y PostgreSQL verification/Playwright/Compose smoke verdes (PR #235, e3af7520). Se añadieron las 12 filas ausentes (M-20, M-21, M-23a done; M-22/M-23 blocked; M-25, M-30–M-33, M-13, M-41, M-42 pendientes con motivo y siguiente acción; M-60–M-62). Verificación: JSON del tablero parseado y regenerado MVP_PROGRESS.html sin errores; git diff --check limpio. Sin cambios de producto, sin migración, sin credenciales, sin push."
+    },
     {
       "at": "2026-12-13T00:20:00-07:00",
       "text": "M-53 (W5, nivel A) cerrada con auditoría real de RBAC, sanitización, secretos y dependencias. Dependencias: `pnpm audit --prod` pasó de 6 críticos/29 altos/30 moderados a 0/3/8 (árbol completo 6/30/34 → 0/4/12). Se subió `next` 16.3.3→16.4.5 y se fijaron overrides en `pnpm-workspace.yaml` para proxy-addr 2.0.8, body-parser 2.4.0, compression 1.8.2, multer 2.5.0, qs 6.16.1, engine.io 6.6.13, ws 8.23.0/7.5.14, unzipper 0.12.5, cross-spawn 7.1.1, shell-quote 1.11.0, node-forge 1.4.4, sharp 0.35.5 y source-map-js 1.2.2. Puertas tras el cambio: `pnpm install` exit 0; `pnpm typecheck` 15/15; `pnpm test` 15/15; `pnpm turbo run lint` 11/11; builds de web/API/KDS exit 0. RBAC sin hallazgos (matriz congelada, APP_GUARD global, permisos revalidados en SQL); sin secretos versionados (sólo fixtures y .env.example); sin alert/confirm/prompt, dangerouslySetInnerHTML ni eval. Quedan 3 altos de tooling de Expo (zod, brace-expansion) y moderados de exceljs/tooling como deuda P2/P3 en docs/agentic/debt.md. Evidencia en docs/agentic/security-audit-2026-12-12.md. Sin migración remota, sin credenciales nuevas, sin push."
@@ -570,6 +574,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-60: TODO y HANDOFF al día (12 filas faltantes y resumen de puertas corregido)"
+    },
     {
       "s": "done",
       "t": "M-53: auditoría de seguridad con críticos de dependencias 6→0 y puertas 15/15 + 11/11"
