@@ -6,9 +6,11 @@
 
 ## 1. Estado de cierre
 
-**El plan queda CERRADO**: 34 unidades, **23 `done`, 11 `blocked`, 0 `pending`**, ninguna «en curso». El tablero lo marca `closed 49 %` y `built 78 %`; el 49 % es avance ponderado del tablero, no una medida de producto terminado.
+**Corrección del 2026-12-13:** el primer loop declaró el plan cerrado al no quedar `pending`, pero contó los `blocked` como resueltos. Nueve de esos bloqueos eran trabajo ejecutable (journeys, specs y Ola 8), así que se reabrieron como `pending`. El plan **no está cerrado**: quedan 9 unidades pendientes y 2 bloqueos externos reales (emulador Android y túnel). La condición de parada ya exige que todo bloqueo lleve `external: true`.
 
-Lo que está `blocked` no es deuda de código oculta: son las unidades que exigen un paquete instalable, un emulador Android o un stack PostgreSQL estable que esta máquina no sostiene (B-3), más las que dependen de ellas. Se declaran abiertas con su ruta de desbloqueo.
+Estado del tablero tras la corrección: **23 `done`, 9 `pending`, 2 `blocked` (externos)**; el 52 % es avance ponderado del tablero, no una medida de producto terminado.
+
+Lo que está `blocked` no es deuda de código oculta: son las unidades que exigen un emulador Android o un túnel real. El resto (M-10, M-11, M-13, M-22, M-23 y M-30…M-33) se puede ejecutar y es lo que el loop debe atacar.
 
 ## 2. Lo hecho y verificado por ola
 
