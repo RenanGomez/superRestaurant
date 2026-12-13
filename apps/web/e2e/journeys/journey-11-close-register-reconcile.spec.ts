@@ -41,8 +41,9 @@ test("journey 11: cerrar caja y conciliar pedidos, cobros y efectivo", async ({ 
 
   // 3. Close with counted === expected: the difference must freeze at zero.
   const expected = report.register.expectedCashBalanceMinor;
-  await page.getByLabel("Efectivo contado").fill(pesosInput(expected));
-  await page.getByLabel(/Este cierre es definitivo/iu).check();
+  // Role-based selectors avoid the "Ayuda sobre …" buttons that repeat the field label.
+  await page.getByRole("textbox", { name: "Efectivo contado" }).fill(pesosInput(expected));
+  await page.getByRole("checkbox", { name: /Este cierre es definitivo/u }).check();
   await page.getByRole("button", { name: "Cerrar caja", exact: true }).click();
   await expect(page.getByText("Caja cerrada. El corte operativo quedó congelado.")).toBeVisible({ timeout: 25_000 });
 

@@ -22,10 +22,11 @@ test("journey 9: pagos mixtos sin duplicados", async ({ page, api, cleanup }, te
   await expect(page.getByRole("heading", { name: "Cobrar cuenta" })).toBeVisible();
 
   await page.getByRole("button", { name: "Dividir pago" }).click();
-  await page.getByLabel("A cobrar en pesos").fill(pesosInput(firstMinor));
+  // Role-based selectors: each Field also exposes an "Ayuda sobre …" button with the same label.
+  await page.getByRole("textbox", { name: "A cobrar en pesos" }).fill(pesosInput(firstMinor));
   await page.getByRole("button", { name: "Tarjeta externa" }).click();
-  await page.getByLabel("Terminal", { exact: true }).fill("Terminal E2E");
-  await page.getByLabel(/Referencia \(mínimo 6 caracteres\)/u).fill(`E2E${seeded.orderId.slice(0, 8)}`);
+  await page.getByRole("textbox", { name: "Terminal", exact: true }).fill("Terminal E2E");
+  await page.getByRole("textbox", { name: /Referencia \(mínimo 6 caracteres\)/u }).fill(`E2E${seeded.orderId.slice(0, 8)}`);
   await page.getByRole("button", { name: "Cobrar", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: /Cobro registrado|Recibo no disponible/u })).toBeVisible({ timeout: 25_000 });

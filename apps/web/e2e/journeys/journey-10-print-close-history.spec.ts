@@ -19,7 +19,7 @@ test("journey 10: imprimir comanda y ticket, cerrar la orden con historial ínte
   await expect(panel.getByRole("heading", { name: "Enviadas" })).toBeVisible({ timeout: 25_000 });
 
   await panel.getByRole("button", { name: "Imprimir comanda", exact: true }).click();
-  const kitchenPreview = page.getByRole("dialog", { name: "Vista previa de impresiA3n" });
+  const kitchenPreview = page.getByRole("dialog", { name: "Vista previa de impresión" });
   await expect(kitchenPreview).toBeVisible();
   await expect(kitchenPreview.getByRole("heading", { name: /^Comanda/u }).first()).toBeVisible();
   await kitchenPreview.getByRole("button", { name: "Cerrar", exact: true }).click();
