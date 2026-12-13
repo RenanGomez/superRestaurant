@@ -731,6 +731,27 @@ export class JourneyApi {
     });
   }
 
+  /** Creates a run-scoped dining zone; the layout is branch state, not run state, so it stays. */
+  public createDiningZone(name: string): Promise<{ readonly zoneId: string }> {
+    return this.request("POST", "/dining/zones", {
+      ...this.audit(), deviceId: this.deviceId, schemaVersion: 1, scope: this.scope, zoneId: randomUUID(), name,
+    });
+  }
+
+  /** Creates a table inside a run-scoped zone so the flow never depends on a branch's own layout. */
+  public createDiningTable(input: {
+    readonly zoneId: string;
+    readonly name: string;
+    readonly capacity: number;
+    readonly shape: "round" | "square" | "rectangle";
+    readonly layout: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+  }): Promise<{ readonly tableId: string }> {
+    return this.request("POST", "/dining/tables", {
+      ...this.audit(), deviceId: this.deviceId, schemaVersion: 1, scope: this.scope,
+      tableId: randomUUID(), ...input,
+    });
+  }
+
   private async request<T = JsonObject>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<T> {
     const init: RequestInit = {
       cache: "no-store",

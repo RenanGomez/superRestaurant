@@ -4,7 +4,7 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-13T09:10:00-07:00",
+    "updatedAt": "2026-12-13T12:00:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
     "status": "Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales)."
@@ -140,14 +140,14 @@
           "title": "Cierre Día operable D1–D7, T1–T4",
           "level": "D",
           "status": "pending",
-          "detail": "La dependencia quedo satisfecha: M-10 y M-11 cerraron con 11/11 journeys en CI (escritorio y 390x844, run 49094929767). Siguiente: pasar cada fila D1-D7/T1-T4 a DONE citando esa corrida y declarar las que solo cubre un journey.",
+          "detail": "Cierre 2026-12-13 (iteración 22): el run 49099752820 (PR #243, 6/6 jobs verdes) corre 16 journeys en desktop (1.4 m) y mobile 390x844 (8.6 m). Cinco filas pasan a DONE con ruta de UI automatizada: D2 (journey-14: plano, abrir cuenta, primera línea y mesero en /app/tables), D3 (journey-15: marcar entregada y cancelar línea), D4 (journey-16: cobro por transferencia en caja), T2 (journey-17: cancelar orden y pestaña Canceladas) y T3 (journey-18: /app/reports/day con venta y cancelación). Siguen REVIEW D1 (confirmación de captura desde la UI y fotos), D6 (Ver pedido del repartidor y liquidación; el seed no crea repartidores), D7 (editor de menú y fotos) y T4 (pantalla apps/kds, que el stack de journeys no sirve). M-13 no se cierra: su gate exige que las 9 filas salgan de REVIEW.",
           "gate": "Sin REVIEW en Día operable con evidencia enlazada.",
-          "evidence": "TODO.md",
-          "nextAction": "Pasar cada fila D1-D7/T1-T4 citando la corrida 49094929767; las que el journey no cubra quedan con su gate propio."
+          "evidence": "docs/agentic/ol-evidence/m13-specs-2026-12-13.md x https://github.com/RenanGomez/superRestaurant/actions/runs/49099752820 x PR #243",
+          "nextAction": "Cubrir las 4 filas restantes: D1/D7 (confirmar desde la UI y publicar una imagen en el seed), D6 (fixture de repartidor + Ver pedido y liquidación) y T4 (levantar apps/kds en el job o spec propia); después M-13 pasa a DONE."
         }
       ],
-      "next": "M-10 y M-11 cerradas en CI (11/11 desktop y 11/11 mobile, run 49094929767, PR #242). Siguiente ejecutable de W1: M-13, que ya puede citar esa corrida. M-12 cerrada como deuda explicita.",
-      "built": 90
+      "next": "M-13 avanzó con 5 specs nuevas (D2, D3, D4, T2, T3) verdes en el run 49099752820. Quedan D1, D6, D7 y T4 sin ruta de UI automatizada. Siguiente: D1/D7 (confirmación y fotos), D6 (repartidor) y T4 (apps/kds).",
+      "built": 95
     },
     {
       "id": "W2",
@@ -476,6 +476,14 @@
   ],
   "history": [
     {
+      "at": "2026-12-13T11:05:00-07:00",
+      "text": "M-13 (W1, nivel C) avanza con cinco specs de Día operable en el job e2e-journeys: journey-14 (D2, /app/tables con abrir cuenta, primera línea y mesero), journey-15 (D3, marcar entregada y cancelar línea), journey-16 (D4, cobro por transferencia desde caja), journey-17 (T2, cancelar orden y Canceladas) y journey-18 (T3, /app/reports/day con venta y cancelación). Corrida real: run 49099752820 (PR #243), 6/6 jobs verdes, desktop 16/16 (1.4 m) y mobile 390x844 16/16 (8.6 m). Dos defectos de arnés corregidos tras la primera corrida (el resumen del pedido vive en el detalle, no en la captura; en móvil el menú de agregar oculta el detalle). Quedan D1, D6, D7 y T4 sin ruta de UI; M-13 sigue abierta."
+    },
+    {
+      "at": "2026-12-13T12:00:00-07:00",
+      "text": "M-13 (W1, nivel D) auditoría de cobertura «Día operable» contra el run 49094929767: 6/6 jobs verdes (journeys desktop 11/11 y mobile 11/11, PostgreSQL verification, Verify, smoke y compose). Pasan a DONE solo T1 y D5; las 9 filas restantes (D1, D2, D3, D4, D6, D7, T2, T3, T4) conservan evidencia de servidor/lógica pero no tienen ruta de UI automatizada, así que NO se marcan verdes. M-13 sigue abierta con el backlog de specs de la evidencia. Sin cambios de producto, sin migración, sin push."
+    },
+    {
       "at": "2026-12-13T10:00:00-07:00",
       "text": "M-11 (W1, nivel C) cerrada con corrida real en CI: el job `Playwright journeys` paso a matriz desktop/mobile y el proyecto `mobile` fija 390x844. `beforeJourney` dejo de ser desktop-only, `goToCaptureStep` recorre Pedido-Cliente-Entrega y `captureTicket` abre la hoja «Ver pedido» movil. Resultado: 11/11 passed (5.6 m) en el run 49094929767 (PR #242) y 11/11 escritorio (57.0 s) en el mismo run. La corrida destapo dos defectos de UI movil: las acciones del ticket (guardar/cancelar) vivian en el aside oculto y la confirmacion de cancelacion abria detras de la hoja; se corrigio el arnes y `capture-ticket.tsx` cierra la hoja antes de confirmar. Sin migraciones ni datos reales; J8 sigue diferida."
     },
@@ -609,6 +617,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "pending",
+      "t": "M-13: specs D2-D4, T2 y T3 verdes (16/16 desktop y mobile); quedan D1/D6/D7/T4"
+    },
     {
       "s": "done",
       "t": "M-11: 11/11 journeys a 390×844 verdes en CI (run 49094929767, PR #242)"

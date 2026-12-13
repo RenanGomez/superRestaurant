@@ -316,7 +316,7 @@ jobs:
         run: |
           node tools/agentic/local-stack/seed-journeys.mjs
           node tools/agentic/local-stack/save-sessions.mjs
-      - name: Run ${{ matrix.project }} journeys J1-J7 and J9-J12
+      - name: Run ${{ matrix.project }} journeys J1-J7, J9-J12 and día operable
         run: |
           pnpm --filter @super-restaurant/web exec playwright test --project=${{ matrix.project }} \
             e2e/journeys/journey-1-open-shift-cash-register.spec.ts \
@@ -329,7 +329,12 @@ jobs:
             e2e/journeys/journey-9-mixed-payments.spec.ts \
             e2e/journeys/journey-10-print-close-history.spec.ts \
             e2e/journeys/journey-11-close-register-reconcile.spec.ts \
-            e2e/journeys/journey-12-network-continuity.spec.ts
+            e2e/journeys/journey-12-network-continuity.spec.ts \
+            e2e/journeys/journey-14-tables.spec.ts \
+            e2e/journeys/journey-15-fulfillment.spec.ts \
+            e2e/journeys/journey-16-transfer.spec.ts \
+            e2e/journeys/journey-17-cancel-order.spec.ts \
+            e2e/journeys/journey-18-day-summary.spec.ts
       - name: Dump stack log
         if: failure()
         run: cat "$RUNNER_TEMP/stack.log" || true
