@@ -12,9 +12,12 @@ test("journey 10: imprimir comanda y ticket, cerrar la orden con historial ínte
   cleanup.add("cancelar la orden del journey 10 si quedó sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
   await openRegisterForRun(page, api, cleanup, shiftId, 0, "journey 10");
 
-  // 1. Print the kitchen command before the lines leave the pending state.
+  // 1. Send the lines to the station; the kitchen command prints the already sent lines.
   const panel = await openOrderDetail(page, seeded.orderId);
   await expect(panel).toContainText(seeded.productName);
+  await panel.getByRole("button", { name: "Enviar a cocina", exact: true }).click();
+  await expect(panel.getByRole("heading", { name: "Enviadas" })).toBeVisible({ timeout: 25_000 });
+
   await panel.getByRole("button", { name: "Imprimir comanda", exact: true }).click();
   const kitchenPreview = page.getByRole("dialog", { name: "Vista previa de impresión" });
   await expect(kitchenPreview).toBeVisible();
@@ -22,9 +25,7 @@ test("journey 10: imprimir comanda y ticket, cerrar la orden con historial ínte
   await kitchenPreview.getByRole("button", { name: "Cerrar", exact: true }).click();
   await expect(kitchenPreview).toBeHidden();
 
-  // 2. Send to the station, then close the account by collecting the exact cash balance.
-  await panel.getByRole("button", { name: "Enviar a cocina", exact: true }).click();
-  await expect(panel.getByRole("heading", { name: "Enviadas" })).toBeVisible({ timeout: 25_000 });
+  // 2. Close the account by collecting the exact cash balance.
 
   await page.goto(`/app/caja?orderId=${encodeURIComponent(seeded.orderId)}`);
   await assertAppPage(page, "/app/caja");

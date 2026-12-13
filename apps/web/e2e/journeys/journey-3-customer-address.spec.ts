@@ -1,5 +1,5 @@
 import {
-  beforeJourney, expect, newTrayIds, openCapture, registerDraftSweep, requireCatalog,
+  beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, registerDraftSweep, requireCatalog,
   startDeliveryCapture, test, waitForNewDraft,
 } from "../fixtures/journey-test.ts";
 import { digitsFrom } from "../fixtures/journey-env.ts";
@@ -20,6 +20,7 @@ test("journey 3: cliente, teléfono, dirección y verificación de cobertura", a
   await openCapture(page);
   await startDeliveryCapture(page, customer.name);
   await waitForNewDraft(api, before, matches);
+  await goToCaptureStep(page, "customer");
 
   const card = page.getByTestId("capture-customer-card");
   await expect(card).toContainText(customer.name);
@@ -31,5 +32,6 @@ test("journey 3: cliente, teléfono, dirección y verificación de cobertura", a
   const coverage = card.getByRole("alert");
   await expect(coverage).toContainText("no está en ninguna zona de la sucursal", { timeout: 20_000 });
   await expect(coverage).toContainText("cuota manual");
+  await goToCaptureStep(page, "delivery");
   await expect(page.getByText(/Falta guardar una dirección validada/u)).toBeVisible();
 });
