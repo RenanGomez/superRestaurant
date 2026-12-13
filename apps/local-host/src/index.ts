@@ -406,6 +406,34 @@ export async function renderInstalledCaddyfile(paths: LocalHostPaths): Promise<b
 }
 
 /**
+ * Runs the first-boot migrations with a short-lived session. The session is
+ * always closed before returning: `init` stops its temporary PostgreSQL right
+ * after this, and a still-open client would receive a fatal `57P01` shutdown
+ * notice that Node reports as an unhandled error, crashing first boot.
+ */
+export async function runFirstBootMigrations(options: {
+  readonly paths: LocalHostPaths;
+  readonly config: InstallConfig;
+  readonly secrets: SecretValues;
+  readonly createClient?: MigrationClientFactory;
+}): Promise<void> {
+  const factory = options.createClient ?? createPgMigrationClient;
+  const client = await factory({ paths: options.paths, config: options.config, secrets: options.secrets });
+  try {
+    await runMigrations(client, join(options.paths.currentDir, "sql"), {
+      backupBeforeMigrate: async () => undefined,
+    });
+  } finally {
+    try {
+      if (typeof client.release === "function") await client.release();
+      else if (typeof client.end === "function") await client.end();
+    } catch {
+      // The runner may have destroyed the session already; nothing else to do.
+    }
+  }
+}
+
+/**
  * First boot: when `data\config\install.json` is missing, runs the full local
  * initialization (PostgreSQL, GoTrue, bootstrap SQL, migrations) and renders the
  * Caddyfile. Idempotent: later starts only refresh the Caddyfile.
@@ -436,10 +464,7 @@ export async function ensureFirstBoot(options: LocalHostOptions, paths: LocalHos
       migrationRunner: {
         async migrate(): Promise<void> {
           const secrets = await readSecrets(paths.secretsPath);
-          const client = await createPgMigrationClient({ paths, config: installConfig, secrets });
-          await runMigrations(client, join(paths.currentDir, "sql"), {
-            backupBeforeMigrate: async () => undefined,
-          });
+          await runFirstBootMigrations({ paths, config: installConfig, secrets });
         },
       },
       logger,

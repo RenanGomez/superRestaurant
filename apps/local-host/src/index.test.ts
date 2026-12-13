@@ -16,6 +16,7 @@ import {
   isDirectRun,
   main,
   resolveDataDir,
+  runFirstBootMigrations,
   type AutostartController,
   type BackupController,
   type LocalHostBinaries,
@@ -554,8 +555,58 @@ test("CLI start ejecuta el primer arranque antes de crear el runtime", async () 
   }
 });
 
-test("CLI init ejecuta el primer arranque y devuelve 0", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "ol80-init-"));
+test("las migraciones de primer arranque cierran la sesión antes de parar PostgreSQL", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol80-migrate-"));
+  try {
+    const paths = buildLocalHostPaths(join(root, "data"), { installRoot: root });
+    await mkdir(join(paths.currentDir, "sql"), { recursive: true });
+    let closed = 0;
+    await runFirstBootMigrations({
+      paths,
+      config: installConfig(root),
+      secrets: {},
+      createClient: async () => ({
+        query: async (sql: string) => {
+          if (sql.includes("pg_advisory_unlock")) return { rows: [{ pg_advisory_unlock: true }] };
+          if (sql.startsWith("SELECT version, NULL::text AS checksum")) return { rows: [] };
+          return { rows: [] };
+        },
+        end: async () => {
+          closed += 1;
+        },
+      }),
+    });
+    assert.equal(closed, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("las migraciones de primer arranque cierran la sesión aunque fallen", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol80-migrate-fail-"));
+  try {
+    const paths = buildLocalHostPaths(join(root, "data"), { installRoot: root });
+    let closed = 0;
+    await assert.rejects(
+      runFirstBootMigrations({
+        paths,
+        config: installConfig(root),
+        secrets: {},
+        createClient: async () => ({
+          query: async () => ({ rows: [] }),
+          end: async () => {
+            closed += 1;
+          },
+        }),
+      }),
+    );
+    assert.equal(closed, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI init ejecuta el primer arranque y devuelve 0", async () => {  const dir = await mkdtemp(join(tmpdir(), "ol80-init-"));
   try {
     const lines: string[] = [];
     let calls = 0;
