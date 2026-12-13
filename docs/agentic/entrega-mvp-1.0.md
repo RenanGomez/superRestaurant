@@ -37,7 +37,10 @@ Se creó `PLAN_CIERRE_MVP_1.0.md` como plan operativo vigente y `MVP_PROGRESS.ht
 
 ## 5. Cierre documental
 
-Cinco filas REVIEW pasaron a DONE sólo con registrar evidencia ya presente en `main`: `m1-k0b2-customer-open-captures`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`.
+Diez filas pasaron a DONE con evidencia reproducible:
+
+- registro de evidencia ya existente en `main`: `m1-k0b2-customer-open-captures`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`;
+- respaldadas por CI: `tech-block-20261006`, `api-http-flow-iteration-2`, `api-http-postgres-tests`, `order-account-name`, `resolveAddress` (prueba de `settlement_unknown` en `delivery-zones.test.ts`).
 
 ## 6. Lo que falta y por qué
 
