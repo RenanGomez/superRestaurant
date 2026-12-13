@@ -5,7 +5,9 @@ const require = createRequire(resolve('apps/web/package.json'));
 const { chromium } = require('@playwright/test');
 const state = JSON.parse(readFileSync(resolve('.harness/state/tmp/local-stack/stack.json'), 'utf8'));
 const dir = resolve('apps/web/playwright/.auth'); mkdirSync(dir, { recursive: true });
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+// Local runs use the installed Google Chrome; CI installs Playwright's bundled chromium.
+const channel = process.env.PLAYWRIGHT_CHANNEL ?? 'chrome';
+const browser = await chromium.launch(channel === 'chromium' ? { headless: true } : { channel, headless: true });
 try {
   for (const [name, file] of [['manager', 'user.json'], ['auditor', 'readonly.json']]) {
     const credential = state.credentials.find(c => c.name === name);

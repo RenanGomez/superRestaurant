@@ -420,6 +420,21 @@ export class JourneyApi {
     return { orderId, productName: product.name, totalMinor: detail.totals.totalMinor };
   }
 
+  /**
+   * Sends every pending line of a seeded draft to its station through the same endpoint the order
+   * panel uses. A draft order only reaches `open` after this step, which checkout and payment need.
+   */
+  public async sendToKitchen(orderId: string): Promise<OrderDetail> {
+    const detail = await this.readOrder(orderId);
+    const pending = (detail.items ?? []).filter((item) => item.status === "pending").map((item) => item.orderItemId);
+    if (pending.length === 0) return detail;
+    await this.request("POST", "/orders/send-to-kitchen", {
+      ...this.audit(), expectedVersion: detail.version, orderId, orderItemIds: pending,
+      schemaVersion: 1, scope: this.scope,
+    });
+    return this.readOrder(orderId);
+  }
+
   public async openRegister(shiftId: string, openingFloatMinor: number): Promise<OpenRegisterHandle> {
     const cashRegisterSessionId = randomUUID();
     const registerId = randomUUID();

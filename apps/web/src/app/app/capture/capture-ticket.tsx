@@ -110,7 +110,8 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
     </div>
     <div className="grid gap-2 p-3 pt-0">
       <button type="button" className={button} disabled={locked} onClick={onHold}>Guardar para después<span className="block text-xs font-normal">Se conserva para retomarla</span></button>
-      <button type="button" className={dangerButton} disabled={locked} onClick={onNoSale}>Cancelar<span className="block text-xs font-normal">Queda registrada como cancelada</span></button>
+      <button type="button" className={dangerButton} disabled={locked}
+        onClick={() => { setMobileOpen(false); onNoSale(); }}>Cancelar<span className="block text-xs font-normal">Queda registrada como cancelada</span></button>
     </div>
   </>;
 

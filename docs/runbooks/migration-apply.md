@@ -16,6 +16,8 @@ Reporta `remoteVersions`, `lastRemote`, `localFiles`, `localMissingInRemote` (ca
 
 El script resuelve `supabase/migrations` desde la raíz del workspace (busca `pnpm-workspace.yaml` hacia arriba desde su propio `dist/operations`), no desde el cwd de `pnpm --filter`; funciona igual invocado desde la raíz o desde `apps/api`. Para apuntar a otro directorio, pasar `-- --migrations-dir <ruta>`.
 
+**Parámetros de la URL (2026-12-13):** los scripts de verificación solo aceptan `sslmode` y rechazan la URL si trae `sslrootcert`. Quita `&sslrootcert=...` **en memoria** (sin editar `.env.adr010.local`) y pasa el CA por `SCHEMA_VERIFICATION_CA_CERT_PATH`. Para `supabase db push --db-url`, en cambio, sí hay que usar la URL completa con `sslrootcert`.
+
 ## 2. Sonda rollback-only por candidata
 
 ```powershell

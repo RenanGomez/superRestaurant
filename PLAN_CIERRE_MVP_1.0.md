@@ -76,7 +76,7 @@ Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-
 | ID | Entregable | Gate | Estado |
 |---|---|---|---|
 | M-10 | Corrida J1–J7, J9–J12 en escritorio | Playwright `--project desktop`, 11/11 verdes o skip justificado | pendiente |
-| M-11 | Corrida J1–J12 en 390×844 | Playwright `--project mobile` | pendiente |
+| M-11 | Corrida J1–J12 en 390×844 | Playwright `--project mobile` | hecho 2026-12-13 (11/11 en CI, PR #242) |
 | M-12 | J8 descuentos/cortesías: decidir deuda o implementar comando autorizado | ADR/deuda documentada | pendiente |
 | M-13 | Cierre «Día operable» D1–D7/T1–T4 con evidencia de M-10/M-11 | filas a DONE en TODO | pendiente |
 

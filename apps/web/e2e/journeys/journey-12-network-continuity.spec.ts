@@ -13,7 +13,9 @@ test("journey 12: continuar sin red y reconectar sin perder ni duplicar el cobro
   const shiftId = await requireActiveShift(api);
 
   const seeded = await api.seedOrder();
-  cleanup.add("cancelar la orden del journey 12 si quedó sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
+  cleanup.add("cancelar la orden del journey 12 si quedA3 sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
+  // The charge needs an open account; send the seeded draft before opening the register.
+  expect((await api.sendToKitchen(seeded.orderId)).status).toBe("open");
   await openRegisterForRun(page, api, cleanup, shiftId, 0, "journey 12");
 
   await page.goto(`/app/caja?orderId=${encodeURIComponent(seeded.orderId)}`);
