@@ -161,15 +161,33 @@ function scanSingleQuotedString(sql: string, startQuoteIndex: number, escapeBack
   return sql.length;
 }
 
-function findTopLevelTransactionControl(sql: string): string | null {
+interface TopLevelStatement {
+  readonly start: number;
+  readonly end: number;
+  readonly tokens: string[];
+}
+
+function scanTopLevelStatements(sql: string): TopLevelStatement[] {
   let i = 0;
   let parenDepth = 0;
   let statementTokens: string[] = [];
+  let statementStart = -1;
+  const statements: TopLevelStatement[] = [];
 
-  const pushToken = (token: string): void => {
-    if (parenDepth === 0 && statementTokens.length < 2) {
-      statementTokens.push(token);
+  const pushToken = (token: string, at: number): void => {
+    if (parenDepth !== 0) return;
+    if (statementStart === -1) statementStart = at;
+    if (statementTokens.length < 2) statementTokens.push(token);
+  };
+
+  const closeStatement = (end: number): void => {
+    if (statementStart === -1) {
+      statementTokens = [];
+      return;
     }
+    statements.push({ start: statementStart, end, tokens: statementTokens });
+    statementTokens = [];
+    statementStart = -1;
   };
 
   while (i < sql.length) {
@@ -208,14 +226,14 @@ function findTopLevelTransactionControl(sql: string): string | null {
 
     // Escape string literal: E'...' / e'...'
     if ((ch === "E" || ch === "e") && sql[i + 1] === "'") {
-      pushToken("<literal>");
+      pushToken("<literal>", i);
       i = scanSingleQuotedString(sql, i + 1, true);
       continue;
     }
 
     // Standard single-quoted string literal: '...'
     if (ch === "'") {
-      pushToken("<literal>");
+      pushToken("<literal>", i);
       i = scanSingleQuotedString(sql, i, false);
       continue;
     }
@@ -226,19 +244,19 @@ function findTopLevelTransactionControl(sql: string): string | null {
       const tagMatch = DOLLAR_TAG_RE.exec(sql);
       if (tagMatch) {
         const tag = tagMatch[0];
-        pushToken("<literal>");
+        pushToken("<literal>", i);
         const closeIndex = sql.indexOf(tag, i + tag.length);
         i = closeIndex === -1 ? sql.length : closeIndex + tag.length;
         continue;
       }
-      pushToken("$");
+      pushToken("$", i);
       i++;
       continue;
     }
 
     // Double-quoted identifier: "..."
     if (ch === '"') {
-      pushToken("<ident>");
+      pushToken("<ident>", i);
       i++;
       while (i < sql.length) {
         if (sql[i] === '"') {
@@ -256,9 +274,7 @@ function findTopLevelTransactionControl(sql: string): string | null {
 
     // Parentheses
     if (ch === "(") {
-      if (parenDepth === 0 && statementTokens.length < 2) {
-        statementTokens.push("(");
-      }
+      pushToken("(", i);
       parenDepth++;
       i++;
       continue;
@@ -271,11 +287,7 @@ function findTopLevelTransactionControl(sql: string): string | null {
 
     // Top-level statement terminator
     if (ch === ";") {
-      if (parenDepth === 0) {
-        const forbidden = matchForbiddenTransactionControl(statementTokens);
-        if (forbidden) return forbidden;
-        statementTokens = [];
-      }
+      if (parenDepth === 0) closeStatement(i + 1);
       i++;
       continue;
     }
@@ -287,16 +299,43 @@ function findTopLevelTransactionControl(sql: string): string | null {
       while (i < sql.length && IDENT_CONT_RE.test(sql[i]!)) {
         i++;
       }
-      pushToken(sql.slice(start, i).toUpperCase());
+      pushToken(sql.slice(start, i).toUpperCase(), start);
       continue;
     }
 
     // Any other character/operator/digit
-    pushToken(ch);
+    pushToken(ch, i);
     i++;
   }
 
-  return matchForbiddenTransactionControl(statementTokens);
+  closeStatement(sql.length);
+  return statements;
+}
+
+function findTopLevelTransactionControl(sql: string): string | null {
+  for (const statement of scanTopLevelStatements(sql)) {
+    const forbidden = matchForbiddenTransactionControl(statement.tokens);
+    if (forbidden) return forbidden;
+  }
+  return null;
+}
+
+/**
+ * Repository migrations wrap their body in one outer `BEGIN; ... COMMIT;`. The
+ * runner already executes each migration inside its own transaction, so that
+ * single outer pair is removed before execution; any other top-level
+ * transaction control is still rejected. The checksum is always computed over
+ * the original bytes.
+ */
+function stripOuterTransactionWrapper(sql: string): string {
+  const statements = scanTopLevelStatements(sql);
+  if (statements.length < 2) return sql;
+  const first = statements[0]!;
+  const last = statements[statements.length - 1]!;
+  const opens = first.tokens.length === 1 && first.tokens[0] === "BEGIN";
+  const closes = last.tokens.length === 1 && (last.tokens[0] === "COMMIT" || last.tokens[0] === "END");
+  if (!opens || !closes) return sql;
+  return sql.slice(first.end, last.start).trim();
 }
 
 async function destroyClient(client: MigrationClient, file?: string): Promise<void> {
@@ -341,7 +380,7 @@ async function readMigrations(directory: string): Promise<Migration[]> {
       throw new MigrationError("DUPLICATE_VERSION", `Duplicate migration version: ${file}`, { file });
     }
     const bytes = await readFile(join(directory, file));
-    const sql = bytes.toString("utf8").replace(/^\uFEFF/u, "");
+    const sql = stripOuterTransactionWrapper(bytes.toString("utf8").replace(/^\uFEFF/u, ""));
     const forbidden = findTopLevelTransactionControl(sql);
     if (forbidden) {
       throw new MigrationError(

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { inspect } from "node:util";
 import { MigrationError, runMigrations, type MigrationClient } from "./migrate.js";
@@ -619,7 +620,6 @@ test("rejects invalid migration filenames and duplicate versions", async () => {
 
 test("rejects top-level transaction control statements before execution", async () => {
   const cases = [
-    ["BEGIN/COMMIT wrapper", "BEGIN;\nSELECT 1;\nCOMMIT;\n"],
     ["embedded COMMIT", "SELECT 1; COMMIT;\nSELECT 2;\n"],
     ["embedded ROLLBACK", "SELECT 1;\nROLLBACK;\nSELECT 2;\n"],
     ["ROLLBACK TO", "SELECT 1;\nROLLBACK TO sp1;\n"],
@@ -659,6 +659,53 @@ test("rejects top-level transaction control statements before execution", async 
       await rm(dir, { recursive: true, force: true });
     }
   }
+});
+
+test("strips a single outer BEGIN/COMMIT wrapper and runs it inside the runner transaction", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-wrapper-"));
+  try {
+    await writeFile(join(dir, "20260101000001_wrapper.sql"), "begin;\nSELECT 1;\ncommit;\n");
+    const client = new FakeClient();
+    assert.deepEqual(await runMigrations(client, dir, noopBackup), ["20260101000001"]);
+
+    const migrationCall = client.calls.find((sql) => sql.includes("SELECT 1"));
+    assert.ok(migrationCall !== undefined, "expected the migration body to run");
+    assert.equal(/\bbegin\b/iu.test(migrationCall), false, "outer BEGIN must not run");
+    assert.equal(/\bcommit\b/iu.test(migrationCall), false, "outer COMMIT must not run");
+    assert.equal(client.calls.filter((sql) => sql === "BEGIN").length, 1);
+    assert.equal(client.calls.filter((sql) => sql === "COMMIT").length, 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("strips only the outer wrapper and still rejects embedded transaction control", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol22-wrapper-embedded-"));
+  try {
+    await writeFile(
+      join(dir, "20260101000001_wrapper.sql"),
+      "BEGIN;\nSELECT 1;\nCOMMIT;\nSELECT 2;\nCOMMIT;\n"
+    );
+    const client = new FakeClient();
+    await assert.rejects(runMigrations(client, dir, noopBackup), (error: unknown) => {
+      assert.ok(error instanceof MigrationError);
+      assert.equal(error.code, "FORBIDDEN_TRANSACTION_CONTROL");
+      assert.equal(error.file, "20260101000001_wrapper.sql");
+      return true;
+    });
+    assert.equal(client.calls.length, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("applies every repository migration after normalizing its outer wrapper", async () => {
+  const migrationsDir = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
+  const files = (await readdir(migrationsDir)).filter((file) => file.endsWith(".sql"));
+  const client = new FakeClient();
+  const applied = await runMigrations(client, migrationsDir, noopBackup);
+  assert.equal(applied.length, files.length);
+  assert.ok(applied.length >= 90);
 });
 
 test("allows transaction control keywords in comments, literals, dollar-quoting, CASE END, and PREPARE", async () => {
