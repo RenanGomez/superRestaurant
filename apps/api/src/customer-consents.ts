@@ -104,6 +104,9 @@ export class CustomerConsentsService {
     if (status === "denied") throw failure("authorization");
     if (status === "rejected") throw failure("request");
     if (status === "conflict") throw failure("conflict");
+    // An identical idempotent replay is a success: the client retried a write whose first response
+    // was lost and must not see a 5xx. Normalize the function status to the public contract.
+    if (status === "replayed") return { ...(result as Record<string, unknown>), status: "ok" };
     return result;
   }
 }

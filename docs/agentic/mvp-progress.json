@@ -4,7 +4,7 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-13T14:40:00-07:00",
+    "updatedAt": "2026-12-13T08:40:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
     "status": "Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales)."
@@ -176,12 +176,10 @@
           "id": "M-22",
           "title": "K3 capturas abiertas del cliente",
           "level": "C",
-          "status": "pending",
-          "detail": "La UI ya existe en main (`CustomerOpenCaptures`). Falta escribir la spec E2E y correrla; es trabajo de código, no un bloqueo externo.",
+          "status": "done",
+          "detail": "Spec `journey-23-customer-open-captures` en el job `Playwright journeys` de CI (desktop 1366×800 y mobile 390×844). Siembra un cliente, abre un borrador a domicilio desde la UI y verifica la región «Capturas abiertas» (folio C-<uuid>, Teléfono/Domicilio, «Retomar» con el draftId exacto y min-h-11), que el enlace no reclama el borrador y que sólo al pulsar «Retomar» dentro de la captura queda «Borrador abierto.» con el cliente; además, estado vacío sin alertas y consola/red limpias. Corrida real 2026-12-13: run 49123598388 (PR #245), 6/6 jobs verdes; desktop 21 passed (1.5 m) + KDS 1 passed, mobile 19 passed (9.2 m), con las dos pruebas nuevas en verde en ambos proyectos (desktop 5.9 s/1.8 s, mobile 20.0 s/1.2 s).",
           "gate": "Spec E2E + corrida en CI.",
-          "evidence": "apps/web/e2e/",
-          "blockedReason": "B-3: el PostgreSQL desechable cae bajo carga en esta máquina; la verificación E2E de la ficha no se puede correr aquí.",
-          "nextAction": "Escribir la spec de la ficha (capturas abiertas + Retomar) y correrla en CI (ubuntu-latest + postgres:17)."
+          "evidence": "apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts · docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md · https://github.com/RenanGomez/superRestaurant/actions/runs/49123598388"
         },
         {
           "id": "M-23a",
@@ -196,12 +194,11 @@
           "id": "M-23",
           "title": "Consentimiento CRM: BFF y UI",
           "level": "B",
-          "status": "pending",
-          "detail": "BFF y UI entregados por el loop (`customer-consents.ts`). Falta verificar el endpoint/HTTP y cerrar la corrida; no es bloqueo externo.",
+          "status": "done",
+          "detail": "Endpoint HTTP y panel UI verificados el 2026-12-13 contra el stack local real (PostgreSQL 17 + Auth + API + web). La nueva spec `journey-24-customer-consents` comprueba por HTTP: GET inicial 200 con 3 canales no contactables, POST grant 200, replay identico 200 sin duplicar evento, revocar sin motivo 400, revocar con motivo 200 y GET con 2 eventos; un rol de lectura recibe 403. En la UI abre la ficha, ve «Revocado», otorga y revoca WhatsApp con motivo y comprueba el historial. La verificacion HTTP destapo un defecto real: el API mapeaba `status=replayed` a 503; ahora normaliza el replay idempotente a `ok` (con prueba unitaria).",
           "gate": "HTTP + UI verdes.",
-          "evidence": "docs/agentic/review-brief-crm-consent-2026-12-01.md",
-          "blockedReason": "B-3: sin stack local estable no se puede ejecutar la prueba de navegador ni el flujo HTTP real contra PostgreSQL.",
-          "nextAction": "Correr una spec visual/E2E del panel (otorgar/revocar con motivo y recarga) en CI con postgres:17; con esa corrida M-23 pasa a done."
+          "evidence": "apps/web/e2e/journeys/journey-24-customer-consents.spec.ts, docs/agentic/ol-evidence/m23-consent-http-ui-2026-12-13.md",
+          "nextAction": "Ninguna: cerrada con corrida real en desktop y mobile; CI la ejecuta en el job Playwright journeys."
         },
         {
           "id": "M-24",
