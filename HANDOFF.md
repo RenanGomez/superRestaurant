@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 ? M-10: journeys de escritorio en CI (2026-12-13, iteraci?n 19)
+
+- **Unidad:** M-10 (W1, nivel B) ? J1?J7 y J9?J12 en escritorio. Era la primera abierta del loop; la corrida local hab?a muerto por B-3, as? que la verificaci?n se movi? a CI como autoriza el plan.
+- **Cambio:** nuevo job `Playwright journeys (desktop)` en `.github/workflows/ci.yml` (servicio `postgres:17`, build de API y de las dependencias de la web, stack desechable, seed de cat?logo/turno, sesiones y las 11 specs). `tools/agentic/local-stack` gana soporte Linux/CI: TLS con `openssl`, base loopback solo con `CI=true`, `PLAYWRIGHT_CHANNEL=chromium`, `RECEIPT_COOKIE_SECRET` de prueba y `seed-journeys.mjs`.
+- **Hallazgos reales (primera corrida en CI):** el seed permit?a 2 orillas y la UI pintaba botones +/? extra (specs 4/5 con selector ambiguo); una orden en borrador no se puede cobrar (checkout exige `open|partially_paid`) y 9/11/12 no la enviaban; la comanda solo imprime l?neas enviadas y journey 10 imprim?a antes; y hab?a selectores por `getByLabel` chocando con los botones ?Ayuda sobre ?? m?s un literal con mojibake (`impresiA3n`). Se corrigieron en el arn?s/seed/specs; **sin cambios de c?digo de producto**.
+- **Verificaci?n (corrida real):** PR #241, run [49091018566](https://github.com/RenanGomez/superRestaurant/actions/runs/49091018566). Job de journeys: **11 passed (46.9 s)**. Los otros cuatro jobs del PR tambi?n verdes: Verify, PostgreSQL verification, Playwright smoke y Compose smoke. `tsc --noEmit` del proyecto e2e y `node --check` de los scripts: ok. Evidencia en `docs/agentic/ol-evidence/e2e-desktop-2026-12-13.md`.
+- **Archivos:** `.github/workflows/ci.yml`; `tools/agentic/local-stack/{start,tls,save-sessions,seed-journeys}.mjs` y `README.md`; `apps/web/playwright.config.ts`; specs `journey-10`, `journey-9`, `journey-11`, `journey-12` y `e2e/fixtures/journey-api.ts`; `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`, `docs/smoke/smoke-2026-12-13.data.json/.html`.
+- **CodeGraph:** no se us?; el cambio es del arn?s de CI y specs, sin s?mbolos compartidos de producto.
+- **Migraci?n/remoto/offline:** sin migraci?n remota, sin credenciales reales y sin datos de producci?n; la base del job es desechable. Push de la rama `feat/m10-e2e-journeys-ci` y PR #241 (sin fusionar en esta iteraci?n).
+- **Riesgos/deuda:** la corrida es headless con el Chromium del runner, no el Chrome del operador; M-11 (390?844) sigue pendiente porque los journeys son desktop-only por dise?o. No hubo segunda sesi?n DeepSeek independiente (ejecuci?n de un solo hilo); la revisi?n del diff se hizo contra las puertas y la evidencia del run.
+- **Siguiente acci?n m?nima:** decidir el alcance mobile de M-11 (habilitar journeys en 390?844 o redefinir el gate a las specs visuales/ci-smoke en ese ancho) y correr la suite elegida en CI; despu?s cerrar M-13 citando la corrida 49091018566.
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-62: informe de entrega y PLAN CERRADO (2026-12-13, iteración 18)
 
 - **Unidad:** M-62 (W6, nivel D) — informe de entrega final. Era la única pendiente ejecutable: W1 sólo tenía M-13 (dependiente de M-10/M-11), W2 sólo bloqueadas, W3 requiere paquete instalable/capturas reales, W4 emulador/túnel y W5 estaba cerrada.
