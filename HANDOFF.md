@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 — M-40: APK firmado en CI verificado (2026-12-12, iteración 11)
+
+- **Unidad:** M-40 (W4, nivel B) — APK firmado en CI (`ol-apk-spike`) y artefacto descargable. W1 sigue no-elegible (M-10/M-11 bloqueadas por B-3 y por specs desktop-only; M-13 depende de ellas). W2 sólo tiene M-25 pendiente, cuya medición de navegador bloquea B-3. W3 (M-30/M-31/M-32/M-33) exige paquete instalable y capturas del paquete real, que no existen en esta ejecución. M-40 es la primera pendiente ejecutable sin hardware, sin credenciales reales y sin push.
+- **Corrida real:** `gh workflow run ol-apk-spike.yml --ref main` → **run 49067660140**, conclusión **success**. Pasos verdes: Install dependencies, babel-preset-expo (workaround del spike), Build mobile workspace dependencies, keystore efímero, expo prebuild, firma release, **Build release APK**, **Inspect APK with aapt** y **Upload APK artifact**.
+- **Artefacto:** `ol-apk-spike-5`, **43 096 217 bytes**, `expired: false` al verificar con `gh api repos/RenanGomez/superRestaurant/actions/runs/49067660140/artifacts`. El run anterior citado por M-34 (46760629358) estaba en success pero su artefacto ya había expirado (`total_count: 0`, retención 3 días); por eso se repitió el workflow.
+- **Firma:** keystore efímero generado dentro del job con contraseñas aleatorias enmascaradas; no se leen secretos de producción (eso es OL-41).
+- **Evidencia:** `docs/agentic/ol-evidence/m40-apk-2026-12-12.md`.
+- **Archivos:** `docs/agentic/ol-evidence/m40-apk-2026-12-12.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html` (regenerado), `docs/smoke/smoke-2026-12-12.data.json`.
+- **Migración/remoto:** ninguna migración ni credencial. El único efecto remoto fue el `workflow_dispatch` del run; sin push ni merge.
+- **Riesgos/deuda:** el artefacto caduca en 3 días (retención del spike); instalarlo en dispositivo/emulador es M-41/M-42. No hubo segunda sesión DeepSeek independiente (unidad de verificación de CI, sin cambio de producto).
+- **Siguiente acción mínima:** M-51 (W5, health/readiness + logs con correlationId + métricas), ya implementado en main y verificable con `operations/health.test.js` sin B-3; después M-53 (auditoría de seguridad) y M-52 (runbooks).
+- **Subagentes:** ninguno.
+
 ## Cierre MVP 1.0 — M-34: tabla S1–S10 con evidencia (2026-12-12, iteración 10)
 
 - **Unidad:** M-34 (W3, nivel D) — «Cerrar S1–S10 en el tablero con ruta de evidencia». Es la primera unidad ejecutable de la ola más baja: M-10/M-11 bloqueadas (B-3 y journeys desktop-only), M-13 depende de ellas, M-22/M-23/M-25 por B-3, y M-30/M-31/M-32/M-33 exigen paquete instalable o capturas reales que no existen. M-34 sólo exige la tabla y se puede verificar con el repo.

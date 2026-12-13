@@ -141,6 +141,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "APK firmado en CI verificado (M-40)",
+      "p": "Corrida real `gh workflow run ol-apk-spike.yml --ref main` → run 49067660140 success: Build release APK, Inspect APK with aapt y Upload APK artifact en verde; artefacto `ol-apk-spike-5` (43 096 217 bytes) vigente. El run anterior (46760629358) había expirado su artefacto (retención 3 días). Keystore efímero de CI, sin secretos de producción. Evidencia en `docs/agentic/ol-evidence/m40-apk-2026-12-12.md`. Sin push, sin migración, sin credenciales."
+    },
+    {
       "h": "Rate limiting verificado en auth, pagos y caja (M-50)",
       "p": "Corrida real: `config.test.js` 12/12, `client-ip.test.js` 4/4 y `auth/authentication.test.js` 25/25 (41/41, exit 0). El intento 61 de `POST /payments/collect` responde 429 por HTTP real antes del servicio; abrir caja/turno se mide igual; los límites por IP y por huella de token no bloquean clientes válidos; el 429 no filtra credenciales y los logs no guardan direcciones. Implementación ya en `main`; esta unidad sólo verificó y cerró. Evidencia en `docs/agentic/ol-evidence/m50-rate-limiting-2026-12-12.md`. Límite conocido: el limitador es por proceso, no global entre réplicas."
     },

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T21:36:00-07:00",
+    "updatedAt": "2026-12-12T22:10:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34 y M-50 cerradas con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only y en el proyecto mobile se saltan todos."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34, M-50 y M-40 cerradas con evidencia real. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-40 cerrada con un run nuevo de `ol-apk-spike` y su artefacto verificado. Siguiente unidad elegible: M-51 (W5)."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -294,10 +294,10 @@
           "id": "M-40",
           "title": "APK firmado en CI",
           "level": "B",
-          "status": "pending",
-          "detail": "Workflow ol-apk-spike con keystore de CI y artefacto.",
+          "status": "done",
+          "detail": "Workflow `.github/workflows/ol-apk-spike.yml` ya existía en `main`; esta unidad lo ejecutó de nuevo con `workflow_dispatch` y verificó el gate. Run 49067660140: success, con Build release APK, Inspect APK with aapt y Upload APK artifact en verde. Artefacto `ol-apk-spike-5` (43 096 217 bytes, no expirado) al momento de la verificación. Keystore efímero generado en el job (sin secretos de producción). El run anterior citado por M-34 (46760629358) estaba en success pero su artefacto ya había expirado; por eso se repitió. Sin push, sin migraciones, sin credenciales.",
           "gate": "Workflow verde + APK descargable.",
-          "evidence": ".github/workflows/ol-apk-spike.yml"
+          "evidence": "docs/agentic/ol-evidence/m40-apk-2026-12-12.md · https://github.com/RenanGomez/superRestaurant/actions/runs/49067660140"
         },
         {
           "id": "M-41",
@@ -318,7 +318,7 @@
           "evidence": "docs/agentic/ol-evidence/ol-82.md"
         }
       ],
-      "next": "APK firmado en CI y emparejamiento por QR.",
+      "next": "M-40 cerrada con run real (success) y artefacto verificado. M-41 (emulador + túnel) y M-42 (modo avión + reconciliación) dependen de emulador Android/túnel, no ejecutables en esta máquina; quedan pendientes o se bloquean cuando se intenten. Siguiente unidad elegible fuera de W4: W5 M-51 (health/logs).",
       "built": 65
     },
     {
@@ -465,6 +465,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T22:10:00-07:00",
+      "text": "M-40 (W4, nivel B) cerrada con corrida real: `gh workflow run ol-apk-spike.yml --ref main` produjo el run 49067660140 (success); los pasos Build release APK, Inspect APK with aapt y Upload APK artifact terminaron en success y el artefacto `ol-apk-spike-5` (43 096 217 bytes) estaba vigente al verificarlo. El run de 2026-12-01 que citaba M-34 había expirado su artefacto (retención 3 días), por eso se repitió. Keystore efímero de CI, sin secretos de producción. Evidencia en docs/agentic/ol-evidence/m40-apk-2026-12-12.md. Sin push, sin migración, sin credenciales."
+    },
+    {
       "at": "2026-12-12T21:36:00-07:00",
       "text": "M-34 (W3, nivel D) cerrada: se creó docs/agentic/s1-s10-evidence-2026-12-12.md con la tabla S1–S10 completa. Corridas reales de esta iteración: suite local-host 156/156 (init, processes, health, autostart, backup, update, status-page), CI 49057906956 con Verify/Compose/PostgreSQL/Playwright success y APK run 46760629358 con build/inspect/upload success. La tabla no marca ningún S verde completo: S1/S3/S4/S10 pendientes, S2/S5/S6/S7/S8/S9 parciales con evidencia o sustituto declarado. Además se intentó M-11 y quedó blocked: en el proyecto mobile los journeys se saltan todos porque beforeJourney los declara desktop-only (evidencia docs/agentic/ol-evidence/m11-mobile-2026-12-12.md). Sin cambios de producto, sin migración, sin push."
     },
@@ -554,6 +558,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-40: APK firmado en CI (run 49067660140 success, artefacto vigente)"
+    },
     {
       "s": "done",
       "t": "M-34: tabla S1–S10 con evidencia y sustitutos (ningún S verde completo)"
