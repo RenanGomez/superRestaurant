@@ -121,12 +121,10 @@
           "id": "M-11",
           "title": "J1–J12 en 390×844",
           "level": "C",
-          "status": "pending",
-          "detail": "El proyecto mobile salta los journeys por diseño (`beforeJourney` exige desktop). Siguiente: correr el set desktop a 390×844 en CI o habilitar el proyecto móvil con precondiciones.",
-          "gate": "Playwright 390×844 verde en CI.",
-          "evidence": "docs/agentic/ol-evidence/e2e-mobile-2026-12-12.md",
-          "blockedReason": "Los journeys son desktop-only por diseño de pruebas; el gate «mobile verde» no se puede cumplir sin habilitarlos en mobile o redefinirlo.",
-          "nextAction": "Decidir si se habilitan los journeys en mobile (targets ≥ 44 px, sin scroll horizontal) o si el gate pasa a las specs visuales/ci-smoke en 390×844; después correr la suite elegida en CI con postgres:17."
+          "status": "done",
+          "detail": "Cerrada el 2026-12-13 con la corrida real en CI: el job `Playwright journeys` paso a matriz desktop/mobile y el proyecto `mobile` usa viewport 390x844. `beforeJourney` ya no es desktop-only, `goToCaptureStep` recorre los pasos Pedido-Cliente-Entrega y `captureTicket` abre la hoja «Ver pedido» movil. 11/11 passed (5.6 m), run 49094929767 (PR #242); el job desktop siguio en 11/11 (57.0 s). La corrida destapo dos defectos de UI movil (acciones del ticket inaccesibles y confirmacion de cancelacion detras de la hoja) corregidos en el arnes y en `capture-ticket.tsx`.",
+          "gate": "Playwright mobile 390×844 11/11 en CI.",
+          "evidence": "docs/agentic/ol-evidence/e2e-mobile-2026-12-13.md x PR #242 (run 49094929767)"
         },
         {
           "id": "M-12",
@@ -142,14 +140,13 @@
           "title": "Cierre Día operable D1–D7, T1–T4",
           "level": "D",
           "status": "pending",
-          "detail": "Depende de M-10/M-11. Al pasar esos dos con evidencia de CI, las filas D1–D7/T1–T4 se cierran citando el archivo.",
+          "detail": "La dependencia quedo satisfecha: M-10 y M-11 cerraron con 11/11 journeys en CI (escritorio y 390x844, run 49094929767). Siguiente: pasar cada fila D1-D7/T1-T4 a DONE citando esa corrida y declarar las que solo cubre un journey.",
           "gate": "Sin REVIEW en Día operable con evidencia enlazada.",
           "evidence": "TODO.md",
-          "blockedReason": "Depende de M-11 (journeys desktop-only); M-10 ya cerro en CI con 11/11.",
-          "nextAction": "Decidir el alcance mobile (M-11) y pasar cada fila D1-D7/T1-T4 citando la corrida 49091018566 o la que la sustituya."
+          "nextAction": "Pasar cada fila D1-D7/T1-T4 citando la corrida 49094929767; las que el journey no cubra quedan con su gate propio."
         }
       ],
-      "next": "M-10 cerrada en CI (11/11, PR #241). M-11 sigue pendiente porque los journeys son desktop-only por diseno; M-13 depende solo de esa decision y de M-11. M-12 cerrada como deuda explicita.",
+      "next": "M-10 y M-11 cerradas en CI (11/11 desktop y 11/11 mobile, run 49094929767, PR #242). Siguiente ejecutable de W1: M-13, que ya puede citar esa corrida. M-12 cerrada como deuda explicita.",
       "built": 90
     },
     {
@@ -479,6 +476,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-13T10:00:00-07:00",
+      "text": "M-11 (W1, nivel C) cerrada con corrida real en CI: el job `Playwright journeys` paso a matriz desktop/mobile y el proyecto `mobile` fija 390x844. `beforeJourney` dejo de ser desktop-only, `goToCaptureStep` recorre Pedido-Cliente-Entrega y `captureTicket` abre la hoja «Ver pedido» movil. Resultado: 11/11 passed (5.6 m) en el run 49094929767 (PR #242) y 11/11 escritorio (57.0 s) en el mismo run. La corrida destapo dos defectos de UI movil: las acciones del ticket (guardar/cancelar) vivian en el aside oculto y la confirmacion de cancelacion abria detras de la hoja; se corrigio el arnes y `capture-ticket.tsx` cierra la hoja antes de confirmar. Sin migraciones ni datos reales; J8 sigue diferida."
+    },
+    {
       "at": "2026-12-13T09:20:00-07:00",
       "text": "M-10 (W1, nivel B) cerrada con corrida real en CI: el job nuevo `Playwright journeys (desktop)` arranco el stack desechable sobre postgres:17, aplico migraciones, sembro catalogo/turno, guardo sesiones y corrio las 11 specs J1-J7 y J9-J12: 11/11 passed (46.9 s) en el run 49091018566 (PR #241). El arnes gano soporte Linux/CI (TLS con openssl, base loopback solo con CI=true, chromium de Playwright, secreto de recibo de prueba) y `seed-journeys.mjs`. La primera corrida destapo y corrigio cuatro supuestos de specs/seed (Orillas maximo 2, orden en borrador sin enviar, comanda antes de enviar, literales de selector); sin cambios de producto. B-3 deja de bloquear los journeys de escritorio. Sin migraciones remotas ni credenciales reales."
     },
@@ -608,6 +609,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-11: 11/11 journeys a 390×844 verdes en CI (run 49094929767, PR #242)"
+    },
     {
       "s": "done",
       "t": "M-10: 11/11 journeys desktop verdes en CI (run 49091018566, PR #241)"

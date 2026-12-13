@@ -1,4 +1,17 @@
-## Cierre MVP 1.0 ? M-10: journeys de escritorio en CI (2026-12-13, iteraci?n 19)
+## Cierre MVP 1.0 — M-11: journeys a 390×844 en CI (2026-12-13, iteración 20)
+
+- **Unidad:** M-11 (W1, nivel C) — J1–J7 y J9–J12 en 390×844. Era la primera abierta del loop y estaba marcada BLOCKED sin `external`; el loop la reabrió porque era trabajo ejecutable.
+- **Cambio:** `.github/workflows/ci.yml` convierte `e2e-journeys` en matriz `desktop`/`mobile` (mismo `postgres:17`, stack desechable, seed y sesiones; `--project=${{ matrix.project }}` y artefactos por proyecto). `apps/web/playwright.config.ts` fija el proyecto `mobile` a viewport 390×844 manteniendo la emulación Pixel 7. `e2e/fixtures/journey-test.ts`: `beforeJourney` admite desktop y mobile; `goToCaptureStep` recorre Pedido→Cliente→Entrega (uno a la vez en móvil); `captureTicket` devuelve el alcance del ticket (aside o hoja «Ver pedido». Specs 2, 3, 4 y 5 navegan al paso/ticket correctos.
+- **Defectos reales (corridas 1 y 2 en CI):** (a) en móvil las acciones «Guardar para después»/«Cancelar» viven en la hoja «Ver pedido» y el aside está `display:none`, así que no eran alcanzables con `getByRole`; (b) «Cancelar» abría la confirmación detrás de la hoja. Se corrigió el arnés y `capture-ticket.tsx` cierra la hoja antes de abrir la confirmación. Sin cambios de dominio, dinero, permisos ni SQL.
+- **Verificación (corrida real):** PR #242, run [49094929767](https://github.com/RenanGomez/superRestaurant/actions/runs/49094929767). Journeys mobile: **11 passed (5.6 m)**; journeys desktop: **11 passed (57.0 s)**. Verify, PostgreSQL verification, Playwright smoke y Compose smoke también verdes. `tsc --noEmit` del proyecto e2e y eslint de los archivos tocados: ok. Evidencia en `docs/agentic/ol-evidence/e2e-mobile-2026-12-13.md`.
+- **Archivos:** `.github/workflows/ci.yml`; `apps/web/playwright.config.ts`; `apps/web/e2e/README.md`; `apps/web/e2e/fixtures/journey-test.ts`; specs `journey-2`, `journey-3`, `journey-4`, `journey-5`; `apps/web/src/app/app/capture/capture-ticket.tsx`; `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`, `docs/smoke/smoke-2026-12-13.data.json/.html`.
+- **CodeGraph:** no se usó; el cambio es de arnés E2E y un manejador de UI localizado. No hay símbolos compartidos de dominio.
+- **Migración/remoto/offline:** sin migración, sin credenciales reales y sin datos de producción; la base del job es desechable. Push de la rama `feat/m11-journeys-mobile` y PR #242.
+- **Riesgos/deuda:** la corrida es headless con emulación Pixel 7 a 390×844, no un teléfono físico (lote H). J8 sigue diferida. No hubo segunda sesión DeepSeek independiente (ejecución de un solo hilo); la revisión se hizo contra el diff, las puertas y las tres corridas reales.
+- **Siguiente acción mínima:** M-13 (cerrar D1–D7/T1–T4 citando la corrida 49094929767) y después M-22/M-23 (specs de navegador) con el patrón de CI ya probado.
+- **Subagentes:** ninguno.
+
+## Cierre MVP 1.0 — M-10: journeys de escritorio en CI (2026-12-13, iteración 19)
 
 - **Unidad:** M-10 (W1, nivel B) ? J1?J7 y J9?J12 en escritorio. Era la primera abierta del loop; la corrida local hab?a muerto por B-3, as? que la verificaci?n se movi? a CI como autoriza el plan.
 - **Cambio:** nuevo job `Playwright journeys (desktop)` en `.github/workflows/ci.yml` (servicio `postgres:17`, build de API y de las dependencias de la web, stack desechable, seed de cat?logo/turno, sesiones y las 11 specs). `tools/agentic/local-stack` gana soporte Linux/CI: TLS con `openssl`, base loopback solo con `CI=true`, `PLAYWRIGHT_CHANNEL=chromium`, `RECEIPT_COOKIE_SECRET` de prueba y `seed-journeys.mjs`.

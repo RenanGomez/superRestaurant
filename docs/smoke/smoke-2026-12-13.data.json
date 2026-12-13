@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestaci?n DeepSeek V4.1 Flash). M-10 cerrada con la corrida real en CI: los 11 journeys de escritorio J1?J7 y J9?J12 pasan en el job `Playwright journeys (desktop)` sobre postgres:17 (run 49091018566, PR #241, 11/11 passed en 46.9 s). B-3 ya no bloquea los journeys de escritorio: solo afecta las corridas locales y el export Android en Metro. Siguen abiertos M-11 (390?844), M-22/M-23 (UI en navegador), M-30?M-33 (paquete instalable), M-13 (depende de M-11 y de la decisi?n mobile) y el lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). M-10 y M-11 cerradas con corridas reales en CI: los 11 journeys J1–J7 y J9–J12 pasan en escritorio y a 390×844 sobre postgres:17 (run 49094929767, PR #242, 11/11 en cada proyecto). B-3 solo afecta las corridas locales y el export Android en Metro. Siguen abiertos M-13 (cierre Día operable), M-22/M-23 (UI en navegador), M-30–M-33 (paquete instalable) y el lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -95,11 +95,11 @@
           "id": "j-mobile",
           "h": "Los mismos en 390×844",
           "s": [
-            "Perfil Pixel 7; targets ≥44 px y sin scroll horizontal"
+            "Perfil Pixel 7 fijado a viewport 390×844; `beforeJourney` admite desktop y mobile",
+            "La captura móvil muestra un paso a la vez; los journeys navegan con `goToCaptureStep` y abren el ticket con `captureTicket`"
           ],
-          "e": "Pendiente de la corrida de escritorio.",
-          "checked": false,
-          "block": "Journeys declarados desktop-only en beforeJourney(); además B-3."
+          "e": "Verde en CI: 11/11 passed (5.6 m) en el run 49094929767 (PR #242); el job desktop también 11/11 (57.0 s). Detalle en `docs/agentic/ol-evidence/e2e-mobile-2026-12-13.md`.",
+          "checked": false
         },
         {
           "id": "j8",
