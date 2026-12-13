@@ -10,7 +10,9 @@ test("journey 11: cerrar caja y conciliar pedidos, cobros y efectivo", async ({ 
 
   const openingFloatMinor = 15_000;
   const seeded = await api.seedOrder();
-  cleanup.add("cancelar la orden del journey 11 si quedó sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
+  cleanup.add("cancelar la orden del journey 11 si quedA3 sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
+  // Checkout only admits an open (sent) account, so the run prepares it like the order panel does.
+  expect((await api.sendToKitchen(seeded.orderId)).status).toBe("open");
   const register = await openRegisterForRun(page, api, cleanup, shiftId, openingFloatMinor, "journey 11");
 
   // 1. One cash sale against the open register.

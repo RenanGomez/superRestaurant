@@ -10,7 +10,9 @@ test("journey 9: pagos mixtos sin duplicados", async ({ page, api, cleanup }, te
 
   const seeded = await api.seedOrder();
   expect(seeded.totalMinor).toBeGreaterThan(1);
-  cleanup.add("cancelar la orden del journey 9 si quedó sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
+  cleanup.add("cancelar la orden del journey 9 si quedA3 sin cobrar", () => api.cancelIfUnpaid(seeded.orderId));
+  // A draft becomes payable only once its lines are sent, the same step the order panel performs.
+  expect((await api.sendToKitchen(seeded.orderId)).status).toBe("open");
   await openRegisterForRun(page, api, cleanup, shiftId, 0, "journey 9");
 
   // First partial payment: half of the server total, paid with an external card terminal.

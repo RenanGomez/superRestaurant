@@ -55,7 +55,7 @@ const catalog = {
     }],
   }],
   modifierGroups: [
-    { groupId: crustGroupId, productId, name: "Orillas", active: true, displayOrder: 0, minimumQuantity: 1, maximumQuantity: 2,
+    { groupId: crustGroupId, productId, name: "Orillas", active: true, displayOrder: 0, minimumQuantity: 1, maximumQuantity: 1,
       options: [
         { optionId: payPizza, name: "Pay Pizza", unitPriceMinor: 0, active: true, imagePath: null, maximumQuantity: null },
         { optionId: quesoCrust, name: "Orilla de Queso", unitPriceMinor: 0, active: true, imagePath: null, maximumQuantity: null },
