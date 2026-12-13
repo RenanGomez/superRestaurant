@@ -193,6 +193,7 @@ interface LocalSecretsBundle {
   readonly postgresPassword: string;
   readonly srApiPassword: string;
   readonly supabaseAuthAdminPassword: string;
+  readonly publishableKey: string;
   readonly caPrivateKeyPem: string;
 }
 
@@ -608,6 +609,7 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
         postgresPassword: generateSecretToken(32),
         srApiPassword: generateSecretToken(32),
         supabaseAuthAdminPassword: generateSecretToken(32),
+        publishableKey: `sb_publishable_${generateSecretToken(32)}`,
         caPrivateKeyPem,
       };
       await writeSecrets(paths.secretsPath, toSecretValues(secrets), protector);
@@ -999,6 +1001,7 @@ function toSecretValues(bundle: LocalSecretsBundle): SecretValues {
     postgresPassword: bundle.postgresPassword,
     srApiPassword: bundle.srApiPassword,
     supabaseAuthAdminPassword: bundle.supabaseAuthAdminPassword,
+    publishableKey: bundle.publishableKey,
     caPrivateKeyPem: bundle.caPrivateKeyPem,
   };
 }
@@ -1008,6 +1011,7 @@ function parseSecretsBundle(values: SecretValues): LocalSecretsBundle {
   const postgresPassword = values.postgresPassword;
   const srApiPassword = values.srApiPassword;
   const supabaseAuthAdminPassword = values.supabaseAuthAdminPassword;
+  const publishableKey = values.publishableKey;
   const caPrivateKeyPem = values.caPrivateKeyPem;
 
   if (
@@ -1015,6 +1019,7 @@ function parseSecretsBundle(values: SecretValues): LocalSecretsBundle {
     !postgresPassword ||
     !srApiPassword ||
     !supabaseAuthAdminPassword ||
+    !publishableKey ||
     !caPrivateKeyPem
   ) {
     throw new Error("INCOMPLETE_SECRETS_BUNDLE");
@@ -1025,6 +1030,7 @@ function parseSecretsBundle(values: SecretValues): LocalSecretsBundle {
     postgresPassword,
     srApiPassword,
     supabaseAuthAdminPassword,
+    publishableKey,
     caPrivateKeyPem,
   };
 }

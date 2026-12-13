@@ -14,6 +14,9 @@ for %%C in ("%CD%" "%~dp0" "%~dp0.." "%~dp0..\.." "%~dp0..\..\..") do (
   if not defined SR_ROOT (
     if exist "%%~fC\%MARCADOR%" set "SR_ROOT=%%~fC"
   )
+  if not defined SR_ROOT (
+    if exist "%%~fC\app\current\local-host\package.json" set "SR_ROOT=%%~fC"
+  )
 )
 
 if not defined SR_ROOT (
@@ -23,7 +26,11 @@ if not defined SR_ROOT (
   endlocal & exit /b 1
 )
 
-set "SR_ENTRY=%SR_ROOT%\apps\local-host\dist\index.js"
+if exist "%SR_ROOT%\app\current\local-host\dist\index.js" (
+  set "SR_ENTRY=%SR_ROOT%\app\current\local-host\dist\index.js"
+) else (
+  set "SR_ENTRY=%SR_ROOT%\apps\local-host\dist\index.js"
+)
 
 if "%RECUPERACION%"=="0" (
   if not exist "%SR_ENTRY%" (
@@ -48,5 +55,8 @@ if not defined SR_NODE (
   endlocal & exit /b 1
 )
 
-endlocal & set "SR_ROOT=%SR_ROOT%" & set "SR_NODE=%SR_NODE%" & set "SR_ENTRY=%SR_ENTRY%"
+set "SR_LOCAL_HOST_DATA_DIR=%SR_ROOT%\data"
+set "SR_LOCAL_HOST_INSTALL_DIR=%SR_ROOT%"
+
+endlocal & set "SR_ROOT=%SR_ROOT%" & set "SR_NODE=%SR_NODE%" & set "SR_ENTRY=%SR_ENTRY%" & set "SR_LOCAL_HOST_DATA_DIR=%SR_LOCAL_HOST_DATA_DIR%" & set "SR_LOCAL_HOST_INSTALL_DIR=%SR_LOCAL_HOST_INSTALL_DIR%"
 exit /b 0

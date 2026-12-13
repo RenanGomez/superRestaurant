@@ -1,4 +1,20 @@
+## Cierre MVP 1.0 — M-30 IN_PROGRESS: arnés de instalación limpia del instalador (2026-12-13, iteración 26)
+
+- **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next` del loop.
+- **Cambio:** `tools/release/fixture-bundle.mjs` (+ test) construye un bundle §2.2 reproducible para CI; `tools/release/sandbox-install.ps1` instala silencioso, mide, verifica `app\<ver>`, junction `app\current`, `INVENTARIO.sha256`, `data\*`, `runtime\*`, lanzadores y accesos directos con target, escribe un centinela y desinstala comprobando que `data\` sobrevive; `.github/workflows/release-windows.yml` compila el `.iss` con Inno 6 en `windows-latest`, corre el arnés y publica el JSON y el `setup.exe`. `infra/local/bat/_comun.bat` ahora reconoce el layout instalado (`app\current\local-host`) y exporta `SR_LOCAL_HOST_DATA_DIR`/`SR_LOCAL_HOST_INSTALL_DIR`.
+- **Verificación CI (corrida real):** run 49128843354 (PR #247), workflow `Windows installer smoke`: job verde; compila `setup.exe` con el bundle de fixtures e instala/desinstala en 2 021/2 019 ms con todos los checks en `ok`. El primer intento (49128708250) falló por los nombres esperados de los accesos (`Detener superRestaurant.lnk`), corregido en `717e3d06`.
+- **Verificación local:** `node --test tools/release/bundle.test.mjs tools/release/fetch-runtime.test.mjs` 23/23 y `fixture-bundle.test.mjs` 1/1, exit 0; bundle de fixtures 18 archivos/9 454 B; eslint de los `.mjs` nuevos exit 0; `Parser::ParseFile` del `.ps1` sin errores; `_comun.bat` resuelve el layout instalado simulado. No hay Inno Setup local: la compilación de `setup.exe` y el arnés se verifican en el job nuevo de CI.
+- **Hallazgos (no externos):** el paquete instalado aún no arranca el producto: `local-host start` no ejecuta `initializeLocalHost` (existe y tiene pruebas), la API exige `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY`/`DATABASE_CA_CERT_PATH` que el supervisor no pasa, no existe ensamblador OL-64 (Next standalone, servidor KDS), no se rinde el `Caddyfile`, `gotrue` sigue con `sha256: null` y los `.bat` de respaldo/diagnóstico llaman comandos que el CLI no implementa. Todo queda documentado en la evidencia con la siguiente acción.
+- **Archivos:** `tools/release/fixture-bundle.mjs`, `tools/release/fixture-bundle.test.mjs`, `tools/release/sandbox-install.ps1`, `.github/workflows/release-windows.yml`, `infra/local/bat/_comun.bat`, `.gitignore`, `docs/agentic/ol-evidence/m30-installer-harness-2026-12-13.md`, `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **CodeGraph:** no se usó; cambios en tooling de release, workflow y un `.bat`, sin símbolos de dominio ni contratos.
+- **Migración/remoto/offline:** sin migraciones, sin credenciales reales, sin datos de producción. Push de `feat/m30-installer-harness` y PR; sin merge ni push a `main`.
+- **Riesgos:** M-30 sigue `pending` (no `blocked`): el arnés prueba empaquetado e instalación, no `/estado`. El gate real depende de OL-64 y del cableado de primer arranque.
+- **Siguiente acción mínima:** implementar el ensamblador real (OL-64) y el primer arranque (init, Caddyfile, env), cambiar el job de Windows al bundle real y medir `Iniciar` → `/estado` verde < 90 s.
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
+
 ## Cierre MVP 1.0 — M-23 DONE: consentimiento CRM HTTP+UI y replay idempotente (2026-12-13, iteración 25)
+
+
 
 - **Unidad:** M-23 (W2, nivel B) — consentimiento CRM (BFF + UI). Era el `next` del loop (`node tools/agentic/mvp-progress-status.mjs`).
 - **Cambio:** nueva spec `apps/web/e2e/journeys/journey-24-customer-consents.spec.ts`, añadida a la lista explícita del job `Playwright journeys` (desktop y mobile). Siembra un cliente por API y verifica por HTTP el GET inicial (3 canales no contactables), grant, **replay idéntico 200 sin duplicar evento**, revoke sin motivo 400, revoke con motivo 200, estado con 2 eventos y 403 para `viewer`; en la UI abre la ficha y comprueba «Revocado», «Otorgar» WhatsApp, el diálogo de revocación con motivo obligatorio, el estado «Revocado» y el motivo en el historial, con consola/red limpias.
