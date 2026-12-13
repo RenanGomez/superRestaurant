@@ -37,6 +37,9 @@ const catalogVersion = randomUUID();
 
 // "Ingredientes" is the flavor group of the halves selector; "Orillas" is the mandatory crust
 // group, so seedOrder picks a crust option and never a flavor modifier.
+const photoName = `${"0".repeat(32)}.png`;
+const categoryImagePath = `${scope.restaurantId}/categories/${categoryId}/${photoName}`;
+const productImagePath = `${scope.restaurantId}/products/${productId}/${photoName}`;
 const catalog = {
   ...audit(),
   schemaVersion: 1,
@@ -44,10 +47,10 @@ const catalog = {
   expectedVersion: 0,
   catalogVersion,
   currency: "MXN",
-  categories: [{ categoryId, name: "Pizzas", active: true, displayOrder: 0, imagePath: "e2e/categorias/pizzas.png", color: null }],
+  categories: [{ categoryId, name: "Pizzas", active: true, displayOrder: 0, imagePath: categoryImagePath, color: null }],
   products: [{
     productId, categoryId, name: "Pizza Personalizada", sku: "PIZ-E2E", active: true, displayOrder: 0,
-    stationId: "kitchen", unit: "piece", unitPriceMinor: 15_000, tax: null, imagePath: "e2e/productos/pizza-personalizada.png",
+    stationId: "kitchen", unit: "piece", unitPriceMinor: 15_000, tax: null, imagePath: productImagePath,
     modifierGroupIds: [crustGroupId, ingredientsGroupId],
     variants: [{
       variantId, name: "Grande", sku: null, active: true, displayOrder: 0, unitPriceMinor: 18_000,
