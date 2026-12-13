@@ -141,6 +141,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Consentimiento CRM: BFF y panel en la ficha (M-23, bloqueado por B-3)",
+      "p": "Nuevas server actions `crm-preferences` y panel con tres canales, otorgar/revocar con motivo 1..200 e historial con cursor. Unitarias 8/8, suite web, typecheck, eslint y `next build` en 0. **No verificado en navegador**: falta la corrida visual/E2E que B-3 impide en esta máquina; no se marca verde."
+    },
+    {
       "h": "Plan de cierre y tablero nuevos",
       "p": "`PLAN_CIERRE_MVP_1.0.md` (no existía) fija qué significa MVP 1.0, audita el estado real y reparte olas W0–W6. `MVP_PROGRESS.html` se genera desde `docs/agentic/mvp-progress.json` y no usa red."
     },
@@ -162,6 +166,7 @@
     }
   ],
   "decisions": [
+    "M-23 (panel de consentimiento) no se marca verde: el código y las unitarias están, pero el gate exige navegador y B-3 lo impide. Queda `blocked` con siguiente acción en CI.",
     "J8 (descuentos) queda como deuda explícita: no se inventa un comando financiero sin reglas de auditoría y RBAC.",
     "La verificación física (PC del restaurante, teléfonos, impresora) se sustituye por emulación/CI y se declara en el lote H.",
     "El export Android y la corrida E2E no se marcan verdes: el entorno de esta máquina los bloquea y la evidencia real manda."

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T22:05:00-07:00",
+    "updatedAt": "2026-12-12T22:40:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21 y el endpoint de consentimiento CRM (M-23a) cerrados con evidencia; M-22 y M-10 bloqueadas por B-3."
+    "status": "W0 cerrada. M-20, M-21 y M-23a cerrados con evidencia; M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -198,10 +198,12 @@
           "id": "M-23",
           "title": "Consentimiento CRM: BFF y UI",
           "level": "B",
-          "status": "pending",
-          "detail": "Server actions `crm-preferences` y UI de consentimiento en la ficha del cliente; consumen el endpoint M-23a.",
+          "status": "blocked",
+          "detail": "BFF y UI entregados: `customer-consents.ts` (lectura/escritura fail-closed contra GET/POST /api/v1/customers/:customerId/consents, comandos con textVersion/textHash del catálogo), server actions `loadCustomerConsentsAction`/`saveCustomerConsentAction` (sesión, cookie de sucursal, RBAC `customers.read`/`customers.update`) y panel en la ficha con los tres canales, motivo 1..200 en diálogo accesible, historial con cursor y estados de carga/error/reintento/sin permiso. Unitarias 8/8, typecheck, lint y build de web en 0. Falta la corrida de navegador (gate) que B-3 impide en esta máquina.",
           "gate": "HTTP + UI con prueba de navegador.",
-          "evidence": "docs/agentic/review-brief-crm-consent-2026-12-01.md"
+          "evidence": "apps/web/src/lib/customer-consents.ts · apps/web/src/app/app/customers/consents-action.ts · apps/web/src/app/app/customers/customer-consent-panel.tsx · apps/web/src/lib/customer-consents.test.ts (8/8)",
+          "blockedReason": "B-3: sin stack local estable no se puede ejecutar la prueba de navegador ni el flujo HTTP real contra PostgreSQL.",
+          "nextAction": "Correr una spec visual/E2E del panel (otorgar/revocar con motivo y recarga) en CI con postgres:17; con esa corrida M-23 pasa a done."
         },
         {
           "id": "M-24",
@@ -222,7 +224,7 @@
           "evidence": ".claude/packets/web-nav-perf-r1.md"
         }
       ],
-      "next": "M-20, M-21 y M-23a (API de consentimiento) cerradas. M-22 depende del stack local (B-3). Siguiente: M-23 (BFF `crm-preferences` + UI) y M-25 (nav perf).",
+      "next": "M-20, M-21 y M-23a cerradas. M-23 (BFF+UI) implementado y bloqueado sólo por la corrida de navegador (B-3); M-22 igual. Siguiente: M-24 (dry-run de ingredientes bloqueados) o M-25 (nav perf), ambas verificables sin stack local.",
       "built": 80
     },
     {
@@ -461,6 +463,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T22:40:00-07:00",
+      "text": "M-23 (W2, nivel B) entregada como código y bloqueada sólo por la corrida de navegador (B-3): BFF `crm-preferences` y panel de consentimiento en la ficha del cliente sobre el endpoint M-23a. Corridas reales de esta sesión: `customer-consents` 8/8 (nuevas), suite web completa exit 0, `tsc --noEmit` (web) 0, eslint web 0 y `next build` 0. Sin migración, sin push; falta la verificación de navegador y la revisión por sesión independiente."
+    },
+    {
       "at": "2026-12-12T22:05:00-07:00",
       "text": "M-23a (W2, nivel B) entregada: API HTTP del consentimiento CRM (`GET/POST /customers/:customerId/consents`) sobre las funciones SQL ya aplicadas, con contratos nuevos `CustomerConsentsQueryV1` y `CustomerConsentMutationResultV1` (parsers fail-closed). Corridas: customer-consents 6/6, customer-order-history 15/15, app.smoke 84/84, shared-types 49/49; tsc, eslint y build de api/shared-types en 0. M-22 pasa a blocked por B-3 (UI ya en main, falta spec E2E). Sin migración, sin push."
     },
@@ -530,6 +536,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "blocked",
+      "t": "M-23: BFF+UI de consentimiento (8/8 unitarias; navegador por B-3)"
+    },
     {
       "s": "done",
       "t": "M-23a: API de consentimiento CRM (6/6 verdes)"
