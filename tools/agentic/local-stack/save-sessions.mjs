@@ -9,7 +9,7 @@ const dir = resolve('apps/web/playwright/.auth'); mkdirSync(dir, { recursive: tr
 const channel = process.env.PLAYWRIGHT_CHANNEL ?? 'chrome';
 const browser = await chromium.launch(channel === 'chromium' ? { headless: true } : { channel, headless: true });
 try {
-  for (const [name, file] of [['manager', 'user.json'], ['auditor', 'readonly.json']]) {
+  for (const [name, file] of [['manager', 'user.json'], ['auditor', 'readonly.json'], ['courier', 'courier.json']]) {
     const credential = state.credentials.find(c => c.name === name);
     if (!credential) throw new Error(`Missing ${name} fixture`);
     const context = await browser.newContext({ baseURL: state.webUrl, locale: 'es-MX', timezoneId: 'America/Mexico_City' });

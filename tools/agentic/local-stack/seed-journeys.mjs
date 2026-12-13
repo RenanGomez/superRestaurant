@@ -44,10 +44,10 @@ const catalog = {
   expectedVersion: 0,
   catalogVersion,
   currency: "MXN",
-  categories: [{ categoryId, name: "Pizzas", active: true, displayOrder: 0 }],
+  categories: [{ categoryId, name: "Pizzas", active: true, displayOrder: 0, imagePath: "e2e/categorias/pizzas.png", color: null }],
   products: [{
     productId, categoryId, name: "Pizza Personalizada", sku: "PIZ-E2E", active: true, displayOrder: 0,
-    stationId: "kitchen", unit: "piece", unitPriceMinor: 15_000, tax: null, imagePath: null,
+    stationId: "kitchen", unit: "piece", unitPriceMinor: 15_000, tax: null, imagePath: "e2e/productos/pizza-personalizada.png",
     modifierGroupIds: [crustGroupId, ingredientsGroupId],
     variants: [{
       variantId, name: "Grande", sku: null, active: true, displayOrder: 0, unitPriceMinor: 18_000,

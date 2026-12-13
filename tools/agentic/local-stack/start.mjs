@@ -39,7 +39,7 @@ try {
   await local.enableAppApiLogin();
   const fixtures = await provisionHttpFixtures(local.admin);
   const principals = new Map(Object.entries(fixtures.tokens).map(([name, token]) => [token, fixtures.actorIds[name]]));
-  const credentials = ['manager', 'auditor'].map(name => ({ name, email: `http-flow-${name}@invalid.test`, password: 'local-stack-only' }));
+  const credentials = ['manager', 'auditor', 'courier'].map(name => ({ name, email: `http-flow-${name}@invalid.test`, password: 'local-stack-only' }));
   auth = await startStubAuth({ users: credentials.map(c => ({ ...c, id: fixtures.actorIds[c.name] })), port: Number(process.env.LOCAL_STACK_AUTH_PORT ?? 5443), principals });
   api = await bootstrapHttpApp(local.appApiUrl, principals, { port: 3000 });
   const webMode = process.env.LOCAL_STACK_WEB_MODE === 'prod' ? 'start' : 'dev';

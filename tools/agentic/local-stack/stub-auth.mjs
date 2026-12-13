@@ -18,6 +18,13 @@ export async function startStubAuth({ users, port = 0, principals }) {
     const send = (status, body) => { res.writeHead(status, body === undefined ? {} : { 'content-type': 'application/json' }); res.end(body === undefined ? undefined : JSON.stringify(body)); };
     try {
       const url = new URL(req.url, 'https://127.0.0.1');
+      // Las fotos del menú viven en el bucket público del Supabase hospedado; el stack local no
+      // tiene Storage, así que devuelve un PNG fijo para que la UI renderice `imagePath` real.
+      if (req.method === 'GET' && url.pathname.startsWith('/storage/v1/object/public/catalog-images/')) {
+        const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+        res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store', 'content-length': String(png.length) });
+        return res.end(png);
+      }
       if (req.method === 'GET' && url.pathname === '/auth/v1/health') return send(200, {});
       if (req.method === 'POST' && url.pathname === '/auth/v1/logout') return send(204);
       if (req.method === 'GET' && url.pathname === '/auth/v1/user') {
