@@ -4,7 +4,7 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-13T08:40:00-07:00",
+    "updatedAt": "2026-12-13T10:30:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
     "status": "Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales)."
@@ -233,11 +233,11 @@
           "title": "OL-80 Instalación limpia",
           "level": "B",
           "status": "pending",
-          "detail": "El bundle y el `.iss` existen (`tools/release/bundle.mjs`, `infra/installer/superRestaurant.iss`). Falta el arnés de instalación limpia y correrlo en Windows Sandbox o en CI windows-latest; es trabajo pendiente, no bloqueo externo.",
-          "gate": "Primer arranque < 90 s y /estado verde en CI/Sandbox.",
-          "evidence": "docs/agentic/ol-evidence/ol-80.md",
-          "blockedReason": "Entorno: falta el bundle/instalador (OL-62/OL-64) y un Windows limpio.",
-          "nextAction": "Construir bundle + Inno Setup y correr la instalación en Windows Sandbox o runner windows-latest."
+          "detail": "Arnés de instalación limpia implementado el 2026-12-13: tools/release/fixture-bundle.mjs + fixture-bundle.test.mjs, tools/release/sandbox-install.ps1 (instala, verifica layout/junction/accesos, desinstala conservando data) y job Windows installer smoke (.github/workflows/release-windows.yml). El bundle de fixtures prueba empaquetado+instalación; NO prueba el arranque del producto.",
+          "gate": "Pendiente: compilar setup.exe con el bundle REAL y medir Iniciar → /estado verde < 90 s en CI windows-latest. El arnés de fixtures ya corre en CI.",
+          "evidence": "docs/agentic/ol-evidence/m30-installer-harness-2026-12-13.md",
+          "blockedReason": "No externo: falta el ensamblador de release y el cableado de primer arranque; por eso M-30 sigue pending, no blocked.",
+          "nextAction": "OL-64: ensamblador real (API desplegable, Next standalone, servidor KDS, local-host con pg, SQL, runtime real con gotrue compilado). Luego cablear primer arranque (init en falta de install.json, Caddyfile, env de API/web) y correr el arnés con el bundle real midiendo /estado."
         },
         {
           "id": "M-31",
@@ -614,6 +614,10 @@
     {
       "at": "2026-12-12T18:05:00-07:00",
       "text": "typecheck verde (15/15, exit 0). Auditoría independiente de las 61 filas REVIEW: 11 obsoletas y ~35 cerrables con gates en docs/agentic/review-map-2026-12-12.md."
+    },
+    {
+      "at": "2026-12-13T10:30:00-07:00",
+      "text": "M-30: arnés de instalación limpia del instalador Inno creado y probado localmente 24/24 (bundle+fuzz de fixtures); CI windows-latest lo compila e instala. Sigue pending porque el producto no arranca instalado (falta OL-64 y cableado de primer arranque)."
     }
   ],
   "highlights": [

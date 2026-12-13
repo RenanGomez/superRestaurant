@@ -1,0 +1,81 @@
+name: Windows installer smoke
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "infra/installer/**"
+      - "infra/local/bat/**"
+      - "tools/release/**"
+      - ".github/workflows/release-windows.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clean-install:
+    name: Fixture bundle clean install
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.19.0
+
+      - name: Unit tests for release tooling
+        run: node --test tools/release/bundle.test.mjs tools/release/fetch-runtime.test.mjs
+
+      - name: Build fixture bundle
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "dist-release\superRestaurant-1.0.0"
+          node tools/release/fixture-bundle.mjs --version 1.0.0 --out $out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+
+      - name: Compile setup.exe
+        shell: pwsh
+        run: |
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          $source = Join-Path $env:RUNNER_TEMP "dist-release\superRestaurant-1.0.0"
+          $output = Join-Path $env:RUNNER_TEMP "dist-installer"
+          & $iscc "/DSourceDir=$source" "/DAppVersion=1.0.0" "/DOutputDir=$output" "infra\installer\superRestaurant.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = Join-Path $output "superRestaurant-1.0.0-setup.exe"
+          if (-not (Test-Path -LiteralPath $setup)) { throw "setup.exe was not produced" }
+
+      - name: Install, verify layout and uninstall preserving data
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "dist-installer\superRestaurant-1.0.0-setup.exe"
+          $json = Join-Path $env:RUNNER_TEMP "installer-harness.json"
+          & powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/sandbox-install.ps1 `
+            -SetupExe $setup -Version 1.0.0 -InstallDir "C:\superRestaurant" -Force -JsonOut $json
+          $code = $LASTEXITCODE
+          if (Test-Path -LiteralPath $json) { Get-Content -LiteralPath $json }
+          if ($code -ne 0) { exit $code }
+
+      - name: Upload harness evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-harness
+          path: |
+            ${{ runner.temp }}/installer-harness.json
+            ${{ runner.temp }}/dist-installer/*.exe
+          if-no-files-found: warn
