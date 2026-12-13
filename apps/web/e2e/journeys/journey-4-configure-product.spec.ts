@@ -1,5 +1,5 @@
 import {
-  addHalfAndHalfPizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, registerDraftSweep,
+  addHalfAndHalfPizza, beforeJourney, captureTicketHoldButton, expect, newTrayIds, openCapture, registerDraftSweep,
   requirePizzaCatalog, startDeliveryCapture, test, waitForNewDraft,
 } from "../fixtures/journey-test.ts";
 import { digitsFrom } from "../fixtures/journey-env.ts";
@@ -29,6 +29,5 @@ test("journey 4: configurar producto, tamaño, mitades, ingredientes y nota", as
   await expect(ticket).toContainText("Total de productos");
   await expect(ticket).toContainText(/\$\s*\d/u);
 
-  await goToCaptureStep(page, "delivery");
-  await expect(page.getByRole("button", { name: /^Guardar para después/ })).toBeEnabled();
+  await expect(await captureTicketHoldButton(page)).toBeEnabled();
 });

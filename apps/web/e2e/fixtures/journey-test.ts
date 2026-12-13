@@ -111,6 +111,25 @@ export async function goToCaptureStep(page: Page, step: CaptureStep): Promise<vo
   await expect(status).toContainText(CAPTURE_STEP_LABELS[step]);
 }
 
+/**
+ * The ticket is a desktop sidebar but a "Ver pedido" sheet on mobile. Returns the element that
+ * scopes its buttons at the current viewport.
+ */
+export async function captureTicket(page: Page): Promise<Locator> {
+  const trigger = page.getByRole("button", { name: "Ver pedido", exact: true });
+  if (await trigger.isVisible().catch(() => false)) {
+    await trigger.click();
+    const sheet = page.getByRole("dialog", { name: "Pedido", exact: true });
+    await expect(sheet).toBeVisible();
+    return sheet;
+  }
+  return page.getByLabel("Resumen del pedido");
+}
+
+export async function captureTicketHoldButton(page: Page): Promise<Locator> {
+  return (await captureTicket(page)).getByRole("button", { name: /^Guardar para después/ });
+}
+
 export async function assertAppPage(page: Page, path: string): Promise<void> {
   expectAuthenticated(page, path);
   await ensureBranchSelected(page, path);

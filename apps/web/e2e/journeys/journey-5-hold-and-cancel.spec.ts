@@ -1,6 +1,6 @@
 import {
-  addWholePizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, recoverDraftRow,
-  registerDraftSweep, requirePizzaCatalog, startDeliveryCapture, test, waitForNewDraft,
+  addWholePizza, beforeJourney, captureTicket, captureTicketHoldButton, expect, newTrayIds, openCapture,
+  recoverDraftRow, registerDraftSweep, requirePizzaCatalog, startDeliveryCapture, test, waitForNewDraft,
 } from "../fixtures/journey-test.ts";
 import { digitsFrom } from "../fixtures/journey-env.ts";
 
@@ -21,18 +21,18 @@ test("journey 5: guardar en espera, retomar y cancelar con motivo", async ({ pag
   const note = `Espera ${runId}`;
   await addWholePizza(page, note);
 
-  await goToCaptureStep(page, "delivery");
-  await page.getByRole("button", { name: /^Guardar para después/ }).click();
+  await (await captureTicketHoldButton(page)).click();
   await expect(page.getByText("Captura guardada para después.")).toBeVisible();
 
   // The held draft is recovered by this run's customer name, never by "the first Recoger row":
   // the row is unique to the run and cannot belong to another operator's draft.
   await recoverDraftRow(page, new RegExp(customer.name));
   await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Resumen del pedido")).toContainText(`Nota: ${note}`);
+  const ticket = await captureTicket(page);
+  await expect(ticket).toContainText(`Nota: ${note}`);
 
-  await page.getByLabel("Resumen del pedido").getByRole("button", { name: /^Cancelar/ }).click();
-  const dialog = page.getByRole("dialog");
+  await ticket.getByRole("button", { name: /^Cancelar/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Cancelar captura" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Motivo obligatorio", { exact: true }).fill(`Cancelación E2E ${runId}`);
   await dialog.getByRole("button", { name: "Confirmar", exact: true }).click();
