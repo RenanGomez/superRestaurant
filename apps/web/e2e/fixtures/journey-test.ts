@@ -79,10 +79,33 @@ export const test = base.extend<JourneyFixtures>({
 
 export { expect };
 
-/** Journeys run on desktop only and need the saved operator session. */
+/** Journeys run on desktop and mobile; both need the saved operator session. */
 export function beforeJourney(testInfo: TestInfo): void {
-  test.skip(testInfo.project.name !== "desktop", "Los journeys se ejecutan en el proyecto desktop");
+  test.skip(!["desktop", "mobile"].includes(testInfo.project.name), "Los journeys se ejecutan en los proyectos desktop y mobile");
   test.skip(!hasJourneySession(), NO_SESSION_MESSAGE);
+}
+
+export type CaptureStep = "order" | "customer" | "delivery";
+
+const CAPTURE_STEPS: readonly CaptureStep[] = ["order", "customer", "delivery"];
+const CAPTURE_STEP_LABELS: Record<CaptureStep, string> = { order: "Pedido", customer: "Cliente", delivery: "Entrega" };
+
+/**
+ * The capture workspace shows every section on desktop but one step at a time on mobile. This
+ * moves the mobile step indicator to the requested section and is a no-op on desktop.
+ */
+export async function goToCaptureStep(page: Page, step: CaptureStep): Promise<void> {
+  const nav = page.getByRole("navigation", { name: "Pasos de la captura" });
+  if (!(await nav.isVisible().catch(() => false))) return;
+  const status = nav.getByRole("status");
+  const target = CAPTURE_STEPS.indexOf(step);
+  for (let guard = 0; guard < 4; guard += 1) {
+    const text = await status.innerText();
+    const current = CAPTURE_STEPS.findIndex((candidate) => text.startsWith(CAPTURE_STEP_LABELS[candidate]));
+    if (current === target) return;
+    await nav.getByRole("button", { name: current < target ? "Continuar" : "Atrás" }).click();
+  }
+  await expect(status).toContainText(CAPTURE_STEP_LABELS[step]);
 }
 
 export async function assertAppPage(page: Page, path: string): Promise<void> {

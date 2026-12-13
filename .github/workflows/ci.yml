@@ -253,9 +253,13 @@ jobs:
       - run: pnpm --filter @super-restaurant/web exec playwright test --config playwright.ci.config.ts
 
   e2e-journeys:
-    name: Playwright journeys (desktop)
+    name: Playwright journeys (${{ matrix.project }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
     services:
       postgres:
         image: postgres:17
@@ -312,9 +316,9 @@ jobs:
         run: |
           node tools/agentic/local-stack/seed-journeys.mjs
           node tools/agentic/local-stack/save-sessions.mjs
-      - name: Run desktop journeys J1-J7 and J9-J12
+      - name: Run ${{ matrix.project }} journeys J1-J7 and J9-J12
         run: |
-          pnpm --filter @super-restaurant/web exec playwright test --project=desktop \
+          pnpm --filter @super-restaurant/web exec playwright test --project=${{ matrix.project }} \
             e2e/journeys/journey-1-open-shift-cash-register.spec.ts \
             e2e/journeys/journey-2-start-or-recover-order.spec.ts \
             e2e/journeys/journey-3-customer-address.spec.ts \
@@ -333,7 +337,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: journeys-desktop-artifacts
+          name: journeys-${{ matrix.project }}-artifacts
           path: |
             apps/web/playwright-report
             apps/web/test-results
