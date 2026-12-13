@@ -82,9 +82,9 @@ export async function validateAssembleInputs(root) {
   }
 }
 
-function run(command, args, cwd) {
+function run(command, args, cwd, env = process.env) {
   return new Promise((settle, fail) => {
-    const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (chunk) => (stdout += chunk.toString("utf8")));
@@ -97,7 +97,16 @@ function run(command, args, cwd) {
   });
 }
 
-/** `pnpm deploy --legacy` keeps a deployable prod tree with its own node_modules. */
+/**
+ * `pnpm deploy --legacy` plus a hoisted node_modules: the release tree is copied
+ * dereferencing symlinks, so an isolated `.pnpm` layout would lose each
+ * package's sibling dependencies (for example `pg` without `pg-pool`). A flat
+ * node_modules keeps every runtime dependency resolvable after the copy.
+ */
+export function deployEnvironment(environment = process.env) {
+  return { ...environment, PNPM_CONFIG_NODE_LINKER: "hoisted" };
+}
+
 export async function deployPackage(root, filterName, destination, environment = process.env) {
   await rm(destination, { recursive: true, force: true });
   await mkdir(dirname(destination), { recursive: true });
@@ -105,6 +114,7 @@ export async function deployPackage(root, filterName, destination, environment =
     environment.PNPM_BIN ?? "pnpm",
     ["--filter", filterName, "deploy", "--prod", "--legacy", destination],
     root,
+    deployEnvironment(environment),
   );
   if (!(await exists(join(destination, "package.json")))) {
     throw new AssembleError("ASSEMBLE_DEPLOY_EMPTY", `pnpm deploy produced no package.json at ${destination}`);

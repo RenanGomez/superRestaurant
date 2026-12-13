@@ -7,6 +7,7 @@ import test from "node:test";
 import {
   AssembleError,
   assemble,
+  deployEnvironment,
   findNextServer,
   kdsServerSource,
   pruneAssembledPart,
@@ -78,6 +79,12 @@ test("pruneAssembledPart drops env files, sources, tests and maps but keeps runt
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test("deployEnvironment forces a hoisted node_modules for the deployable tree", () => {
+  const env = deployEnvironment({ PATH: "C:\\bin", PNPM_CONFIG_NODE_LINKER: "isolated" });
+  assert.equal(env.PNPM_CONFIG_NODE_LINKER, "hoisted");
+  assert.equal(env.PATH, "C:\\bin");
 });
 
 test("webServerWrapper requires the nested Next server without top-level await", () => {
