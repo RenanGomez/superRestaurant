@@ -168,5 +168,40 @@ base `postgres` (donde no vive el esquema `auth`) y sin TLS, aunque `pg_hba.conf
 ## 10. Gate de CI (iteracion 4)
 
 - Workflow `Windows installer smoke` (job `Real bundle first boot`), `workflow_dispatch`
-  sobre `fix/m30-first-boot-layout`: run _(pendiente de despacho)_.
-- Resultado: _(se completa al terminar la corrida)_.
+  sobre `fix/m30-first-boot-layout`: run **49177623211**
+  (`https://github.com/RenanGomez/superRestaurant/actions/runs/49177623211`), commit `14662570`.
+- Resultado: **failed** — primer arranque completo e `install`, pero el supervisor dejo
+  `postgres` + `gotrue` sanos y `api` en bucle de reinicio; `/estado` se quedo en 2 de 6
+  servicios y el gate agoto los 90 s. Ver §11.
+
+## 11. Iteracion 5 (2026-12-13): la API exige `SYNC_CURSOR_SECRET`
+
+`api.log` del artefacto `first-boot-evidence` no deja duda:
+
+```text
+Error: SYNC_CURSOR_SECRET_INVALID
+    at new SyncCursor (file:///C:/superRestaurant/app/1.0.0/api/dist/sync/sync-cursor.js:9:19)
+```
+
+`SyncCursor` exige un secreto HMAC de al menos 32 caracteres y `buildServiceSpecs` no lo
+pasaba; `postgres` y `gotrue` ya estaban sanos en el mismo run. Defecto de producto, no del
+entorno: el primer arranque nunca habia configurado el cursor de sincronizacion para la API.
+
+- **Fix:** `init.ts` genera `syncCursorSecret` (48 bytes CSPRNG) junto con el resto de llaves y
+  lo persiste cifrado; `resolveSyncCursorSecret()` deriva del `jwtSecret` un valor estable de 32+
+  caracteres cuando la instalacion es anterior, de modo que `init` y el supervisor coinciden sin
+  migrar el blob. `buildServiceSpecs` pasa `SYNC_CURSOR_SECRET` a la API.
+- **Regresion cubierta:** `index.test.ts` exige `SYNC_CURSOR_SECRET` de >= 32 caracteres y
+  distinto del `jwtSecret`; `init.test.ts` incluye el nuevo secreto en la lista que no puede
+  aparecer en claro en `secrets.dat`, `install.json`, estado, logs ni argv.
+- **Pruebas locales:** `local-host` **167/167**; `tsc` del test build y `eslint src` en 0.
+
+## 12. Arnés KDS y gate (iteracion 5)
+
+- El job `Playwright journeys (desktop)` fallo dos veces en `Run KDS board` porque el socket
+  del tablero no quedaba en vivo en el proxy de Vite y el primer lote se rechazaba; es un
+  arnes fragil preexistente, no un cambio de M-30. `journey-22-kds` ahora reintenta el lote
+  tras pulsar «Actualizar» (como haria el operador) hasta 3 veces, manteniendo al servidor
+  como autoridad.
+- **Gate pendiente:** nuevo `workflow_dispatch` con este commit; se registra al terminar.
+

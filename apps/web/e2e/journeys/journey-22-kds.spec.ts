@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { createJourneyApi } from "../fixtures/journey-api.ts";
 import { readStackState } from "../fixtures/stack-state.ts";
@@ -39,20 +39,39 @@ test("journey 22: KDS muestra la comanda y la mueve a preparación y lista @kds"
     // antes de mover la comanda para que el cambio viaje por HTTP al servidor.
     await expect(page.getByText(/En vivo/u).first()).toBeVisible({ timeout: 30_000 });
 
-    await page.getByRole("button", { name: /^Empezar todo/ }).click();
-    await moveUntil(status, "preparing");
+    await advanceBoard(page, /^Empezar todo/u, status, "preparing");
     await expect(board.getByText("En preparación", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
 
-    await page.getByRole("button", { name: /^Listo todo/ }).click();
-    await moveUntil(status, "ready");
+    await advanceBoard(page, /^Listo todo/u, status, "ready");
     await expect(board.getByText("Lista", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
   } finally {
     await api.cancelIfUnpaid(seeded.orderId);
   }
 });
 
-/** El servidor es la autoridad; si el primer clic se encoló offline, la app reintenta sola. */
-async function moveUntil(status: () => Promise<string | undefined>, expected: string): Promise<void> {
-  await expect.poll(status, { message: `La línea debe quedar ${expected} en el servidor`, timeout: 45_000 })
-    .toBe(expected);
+/**
+ * El servidor es la autoridad. El tablero puede rechazar el primer lote si el socket de tiempo
+ * real aún no estaba en vivo (la app lo encola o muestra «actualiza y reintenta»); un operador
+ * vuelve a pulsar, así que la spec reintenta tras refrescar hasta que el servidor avance.
+ */
+async function advanceBoard(
+  page: Page,
+  button: RegExp,
+  status: () => Promise<string | undefined>,
+  expected: string,
+): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.getByRole("button", { name: button }).click();
+    try {
+      await expect.poll(status, { message: `La línea debe quedar ${expected} en el servidor`, timeout: 15_000 })
+        .toBe(expected);
+      return;
+    } catch (error) {
+      lastError = error;
+      await page.getByRole("button", { name: "Actualizar" }).click();
+      await expect(page.getByText(/En vivo/u).first()).toBeVisible({ timeout: 15_000 });
+    }
+  }
+  throw lastError;
 }

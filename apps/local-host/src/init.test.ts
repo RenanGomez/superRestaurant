@@ -382,6 +382,7 @@ test("runs full two-phase init in strict order, encrypts secrets, restricts keys
       secrets.postgresPassword!,
       secrets.srApiPassword!,
       secrets.supabaseAuthAdminPassword!,
+      secrets.syncCursorSecret!,
     ];
     for (const secret of secretValues) {
       assert.ok(secret.length >= 32, "CSPRNG secret must have >= 32 chars");

@@ -233,6 +233,26 @@ interface LocalSecretsBundle {
   readonly supabaseAuthAdminPassword: string;
   readonly publishableKey: string;
   readonly caPrivateKeyPem: string;
+  readonly syncCursorSecret: string;
+}
+
+const SYNC_CURSOR_SECRET_MIN_LENGTH = 32;
+
+/**
+ * Secreto HMAC que firma los cursores de sincronizacion de la API. Las instalaciones
+ * creadas antes de que existiera se derivan del `jwtSecret` de forma determinista, de
+ * modo que el supervisor y una reanudacion de `init` obtienen el mismo valor sin migrar
+ * el blob de secretos.
+ */
+export function resolveSyncCursorSecret(values: {
+  readonly jwtSecret?: string | undefined;
+  readonly syncCursorSecret?: string | undefined;
+}): string {
+  const explicit = values.syncCursorSecret;
+  if (explicit !== undefined && explicit.trim().length > 0 && Array.from(explicit).length >= SYNC_CURSOR_SECRET_MIN_LENGTH) {
+    return explicit;
+  }
+  return createHash("sha256").update(`superRestaurant.sync-cursor:${values.jwtSecret ?? ""}`).digest("base64url");
 }
 
 export const DEFAULT_INSTALL_PORTS: InstallPorts = Object.freeze({
@@ -686,6 +706,7 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
         supabaseAuthAdminPassword: generateSecretToken(32),
         publishableKey: `sb_publishable_${generateSecretToken(32)}`,
         caPrivateKeyPem,
+        syncCursorSecret: generateSecretToken(48),
       };
       await writeSecrets(paths.secretsPath, toSecretValues(secrets), protector);
       await markPhase("secrets");
@@ -1082,6 +1103,7 @@ function toSecretValues(bundle: LocalSecretsBundle): SecretValues {
     supabaseAuthAdminPassword: bundle.supabaseAuthAdminPassword,
     publishableKey: bundle.publishableKey,
     caPrivateKeyPem: bundle.caPrivateKeyPem,
+    syncCursorSecret: bundle.syncCursorSecret,
   };
 }
 
@@ -1111,6 +1133,7 @@ function parseSecretsBundle(values: SecretValues): LocalSecretsBundle {
     supabaseAuthAdminPassword,
     publishableKey,
     caPrivateKeyPem,
+    syncCursorSecret: resolveSyncCursorSecret({ jwtSecret, syncCursorSecret: values.syncCursorSecret }),
   };
 }
 

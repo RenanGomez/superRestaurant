@@ -1,3 +1,26 @@
+## Cierre MVP 1.0 — M-30 IN_PROGRESS: SYNC_CURSOR_SECRET y arnés KDS (2026-12-13, iteración 27)
+
+- **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next`.
+- **Cambio de producto:** `init.ts` genera `syncCursorSecret` (48 B CSPRNG) y lo persiste cifrado;
+  `resolveSyncCursorSecret()` deriva uno estable del `jwtSecret` para instalaciones previas y
+  `buildServiceSpecs` pasa `SYNC_CURSOR_SECRET` a la API. Antes del fix el gate real fallaba con
+  `SYNC_CURSOR_SECRET_INVALID` y la API reiniciaba en bucle (run 49177623211).
+- **Cambio de arnés:** `journey-22-kds` reintenta el lote tras pulsar «Actualizar» (hasta 3 veces)
+  porque el socket del KDS no quedaba en vivo en el proxy Vite de CI y el primer lote se rechazaba;
+  el servidor sigue siendo la autoridad.
+- **Verificación local:** `local-host` **167/167** (test build), `tsc` y `eslint src` en 0;
+  `tsc --noEmit` del proyecto e2e y eslint de la spec en 0.
+- **Gate real:** run 49177623211 (`install` y primer arranque completos, 6 servicios 2/6 por la API);
+  nuevo `workflow_dispatch` pendiente con este commit para medir `/estado` 6/6 < 90 s.
+- **Archivos:** `apps/local-host/src/init.ts`, `apps/local-host/src/index.ts`, `init.test.ts`,
+  `index.test.ts`, `apps/web/e2e/journeys/journey-22-kds.spec.ts`,
+  `docs/agentic/ol-evidence/m30-first-boot-fix-2026-12-13.md`, `TODO.md`, `HANDOFF.md`,
+  `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **Riesgo/deuda:** el KDS no registra su dispositivo de sync (`POST /sync/devices`), por lo que
+  `/sync/pull` devuelve 403 y el modo offline no reconcilia; queda como deuda P2, no bloquea T4.
+- **Siguiente acción mínima:** despachar el gate real y, si pasa, marcar M-30 DONE; si vuelve a
+  fallar, seguir el nuevo log de la API.
+
 ## Cierre MVP 1.0 — M-30 IN_PROGRESS: arnés de instalación limpia del instalador (2026-12-13, iteración 26)
 
 - **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next` del loop.

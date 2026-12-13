@@ -32,6 +32,7 @@ import {
   buildGotrueEnvironment,
   describeInitCause,
   initializeLocalHost,
+  resolveSyncCursorSecret,
 } from "./init.js";
 import { readSecrets, type SecretValues } from "./secrets.js";
 import { runMigrations, type MigrationClient } from "./migrate.js";
@@ -338,6 +339,7 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         DATABASE_URL: `postgresql://sr_api:${encodeURIComponent(secrets.srApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
         DATABASE_CA_CERT_PATH: paths.caCertPath,
         DATABASE_EXPECTED_HOST: "127.0.0.1",
+        SYNC_CURSOR_SECRET: resolveSyncCursorSecret(secrets),
         CORS_ORIGINS: `https://localhost:${ports.web},https://localhost:${ports.api},https://localhost:${ports.kds}`,
       },
       health: httpHealthProbe({ url: loopbackUrl(SERVICE_PORTS.api, "/health") }),

@@ -120,7 +120,7 @@
     <div>
       <h1>MVP 1.0 — Tablero de cierre</h1>
       <p class="sub">superRestaurant · ejecución autónoma DeepSeek V4.1 Flash</p>
-      <div class="meta">Plan: PLAN_CIERRE_MVP_1.0.md · Inicio: 2026-12-12 · Actualizado: 2026-12-13 16:05</div>
+      <div class="meta">Plan: PLAN_CIERRE_MVP_1.0.md · Inicio: 2026-12-12 · Actualizado: 2026-12-13 16:55</div>
       <div class="meta">Orquestador: DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)</div>
       <div class="now"><span class="live" aria-hidden="true"></span>Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales).</div>
     </div>
@@ -435,10 +435,10 @@
           <td class="id">M-30</td>
           <td>
             <div class="item-title">OL-80 Instalación limpia</div>
-            <div class="item-detail">Arnés de instalación limpia implementado el 2026-12-13: tools/release/fixture-bundle.mjs + fixture-bundle.test.mjs, tools/release/sandbox-install.ps1 (instala, verifica layout/junction/accesos, desinstala conservando data) y job Windows installer smoke (.github/workflows/release-windows.yml). El bundle de fixtures prueba empaquetado+instalación; NO prueba el arranque del producto. CI run 49128843354 (PR #247) verde: setup.exe de fixtures compila, instala 2021 ms y desinstala 2019 ms conservando data. El primer intento fallo por los nombres de los accesos y se corrigio en 717e3d06.</div>
+            <div class="item-detail">Arnés de instalación limpia implementado el 2026-12-13: tools/release/fixture-bundle.mjs + fixture-bundle.test.mjs, tools/release/sandbox-install.ps1 (instala, verifica layout/junction/accesos, desinstala conservando data) y job Windows installer smoke (.github/workflows/release-windows.yml). El bundle de fixtures prueba empaquetado+instalación; NO prueba el arranque del producto. CI run 49128843354 (PR #247) verde: setup.exe de fixtures compila, instala 2021 ms y desinstala 2019 ms conservando data. El primer intento fallo por los nombres de los accesos y se corrigio en 717e3d06. Iteracion 5 (2026-12-13): el gate real run 49177623211 dejo postgres y gotrue sanos pero la API en bucle por SYNC_CURSOR_SECRET_INVALID; se genera y persiste el secreto en init, se deriva para instalaciones previas y se pasa a la API. El spec journey-22-kds reintenta el lote tras Actualizar.</div>
             <div class="item-meta"><span class="tag">nivel B</span><span class="evidence">docs/agentic/ol-evidence/m30-installer-harness-2026-12-13.md</span></div>
           </td>
-          <td class="gate-cell">Pendiente: compilar setup.exe con el bundle REAL y medir Iniciar → /estado verde &lt; 90 s en CI windows-latest. El arnés de fixtures ya corre en CI.</td>
+          <td class="gate-cell">Pendiente: workflow_dispatch del gate real con SYNC_CURSOR_SECRET; exige /estado 6/6 &lt; 90 s.</td>
           <td class="status"><span class="badge badge-pending">Pendiente</span></td>
         </tr>
         <tr class="item item-pending" data-status="pending">
