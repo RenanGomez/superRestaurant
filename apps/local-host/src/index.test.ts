@@ -494,7 +494,10 @@ test("buildServiceSpecs arma el orden canónico con sus puertos", () => {
     ["postgres", "gotrue", "api", "web", "kds", "caddy"],
   );
   assert.ok(specs.every((spec) => typeof spec.health === "function"));
-  assert.ok(specs[0]!.args?.includes("18547"));
+  assert.equal(specs[0]!.command, "C:\\runtime\\pgsql\\bin\\pg_ctl.exe");
+  assert.equal(specs[0]!.daemon, true);
+  assert.ok(specs[0]!.args?.includes("start"));
+  assert.ok(specs[0]!.args?.includes(paths.pgDataDir));
   assert.ok(specs[1]!.env?.GOTRUE_API_PORT === "18546");
   assert.ok(specs[3]!.env?.PORT === "3000");
   assert.ok(specs[2]!.env?.PORT === "3001");

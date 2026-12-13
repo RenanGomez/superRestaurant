@@ -287,9 +287,12 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
   return [
     {
       name: "postgres",
-      command: binaries.postgres,
-      args: ["-D", paths.pgDataDir, "-p", String(ports.postgres)],
+      // Windows refuses to run postgres.exe directly under an administrator;
+      // pg_ctl launches it with a restricted token, exactly like `init` does.
+      command: binaries.pgCtl,
+      args: ["start", "-D", paths.pgDataDir, "-l", join(paths.logsDir, "postgres.log"), "-w"],
       cwd: paths.dataDir,
+      daemon: true,
       health: tcpHealthProbe({ host: "127.0.0.1", port: ports.postgres }),
       stop: async () => {
         const runner = createNodeBackupProcessRunner();
