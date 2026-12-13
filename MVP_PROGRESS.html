@@ -25,7 +25,7 @@
   .live{width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:6px;flex:0 0 auto;animation:pulse 1.4s infinite}
   .next{margin:8px 0 0;font-size:13.5px;color:var(--text)}
   .next strong{color:var(--accent)}
-  .ring{--p:72%;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) var(--p), var(--line) 0);position:relative;flex:0 0 auto}
+  .ring{--p:73%;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) var(--p), var(--line) 0);position:relative;flex:0 0 auto}
   .ring::before{content:"";position:absolute;inset:10px;border-radius:50%;background:var(--panel)}
   .ring div{position:relative;text-align:center}
   .ring .num{font-size:30px;font-weight:700;line-height:1}
@@ -124,19 +124,19 @@
       <div class="meta">Orquestador: DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)</div>
       <div class="now"><span class="live" aria-hidden="true"></span>Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales).</div>
     </div>
-    <div class="ring" role="img" aria-label="Avance global 72%">
+    <div class="ring" role="img" aria-label="Avance global 73%">
       <div>
-        <div class="num">72%</div>
+        <div class="num">73%</div>
         <div class="cap">avance ponderado</div>
       </div>
     </div>
   </header>
 
   <div class="summary">
-    <div class="card"><div class="k">Items</div><div class="v">26/34</div><div class="n">hechos sobre el total del plan</div></div>
+    <div class="card"><div class="k">Items</div><div class="v">27/34</div><div class="n">hechos sobre el total del plan</div></div>
     <div class="card"><div class="k">Olas</div><div class="v">7</div><div class="n">4 completas</div></div>
     <div class="card"><div class="k">Construido</div><div class="v">80%</div><div class="n">código auditado, aún sin verificar todo</div></div>
-    <div class="card"><div class="k">Cerrado</div><div class="v">72%</div><div class="n">con evidencia automatizada</div></div>
+    <div class="card"><div class="k">Cerrado</div><div class="v">73%</div><div class="n">con evidencia automatizada</div></div>
     <div class="card"><div class="k">Puertas</div><div class="v">6/6</div><div class="n">verdes</div></div>
     <div class="card"><div class="k">Bloqueos</div><div class="v">3</div><div class="n">declarados, con acción</div></div>
   </div>
@@ -330,12 +330,12 @@
           <p class="next"><strong>Ahora:</strong> W2 cerrada: M-20, M-21, M-23a, M-24 y M-25 en done; M-22 y M-23 (BFF+UI) siguen bloqueadas por la corrida de navegador (B-3), que M-25 no necesita porque sólo mide navegación. Siguiente unidad elegible: W3 (M-33 guías o M-34 ya cerrada) o W6 (M-61 smoke/tablero, M-62 informe), siempre que no dependa de B-3.</p>
         </div>
         <div class="wave-score">
-          <div class="big">79%</div>
-          <div class="small">5/7 hechos</div>
+          <div class="big">86%</div>
+          <div class="small">6/7 hechos</div>
           <div class="small">construido 90%</div>
         </div>
       </header>
-      <div class="bar"><span style="width:79%"></span></div>
+      <div class="bar"><span style="width:86%"></span></div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>ID</th><th>Entregable</th><th>Criterio de aceptación</th><th>Estado</th></tr></thead>
@@ -360,15 +360,15 @@
           <td class="gate-cell">Unitaria + HTTP.</td>
           <td class="status"><span class="badge badge-done">Hecho</span></td>
         </tr>
-        <tr class="item item-in_progress" data-status="in_progress">
+        <tr class="item item-done" data-status="done">
           <td class="id">M-22</td>
           <td>
             <div class="item-title">K3 capturas abiertas del cliente</div>
-            <div class="item-detail">Spec E2E escrita el 2026-12-13 (`journey-23-customer-open-captures.spec.ts`) y añadida al job `Playwright journeys` (desktop y mobile). Cubre la lista de capturas abiertas de la ficha, folio/canal/cumplimiento, el enlace «Retomar» con el draftId exacto, el borrador seleccionado sin auto-claim y el estado vacío; el fixture diag exige consola/red limpias. Typecheck E2E y eslint del archivo en 0; falta la corrida verde en CI para cerrar.</div>
-            <div class="item-meta"><span class="tag">nivel C</span><span class="evidence">apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts · docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md</span></div>
+            <div class="item-detail">Spec `journey-23-customer-open-captures` en el job `Playwright journeys` de CI (desktop 1366×800 y mobile 390×844). Siembra un cliente, abre un borrador a domicilio desde la UI y verifica la región «Capturas abiertas» (folio C-&lt;uuid&gt;, Teléfono/Domicilio, «Retomar» con el draftId exacto y min-h-11), que el enlace no reclama el borrador y que sólo al pulsar «Retomar» dentro de la captura queda «Borrador abierto.» con el cliente; además, estado vacío sin alertas y consola/red limpias. Corrida real 2026-12-13: run 49123598388 (PR #245), 6/6 jobs verdes; desktop 21 passed (1.5 m) + KDS 1 passed, mobile 19 passed (9.2 m), con las dos pruebas nuevas en verde en ambos proyectos (desktop 5.9 s/1.8 s, mobile 20.0 s/1.2 s).</div>
+            <div class="item-meta"><span class="tag">nivel C</span><span class="evidence">apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts · docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md · https://github.com/RenanGomez/superRestaurant/actions/runs/49123598388</span></div>
           </td>
           <td class="gate-cell">Spec E2E + corrida en CI.</td>
-          <td class="status"><span class="badge badge-in_progress">En curso</span></td>
+          <td class="status"><span class="badge badge-done">Hecho</span></td>
         </tr>
         <tr class="item item-done" data-status="done">
           <td class="id">M-23a</td>

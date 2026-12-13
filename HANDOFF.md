@@ -1,14 +1,14 @@
-## Cierre MVP 1.0 — M-22 IN_PROGRESS: spec E2E de capturas abiertas escrita y encolada en CI (2026-12-13, iteración 24)
+## Cierre MVP 1.0 — M-22 DONE: K3 capturas abiertas verificado en CI (2026-12-13, iteración 24)
 
 - **Unidad:** M-22 (W2, nivel C) — K3 «Capturas abiertas del cliente». Era el `next` del loop y estaba BLOCKED sin `external` por B-3.
 - **Cambio:** nueva spec `apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts`, añadida al paso de journeys de `.github/workflows/ci.yml` (proyectos `desktop` y `mobile`). Siembra un cliente por API, abre un borrador a domicilio desde la UI y verifica en `/app/customers?customerId=` la región «Capturas abiertas»: folio `C-<uuid>`, «Teléfono»/«Domicilio», enlace «Retomar» con el `draftId` exacto y target `min-h-11`; el enlace abre el borrador seleccionado **sin auto-claim** («Borrador cargado; pulsa Retomar para continuar.») y sólo tras pulsar «Retomar» dentro de la captura queda «Borrador abierto.» con el cliente. Segunda prueba: cliente sin borradores muestra el estado vacío sin alertas. El fixture `diag` exige consola/red limpias.
 - **Verificación (local):** `tsc --noEmit --project tsconfig.e2e.json` exit 0; eslint del archivo nuevo exit 0. **E2E local no ejecutable**: esta máquina no tiene Docker ni PostgreSQL 17 y el stack está detenido (B-3), así que la corrida real se mueve a CI, como autoriza el plan.
-- **Verificación (CI):** pendiente del run del PR de la rama `feat/m22-k3-open-captures`; la spec corre en `Playwright journeys` sobre `postgres:17` en desktop 1366×800 y mobile 390×844. La unidad pasa a `done` sólo con ese run verde.
-- **Archivos:** `apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts` (nuevo), `.github/workflows/ci.yml`, `docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **Verificación (CI, corrida real):** PR #245, run [49123598388](https://github.com/RenanGomez/superRestaurant/actions/runs/49123598388), **6/6 jobs verdes**: Playwright journeys desktop **21 passed (1.5 m)** + KDS 1 passed, mobile **19 passed (9.2 m)**, PostgreSQL verification, Verify, Playwright smoke y Compose smoke. Las dos pruebas de journey-23 pasaron en ambos proyectos (desktop 5.9 s/1.8 s; mobile 20.0 s/1.2 s). Con eso M-22 pasa a `done`.
+- **Archivos:** `apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts` (nuevo), `.github/workflows/ci.yml`, `docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`, `docs/smoke/smoke-2026-12-13.data.json/.html`.
 - **CodeGraph:** no se usó; cambio de arnés E2E y workflow, sin símbolos compartidos de producto.
-- **Migración/remoto/offline:** sin migraciones, sin credenciales reales, sin datos de producción; base desechable en CI. Push de `feat/m22-k3-open-captures` y PR (sin merge ni push a `main`).
-- **Riesgos/bloqueos:** el estado queda `in_progress` hasta la corrida verde; no se marca DONE sin ella. Persisten M-23 y M-30–M-33 pending y M-41/M-42 blocked externas (emulador/túnel).
-- **Siguiente acción mínima:** revisar el run de `Playwright journeys` del PR; si pasa, marcar M-22 `done` en el JSON y TODO con el número de run y regenerar el tablero.
+- **Migración/remoto/offline:** sin migraciones, sin credenciales reales, sin datos de producción; base desechable en CI. Push de `feat/m22-k3-open-captures` y PR #245 apilado sobre #244 (sin merge ni push a `main`).
+- **Riesgos/bloqueos:** persisten M-23 y M-30–M-33 pending y M-41/M-42 blocked externas (emulador/túnel). El PR #245 sigue abierto, apilado sobre #244.
+- **Siguiente acción mínima:** M-23 (spec HTTP/UI del consentimiento CRM en el mismo job de journeys) y, al integrar la cadena, mergear #241 → #242 → #244 → #245 con CI verde.
 - **Subagentes:** ninguno.
 
 

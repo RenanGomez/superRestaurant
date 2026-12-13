@@ -22,6 +22,14 @@ Sobre el stack local real (PostgreSQL 17 + Auth stub + API + web) y una sesión 
 | `pnpm --filter @super-restaurant/web exec eslint --max-warnings=0 --config ../../eslint.config.mjs e2e/journeys/journey-23-customer-open-captures.spec.ts` | exit 0 |
 | E2E local | no ejecutable en esta máquina: sin Docker, sin PostgreSQL 17 local y stack detenido (B-3). Se mueve a CI como pide el plan. |
 
-## Corrida en CI
+## Corrida en CI (real, verde)
 
-La spec entra en el paso «Run `<project>` journeys» del job `Playwright journeys`, que levanta el stack desechable sobre `postgres:17`, siembra catálogo/turno y sesiones, y corre en `desktop` (1366×800) y `mobile` (390×844). El resultado del run queda en el PR de la rama y, cuando esté verde, esta unidad pasa a `done`.
+PR #245, run [49123598388](https://github.com/RenanGomez/superRestaurant/actions/runs/49123598388), 2026-12-13. El paso «Run `<project>` journeys» del job `Playwright journeys` levantó el stack desechable sobre `postgres:17`, sembró catálogo/turno/sesiones y corrió la spec en ambos proyectos:
+
+| Job | Resultado |
+|---|---|
+| Playwright journeys (desktop) | **21 passed (1.5 m)** + KDS 1 passed; journey-23: 5.9 s y 1.8 s |
+| Playwright journeys (mobile, 390×844) | **19 passed (9.2 m)**; journey-23: 20.0 s y 1.2 s |
+| PostgreSQL verification · Verify · Playwright smoke · Compose smoke | pass |
+
+Con esta corrida M-22 queda `done`.
