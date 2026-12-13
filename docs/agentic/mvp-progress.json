@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T21:20:00-07:00",
+    "updatedAt": "2026-12-12T22:05:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20 y M-21 verificadas y cerradas con evidencia; M-10 sigue bloqueada por B-3."
+    "status": "W0 cerrada. M-20, M-21 y el endpoint de consentimiento CRM (M-23a) cerrados con evidencia; M-22 y M-10 bloqueadas por B-3."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -178,18 +178,29 @@
           "id": "M-22",
           "title": "K3 capturas abiertas del cliente",
           "level": "C",
-          "status": "pending",
-          "detail": "Ficha de cliente con sus capturas abiertas y salida a la captura.",
+          "status": "blocked",
+          "detail": "La UI ya existe en main: `CustomerOpenCaptures` en la ficha (estados de carga/error/reintento/vacío y enlace `Retomar` a /app/capture?draftId=). Falta la spec E2E y su corrida; el stack local no sostiene la corrida (B-3).",
           "gate": "E2E + consola limpia.",
-          "evidence": "apps/web"
+          "evidence": "apps/web/src/app/app/customers/customer-editor.tsx:338",
+          "blockedReason": "B-3: el PostgreSQL desechable cae bajo carga en esta máquina; la verificación E2E de la ficha no se puede correr aquí.",
+          "nextAction": "Escribir la spec de la ficha (capturas abiertas + Retomar) y correrla en CI (ubuntu-latest + postgres:17)."
+        },
+        {
+          "id": "M-23a",
+          "title": "Consentimiento CRM: API HTTP",
+          "level": "B",
+          "status": "done",
+          "detail": "GET /customers/:customerId/consents y POST /customers/:customerId/consents sobre las funciones SQL ya aplicadas (20261202000100). RBAC en la función (customers.read/update), idempotencia por clave, motivo obligatorio al revocar, cursor keyset. Contratos nuevos parseados fail-closed en shared-types. Sin migración ni push.",
+          "gate": "Unitarias del módulo + contrato HTTP + typecheck/lint/build.",
+          "evidence": "apps/api/src/customer-consents.ts · apps/api/src/customer-consents.controller.ts · apps/api/src/customer-consents.test.ts (6/6) · packages/shared-types/src/customer-consents.runtime.test.ts"
         },
         {
           "id": "M-23",
-          "title": "Consentimiento CRM: endpoint, preferencias y web",
+          "title": "Consentimiento CRM: BFF y UI",
           "level": "B",
           "status": "pending",
-          "detail": "Desbloquea las tres tareas BLOCKED por caídas de motores anteriores.",
-          "gate": "HTTP + SQL + UI con pruebas.",
+          "detail": "Server actions `crm-preferences` y UI de consentimiento en la ficha del cliente; consumen el endpoint M-23a.",
+          "gate": "HTTP + UI con prueba de navegador.",
           "evidence": "docs/agentic/review-brief-crm-consent-2026-12-01.md"
         },
         {
@@ -211,7 +222,7 @@
           "evidence": ".claude/packets/web-nav-perf-r1.md"
         }
       ],
-      "next": "M-20 y M-21 cerradas. Siguiente unidad en W2: M-22 (K3 UI) o M-23 (consentimiento CRM); M-22 es nivel C y depende del stack local, M-23 es nivel B con HTTP+SQL+UI.",
+      "next": "M-20, M-21 y M-23a (API de consentimiento) cerradas. M-22 depende del stack local (B-3). Siguiente: M-23 (BFF `crm-preferences` + UI) y M-25 (nav perf).",
       "built": 80
     },
     {
@@ -450,6 +461,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-12T22:05:00-07:00",
+      "text": "M-23a (W2, nivel B) entregada: API HTTP del consentimiento CRM (`GET/POST /customers/:customerId/consents`) sobre las funciones SQL ya aplicadas, con contratos nuevos `CustomerConsentsQueryV1` y `CustomerConsentMutationResultV1` (parsers fail-closed). Corridas: customer-consents 6/6, customer-order-history 15/15, app.smoke 84/84, shared-types 49/49; tsc, eslint y build de api/shared-types en 0. M-22 pasa a blocked por B-3 (UI ya en main, falta spec E2E). Sin migración, sin push."
+    },
+    {
       "at": "2026-12-12T21:20:00-07:00",
       "text": "M-21 (W2) verificada y cerrada: `resolveAddress` ya responde `settlement_unknown` sin propagar `settlementId` (main `4d8d3639`, PR #11). Corrida de esta sesión en apps/api: delivery-zones 44/44 verdes (incluye #29 settlement_unknown y #38 contrato HTTP), typecheck y lint en 0. Evidencia en docs/agentic/ol-evidence/m21-resolve-address-2026-12-12.md. Sin cambios de producto, sin push."
     },
@@ -515,6 +530,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-23a: API de consentimiento CRM (6/6 verdes)"
+    },
     {
       "s": "done",
       "t": "M-21: resolveAddress settlement_unknown (44/44 verdes)"

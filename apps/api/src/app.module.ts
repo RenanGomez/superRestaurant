@@ -28,6 +28,8 @@ import { DATABASE_CLIENT, PostgresDatabaseClient, readDatabaseConfig } from "./d
 import { HealthController } from "./health.controller.js";
 import { CapturesController } from "./captures.controller.js";
 import { CustomerDirectoryController } from "./customer-directory.controller.js";
+import { CustomerConsentsController } from "./customer-consents.controller.js";
+import { CustomerConsentsService } from "./customer-consents.js";
 import { CustomerOrderHistoryController } from "./customer-order-history.controller.js";
 import { CustomerSegmentsController } from "./customer-segments.controller.js";
 import {
@@ -204,6 +206,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     SyncReviewController,
     CapturesController,
     CustomerDirectoryController,
+    CustomerConsentsController,
     CustomerSegmentsController,
     CustomerOrderHistoryController,
     SessionController,
@@ -301,6 +304,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     CustomerOrderHistoryService,
     CustomerOrderRepeatPreviewService,
     CustomerOrderRepeatCaptureService,
+    CustomerConsentsService,
     PostgresBranchOperationalContext,
     { provide: BRANCH_OPERATIONAL_CONTEXT_PORT, useExisting: PostgresBranchOperationalContext },
     PostgresDiningZoneCreator,
