@@ -1,0 +1,22 @@
+{
+  "mode": "full-document-reload",
+  "baseURL": "http://localhost:8082",
+  "build": "next build (production)",
+  "viewport": "1366x800",
+  "rounds": 3,
+  "results": [
+    { "round": 1, "href": "/app/menu", "ms": 1015 },
+    { "round": 1, "href": "/app/customers", "ms": 952 },
+    { "round": 1, "href": "/app/orders", "ms": 963 },
+    { "round": 1, "href": "/app/caja", "ms": 933 },
+    { "round": 2, "href": "/app/menu", "ms": 894 },
+    { "round": 2, "href": "/app/customers", "ms": 906 },
+    { "round": 2, "href": "/app/orders", "ms": 885 },
+    { "round": 2, "href": "/app/caja", "ms": 889 },
+    { "round": 3, "href": "/app/menu", "ms": 867 },
+    { "round": 3, "href": "/app/customers", "ms": 864 },
+    { "round": 3, "href": "/app/orders", "ms": 870 },
+    { "round": 3, "href": "/app/caja", "ms": 938 }
+  ],
+  "note": "Equivale al comportamiento previo con <a>: recarga completa del documento entre secciones."
+}

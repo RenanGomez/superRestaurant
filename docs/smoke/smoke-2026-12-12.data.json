@@ -171,6 +171,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Navegación medida en producción (M-25)",
+      "p": "Corrida real en `next build` + `next start` con 3 rondas por ruta (menú, clientes, órdenes, caja), 1366×800 y sesión Playwright: navegación cliente con `Link` en 52–195 ms (medianas 53–69 ms) frente a 864–1015 ms de recarga completa en la misma build (medianas 885–933 ms). Consola sin errores; los 3 fallos de red son `/app/orders/ready-stream` abortados por el cambio de sección (SSE esperado). Implementación ya en `main`: 12 `loading.tsx`, `request-context.ts` memoizado, `Promise.all` en capture/reports-day/deliveries y `Link` con prefetch. El arnés local gana `LOCAL_STACK_WEB_MODE=prod` con gateway TLS. Evidencia en `docs/agentic/ol-evidence/m25-nav-perf-2026-12-12.md` y los dos JSON crudos."
+    },
+    {
       "h": "TODO y HANDOFF al día (M-60)",
       "p": "Se corrigió el resumen de puertas de la sección «Cierre MVP 1.0» (decía build 10/11 y pg-verify bloqueado; CI tiene build 11/11 y PostgreSQL verification/Playwright/Compose smoke verdes en PR #235) y se añadieron las 12 filas del tablero que faltaban: M-20, M-21 y M-23a done; M-22/M-23 blocked; M-25, M-30–M-33, M-13, M-41 y M-42 pendientes con motivo y siguiente acción; M-60–M-62. Verificado con JSON del tablero, `git diff --check` y regeneración de `MVP_PROGRESS.html`. Sin cambios de producto, sin migración, sin push."
     },
@@ -224,6 +228,7 @@
     }
   ],
   "decisions": [
+    "M-25 se cierra con medición real en build de producción; el «antes» es la recarga completa del documento en la misma build, no una reconstrucción del commit anterior.",
     "M-53: los críticos de dependencias se cierran (6→0); los altos de tooling de Expo (`zod`, `brace-expansion`) y los moderados de `exceljs`/tooling quedan como deuda con dueño y acción, no como verdes.",
     "M-23 (panel de consentimiento) no se marca verde: el código y las unitarias están, pero el gate exige navegador y B-3 lo impide. Queda `blocked` con siguiente acción en CI.",
     "J8 (descuentos) queda como deuda explícita: no se inventa un comando financiero sin reglas de auditoría y RBAC.",
