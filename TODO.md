@@ -6,6 +6,8 @@ Plan operativo: `PLAN_CIERRE_MVP_1.0.md` (raíz). Tablero vivo: `MVP_PROGRESS.ht
 
 Resultado de la corrida 2026-12-12: lint 11/11, typecheck 15/15, tests 15/15 y build de 10/11 paquetes. Bloqueados por el entorno: export Android (Metro no avanza) y pg-verify/E2E (el PostgreSQL desechable cae bajo carga). Evidencia en `docs/agentic/ol-evidence/gates-2026-12-12.md`.
 
+- [ ] **BLOCKED · B · M-10 (W1)** — Corrida E2E de escritorio J1–J7, J9–J12 intentada el 2026-12-12 sobre el stack local: catálogo y turno sembrados, sesiones guardadas y 11 specs lanzadas. El PostgreSQL desechable cayó a mitad del journey 1 (`Connection terminated unexpectedly`) y los otros 10 abortaron con `ECONNREFUSED`. 11/11 fallidas; **no es defecto de producto**. Evidencia: `docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md`. Siguiente: repetir el comando documentado en CI (`ubuntu-latest` + `postgres:17`) o en una máquina sin presión de memoria.
+
 ## Operable local (OL) — plan del 2026-12-01
 
 Plan: `docs/plans/operable-local/PLAN.md` (criterios de salida S1–S10 en §0). Manual del orquestador: `docs/plans/operable-local/ORQUESTACION_SONNET.md`. Arranque: `docs/plans/operable-local/KICKOFF.md`. Decisión: `docs/adr/ADR-018.md` (**PROPUESTA**). Escriben codex, gemini y dsh en paralelo (motor por tarea en PLAN.md §3.1); revisa otro motor; Sonnet orquesta, integra los PR y aplica migraciones. Rutas, deps y «hecho cuando» de cada id en PLAN.md §4.

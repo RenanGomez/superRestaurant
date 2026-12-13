@@ -1,4 +1,14 @@
-## Cierre MVP 1.0 — resultados de la corrida (2026-12-12, noche)
+## Cierre MVP 1.0 — M-10 intentada y bloqueada por entorno (2026-12-12, iteración 2)
+
+- **Unidad:** M-10 (W1) — corrida E2E de escritorio J1–J7, J9–J12 con Playwright contra el stack local real.
+- **Hecho:** stack desechable levantado (PG17 + Auth stub + API 3000 + web 8082, `/login` 200), catálogo sembrado por API (`Pizza Personalizada` / `Grande` / `Ingredientes` / `Orillas`), turno abierto y sesiones `manager`/`auditor` guardadas. 11 specs lanzadas con `node node_modules/@playwright/test/cli.js test --project=desktop …`.
+- **Resultado:** **11/11 fallidas.** El journey 1 abrió la caja y luego el backend murió; falló en el encabezado «Corte X» y el cleanup no pudo cerrar la caja. Los journeys 2–7 y 9–12 abortaron con `ECONNREFUSED 127.0.0.1:3000`.
+- **Causa raíz:** `Connection terminated unexpectedly` del cliente `pg`; el proceso del stack (PID 20432) terminó. Es **B-3**, ya registrado: el PostgreSQL desechable es inestable bajo carga en esta máquina. No se tocó código de producto; no se declara nada verde.
+- **Evidencia:** `docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md`; logs `tmp/e2e-m10-20261212.log` y `tmp/stack-m10-20261212-203820.log{,.err}`.
+- **Siguiente acción:** repetir el mismo comando en CI (`ubuntu-latest` + `postgres:17`) o en una máquina sin presión de memoria; la receta de seed está en la evidencia. M-11/M-12/M-13 dependen de esa corrida o de una decisión de producto; la siguiente unidad elegible es W2/M-20.
+- **Sin push, sin migraciones remotas, sin credenciales.** Commit local con este cierre y el tablero regenerado.
+
+
 
 - **CI y merge:** la rama `docs/ol-debt-ola17` se publicó y el PR #235 corrió 4 jobs: Verify (3m19s), PostgreSQL verification (2m26s), Playwright smoke (1m41s) y Compose smoke (3m31s). **4/4 verdes**, fusionado en `main` como `e3af7520`. Esto cierra pg-verify, el build de los 11 paquetes (mobile incluido) y el smoke E2E de rutas con evidencia reproducible.
 - **Puertas locales:** typecheck 15/15, lint 11/11, tests 15/15 (el fallo de DPAPI bajo carga pasó aislado 3/3 en 1,3 s), build de 10/11 con artefactos reales. El export Android local se atascó en Metro; CI lo construyó.

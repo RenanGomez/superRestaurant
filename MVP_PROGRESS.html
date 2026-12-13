@@ -120,9 +120,9 @@
     <div>
       <h1>MVP 1.0 — Tablero de cierre</h1>
       <p class="sub">superRestaurant · ejecución autónoma DeepSeek V4.1 Flash</p>
-      <div class="meta">Plan: PLAN_CIERRE_MVP_1.0.md · Inicio: 2026-12-12 · Actualizado: 2026-12-12 20:00</div>
+      <div class="meta">Plan: PLAN_CIERRE_MVP_1.0.md · Inicio: 2026-12-12 · Actualizado: 2026-12-12 21:00</div>
       <div class="meta">Orquestador: DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)</div>
-      <div class="now"><span class="live" aria-hidden="true"></span>CI en verde (4/4 jobs) y fusionado en main. W0 cerrada. Se cerraron 10 filas REVIEW/TODO con evidencia reproducible: 5 documentales y 5 respaldadas por el job PostgreSQL verification (flujo HTTP completo) y la suite de la API.</div>
+      <div class="now"><span class="live" aria-hidden="true"></span>W0 cerrada. M-10 se intentó con corrida real y quedó bloqueada por B-3 (el PostgreSQL desechable cayó a mitad de la ejecución); no se marcó verde nada sin evidencia.</div>
     </div>
     <div class="ring" role="img" aria-label="Avance global 8%">
       <div>
@@ -141,7 +141,7 @@
     <div class="card"><div class="k">Bloqueos</div><div class="v">3</div><div class="n">declarados, con acción</div></div>
   </div>
 
-  <div class="chips" aria-label="Actividad"><span class="chip chip-done"><i aria-hidden="true"></i>Fix: babel-preset-expo en mobile</span><span class="chip chip-done"><i aria-hidden="true"></i>Fix: stack lanza next dev directo</span><span class="chip chip-done"><i aria-hidden="true"></i>Plan de cierre y tablero entregados</span><span class="chip chip-done"><i aria-hidden="true"></i>AGENTS §19.7 (DeepSeek único)</span><span class="chip chip-done"><i aria-hidden="true"></i>typecheck 15/15</span><span class="chip chip-done"><i aria-hidden="true"></i>lint 11/11</span><span class="chip chip-done"><i aria-hidden="true"></i>tests 15/15 (1 flake de carga reintentado)</span><span class="chip chip-done"><i aria-hidden="true"></i>build 11/11 en CI (mobile incluido)</span><span class="chip chip-done"><i aria-hidden="true"></i>stack local + migraciones</span><span class="chip chip-done"><i aria-hidden="true"></i>pg-verify verde en CI</span><span class="chip chip-in_progress"><i aria-hidden="true"></i>Playwright smoke verde; journeys J1–J12 pendientes</span></div>
+  <div class="chips" aria-label="Actividad"><span class="chip chip-done"><i aria-hidden="true"></i>Fix: babel-preset-expo en mobile</span><span class="chip chip-done"><i aria-hidden="true"></i>Fix: stack lanza next dev directo</span><span class="chip chip-done"><i aria-hidden="true"></i>Plan de cierre y tablero entregados</span><span class="chip chip-done"><i aria-hidden="true"></i>AGENTS §19.7 (DeepSeek único)</span><span class="chip chip-done"><i aria-hidden="true"></i>typecheck 15/15</span><span class="chip chip-done"><i aria-hidden="true"></i>lint 11/11</span><span class="chip chip-done"><i aria-hidden="true"></i>tests 15/15 (1 flake de carga reintentado)</span><span class="chip chip-done"><i aria-hidden="true"></i>build 11/11 en CI (mobile incluido)</span><span class="chip chip-done"><i aria-hidden="true"></i>stack local + migraciones</span><span class="chip chip-done"><i aria-hidden="true"></i>pg-verify verde en CI</span><span class="chip chip-blocked"><i aria-hidden="true"></i>Journeys J1–J12: corrida local cayó con PostgreSQL bajo carga (B-3)</span></div>
 
   <p class="legend">«Construido» mide el código que la auditoría encontró hecho. «Cerrado» mide solo lo que ya tiene evidencia automatizada. La distancia entre ambos es el trabajo de verificación que queda; no se marca verde lo que no se corrió.</p>
 
@@ -266,7 +266,7 @@
         <div>
           <h2><span class="wave-id">W1</span> Jornadas J1–J12 y Día operable</h2>
           <p class="goal">Convertir 61 tareas en REVIEW en evidencia automatizada por jornada, no en aprobación manual una por una.</p>
-          <p class="next"><strong>Ahora:</strong> Correr los journeys automatizables y registrar la evidencia por jornada.</p>
+          <p class="next"><strong>Ahora:</strong> M-10 bloqueada por entorno (B-3). M-11/M-12/M-13 dependen de la misma corrida E2E o de una decisión de producto; siguiente unidad elegible fuera de W1: W2 (M-20).</p>
         </div>
         <div class="wave-score">
           <div class="big">0%</div>
@@ -279,15 +279,15 @@
         <table>
           <thead><tr><th>ID</th><th>Entregable</th><th>Criterio de aceptación</th><th>Estado</th></tr></thead>
           <tbody>
-        <tr class="item item-pending" data-status="pending">
+        <tr class="item item-blocked" data-status="blocked">
           <td class="id">M-10</td>
           <td>
             <div class="item-title">J1–J7, J9–J12 en escritorio</div>
-            <div class="item-detail">Specs deterministas con runId; J8 diferida por falta de comando autorizado de descuentos.</div>
+            <div class="item-detail">Corrida real intentada el 2026-12-12 sobre el stack local: catálogo y turno sembrados, sesiones guardadas, 11 specs lanzadas. El PostgreSQL desechable cayó a mitad del journey 1 («Connection terminated unexpectedly») y los otros 10 abortaron con ECONNREFUSED. 11/11 fallidas; no es defecto de producto.</div>
             <div class="item-meta"><span class="tag">nivel B</span><span class="evidence">docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md</span></div>
           </td>
           <td class="gate-cell">Playwright desktop: 11 verdes o skip justificado; consola limpia.</td>
-          <td class="status"><span class="badge badge-pending">Pendiente</span></td>
+          <td class="status"><span class="badge badge-blocked">Bloqueado</span></td>
         </tr>
         <tr class="item item-pending" data-status="pending">
           <td class="id">M-11</td>
@@ -695,13 +695,13 @@
       </article>
       <article class="blocker">
         <h3>B-3 · PostgreSQL desechable inestable bajo carga en esta máquina</h3>
-        <p><strong>Impacto:</strong> El stack local cae a mitad de la corrida E2E; impide cerrar J1–J12 y pg-verify aquí.</p>
-        <p><strong>Acción:</strong> Correr los journeys en CI (runner ubuntu con postgres:17) o en una máquina sin presión de memoria; el producto y las specs no cambian.</p>
+        <p><strong>Impacto:</strong> El stack local cae a mitad de la corrida E2E; impide cerrar J1–J12 y pg-verify aquí. Confirmado el 2026-12-12 en M-10: el journey 1 abrió la caja y el backend murió con «Connection terminated unexpectedly» antes del corte; los 10 journeys restantes abortaron con ECONNREFUSED.</p>
+        <p><strong>Acción:</strong> Correr los journeys en CI (runner ubuntu con postgres:17) o en una máquina sin presión de memoria; el producto y las specs no cambian. Comando y receta de seed en docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md.</p>
       </article>
     </section>
     <section class="panel" id="bitacora">
       <h2>Bitácora</h2>
-      <ol class="timeline"><li><time>2026-12-12 20:00</time> Cierre adicional: tech-block, api-http-flow-iteration-2, api-http-postgres-tests, order-account-name y resolveAddress pasan a DONE con la evidencia del job PostgreSQL verification de CI.</li><li><time>2026-12-12 20:10</time> CI #49057906956: Verify, PostgreSQL verification, Playwright smoke y Compose smoke en verde. PR #235 fusionado en main (e3af7520). W0 cerrada.</li><li><time>2026-12-12 19:56</time> Push de la rama y PR #235: CI corre Verify, pg-verify, Compose smoke y Playwright smoke. Vigilancia cada 5 min hasta que termine.</li><li><time>2026-12-12 19:50</time> Cierre de la corrida: entregables y evidencia completos. Bloqueos de entorno declarados (export Android en Metro, PostgreSQL desechable inestable). W0 pasa a done salvo M-01d/M-01e.</li><li><time>2026-12-12 19:44</time> W0 cerrada con lo verificable. Export Android sin avanzar en Metro y PostgreSQL desechable inestable: ambos se declaran bloqueados por entorno, no verdes.</li><li><time>2026-12-12 19:36</time> Stack listo (auth 5443, API 3000, web 8082, /login 200) y caída posterior del PostgreSQL desechable. Se documenta como bloqueo de entorno; el fix de start.mjs queda verificado.</li><li><time>2026-12-12 19:31</time> Dos defectos reales corregidos: mobile sin babel-preset-expo (export Android fallaba) y start.mjs colgándose con el shim de pnpm. Stack reiniciado con la web como hijo.</li><li><time>2026-12-12 19:19</time> Stack local listo y sesiones E2E guardadas (manager y auditor). Smoke de rutas en ejecución. Hallazgo real: falta babel-preset-expo en mobile; se añade y reinstala.</li><li><time>2026-12-12 19:07</time> Stack local: el shim de pnpm no lanzó next dev; se arrancó la web aparte y el stack se reinició para registrar la sesión. Export Android en Metro.</li><li><time>2026-12-12 19:02</time> Tests: 12/15; el único fallo (DPlAPI 30 s bajo carga) pasó aislado en 1.3 s. Build web/API/KDS/local-host/printing verdes; mobile export en curso.</li><li><time>2026-12-12 17:20</time> Auditoría de partida: 61 REVIEW, 54 DONE, Ola 8 de Operable local sin iniciar. Se crea PLAN_CIERRE_MVP_1.0.md y el tablero.</li><li><time>2026-12-12 17:30</time> W0 arranca: línea base de puertas y stack local.</li><li><time>2026-12-12 18:05</time> typecheck verde (15/15, exit 0). Auditoría independiente de las 61 filas REVIEW: 11 obsoletas y ~35 cerrables con gates en docs/agentic/review-map-2026-12-12.md.</li></ol>
+      <ol class="timeline"><li><time>2026-12-12 21:00</time> M-10 ejecutada y bloqueada por entorno (B-3): catálogo y turno sembrados, sesiones guardadas, 11 specs lanzadas; el PostgreSQL desechable cayó en el journey 1 y los otros 10 abortaron con ECONNREFUSED. 11/11 fallidas, sin cambios de producto; evidencia en docs/agentic/ol-evidence/e2e-desktop-2026-12-12.md.</li><li><time>2026-12-12 20:00</time> Cierre adicional: tech-block, api-http-flow-iteration-2, api-http-postgres-tests, order-account-name y resolveAddress pasan a DONE con la evidencia del job PostgreSQL verification de CI.</li><li><time>2026-12-12 20:10</time> CI #49057906956: Verify, PostgreSQL verification, Playwright smoke y Compose smoke en verde. PR #235 fusionado en main (e3af7520). W0 cerrada.</li><li><time>2026-12-12 19:56</time> Push de la rama y PR #235: CI corre Verify, pg-verify, Compose smoke y Playwright smoke. Vigilancia cada 5 min hasta que termine.</li><li><time>2026-12-12 19:50</time> Cierre de la corrida: entregables y evidencia completos. Bloqueos de entorno declarados (export Android en Metro, PostgreSQL desechable inestable). W0 pasa a done salvo M-01d/M-01e.</li><li><time>2026-12-12 19:44</time> W0 cerrada con lo verificable. Export Android sin avanzar en Metro y PostgreSQL desechable inestable: ambos se declaran bloqueados por entorno, no verdes.</li><li><time>2026-12-12 19:36</time> Stack listo (auth 5443, API 3000, web 8082, /login 200) y caída posterior del PostgreSQL desechable. Se documenta como bloqueo de entorno; el fix de start.mjs queda verificado.</li><li><time>2026-12-12 19:31</time> Dos defectos reales corregidos: mobile sin babel-preset-expo (export Android fallaba) y start.mjs colgándose con el shim de pnpm. Stack reiniciado con la web como hijo.</li><li><time>2026-12-12 19:19</time> Stack local listo y sesiones E2E guardadas (manager y auditor). Smoke de rutas en ejecución. Hallazgo real: falta babel-preset-expo en mobile; se añade y reinstala.</li><li><time>2026-12-12 19:07</time> Stack local: el shim de pnpm no lanzó next dev; se arrancó la web aparte y el stack se reinició para registrar la sesión. Export Android en Metro.</li><li><time>2026-12-12 19:02</time> Tests: 12/15; el único fallo (DPlAPI 30 s bajo carga) pasó aislado en 1.3 s. Build web/API/KDS/local-host/printing verdes; mobile export en curso.</li><li><time>2026-12-12 17:20</time> Auditoría de partida: 61 REVIEW, 54 DONE, Ola 8 de Operable local sin iniciar. Se crea PLAN_CIERRE_MVP_1.0.md y el tablero.</li><li><time>2026-12-12 17:30</time> W0 arranca: línea base de puertas y stack local.</li><li><time>2026-12-12 18:05</time> typecheck verde (15/15, exit 0). Auditoría independiente de las 61 filas REVIEW: 11 obsoletas y ~35 cerrables con gates en docs/agentic/review-map-2026-12-12.md.</li></ol>
     </section>
   </div>
 
