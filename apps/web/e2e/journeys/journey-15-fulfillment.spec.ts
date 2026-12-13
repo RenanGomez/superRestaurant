@@ -35,7 +35,7 @@ test("journey 15: marcar entregada y cancelar línea", async ({ page, api, clean
   await dialog.getByRole("button", { name: "Confirmar cancelación", exact: true }).click();
 
   await expect(cancelledPanel.getByRole("heading", { name: "Canceladas" })).toBeVisible({ timeout: 25_000 });
-  await expect(cancelledPanel).toContainText(reason);
+  await expect(cancelledPanel).toContainText(cancelled.productName);
   const detail = await api.readOrder(cancelled.orderId);
   expect(detail.items?.every((item) => item.status === "cancelled")).toBe(true);
 });

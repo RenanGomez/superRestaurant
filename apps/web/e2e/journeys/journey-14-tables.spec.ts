@@ -53,7 +53,7 @@ test("journey 14: mesa, cuenta abierta, primera línea y mesero", async ({ page,
   await sheet.getByRole("button", { name: /Pay Pizza/u }).click();
   await sheet.locator("footer").getByRole("button", { name: /^Agregar/u }).click();
   await expect(page.getByText("Producto agregado a la cuenta. Puedes seguir agregando.", { exact: false })).toBeVisible({ timeout: 25_000 });
-  await expect(page.getByLabel("Resumen del pedido")).toContainText("Pizza Personalizada");
+  await expect(panel).toContainText("Pizza Personalizada");
 
   // 3. Back on the floor plan the table is occupied; the waiter picker assigns the operator.
   await page.goto("/app/tables");
