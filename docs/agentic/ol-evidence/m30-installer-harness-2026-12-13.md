@@ -29,7 +29,21 @@
 | `_comun.bat` desde un layout instalado simulado (`app\current\local-host\...`) | `SR_ROOT`, `SR_ENTRY`, `SR_LOCAL_HOST_DATA_DIR` y `SR_NODE` resueltos al layout instalado. |
 
 No hay Inno Setup en esta máquina, así que **compilar `setup.exe` y ejecutar el
-arnés se verifica en CI** (`Windows installer smoke`), como autoriza el plan §5.
+arnés se verifican en CI** (`Windows installer smoke`, §2bis).
+
+## 2bis. CI (corrida real) — run 49128843354, PR #247
+
+- Workflow `Windows installer smoke`, job `Fixture bundle clean install`: **verde**
+  (setup ✅, que incluye unitarias 23/23 + fixture 1/1, bundle, Inno 6, compilación
+  de `setup.exe`, arnés y artefactos).
+- Arnés: **install 2 021 ms, uninstall 2 019 ms**; todos los checks en `ok`
+  (incluidos junction, accesos con su target, centinela y conservación de `data\`).
+- Primer intento (run 49128708250) falló solo porque el arnés esperaba
+  `Detener.lnk`/`Desinstalar.lnk` y el `.iss` los nombra `Detener superRestaurant.lnk`
+  y `Desinstalar superRestaurant.lnk`; corregido en `717e3d06` y verde en el
+  reintento. Esto valida el script Inno y el layout instalado, **no** el arranque
+  del producto.
+
 
 ## 3. Estado de M-30
 
