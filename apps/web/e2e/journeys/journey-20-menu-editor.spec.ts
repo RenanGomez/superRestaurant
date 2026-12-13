@@ -16,7 +16,7 @@ test("journey 20: editor de menú publica un producto nuevo con su foto @desktop
   await expect(existing.locator('img[src*="/storage/v1/object/public/catalog-images/"]').first()).toBeVisible({ timeout: 20_000 });
 
   // Agregar producto: el editor lo agrega al final del borrador con categoría, unidad y precio.
-  await page.getByRole("button", { name: "Agregar producto", exact: true }).click();
+  await page.getByRole("button", { name: /Agregar producto/ }).click();
   const card = page.locator("article[data-product-id]").last();
   const name = `Producto E2E ${runId}`;
   await card.getByLabel("Producto", { exact: true }).fill(name);

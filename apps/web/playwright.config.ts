@@ -24,6 +24,9 @@ export default defineConfig({
     ...channelUse,
     locale: "es-MX",
     timezoneId: "America/Mexico_City",
+    // Las fotos del menú se sirven desde el Supabase hospedado; el stack local usa un stub con
+    // certificado autofirmado y CI opta por confiar en él para poder ver el `img` renderizado.
+    ...(process.env.E2E_IGNORE_HTTPS_ERRORS === "1" ? { ignoreHTTPSErrors: true } : {}),
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     ...(storageState === undefined ? {} : { storageState }),

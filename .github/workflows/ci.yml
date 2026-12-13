@@ -275,6 +275,8 @@ jobs:
       PLAYWRIGHT_CHANNEL: chromium
       E2E_BASE_URL: http://localhost:8082
       E2E_API_URL: http://127.0.0.1:3000/api/v1
+      # El stub local de Auth sirve las fotos del catálogo con certificado autofirmado.
+      E2E_IGNORE_HTTPS_ERRORS: "1"
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -318,7 +320,7 @@ jobs:
           node tools/agentic/local-stack/save-sessions.mjs
       # El tablero KDS es una app Vite aparte; el stack de journeys sólo sirve la web de Next.
       - name: Start KDS board server
-        if: matrix.project == 'desktop'
+        if: always() && matrix.project == 'desktop'
         run: |
           set -euo pipefail
           AUTH_URL=$(node -e "console.log(JSON.parse(require('fs').readFileSync('.harness/state/tmp/local-stack/stack.json','utf8')).authUrl)")
@@ -358,7 +360,7 @@ jobs:
             e2e/journeys/journey-20-menu-editor.spec.ts \
             e2e/journeys/journey-21-courier.spec.ts
       - name: Run KDS board
-        if: matrix.project == 'desktop'
+        if: always() && matrix.project == 'desktop'
         run: pnpm --filter @super-restaurant/web exec playwright test --project=kds e2e/journeys/journey-22-kds.spec.ts
       - name: Dump KDS log
         if: failure() && matrix.project == 'desktop'
