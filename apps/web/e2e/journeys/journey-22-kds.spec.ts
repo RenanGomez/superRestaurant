@@ -22,6 +22,7 @@ test("journey 22: KDS muestra la comanda y la mueve a preparación y lista @kds"
 
   const seeded = await api.seedOrder();
   await api.sendToKitchen(seeded.orderId);
+  const status = async () => (await api.readOrder(seeded.orderId)).items?.[0]?.status;
   try {
     await page.goto("/");
     await page.getByLabel("Correo").fill(manager.email);
@@ -34,18 +35,24 @@ test("journey 22: KDS muestra la comanda y la mueve a preparación y lista @kds"
     await expect(board).toContainText(seeded.productName, { timeout: 30_000 });
     await expect(page.getByLabel("Estación")).toHaveValue("kitchen");
 
+    // El tablero encola los cambios si aún no tiene el socket en vivo; se espera la conexión
+    // antes de mover la comanda para que el cambio viaje por HTTP al servidor.
+    await expect(page.getByText(/En vivo/u).first()).toBeVisible({ timeout: 30_000 });
+
     await page.getByRole("button", { name: /^Empezar todo/ }).click();
+    await moveUntil(status, "preparing");
     await expect(board.getByText("En preparación", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
 
     await page.getByRole("button", { name: /^Listo todo/ }).click();
+    await moveUntil(status, "ready");
     await expect(board.getByText("Lista", { exact: true }).first()).toBeVisible({ timeout: 25_000 });
-
-    // El servidor es la autoridad: la línea quedó `ready` en la orden sembrada.
-    await expect.poll(async () => {
-      const detail = await api.readOrder(seeded.orderId);
-      return detail.items?.[0]?.status;
-    }, { message: "La línea del KDS debe quedar lista en el servidor", timeout: 25_000 }).toBe("ready");
   } finally {
     await api.cancelIfUnpaid(seeded.orderId);
   }
 });
+
+/** El servidor es la autoridad; si el primer clic se encoló offline, la app reintenta sola. */
+async function moveUntil(status: () => Promise<string | undefined>, expected: string): Promise<void> {
+  await expect.poll(status, { message: `La línea debe quedar ${expected} en el servidor`, timeout: 45_000 })
+    .toBe(expected);
+}
