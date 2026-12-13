@@ -58,7 +58,7 @@ Evidencia de partida: `HANDOFF.md` (olas 1–17 y OL-73/OL-62), `docs/agentic/st
 
 ## 4. Olas de ejecución
 
-Estado vivo por item: `MVP_PROGRESS.html`. Resultado de la corrida del 2026-12-12: W0 cerrada en lo verificable (lint, typecheck, tests y build de 10/11 paquetes); `M-01d` (export Android) y `M-01e` (pg-verify) quedaron bloqueados por el entorno, y W1–W6 siguen pendientes con la evidencia de `docs/agentic/ol-evidence/gates-2026-12-12.md`.
+Estado vivo por item: `MVP_PROGRESS.html`. Resultado de la corrida del 2026-12-12: **W0 cerrada al 100 %** — lint, typecheck, tests, build de los 11 paquetes (mobile incluido), pg-verify, Playwright smoke y Compose smoke verdes en CI (PR #235, fusionado como `e3af7520`). W1–W6 siguen pendientes.
 
 Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-*` son de esta ejecución; `OL-*` remiten al plan Operable local.
 
