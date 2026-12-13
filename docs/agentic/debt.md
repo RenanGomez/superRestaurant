@@ -11,6 +11,18 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ## Activa - muerde hoy
 
+### Cierre MVP 1.0 (2026-12-12)
+- **P3 — `pnpm lint` cuelga en Windows por el shim pnpm→eslint** — el proceso `eslint --max-warnings=0 eslint.config.mjs`
+  lanzado por el script raíz no produce salida ni termina (>10 min, CPU ~2 s), mientras el mismo comando con
+  `node node_modules/eslint/bin/eslint.js` termina en segundos. `turbo run lint` directo también pasa (11/11, 35 s).
+  Dueño: config/herramientas. Acción: en el script raíz, invocar el binario con el Node del proyecto o añadir un
+  runner que evite el shim; documentar el workaround en `docs/agentic/NODE.md`. Impacto: la puerta de CI en Linux
+  no se ve afectada; sí la reproducibilidad local en Windows.
+- **P3 — `local-host` mide DPAPI con un timeout de 30 s que falla bajo carga** — con build, stack y suite en paralelo,
+  la prueba real de DPAPI agotó 30 s; aislada tarda 1,3 s. Dueño: local-host/harness. Acción: ejecutar las suites
+  que invocan PowerShell con menos concurrencia o elevar el timeout de esa prueba; no relajar la aserción de
+  cifrado/descifrado real.
+
 ### Continuación 2026-12-01 (auditoría de la Fase 1)
 - **P3 — el pase visual intercepta `POST /api/sync/devices` con un 200 falso** — el stack local no siembra
   `app.sync_devices` y la API responde 403 `SYNC_SCOPE_FORBIDDEN`; el spec lo enmascara para no ensuciar la consola.
@@ -395,3 +407,21 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 
 ### OL-29 (cableado, #230) — P3
 - `redactSecrets` no se aplica a stdout del CLI; backslash cosmético en rutas de ayuda.
+
+## Ola 17
+
+### OL-73 (compose smoke, #234) — P2/P3
+- P2: `/access/branch` sube a 1200/min por actor porque el nav usa `prefetch` y cada render de servidor llama `POST /access/branch`; reducir el prefetch o cachear la selección de sucursal por sesión. Capturas siguen en 60/min.
+- P2: el cliente llama `POST /api/sync/devices` y el API responde 404 (ruta inexistente); alinear contrato.
+- P3: `upload-artifact@v4`; volcado duplicado de logs; comentario `SR_HTTPS_BIND`; paquetes workspace copiados en el Dockerfile sin deps propias; el generador de secretos de local-host podria faltar `SYNC_CURSOR_SECRET`; arranque gotrue/init con errores SASL transitorios.
+- Revisión cruzada de OL-73i/k (dsh) pendiente por cuota de gemini; el cambio es solo e2e + un límite de tasa con test.
+
+### OL-63 (#233) — P3
+- La actualización no limpia directorios de versión antiguos.
+
+## OL-30b (#237) · revisión Sonnet, 0 P1
+- P2: compensación Auth traga el fallo de `deleteUser` (`local-setup.controller.ts`): usuario huérfano y reintento con 409 permanente. Pendiente: log `LOCAL_SETUP_COMPENSATION_FAILED` (solo ownerId), reutilizar dueño huérfano, pruebas.
+- P2: `app.module.ts` mapea todo 422 de GoTrue a «dueño ya existe»; debe distinguir `email_exists` de contraseña débil/email inválido.
+- P3: endpoint `@Public` solo protegido por loopback + rate limit; no valida `Host`/`Origin` (DNS rebinding). Considerar token de setup.
+- P3: tras puerto publicado en Docker `remoteAddress` no es loopback (403 posible en OL-73/OL-33): verificar.
+- P3: mutex/latch por proceso; prueba SQL no aserta `membership.status` activo; `must_change_password` sin lector.

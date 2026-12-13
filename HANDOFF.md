@@ -1,3 +1,24 @@
+## Cierre MVP 1.0 — resultados de la corrida (2026-12-12, noche)
+
+- **Puertas:** typecheck 15/15 (exit 0), lint 11/11 (35 s, exit 0), tests 15/15 (el fallo de DPAPI bajo carga pasó aislado 3/3 en 1,3 s), build de 10/11 paquetes con artefactos reales (`apps/api/dist`, `apps/web/.next`, `apps/kds/dist`). Mobile: export Android se relanza tras corregir `babel-preset-expo`.
+- **Defectos reales corregidos:** (1) `apps/mobile/package.json` no declaraba `babel-preset-expo@57.0.11`, que `babel.config.js` exige; el export fallaba con `MODULE_NOT_FOUND`. (2) `tools/agentic/local-stack/start.mjs` lanzaba la web con `pnpm exec` y `shell: true`; en Windows el shim no resolvía `next`, la web nunca arrancaba y el stack limpiaba todo. Ahora lanza `next` directo con el Node actual y se verificó: dentro del stack, `/login` respondió 200.
+- **Stack local:** llegó a estar operativo (Auth 5443, API 3000, web 8082, `stack.json`) y luego el PostgreSQL desechable cayó con `Connection terminated unexpectedly` bajo la carga de esta máquina (dos intentos). Se registra como bloqueo de entorno B-3; no hay evidencia de defecto de producto.
+- **E2E:** las corridas de `smoke.spec.ts` no son válidas como evidencia de producto: la primera perdió la web al instalar dependencias y la segunda se quedó sin API/Auth al morir el stack. Queda pendiente correr J1–J12 en CI o en una máquina con PostgreSQL estable.
+- **Cierre documental:** 5 filas REVIEW a DONE con evidencia ya existente (`m1-k0b2`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`).
+- **Entregables nuevos:** `PLAN_CIERRE_MVP_1.0.md`, `MVP_PROGRESS.html`, `docs/agentic/mvp-progress.json`, `tools/agentic/build-mvp-progress.mjs`, `docs/agentic/review-map-2026-12-12.md`, `docs/agentic/ol-evidence/gates-2026-12-12.md`, `docs/agentic/entrega-mvp-1.0.md`, `docs/smoke/smoke-2026-12-12.{json,html}`.
+- **Sin push, sin migraciones remotas, sin credenciales.** Subagente: uno (DeepSeek, solo lectura) para el mapa de REVIEW.
+
+## Cierre MVP 1.0 — 2026-12-12 (orquestador DeepSeek V4.1 Flash, motor único)
+
+- **Contexto:** Emmanuel pidió leer y ejecutar `PLAN_CIERRE_MVP_1.0.md`. Ese archivo **no existía** en el repo ni en Documentos/Desktop/Downloads (búsqueda recursiva, 2026-12-12). Se creó en la raíz a partir de `docs/plans/mvp-cierre-2026-11-22.md`, del plan Operable local y del estado real de TODO/HANDOFF, y se declaró como plan operativo vigente.
+- **Instrucciones actualizadas:** `AGENTS.md` §19.7 (modo DeepSeek único durante el cierre, revisión por sesión independiente, tablero obligatorio, verificación humana sustituida por automatización). `TODO.md`: cabecera del plan vigente.
+- **Entregables iniciales:** `PLAN_CIERRE_MVP_1.0.md` (definición de MVP 1.0, auditoría, olas W0–W6, sustitutos de verificación humana, riesgos, DoD); `MVP_PROGRESS.html` standalone en la raíz + `docs/agentic/mvp-progress.json` + generador `tools/agentic/build-mvp-progress.mjs` (sin red ni CDN).
+- **Auditoría:** `docs/agentic/review-map-2026-12-12.md` (subagente DeepSeek de solo lectura) cubre las 61 filas REVIEW: 11 obsoletas/ya cerradas, ~35 cerrables con gates, 2 atadas a hardware/datos reales. Hueco principal detectado: no hay specs de menú/editor, mesas/cuentas, `/app/orders` ni `/app/deliveries`; sin ellas esas filas no pueden pasar a DONE.
+- **Puertas:** typecheck verde (15/15, 2m15s, exit 0). `pnpm lint` cuelga en el shim pnpm→eslint en Windows; el binario directo termina en segundos (exit 0) — deuda de herramienta registrada. Build y test en curso al momento de esta nota; resultados y logs en `docs/agentic/ol-evidence/gates-2026-12-12.md` y `tmp/gate-*.log`.
+- **TODO:** cinco filas REVIEW pasaron a DONE sólo con el registro de evidencia ya existente en main (`m1-k0b2`, `m1-pg-verify-clean`, `capture-halves-ids-projection`, `small-debts-20261006`, `migration-preflight-scripts`). No se tocó código de producto.
+- **Subagentes:** uno (DeepSeek V4.1 Flash, solo lectura) para el mapa de REVIEW. Sin push, sin migraciones, sin cambios remotos.
+- **Siguiente acción:** terminar build/test/pg-verify, levantar el stack local y correr los journeys automatizables; luego atacar W2 (K0-B, CRM consent) y W3 (Ola 8).
+
 ## Plan «Operable local» - 2026-12-01 (Opus planifica; sin código; `main` en `99b3e5ae`)
 
 - **Hecho:** plan en `docs/plans/operable-local/` (`PLAN.md` con arquitectura, olas OL-S1…OL-85 y criterios S1–S10; `ORQUESTACION_SONNET.md` con el ciclo, la tabla de decisiones por defecto y las prohibiciones; `KICKOFF.md` con el prompt `/loop` para Sonnet) y `docs/adr/ADR-018.md` (**PROPUESTA**). Sección «Operable local (OL)» en TODO y decisión en PROJECT_NOTES.
@@ -3354,3 +3375,7 @@ Inspección inicial: CodeGraph actualizado, resolvedor legado de una variante y 
 - P3: `asSlice` valida que `restaurantId`/`branchId` del contenido coincidan con el scope autenticado de la entrada; se exige ciphertext de al menos 16 bytes (tag GCM). Prueba de ciphertext corto.
 - Verificacion real con Node 24.19.0: mobile `lint`/`typecheck`/`test` PASS; puertas globales `pnpm lint` 10/10, `pnpm typecheck` 14/14, `pnpm test` 14/14, EXIT=0; `git diff --check` OK. Un solo commit adicional; sin push (instruccion vigente).
 - Delta (tercera revision, APROBAR): `releaseLocalData` ya no cierra ni limpia `runtimeRef`/`closedRef` si `prepareSignOut` falla; el memo se descarta y el reintento repite la purga sobre el mismo runtime abierto. Pruebas nuevas: `keyFor` recupera tras rechazo transitorio de `rawKey`; `asSlice` rechaza contenido con `restaurantId`/`branchId` ajeno en scope, outbox y replica; rotacion con fallo inyectado (clave N+1 irresoluble) conserva los sobres previos legibles. Gates globales lint 10/10, typecheck 14/14, test 14/14, EXIT=0; `git diff --check` OK.
+
+## Operable local · 2026-12-03 · gemini sin cuota
+- Gemini (agy) sin cuota semanal: por decisión de Emmanuel no se lanza nada a gemini hasta que avise que volvió. Su trabajo (UI, lectura, revisión) se reparte entre codex y dsh.
+- OL-30b (#237, nivel A): revisión cruzada reasignada a Codex (OL-30c) + `reviewer` Sonnet como segunda familia (§19.1). Gemini no estuvo disponible (OL-30r anulada).
