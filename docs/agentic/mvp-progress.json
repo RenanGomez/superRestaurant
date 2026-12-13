@@ -176,12 +176,11 @@
           "id": "M-22",
           "title": "K3 capturas abiertas del cliente",
           "level": "C",
-          "status": "pending",
-          "detail": "La UI ya existe en main (`CustomerOpenCaptures`). Falta escribir la spec E2E y correrla; es trabajo de código, no un bloqueo externo.",
+          "status": "in_progress",
+          "detail": "Spec E2E escrita el 2026-12-13 (`journey-23-customer-open-captures.spec.ts`) y añadida al job `Playwright journeys` (desktop y mobile). Cubre la lista de capturas abiertas de la ficha, folio/canal/cumplimiento, el enlace «Retomar» con el draftId exacto, el borrador seleccionado sin auto-claim y el estado vacío; el fixture diag exige consola/red limpias. Typecheck E2E y eslint del archivo en 0; falta la corrida verde en CI para cerrar.",
           "gate": "Spec E2E + corrida en CI.",
-          "evidence": "apps/web/e2e/",
-          "blockedReason": "B-3: el PostgreSQL desechable cae bajo carga en esta máquina; la verificación E2E de la ficha no se puede correr aquí.",
-          "nextAction": "Escribir la spec de la ficha (capturas abiertas + Retomar) y correrla en CI (ubuntu-latest + postgres:17)."
+          "evidence": "apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts · docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md",
+          "nextAction": "Esperar la corrida de `Playwright journeys` del PR y, si pasa, marcar done con el número de run."
         },
         {
           "id": "M-23a",

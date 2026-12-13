@@ -1,4 +1,16 @@
-## Cierre MVP 1.0 — M-13 DONE: D1, D6, D7 y T4 en CI (2026-12-13, iteración 23)
+## Cierre MVP 1.0 — M-22 IN_PROGRESS: spec E2E de capturas abiertas escrita y encolada en CI (2026-12-13, iteración 24)
+
+- **Unidad:** M-22 (W2, nivel C) — K3 «Capturas abiertas del cliente». Era el `next` del loop y estaba BLOCKED sin `external` por B-3.
+- **Cambio:** nueva spec `apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts`, añadida al paso de journeys de `.github/workflows/ci.yml` (proyectos `desktop` y `mobile`). Siembra un cliente por API, abre un borrador a domicilio desde la UI y verifica en `/app/customers?customerId=` la región «Capturas abiertas»: folio `C-<uuid>`, «Teléfono»/«Domicilio», enlace «Retomar» con el `draftId` exacto y target `min-h-11`; el enlace abre el borrador seleccionado **sin auto-claim** («Borrador cargado; pulsa Retomar para continuar.») y sólo tras pulsar «Retomar» dentro de la captura queda «Borrador abierto.» con el cliente. Segunda prueba: cliente sin borradores muestra el estado vacío sin alertas. El fixture `diag` exige consola/red limpias.
+- **Verificación (local):** `tsc --noEmit --project tsconfig.e2e.json` exit 0; eslint del archivo nuevo exit 0. **E2E local no ejecutable**: esta máquina no tiene Docker ni PostgreSQL 17 y el stack está detenido (B-3), así que la corrida real se mueve a CI, como autoriza el plan.
+- **Verificación (CI):** pendiente del run del PR de la rama `feat/m22-k3-open-captures`; la spec corre en `Playwright journeys` sobre `postgres:17` en desktop 1366×800 y mobile 390×844. La unidad pasa a `done` sólo con ese run verde.
+- **Archivos:** `apps/web/e2e/journeys/journey-23-customer-open-captures.spec.ts` (nuevo), `.github/workflows/ci.yml`, `docs/agentic/ol-evidence/m22-k3-open-captures-2026-12-13.md` (nuevo), `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **CodeGraph:** no se usó; cambio de arnés E2E y workflow, sin símbolos compartidos de producto.
+- **Migración/remoto/offline:** sin migraciones, sin credenciales reales, sin datos de producción; base desechable en CI. Push de `feat/m22-k3-open-captures` y PR (sin merge ni push a `main`).
+- **Riesgos/bloqueos:** el estado queda `in_progress` hasta la corrida verde; no se marca DONE sin ella. Persisten M-23 y M-30–M-33 pending y M-41/M-42 blocked externas (emulador/túnel).
+- **Siguiente acción mínima:** revisar el run de `Playwright journeys` del PR; si pasa, marcar M-22 `done` en el JSON y TODO con el número de run y regenerar el tablero.
+- **Subagentes:** ninguno.
+
 
 - **Unidad:** M-13 (W1) — cierre «Día operable» D1–D7/T1–T4. Era el `next` del loop; sus cuatro filas restantes ya tenían el hueco localizado por la auditoría anterior.
 - **Cambio:** cuatro specs nuevas. `journey-19-capture-photo-confirm` (D1: foto publicada del catálogo en el menú de captura + «Convertir captura en orden» desde la UI, orden en `draft` verificada por API). `journey-20-menu-editor` (D7: la foto se ve en el editor, se agrega un producto con precio y se publica; el catálogo lo devuelve activo). `journey-21-courier` (D6: repartidor con sesión propia abre «Ver pedido», marca «Entregada» y el encargado liquida en efectivo; caja conciliada). `journey-22-kds` (T4, `--project=kds`: el tablero Vite inicia sesión contra el Auth stub, muestra la comanda de `kitchen` y la mueve a preparación/lista).

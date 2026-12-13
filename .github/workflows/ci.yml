@@ -358,7 +358,8 @@ jobs:
             e2e/journeys/journey-18-day-summary.spec.ts \
             e2e/journeys/journey-19-capture-photo-confirm.spec.ts \
             e2e/journeys/journey-20-menu-editor.spec.ts \
-            e2e/journeys/journey-21-courier.spec.ts
+            e2e/journeys/journey-21-courier.spec.ts \
+            e2e/journeys/journey-23-customer-open-captures.spec.ts
       - name: Run KDS board
         if: always() && matrix.project == 'desktop'
         run: pnpm --filter @super-restaurant/web exec playwright test --project=kds e2e/journeys/journey-22-kds.spec.ts
