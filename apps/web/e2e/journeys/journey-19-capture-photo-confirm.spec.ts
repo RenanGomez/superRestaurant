@@ -42,6 +42,13 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
   // Confirmación desde la UI: el servidor vuelve a cotizar y crea la orden.
   const convert = page.getByRole("button", { name: "Convertir captura en orden", exact: true });
   await expect(convert).toBeEnabled({ timeout: 20_000 });
+  const sent: string[] = [];
+  const record = (request: import("@playwright/test").Request): void => {
+    if (!request.url().includes("/app/capture") || request.method() !== "POST") return;
+    const body = request.postData();
+    if (body !== null && body.includes("expectedVersion")) sent.push(body.slice(0, 1500));
+  };
+  page.on("request", record);
   await convert.click();
   const heading = page.getByRole("heading", { name: "Captura convertida en orden" });
   await expect.poll(async () => (await heading.isVisible()) || (await nonEmptyAlerts(page)).length > 0, {
@@ -49,8 +56,10 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
     timeout: 30_000,
   }).toBe(true);
   if (!(await heading.isVisible())) {
-    throw new Error(`Confirmación rechazada: ${(await nonEmptyAlerts(page)).join(" / ")}`);
+    page.off("request", record);
+    throw new Error(`Confirmación rechazada: ${(await nonEmptyAlerts(page)).join(" / ")} :: ${sent.slice(-2).join(" | ")}`);
   }
+  page.off("request", record);
 
   const orderLink = page.getByRole("link", { name: "Ver orden", exact: true });
   await expect(orderLink).toBeVisible();
