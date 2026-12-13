@@ -57,7 +57,7 @@ try {
     await new Promise((ok, fail) => { gateway.once('error', fail); gateway.listen(3443, '127.0.0.1', ok); });
     apiBaseUrl = 'https://127.0.0.1:3443';
   }
-  const env = { ...process.env, SUPABASE_URL: auth.url, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_stack_only', API_BASE_URL: apiBaseUrl, WEB_ORIGIN: 'http://localhost:8082', NODE_EXTRA_CA_CERTS: tls.caPemPath, NODE_ENV: webMode === 'start' ? 'production' : 'development' };
+  const env = { ...process.env, SUPABASE_URL: auth.url, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_local_stack_only', API_BASE_URL: apiBaseUrl, WEB_ORIGIN: 'http://localhost:8082', NODE_EXTRA_CA_CERTS: tls.caPemPath, NODE_ENV: webMode === 'start' ? 'production' : 'development', RECEIPT_COOKIE_SECRET: 'local-stack-receipt-cookie-secret-test-only' };
   // Web: se lanza `next` directamente con el Node actual en lugar de `pnpm exec`.
   // En Windows el shim de pnpm no siempre resuelve `next` y el stack se quedaba esperando
   // una web que nunca arrancaba. `next` vive en apps/web/node_modules (dependencia del workspace).
