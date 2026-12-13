@@ -28,7 +28,7 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", grepInvert: /@offline/, use: { ...devices["Desktop Chrome"], ...channelUse, viewport: { width: 1366, height: 800 } } },
-    { name: "mobile", grepInvert: /@offline|@desktop-only/, use: { ...devices["Pixel 7"], ...channelUse, viewport: { width: 390, height: 844 } } },
+    { name: "mobile", grepInvert: /@offline|@desktop-only/, use: { ...devices["Pixel 7"], ...channelUse } },
     { name: "offline", grep: /@offline/, use: { ...devices["Desktop Chrome"], ...channelUse, viewport: { width: 1366, height: 800 } } },
   ],
 });
