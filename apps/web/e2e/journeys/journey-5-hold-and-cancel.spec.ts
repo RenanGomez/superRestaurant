@@ -1,6 +1,6 @@
 import {
-  addWholePizza, beforeJourney, expect, newTrayIds, openCapture, recoverDraftRow, registerDraftSweep,
-  requirePizzaCatalog, startDeliveryCapture, test, waitForNewDraft,
+  addWholePizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, recoverDraftRow,
+  registerDraftSweep, requirePizzaCatalog, startDeliveryCapture, test, waitForNewDraft,
 } from "../fixtures/journey-test.ts";
 import { digitsFrom } from "../fixtures/journey-env.ts";
 
@@ -21,6 +21,7 @@ test("journey 5: guardar en espera, retomar y cancelar con motivo", async ({ pag
   const note = `Espera ${runId}`;
   await addWholePizza(page, note);
 
+  await goToCaptureStep(page, "delivery");
   await page.getByRole("button", { name: /^Guardar para después/ }).click();
   await expect(page.getByText("Captura guardada para después.")).toBeVisible();
 

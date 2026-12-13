@@ -103,7 +103,10 @@ export async function goToCaptureStep(page: Page, step: CaptureStep): Promise<vo
     const text = await status.innerText();
     const current = CAPTURE_STEPS.findIndex((candidate) => text.startsWith(CAPTURE_STEP_LABELS[candidate]));
     if (current === target) return;
-    await nav.getByRole("button", { name: current < target ? "Continuar" : "Atrás" }).click();
+    const forward = current < target;
+    await nav.getByRole("button", { name: forward ? "Continuar" : "Atrás" }).click();
+    const expected = CAPTURE_STEPS[current + (forward ? 1 : -1)];
+    if (expected !== undefined) await expect(status).toContainText(CAPTURE_STEP_LABELS[expected]);
   }
   await expect(status).toContainText(CAPTURE_STEP_LABELS[step]);
 }

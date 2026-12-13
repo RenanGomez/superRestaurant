@@ -29,6 +29,7 @@ test("journey 3: cliente, teléfono, dirección y verificación de cobertura", a
   await expect(card).toContainText("Validada para esta sucursal");
 
   await card.getByRole("button", { name: "Usar esta dirección" }).click();
+  await goToCaptureStep(page, "delivery");
   const coverage = card.getByRole("alert");
   await expect(coverage).toContainText("no está en ninguna zona de la sucursal", { timeout: 20_000 });
   await expect(coverage).toContainText("cuota manual");
