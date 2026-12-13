@@ -18,3 +18,18 @@ minimumReleaseAgeExclude:
   - expo-modules-jsi@57.1.0
   - expo@57.0.21
   - expo-sqlite@57.0.7
+overrides:
+  body-parser: 2.4.0
+  compression: 1.8.2
+  cross-spawn: 7.1.1
+  engine.io: 6.6.13
+  multer: 2.5.0
+  node-forge: 1.4.4
+  proxy-addr: 2.0.8
+  qs: 6.16.1
+  sharp: 0.35.5
+  shell-quote: 1.11.0
+  source-map-js: 1.2.2
+  unzipper: 0.12.5
+  'ws@>=7.0.0 <8.0.0': 7.5.14
+  'ws@>=8.0.0 <8.23.0': 8.23.0

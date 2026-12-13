@@ -26,7 +26,7 @@
     "@supabase/supabase-js": "2.112.4",
     "@super-restaurant/shared-types": "workspace:*",
     "@super-restaurant/sync-engine": "workspace:*",
-    "next": "16.3.3",
+    "next": "16.4.5",
     "react": "19.2.8",
     "react-dom": "19.2.8"
   },

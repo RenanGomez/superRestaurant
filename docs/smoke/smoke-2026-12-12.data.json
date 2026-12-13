@@ -32,35 +32,46 @@
         {
           "id": "gate-typecheck",
           "h": "Typecheck",
-          "s": ["`turbo run typecheck` sobre 11 paquetes"],
+          "s": [
+            "`turbo run typecheck` sobre 11 paquetes"
+          ],
           "e": "15/15 tareas, 2m15s, exit 0. Verde.",
           "checked": false
         },
         {
           "id": "gate-lint",
           "h": "Lint",
-          "s": ["`turbo run lint` con el binario directo (el shim pnpm→eslint cuelga en Windows)"],
+          "s": [
+            "`turbo run lint` con el binario directo (el shim pnpm→eslint cuelga en Windows)"
+          ],
           "e": "11/11 tareas, 35s, exit 0. Verde.",
           "checked": false
         },
         {
           "id": "gate-test",
           "h": "Tests",
-          "s": ["Suite completa; el fallo de DPAPI bajo carga se repitió aislado"],
+          "s": [
+            "Suite completa; el fallo de DPAPI bajo carga se repitió aislado"
+          ],
           "e": "15/15 paquetes verdes; timeout de carga documentado en deuda. Verde.",
           "checked": false
         },
         {
           "id": "gate-build",
           "h": "Build",
-          "s": ["Web, API, KDS, local-host, printing y librerías con artefactos", "Mobile: `babel-preset-expo` añadido; Metro no avanzó en esta máquina"],
+          "s": [
+            "Web, API, KDS, local-host, printing y librerías con artefactos",
+            "Mobile: `babel-preset-expo` añadido; Metro no avanzó en esta máquina"
+          ],
           "e": "10/11; mobile bloqueado por Metro, no por error de código.",
           "checked": false
         },
         {
           "id": "gate-pg",
           "h": "pg-verify",
-          "s": ["Migraciones desde cero sobre PostgreSQL 17 + invariantes"],
+          "s": [
+            "Migraciones desde cero sobre PostgreSQL 17 + invariantes"
+          ],
           "e": "Bloqueado por la inestabilidad del PostgreSQL desechable (B-3).",
           "checked": false
         }
@@ -72,21 +83,29 @@
         {
           "id": "j-desktop",
           "h": "J1–J7 y J9–J12 en escritorio",
-          "s": ["Playwright contra el stack local real", "Dos intentos: uno perdió la web al instalar dependencias; el otro se quedó sin API/Auth al morir el stack"],
+          "s": [
+            "Playwright contra el stack local real",
+            "Dos intentos: uno perdió la web al instalar dependencias; el otro se quedó sin API/Auth al morir el stack"
+          ],
           "e": "Sin evidencia válida de producto. Reintentar en CI.",
           "checked": false
         },
         {
           "id": "j-mobile",
           "h": "Los mismos en 390×844",
-          "s": ["Perfil Pixel 7; targets ≥44 px y sin scroll horizontal"],
+          "s": [
+            "Perfil Pixel 7; targets ≥44 px y sin scroll horizontal"
+          ],
           "e": "Pendiente de la corrida de escritorio.",
           "checked": false
         },
         {
           "id": "j8",
           "h": "J8 descuentos y cortesías",
-          "s": ["Diferida por decisión de alcance: no existe el comando autorizado `orders.discount.apply`", "M-12 (2026-12-12): registrada en `docs/agentic/debt.md` como deuda explícita"],
+          "s": [
+            "Diferida por decisión de alcance: no existe el comando autorizado `orders.discount.apply`",
+            "M-12 (2026-12-12): registrada en `docs/agentic/debt.md` como deuda explícita"
+          ],
           "e": "Deuda explícita, no verde; la spec `journey-8` se salta siempre con motivo.",
           "checked": false
         }
@@ -98,28 +117,36 @@
         {
           "id": "ol-80",
           "h": "S1/S2 Instalación limpia y primer arranque",
-          "s": ["`setup.exe` en Windows Sandbox o runner windows-latest; primer arranque medido"],
+          "s": [
+            "`setup.exe` en Windows Sandbox o runner windows-latest; primer arranque medido"
+          ],
           "e": "<90 s y `/estado` verde.",
           "checked": false
         },
         {
           "id": "ol-81",
           "h": "S3/S4 Día completo sobre el paquete",
-          "s": ["Bienvenida, menú, personal, D1–D7/T1–T4 y corte en el paquete instalado"],
+          "s": [
+            "Bienvenida, menú, personal, D1–D7/T1–T4 y corte en el paquete instalado"
+          ],
           "e": "Playwright desktop y 390×844.",
           "checked": false
         },
         {
           "id": "ol-83",
           "h": "S6/S7/S8 Resiliencia y restauración",
-          "s": ["Matar Postgres/API/supervisor, reinicio, restauración de respaldo y actualización con reversión"],
+          "s": [
+            "Matar Postgres/API/supervisor, reinicio, restauración de respaldo y actualización con reversión"
+          ],
           "e": "Cero operaciones confirmadas perdidas.",
           "checked": false
         },
         {
           "id": "ol-82",
           "h": "S5 Mobile por el túnel",
-          "s": ["APK firmado en CI, emparejamiento por QR, modo avión y reconciliación"],
+          "s": [
+            "APK firmado en CI, emparejamiento por QR, modo avión y reconciliación"
+          ],
           "e": "Emulador por quick tunnel; la prueba física queda como lote H.",
           "checked": false
         }
@@ -131,7 +158,10 @@
         {
           "id": "hw-physical",
           "h": "PC real, teléfonos de los dueños e impresora",
-          "s": ["Instalación en el restaurante y prueba con hardware físico", "Firma de código y credenciales reales de Cloudflare"],
+          "s": [
+            "Instalación en el restaurante y prueba con hardware físico",
+            "Firma de código y credenciales reales de Cloudflare"
+          ],
           "e": "Se declara abierto; no se finge verificado.",
           "checked": false
         }
@@ -140,6 +170,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Auditoría de seguridad y dependencias (M-53)",
+      "p": "Corrida real: `pnpm audit --prod` bajó de 6 críticos/29 altos/30 moderados a 0/3/8 (árbol completo 6/30/34 → 0/4/12). Se subió `next` 16.3.3→16.4.5 y se fijaron overrides en `pnpm-workspace.yaml` (proxy-addr 2.0.8, body-parser 2.4.0, compression 1.8.2, multer 2.5.0, qs 6.16.1, engine.io 6.6.13, ws 8.23.0/7.5.14, unzipper 0.12.5, cross-spawn 7.1.1, shell-quote 1.11.0, node-forge 1.4.4, sharp 0.35.5, source-map-js 1.2.2). Puertas tras el cambio: typecheck 15/15, tests 15/15, lint 11/11 y builds de web/API/KDS exit 0. RBAC sin hallazgos, sin secretos versionados, sin alert/confirm/prompt ni dangerouslySetInnerHTML. Quedan 3 altos de tooling de Expo y moderados de exceljs/tooling como deuda P2/P3. Evidencia en `docs/agentic/security-audit-2026-12-12.md`."
+    },
     {
       "h": "Health, readiness, logs y métricas verificados (M-51)",
       "p": "Corrida real: `app-setup.test.js` 1/1 y `operations/health.test.js` 2/2 (3/3, exit 0) más 6 `curl.exe` contra una app Nest viva con `Pool` de `pg` sobre PostgreSQL 17 desechable. `/health` 200 con `x-correlation-id` generado o reusado; `/ready` 200 tras `SELECT 1` real y 503 con timeout de 2 s medido en la suite; `/metrics` 404 sin `METRICS_TOKEN`, 401 sin `Bearer` y 200 con token; el log de acceso JSON lleva correlationId, método, estado, latencia y scope UUID sin el parámetro `secret`. Implementación ya en `main`; esta unidad sólo verificó y cerró. Límite conocido: `/ready` sondea la base de datos, no Auth (deuda P3). Evidencia en `docs/agentic/ol-evidence/m51-health-logs-metrics-2026-12-12.md`."
@@ -186,6 +220,7 @@
     }
   ],
   "decisions": [
+    "M-53: los críticos de dependencias se cierran (6→0); los altos de tooling de Expo (`zod`, `brace-expansion`) y los moderados de `exceljs`/tooling quedan como deuda con dueño y acción, no como verdes.",
     "M-23 (panel de consentimiento) no se marca verde: el código y las unitarias están, pero el gate exige navegador y B-3 lo impide. Queda `blocked` con siguiente acción en CI.",
     "J8 (descuentos) queda como deuda explícita: no se inventa un comando financiero sin reglas de auditoría y RBAC.",
     "La verificación física (PC del restaurante, teléfonos, impresora) se sustituye por emulación/CI y se declara en el lote H.",

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-12T23:10:00-07:00",
+    "updatedAt": "2026-12-13T00:20:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34, M-50, M-40, M-51 y M-52 cerradas con evidencia real. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-52 ejecutó el simulacro de restauración (97 migraciones, restore lógico con inventarios idénticos y test:http:local 9/9). Siguiente unidad elegible: M-53 (auditoría de seguridad)."
+    "status": "W0 cerrada. M-20, M-21, M-23a, M-12, M-24, M-34, M-50, M-40, M-51, M-52 y M-53 cerradas con evidencia real. M-23 (BFF+UI) implementado con unitarias, typecheck, lint y build verdes, bloqueado sólo por la corrida de navegador (B-3). M-10 y M-22 bloqueadas por B-3. M-11 bloqueada: los journeys están declarados desktop-only. M-53 ejecutó la auditoría de seguridad: críticos de dependencias 6→0, RBAC/sanitización/secretos sin hallazgos nuevos, y dejó los altos de tooling de Expo como deuda P2. Siguiente unidad elegible: W6 (cierre documental M-60/M-61/M-62) o M-30/M-33 si aparece el paquete instalable."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -358,13 +358,13 @@
           "id": "M-53",
           "title": "Auditoría de seguridad",
           "level": "A",
-          "status": "pending",
-          "detail": "RBAC, sanitización, secretos, dependencias.",
-          "gate": "Checklist con hallazgos cerrados o en deuda.",
-          "evidence": "docs/agentic/debt.md"
+          "status": "done",
+          "detail": "Auditoría ejecutada el 2026-12-12 con corridas reales. Dependencias: `pnpm audit --prod` pasó de 6 críticos/29 altos/30 moderados a 0/3/8; se subió `next` 16.3.3→16.4.5 y se fijaron overrides en `pnpm-workspace.yaml` (proxy-addr 2.0.8, body-parser 2.4.0, compression 1.8.2, multer 2.5.0, qs 6.16.1, engine.io 6.6.13, ws 8.23.0/7.5.14, unzipper 0.12.5, cross-spawn 7.1.1, shell-quote 1.11.0, node-forge 1.4.4, sharp 0.35.5, source-map-js 1.2.2). RBAC sin hallazgos: matriz v1 exacta y congelada, guard global y permisos revalidados en SQL. Sin secretos versionados; sin alert/confirm/prompt, dangerouslySetInnerHTML ni eval. Quedan 3 altos de tooling de Expo (`zod`, `brace-expansion`) y moderados de `exceljs`/tooling como deuda P2/P3.",
+          "gate": "Checklist con hallazgos cerrados o en deuda: 0 críticos abiertos; altos de tooling y moderados documentados en debt.md.",
+          "evidence": "docs/agentic/security-audit-2026-12-12.md · docs/agentic/debt.md · pnpm-workspace.yaml · apps/web/package.json"
         }
       ],
-      "next": "M-50, M-51 y M-52 cerradas con corrida real. M-52 ejecutó el ensayo de restauración completo (6/6 criterios) contra PG17 desechable, con pg_restore sin error, inventarios idénticos y test:http:local 9/9. Siguiente y última unidad pendiente de W5: M-53 (auditoría de seguridad, nivel A, verificable con el repo).",
+      "next": "W5 cerrada: M-50, M-51, M-52 y M-53 con corrida real. M-53 dejó 0 críticos de dependencias, RBAC/sanitización/secretos sin hallazgos nuevos y los altos de tooling de Expo como deuda P2. Siguiente: W6 (M-60/M-61/M-62) o M-30/M-33 si aparece el paquete instalable.",
       "built": 60
     },
     {
@@ -464,6 +464,10 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-13T00:20:00-07:00",
+      "text": "M-53 (W5, nivel A) cerrada con auditoría real de RBAC, sanitización, secretos y dependencias. Dependencias: `pnpm audit --prod` pasó de 6 críticos/29 altos/30 moderados a 0/3/8 (árbol completo 6/30/34 → 0/4/12). Se subió `next` 16.3.3→16.4.5 y se fijaron overrides en `pnpm-workspace.yaml` para proxy-addr 2.0.8, body-parser 2.4.0, compression 1.8.2, multer 2.5.0, qs 6.16.1, engine.io 6.6.13, ws 8.23.0/7.5.14, unzipper 0.12.5, cross-spawn 7.1.1, shell-quote 1.11.0, node-forge 1.4.4, sharp 0.35.5 y source-map-js 1.2.2. Puertas tras el cambio: `pnpm install` exit 0; `pnpm typecheck` 15/15; `pnpm test` 15/15; `pnpm turbo run lint` 11/11; builds de web/API/KDS exit 0. RBAC sin hallazgos (matriz congelada, APP_GUARD global, permisos revalidados en SQL); sin secretos versionados (sólo fixtures y .env.example); sin alert/confirm/prompt, dangerouslySetInnerHTML ni eval. Quedan 3 altos de tooling de Expo (zod, brace-expansion) y moderados de exceljs/tooling como deuda P2/P3 en docs/agentic/debt.md. Evidencia en docs/agentic/security-audit-2026-12-12.md. Sin migración remota, sin credenciales nuevas, sin push."
+    },
     {
       "at": "2026-12-12T23:10:00-07:00",
       "text": "M-52 (W5, nivel D) cerrada con el simulacro de restauración del runbook §6 ejecutado de verdad: PostgreSQL 17.6 desechable (Docker no disponible; binarios portables PG17), 97 migraciones aplicadas a sr_src, 1 restaurante y 1 sucursal sembrados, pg_dump custom de app/app_private/app_rls y pg_restore --exit-on-error a sr_dst. Resultado literal: status ok, runId 10d0d8bba39e417e, restoreSeconds 1.3, tableDataEntries 75, inventario idéntico (70 tablas con RLS forzada, 15 políticas, 166 funciones definer) y conteos de datos iguales. Criterio 6: test:http:local -- --local-disposable-only -> 9/9 pass, 0 fail, 65.9 s. Limpieza: clúster detenido, dump y directorio temporal eliminados, sin procesos remanentes. Evidencia en docs/agentic/ol-evidence/m52-restore-drill-2026-12-12.md. Sin cambio de código de producto, sin migración remota, sin credenciales, sin push."
@@ -566,6 +570,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-53: auditoría de seguridad con críticos de dependencias 6→0 y puertas 15/15 + 11/11"
+    },
     {
       "s": "done",
       "t": "M-52: simulacro de restauración 6/6 (pg_restore sin error, inventarios idénticos, HTTP 9/9)"
