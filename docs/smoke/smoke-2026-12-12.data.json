@@ -141,6 +141,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Health, readiness, logs y métricas verificados (M-51)",
+      "p": "Corrida real: `app-setup.test.js` 1/1 y `operations/health.test.js` 2/2 (3/3, exit 0) más 6 `curl.exe` contra una app Nest viva con `Pool` de `pg` sobre PostgreSQL 17 desechable. `/health` 200 con `x-correlation-id` generado o reusado; `/ready` 200 tras `SELECT 1` real y 503 con timeout de 2 s medido en la suite; `/metrics` 404 sin `METRICS_TOKEN`, 401 sin `Bearer` y 200 con token; el log de acceso JSON lleva correlationId, método, estado, latencia y scope UUID sin el parámetro `secret`. Implementación ya en `main`; esta unidad sólo verificó y cerró. Límite conocido: `/ready` sondea la base de datos, no Auth (deuda P3). Evidencia en `docs/agentic/ol-evidence/m51-health-logs-metrics-2026-12-12.md`."
+    },
+    {
       "h": "APK firmado en CI verificado (M-40)",
       "p": "Corrida real `gh workflow run ol-apk-spike.yml --ref main` → run 49067660140 success: Build release APK, Inspect APK with aapt y Upload APK artifact en verde; artefacto `ol-apk-spike-5` (43 096 217 bytes) vigente. El run anterior (46760629358) había expirado su artefacto (retención 3 días). Keystore efímero de CI, sin secretos de producción. Evidencia en `docs/agentic/ol-evidence/m40-apk-2026-12-12.md`. Sin push, sin migración, sin credenciales."
     },

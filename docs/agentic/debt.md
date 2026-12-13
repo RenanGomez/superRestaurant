@@ -23,6 +23,12 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
   la prueba real de DPAPI agotó 30 s; aislada tarda 1,3 s. Dueño: local-host/harness. Acción: ejecutar las suites
   que invocan PowerShell con menos concurrencia o elevar el timeout de esa prueba; no relajar la aserción de
   cifrado/descifrado real.
+- **P3 — `/ready` sondea la base de datos pero no el proveedor de Auth (hallazgo M-51, 2026-12-12)** — el middleware de
+  `apps/api/src/app-setup.ts` ejecuta `select 1` con timeout de 2 s y responde 503 si la base no contesta, pero no
+  comprueba el endpoint de Auth de Supabase; una caída sólo de Auth no cambiaría `/ready`. Dueño: API/observabilidad.
+  Acción: añadir un sondeo acotado y cacheado del proveedor de Auth (o declarar que la readiness es sólo de base y
+  exponer un `/ready/auth` separado) con timeout propio y prueba de 200/503. Impacto: bajo hoy porque los clientes
+  fallan cerrados ante tokens inválidos; relevante para orquestadores que reinician el proceso por readiness.
 
 ### Continuación 2026-12-01 (auditoría de la Fase 1)
 - **P3 — el pase visual intercepta `POST /api/sync/devices` con un 200 falso** — el stack local no siembra
