@@ -1,5 +1,5 @@
 ﻿import {
-  addWholePizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, registerDraftSweep,
+  addHalfAndHalfPizza, beforeJourney, expect, goToCaptureStep, newTrayIds, openCapture, registerDraftSweep,
   requirePizzaCatalog, test, waitForNewDraft,
 } from "../fixtures/journey-test.ts";
 
@@ -26,7 +26,8 @@ test("journey 19: captura con foto de menÃº y confirmaciÃ³n desde la UI", as
   const section = page.getByTestId("capture-menu-section");
   await expect(section.locator('img[src*="/storage/v1/object/public/catalog-images/"]').first()).toBeVisible({ timeout: 20_000 });
 
-  await addWholePizza(page, `Foto ${runId}`);
+  // Mitad y mitad: la línea lleva su desglose de fracciones y el servidor la vuelve a cotizar.
+  await addHalfAndHalfPizza(page, { note: `Foto ${runId}` });
   await expect(section.locator('img[src*="/storage/v1/object/public/catalog-images/"]').first()).toBeVisible();
 
   // El plan de selecciÃ³n debe estar persistido antes de confirmar; si no, la confirmaciÃ³n choca
