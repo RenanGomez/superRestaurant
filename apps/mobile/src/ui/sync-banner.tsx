@@ -270,7 +270,19 @@ export function useMobileSyncBridge(options: {
         storageRef.current = false;
         setSnapshot(emptySnapshot());
       },
-      openRuntime: () => openMobileOfflineRuntime(),
+      openRuntime: async () => {
+        try {
+          return await openMobileOfflineRuntime();
+        } catch (error) {
+          // El lifecycle silencia el motivo; sin esto el APK sólo dice
+          // «sin almacenamiento local» y no hay forma de diagnosticar en el teléfono.
+          const code = typeof error === "object" && error !== null && "code" in error
+            ? String((error as { readonly code?: unknown }).code)
+            : error instanceof Error ? error.message : String(error);
+          console.error(`[sync] no se pudo abrir el almacén local: ${code}`);
+          throw error;
+        }
+      },
       resumeSession: (opened) => opened.session.resumeSession(
         { branchId: active.branchId, restaurantId: active.restaurantId },
         userId,
