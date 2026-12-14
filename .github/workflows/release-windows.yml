@@ -202,12 +202,45 @@ jobs:
         run: |
           $json = Join-Path $env:GITHUB_WORKSPACE "first-boot.json"
           & powershell -NoProfile -ExecutionPolicy Bypass -File tools/release/first-boot-smoke.ps1 `
-            -InstallDir "C:\superRestaurant" -TimeoutSeconds 90 -JsonOut $json
+            -InstallDir "C:\superRestaurant" -TimeoutSeconds 90 -JsonOut $json -KeepRunning
           $code = $LASTEXITCODE
           Get-ChildItem -LiteralPath "C:\superRestaurant\data\logs" -Filter "*.log" -ErrorAction SilentlyContinue |
             ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $env:GITHUB_WORKSPACE $_.Name) -Force }
           if (Test-Path -LiteralPath $json) { Get-Content -LiteralPath $json }
           if ($code -ne 0) { exit $code }
+
+      - name: Seed the installed package (OL-81 restaurant, manager and catalog)
+        shell: pwsh
+        run: |
+          $state = Join-Path $env:GITHUB_WORKSPACE "operable-local-state.json"
+          node tools/release/seed-operable-local.mjs --install-dir "C:\superRestaurant" --out $state
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Content -LiteralPath $state
+
+      - name: Install Playwright chromium
+        working-directory: apps/web
+        run: pnpm exec playwright install chromium
+
+      - name: OL-81 day over the installed package (desktop and 390x844)
+        shell: pwsh
+        working-directory: apps/web
+        env:
+          E2E_OPERABLE_LOCAL: "1"
+          E2E_OPERABLE_STATE: ${{ github.workspace }}\operable-local-state.json
+          E2E_BASE_URL: https://localhost:8443
+          E2E_IGNORE_HTTPS_ERRORS: "1"
+          PLAYWRIGHT_CHANNEL: chromium
+        run: |
+          pnpm exec playwright test e2e/operable-local.spec.ts --project desktop --project mobile --reporter=list,html
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Stop the installed product
+        if: always()
+        shell: pwsh
+        run: |
+          $stop = "C:\superRestaurant\Detener.bat"
+          if (Test-Path -LiteralPath $stop) { & cmd.exe /c "`"$stop`"" }
+          exit 0
 
       - name: Upload first boot evidence
         if: always()
@@ -217,5 +250,7 @@ jobs:
           path: |
             first-boot.json
             installer-harness.json
+            operable-local-state.json
             *.log
+            apps/web/playwright-report
           if-no-files-found: warn
