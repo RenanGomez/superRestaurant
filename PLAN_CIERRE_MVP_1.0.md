@@ -97,7 +97,7 @@ Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-
 |---|---|---|---|---|
 | M-30 / OL-80 | Instalación limpia (`setup.exe`) en Windows Sandbox o runner `windows-latest`; primer arranque < 90 s | B | log + tiempos + `/estado` verde | verde (run 49183580224) |
 | M-31 / OL-81 | `apps/web/e2e/operable-local.spec.ts` sobre el paquete: bienvenida → D1–D7/T1–T4 → corte | B | Playwright desktop + 390×844 | verde (run 49206440588) |
-| M-32 / OL-83 | `tools/release/chaos.mjs`: matar Postgres/API/supervisor, reinicio, restauración de respaldo | A | 0 operaciones perdidas + vuelta automática | pendiente |
+| M-32 / OL-83 | `tools/release/chaos.mjs`: matar Postgres/API/supervisor, reinicio, restauración de respaldo | A | 0 operaciones perdidas + vuelta automática | en curso (implementado; falta la corrida real de CI) |
 | M-33 / OL-84 | Guía del dueño + runbook del técnico contra capturas reales | D | revisión documental | pendiente |
 | M-34 | Cerrar S1–S10 en el tablero con ruta de evidencia | D | tabla S1–S10 completa | pendiente |
 

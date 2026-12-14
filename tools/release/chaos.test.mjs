@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
-import { classifyProcesses, countStatusPage, parseArgs, parseWindowsProcessList, summarizeCounts } from "./chaos.mjs";
+import {
+  classifyProcesses,
+  collectLogTails,
+  countStatusPage,
+  isRetryableLoginStatus,
+  parseArgs,
+  parseWindowsProcessList,
+  summarizeCounts,
+} from "./chaos.mjs";
 
 const installDir = "C:\\superRestaurant";
 const dataDir = "C:\\superRestaurant\\data";
@@ -64,6 +75,32 @@ test("summarizeCounts reports lost operations per critical table", () => {
   assert.deepEqual(summary.tables["app.orders"], { before: 3, after: 3 });
   const restored = summarizeCounts(baseline, baseline);
   assert.equal(restored.lost, 0);
+});
+
+test("isRetryableLoginStatus only retries warm-up and throttling responses", () => {
+  assert.equal(isRetryableLoginStatus(0), true);
+  assert.equal(isRetryableLoginStatus(429), true);
+  assert.equal(isRetryableLoginStatus(500), true);
+  assert.equal(isRetryableLoginStatus(503), true);
+  assert.equal(isRetryableLoginStatus(401), false);
+  assert.equal(isRetryableLoginStatus(400), false);
+  assert.equal(isRetryableLoginStatus(200), false);
+});
+
+test("collectLogTails keeps the tail of each installed service log", () => {
+  const installDir = mkdtempSync(join(tmpdir(), "chaos-logs-"));
+  try {
+    const logsDir = join(installDir, "data", "logs");
+    mkdirSync(logsDir, { recursive: true });
+    writeFileSync(join(logsDir, "gotrue.log"), Array.from({ length: 70 }, (_, i) => `line ${i + 1}`).join("\n"));
+    writeFileSync(join(logsDir, "ignored.txt"), "not a log");
+    const tails = collectLogTails(installDir, { maxLines: 3 });
+    assert.deepEqual(Object.keys(tails), ["gotrue.log"]);
+    assert.deepEqual(tails["gotrue.log"], ["line 68", "line 69", "line 70"]);
+    assert.deepEqual(collectLogTails(join(installDir, "missing")), {});
+  } finally {
+    rmSync(installDir, { recursive: true, force: true });
+  }
 });
 
 test("parseArgs keeps the documented defaults and reads flags", () => {

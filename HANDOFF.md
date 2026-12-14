@@ -1,3 +1,15 @@
+## Cierre MVP 1.0 — M-32 IN_PROGRESS: OL-83 resiliencia y restauración (2026-12-14, iteración 31)
+
+- **Unidad:** M-32 (W3, nivel A) — OL-83 "matar Postgres/API/supervisor, reinicio y restauración". Era el `next` del loop.
+- **Qué faltaba:** `tools/release/chaos.mjs` no existía y el CLI del producto no implementaba `backup` ni `restore`, aunque `Respaldar.bat`/`Restaurar.bat` ya los invocaban.
+- **Cambios:** (1) `apps/local-host/src/index.ts` gana `backup` (respaldo manual, JSON con `filename`/`path`/`sizeBytes`) y `restore <archivo.dump>`; (2) `index.test.ts` con 2 pruebas nuevas (**23/23**); (3) `tools/release/chaos.mjs`: operación durable por el API (`POST /customers/profile`), backup por CLI, `taskkill /T /F` sobre PostgreSQL → recuperación automática exigida (`/estado` 6/6 + `/health`), lo mismo con la API, caída total + reinicio con `Iniciar superRestaurant.bat`, y restauración del respaldo (`pg_ctl` sólo para el restore) verificando operación y conteos críticos sin pérdida; escribe `chaos-report.json`; (4) `chaos.test.mjs` **5/5**; (5) `.github/workflows/release-windows.yml` corre el drill en el job **Real bundle first boot** y sube la evidencia.
+- **Verificación local:** `node --test tools/release/chaos.test.mjs` 5/5; `node --check chaos.mjs` 0; `tsc --noEmit -p apps/local-host/tsconfig.json` 0; `index.test.js` 23/23; `git diff --check` limpio. El paquete no existe en esta máquina (`C:\superRestaurant`), así que el drill real se ejecuta en CI como autoriza el plan.
+- **Gate real:** `workflow_dispatch` de `Windows installer smoke` sobre `feat/m32-chaos-drill`, run **49211396920** (en curso al escribir esta nota; se actualiza con el resultado y el `chaos-report.json`).
+- **Git:** PR #250 (M-31) verificado verde y fusionado (`e7ab6226`) antes de abrir esta unidad; rama `feat/m32-chaos-drill` con PR #251. Sin push directo a `main`, sin migraciones remotas.
+- **Archivos:** `apps/local-host/src/index.ts`, `apps/local-host/src/index.test.ts`, `tools/release/chaos.mjs`, `tools/release/chaos.test.mjs`, `.github/workflows/release-windows.yml`, `docs/agentic/ol-evidence/m32-chaos-2026-12-14.md`, `TODO.md`, `HANDOFF.md`, `PLAN_CIERRE_MVP_1.0.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **CodeGraph:** no se usó; cambios en CLI del supervisor, tooling de release y workflow, sin contratos de dominio compartidos.
+- **Siguiente acción mínima:** confirmar el run 49211396920; si el drill pasa, adjuntar `chaos-report.json`, marcar M-32 DONE y fusionar el PR #251; si falla, corregir el drill en la misma rama.
+
 ## Cierre MVP 1.0 — M-31 DONE: día completo sobre el paquete instalado (2026-12-14, iteración 30)
 
 - **Unidad:** M-31 (W3, nivel B) — OL-81 «día completo sobre el paquete». Era el `next` (in_progress) del loop.

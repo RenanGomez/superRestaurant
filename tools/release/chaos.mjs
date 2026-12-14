@@ -12,7 +12,7 @@
 // service, credential or production database is involved.
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { createRequire } from "node:module";
@@ -235,6 +235,36 @@ async function waitForHealthy(timeoutMs) {
   return { ok: false, ...snapshot };
 }
 
+/**
+ * A 5xx (or a dropped connection) right after a restart means the service is
+ * still warming up: `/health` answers before GoTrue's database pool is usable.
+ * A 4xx is a real credential/permission problem and must not be retried.
+ */
+export function isRetryableLoginStatus(status) {
+  return status === 0 || status === 429 || status >= 500;
+}
+
+/** Keeps only the tail of each installed service log so a failure is diagnosable. */
+export function collectLogTails(installDir, { maxLines = 60 } = {}) {
+  const logsDir = join(installDir, "data", "logs");
+  let names = [];
+  try {
+    names = readdirSync(logsDir).filter((name) => name.endsWith(".log"));
+  } catch {
+    return {};
+  }
+  const tails = {};
+  for (const name of names) {
+    try {
+      const lines = readFileSync(join(logsDir, name), "utf8").split(/\r?\n/u).filter(Boolean);
+      tails[name] = lines.slice(-maxLines);
+    } catch {
+      continue;
+    }
+  }
+  return tails;
+}
+
 async function apiHealth({ ports, ca }) {
   try {
     const response = await requestJson({
@@ -272,20 +302,50 @@ async function runLocalHostCli({ installDir, dataDir, node, argv }) {
   return runCommand(node, [entry, ...argv, "--data-dir", dataDir], { timeoutMs: 900_000 });
 }
 
-async function loginManager({ ports }) {
-  const response = await requestJson({
-    secure: false,
-    host: "127.0.0.1",
-    port: ports.auth,
-    path: "/token?grant_type=password",
-    method: "POST",
-    body: { email: "operable-local@invalid.test", password: "operable-local-only" },
-  });
-  const token = response.body?.access_token;
-  if (response.status !== 200 || typeof token !== "string") {
-    throw new Error(`GoTrue login failed: HTTP ${response.status}`);
+/**
+ * Logs in as the seeded manager. Right after a restart GoTrue may answer 500
+ * while its database pool warms up, so retry until `timeoutMs`; a 4xx other
+ * than 429 aborts immediately because retrying a bad credential would hide it.
+ */
+async function loginManager({ ports, timeoutMs = 30_000, attempts = [] }) {
+  const deadline = Date.now() + timeoutMs;
+  let last = "sin respuesta";
+  let lastStatus = 0;
+  while (true) {
+    const at = new Date().toISOString();
+    try {
+      const response = await requestJson({
+        secure: false,
+        host: "127.0.0.1",
+        port: ports.auth,
+        path: "/token?grant_type=password",
+        method: "POST",
+        timeoutMs: 8_000,
+        body: { email: "operable-local@invalid.test", password: "operable-local-only" },
+      });
+      const token = response.body?.access_token;
+      lastStatus = response.status;
+      if (response.status === 200 && typeof token === "string") {
+        attempts.push({ at, status: 200 });
+        return token;
+      }
+      const detail =
+        response.body?.msg ?? response.body?.error_description ?? response.body?.error ?? undefined;
+      last = detail === undefined ? `HTTP ${response.status}` : `HTTP ${response.status} ${detail}`;
+      attempts.push({ at, status: response.status, ...(detail === undefined ? {} : { detail }) });
+      if (!isRetryableLoginStatus(response.status)) {
+        throw new Error(`GoTrue login rejected: ${last}`);
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith("GoTrue login rejected")) throw error;
+      last = error instanceof Error ? error.message : String(error);
+      attempts.push({ at, error: last });
+    }
+    if (Date.now() + 1_000 > deadline) {
+      throw new Error(`GoTrue login failed after ${attempts.length} attempts (last ${last})`);
+    }
+    await sleep(1_000);
   }
-  return token;
 }
 
 function customerProfilePayload({ scope, customerId, displayName }) {
@@ -419,12 +479,18 @@ export async function main(argv = process.argv.slice(2)) {
     fullRestart: false,
     backup: null,
     restore: null,
+    authAttempts: [],
     errors: [],
   };
 
   const finish = (status) => {
     report.status = status;
     report.finishedAt = new Date().toISOString();
+    try {
+      report.logs = collectLogTails(installDir);
+    } catch {
+      // Diagnostics are best effort; the drill result must still be written.
+    }
     writeFileSync(resolve(args.out), `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify({ status: report.status, out: resolve(args.out), runId: report.runId }));
   };
@@ -432,7 +498,7 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     const baselineHealth = await waitForHealthy(60_000);
     if (!baselineHealth.ok) throw new Error(`install is not healthy before the drill (${JSON.stringify(baselineHealth)})`);
-    const token = await loginManager(install);
+    const token = await loginManager({ ...install, timeoutMs: 30_000, attempts: report.authAttempts });
     const tokenAfterRestart = { current: token };
     const baseline = await snapshotCounts({ apiRequire, ...install });
 
@@ -475,6 +541,8 @@ export async function main(argv = process.argv.slice(2)) {
     if (!pgGone || !recoveredPg.ok || !apiUpAfterPg) {
       throw new Error(`PostgreSQL did not recover automatically (${JSON.stringify(recoveredPg)})`);
     }
+    // A fresh login proves GoTrue reconnected to the restarted database.
+    await loginManager({ ...install, timeoutMs: 30_000, attempts: report.authAttempts });
     report.automaticRecovery.postgres = true;
     report.phases.push(
       phase("kill-postgres", { recoveredMs: Date.now() - pgStart, services: recoveredPg.up, automatic: true }),
@@ -487,6 +555,10 @@ export async function main(argv = process.argv.slice(2)) {
     await killPids(roles.api);
     const recoveredApi = await waitForHealthy(args.timeoutSeconds * 1_000);
     if (!recoveredApi.ok) throw new Error(`the API did not recover automatically (${JSON.stringify(recoveredApi)})`);
+    // And a real round trip against the API, not only the status page.
+    if (!(await customerExists({ ...install, token, scope, customerId: op1 }))) {
+      throw new Error("the API did not serve the drill operation after its automatic recovery");
+    }
     report.automaticRecovery.api = true;
     report.phases.push(
       phase("kill-api", { recoveredMs: Date.now() - apiStart, services: recoveredApi.up, automatic: true }),
@@ -511,7 +583,11 @@ export async function main(argv = process.argv.slice(2)) {
     await startProduct(installDir);
     const restarted = await waitForHealthy(args.timeoutSeconds * 1_000);
     if (!restarted.ok) throw new Error(`product did not return after the full restart (${JSON.stringify(restarted)})`);
-    tokenAfterRestart.current = await loginManager(install);
+    tokenAfterRestart.current = await loginManager({
+      ...install,
+      timeoutMs: 90_000,
+      attempts: report.authAttempts,
+    });
     if (!(await customerExists({ ...install, token: tokenAfterRestart.current, scope, customerId: op1 }))) {
       throw new Error("the drill operation was lost after the full restart");
     }
@@ -549,7 +625,7 @@ export async function main(argv = process.argv.slice(2)) {
     await startProduct(installDir);
     const restoredHealthy = await waitForHealthy(args.timeoutSeconds * 1_000);
     if (!restoredHealthy.ok) throw new Error(`product did not start after the restore (${JSON.stringify(restoredHealthy)})`);
-    const restoredToken = await loginManager(install);
+    const restoredToken = await loginManager({ ...install, timeoutMs: 90_000, attempts: report.authAttempts });
     const restoredOperation = await customerExists({ ...install, token: restoredToken, scope, customerId: op1 });
     if (!restoredOperation) throw new Error("the backed-up operation is missing after the restore");
     report.restore = { filename: report.backup.filename, operationPresent: true, services: restoredHealthy.up };

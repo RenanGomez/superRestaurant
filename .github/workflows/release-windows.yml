@@ -251,6 +251,16 @@ jobs:
           if (Test-Path -LiteralPath $stop) { & cmd.exe /c "`"$stop`"" }
           exit 0
 
+      - name: Collect installed service logs after the drill
+        if: always()
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:GITHUB_WORKSPACE "install-logs"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Get-ChildItem -LiteralPath "C:\superRestaurant\data\logs" -Filter "*.log" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dest $_.Name) -Force }
+          exit 0
+
       - name: Upload first boot evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -262,5 +272,6 @@ jobs:
             operable-local-state.json
             chaos-report.json
             *.log
+            install-logs
             apps/web/playwright-report
           if-no-files-found: warn
