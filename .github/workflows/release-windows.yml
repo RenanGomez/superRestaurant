@@ -219,7 +219,7 @@ jobs:
 
       - name: Install Playwright chromium
         working-directory: apps/web
-        run: pnpm exec playwright install chromium
+        run: node node_modules/@playwright/test/cli.js install chromium
 
       - name: OL-81 day over the installed package (desktop and 390x844)
         shell: pwsh
@@ -231,7 +231,7 @@ jobs:
           E2E_IGNORE_HTTPS_ERRORS: "1"
           PLAYWRIGHT_CHANNEL: chromium
         run: |
-          pnpm exec playwright test e2e/operable-local.spec.ts --project desktop --project mobile --reporter=list,html
+          node node_modules/@playwright/test/cli.js test e2e/operable-local.spec.ts --project desktop --project mobile --reporter=list,html
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Stop the installed product
