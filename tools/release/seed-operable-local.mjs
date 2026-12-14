@@ -86,6 +86,8 @@ async function openDatabase({ ports, secrets, ca }) {
     database: "superrestaurant", ssl: { ca, rejectUnauthorized: true },
   });
   await client.connect();
+  // pgcrypto may live in `public` or in Supabase's `extensions` schema; both are searched.
+  await client.query("select set_config('search_path', 'public,extensions', false)");
   return client;
 }
 

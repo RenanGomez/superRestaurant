@@ -32,6 +32,24 @@ navegador solo no podía ejecutar un día completo.
    primer arranque con `-KeepRunning`, siembra, `playwright install chromium`, la spec en
    `desktop` y `mobile`, parada del producto y subida de evidencia (estado, logs, reporte HTML).
 
+## Defecto real encontrado por la corrida (y corregido)
+
+La primera corrida real (run 49186702416) pasó la instalación y el primer arranque
+(`/estado` 6/6 en 10 380 ms) pero la siembra falló con
+`OPERABLE_LOCAL_SEED_FAILED: catalog read failed: HTTP 404 {"message":"Cannot GET /v1/catalog/menu..."}`.
+
+- **Causa:** el Caddyfile del paquete reescribía `/api/*` con `uri strip_prefix /api` hacia un
+  Nest que sirve bajo `/api/v1`; toda llamada del producto a través del gateway (`/api/v1/...`)
+  llegaba al API como `/v1/...` y respondía 404. No lo detectó M-30 porque solo midió `/estado`.
+- **Corrección:** `infra/local/Caddyfile.tmpl` deja de quitar `/api` (y su snapshot
+  `Caddyfile.expected`). Además, la web, la API y el KDS arrancaban sin confiar en la CA propia
+  del gateway, así que cualquier fetch a `https://localhost:8444` fallaba por TLS; `index.ts`
+  pasa `NODE_EXTRA_CA_CERTS` a los tres servicios.
+- **Verificación local:** `node --test infra/local/caddy/render-caddyfile.test.mjs` **7/7**;
+  `tsc` del proyecto local-host en 0; suite local-host **167/167** (54 de config/secrets/init/index
+  y 113 de migrate/health/processes/backup/autostart/update/status-page).
+- **Reintento del gate real:** run https://github.com/RenanGomez/superRestaurant/actions/runs/49188212467.
+
 ## Verificación local
 
 - `node --check tools/release/seed-operable-local.mjs` → exit 0.
