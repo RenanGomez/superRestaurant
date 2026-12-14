@@ -9,6 +9,7 @@ import { parseInstallConfig, type InstallConfig } from "./config.js";
 import {
   LocalHostError,
   buildLocalHostPaths,
+  buildPgRestoreArgs,
   buildServiceSpecs,
   createLocalHost,
   createVersionJunction,
@@ -379,6 +380,30 @@ test("CLI backup crea un respaldo manual y reporta el archivo", async () => {
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test("buildPgRestoreArgs restaura propiedad y privilegios para que GoTrue vea auth.users", () => {
+  const args = buildPgRestoreArgs({
+    port: 54322,
+    database: "superrestaurant",
+    backupPath: "C:\\backups\\pre.dump",
+  });
+  assert.deepEqual(args, [
+    "--clean",
+    "--if-exists",
+    "--exit-on-error",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    "54322",
+    "-U",
+    "postgres",
+    "-d",
+    "superrestaurant",
+    "C:\\backups\\pre.dump",
+  ]);
+  assert.ok(!args.includes("--no-owner"), "--no-owner rompe la propiedad de auth para supabase_auth_admin");
+  assert.ok(!args.includes("--no-privileges"), "--no-privileges rompe el USAGE de auth para supabase_auth_admin");
 });
 
 test("CLI restore exige archivo y restaura el respaldo indicado", async () => {

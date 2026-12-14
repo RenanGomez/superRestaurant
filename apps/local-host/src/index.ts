@@ -592,6 +592,39 @@ interface BackupControllerOptions {
   readonly logger: (message: string) => void;
 }
 
+/**
+ * Arguments for restoring a manual backup into the local database.
+ *
+ * Ownership and privileges MUST be part of the restore: the dump is taken as
+ * the `postgres` superuser from this same cluster, and GoTrue connects as
+ * `supabase_auth_admin` with `search_path = auth`. Restoring with
+ * `--no-owner --no-privileges` leaves the `auth` schema owned by `postgres`
+ * without a USAGE grant, so Postgres silently skips it in `search_path` and
+ * unqualified GoTrue queries fail with `relation "users" does not exist`.
+ * Verified against PostgreSQL 17: plain `--clean --if-exists` restores the
+ * owner roles and grants and keeps `auth.users` visible to GoTrue.
+ */
+export function buildPgRestoreArgs(input: {
+  readonly port: number;
+  readonly database: string;
+  readonly backupPath: string;
+}): string[] {
+  return [
+    "--clean",
+    "--if-exists",
+    "--exit-on-error",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    String(input.port),
+    "-U",
+    "postgres",
+    "-d",
+    input.database,
+    input.backupPath,
+  ];
+}
+
 function createBackupController(options: BackupControllerOptions): BackupController {
   const { config, paths, binaries, runner, logger } = options;
   const verifyBackup = async (backupPath: string): Promise<void> => {
@@ -641,21 +674,11 @@ function createBackupController(options: BackupControllerOptions): BackupControl
       }
       const result = await runner.run(
         binaries.pgRestore,
-        [
-          "--clean",
-          "--if-exists",
-          "--no-owner",
-          "--no-privileges",
-          "-h",
-          "127.0.0.1",
-          "-p",
-          String(config.ports.postgres),
-          "-U",
-          "postgres",
-          "-d",
-          "superrestaurant",
+        buildPgRestoreArgs({
+          port: config.ports.postgres,
+          database: "superrestaurant",
           backupPath,
-        ],
+        }),
         {
           env: {
             PGPASSWORD: password,
