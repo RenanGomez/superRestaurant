@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 - M-33 DONE: guia del dueno y runbook del tecnico (2026-12-14, iteracion 33)
+
+- **Unidad:** M-33 (W3, nivel D) - OL-84 guias del dueno y runbook del tecnico. Era el next del loop.
+- **Resultado:** entregados docs/guias/dueno.md (una pagina: encendido, estado, caja, captura, cocina, entregas, cobro, corte, respaldos, fallas y limites) y docs/runbooks/tecnico-instalacion.md (requisitos, puertos, layout, instalacion, primer arranque, CA, cuentas, operacion, respaldo/restauracion, update, diagnostico, fallas conocidas, seguridad y checklist).
+- **Base factual:** puertos y politica de respaldo verificados en apps/local-host/src/init.ts (DEFAULT_INSTALL_PORTS) y backup.ts (03:00, 14 diarios + 8 semanales); comandos en index.ts; layout y permisos en infra/installer/superRestaurant.iss; URLs en infra/local/Caddyfile.tmpl; tiempos y 6/6 de las corridas 49183580224 y 49206440588. Se declaran limites reales: sin /bienvenida (OL-30/S3), sin diagnose, sin tunel y sin APK final.
+- **Verificacion de la unidad:** linkcheck de ambos documentos 0 faltantes; git diff --check limpio; contraste factual documentado en docs/agentic/ol-evidence/m33-guias-2026-12-14.md.
+- **Archivos:** docs/guias/dueno.md, docs/runbooks/tecnico-instalacion.md, docs/agentic/ol-evidence/m33-guias-2026-12-14.md, docs/agentic/s1-s10-evidence-2026-12-12.md, TODO.md, HANDOFF.md, PLAN_CIERRE_MVP_1.0.md, docs/agentic/mvp-progress.json, MVP_PROGRESS.html.
+- **CodeGraph:** no se uso; documentacion y refresco de tablero.
+- **Migracion/remoto/offline:** sin migraciones, sin datos reales y sin push directo a main.
+- **Riesgo/deuda:** las capturas especificas del instalador/primer arranque quedan en el artefacto first-boot-evidence del run 49206440588 y en el lote H; las capturas del producto usadas son del pase visual del 2026-12-01. El estado real del plan queda en 32 done y 2 bloqueadas externas (M-41/M-42 por emulador/tunel).
+- **Siguiente accion minima:** M-41/M-42 requieren emulador Android y tunel (bloqueo externo); el resto del tablero esta cerrado.
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash unico, 19.7).
+
 ## Cierre MVP 1.0 — M-32 DONE: OL-83 resiliencia y restauración (2026-12-14, iteración 32)
 
 - **Unidad:** M-32 (W3, nivel A) — OL-83 "matar Postgres/API/supervisor, reinicio y restauración". Era el `next` del loop.
