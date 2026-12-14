@@ -39,6 +39,7 @@ import {
 } from "expo-secure-store";
 
 import { createExpoDeviceIdentity } from "../expo-device-identity.js";
+import { createJsEnvelopeCipher, deriveJsScopeEnvelopeKey } from "./js-envelope-cipher.js";
 import {
   isSyncDatabaseKeyHex,
   MobileSyncKeyError,
@@ -217,13 +218,15 @@ export async function openMobileSyncDatabase(options: OpenMobileSyncDatabaseOpti
   }
 
   try {
-    // The key must be the first statement on the connection.
-    await database.execAsync(`PRAGMA key = "${syncDatabaseKeySql({ version: options.keyVersion, hex: options.keyHex })}"`);
+    // Documented order: probe SQLCipher before touching the key, so a build
+    // without the codec fails as `cipher_version` and never writes a database.
     const cipher = await database.getFirstAsync<{ readonly cipher_version: string | null }>("PRAGMA cipher_version");
     const cipherVersion = cipher?.cipher_version;
     if (typeof cipherVersion !== "string" || cipherVersion.trim().length === 0) {
       throw new MobileSyncStorageError("ENCRYPTION_UNAVAILABLE", "cipher_version");
     }
+    // The key must be the first keying statement on the connection.
+    await database.execAsync(`PRAGMA key = "${syncDatabaseKeySql({ version: options.keyVersion, hex: options.keyHex })}"`);
     for (const pragma of MOBILE_SYNC_PRAGMAS) await database.execAsync(pragma);
     for (const statement of SCHEMA_STATEMENTS) await database.execAsync(statement);
     await database.getFirstAsync("SELECT count(*) AS present FROM sqlite_master");
@@ -256,33 +259,41 @@ export const mobileSha256Hex = (text: string): Promise<string> =>
 
 /**
  * Per-scope envelope cipher bound to this installation's DEK. The same 32 bytes
- * that key SQLCipher are imported (non-extractable) as an AES-256-GCM key. If the
- * runtime has no `crypto.subtle`, this fails closed with
- * `ENCRYPTION_UNAVAILABLE`: the app then works online-only instead of writing any
- * scope as plaintext.
+ * that key SQLCipher are imported (non-extractable) as an AES-256-GCM key when
+ * the runtime has `crypto.subtle` (web, Node tests), and derived with pure-JS
+ * HKDF otherwise (Hermes on React Native never exposes `crypto.subtle`, which
+ * used to leave the app without offline storage). Both paths use the same
+ * HKDF-derived key, nonce and tag format, so envelopes are interchangeable.
  */
 export function createExpoEnvelopeCipher(deviceId: string, keys: MobileSyncKeyStore): MobileSyncEnvelopeCipher {
-  const subtle = (globalThis as { readonly crypto?: Crypto }).crypto?.subtle;
-  if (subtle === undefined) throw new MobileSyncStorageError("ENCRYPTION_UNAVAILABLE", "subtle");
-  return createWebCryptoEnvelopeCipher({
-    rawKey: async (version: number): Promise<Uint8Array> => {
-      let stored;
-      try {
-        stored = await keys.readKeyByVersion(deviceId, version);
-      } catch (error) {
-        if (error instanceof MobileSyncKeyError) {
-          throw new MobileScopeEnvelopeError(
-            error.code === "ENCRYPTION_UNAVAILABLE" ? "ENCRYPTION_UNAVAILABLE" : "STORAGE_LOAD_FAILED",
-            error.message,
-          );
-        }
-        throw error;
+  const readDek = async (version: number): Promise<Uint8Array> => {
+    let stored;
+    try {
+      stored = await keys.readKeyByVersion(deviceId, version);
+    } catch (error) {
+      if (error instanceof MobileSyncKeyError) {
+        throw new MobileScopeEnvelopeError(
+          error.code === "ENCRYPTION_UNAVAILABLE" ? "ENCRYPTION_UNAVAILABLE" : "STORAGE_LOAD_FAILED",
+          error.message,
+        );
       }
-      if (stored === null) throw new MobileScopeEnvelopeError("ENCRYPTION_KEY_MISSING", `v${version}`);
+      throw error;
+    }
+    if (stored === null) throw new MobileScopeEnvelopeError("ENCRYPTION_KEY_MISSING", `v${version}`);
+    return hexToBytes(stored.hex);
+  };
+
+  const subtle = (globalThis as { readonly crypto?: Crypto }).crypto?.subtle;
+  if (subtle !== undefined) {
+    return createWebCryptoEnvelopeCipher({
       // The AES-GCM key is an HKDF subkey of the SQLCipher DEK, never the DEK itself.
-      return deriveScopeEnvelopeKey(subtle, hexToBytes(stored.hex));
-    },
-    subtle,
+      rawKey: async (version: number): Promise<Uint8Array> => deriveScopeEnvelopeKey(subtle, await readDek(version)),
+      subtle,
+    });
+  }
+  return createJsEnvelopeCipher({
+    randomBytes: getRandomBytesAsync,
+    rawKey: async (version: number): Promise<Uint8Array> => deriveJsScopeEnvelopeKey(await readDek(version)),
   });
 }
 
@@ -337,14 +348,23 @@ export async function openMobileOfflineRuntime(): Promise<MobileOfflineRuntime> 
     }
   }
 
-  const storage = new MobileSqliteSyncStorage({
-    cipher: createExpoEnvelopeCipher(deviceId, keys),
-    database,
-    deviceId,
-    keyVersion: key.version,
-    sha256Hex: mobileSha256Hex,
-  });
-  const session = new MobileOfflineSession({ deviceId, keys, storage });
+  let storage: MobileSqliteSyncStorage;
+  let session: MobileOfflineSession;
+  try {
+    storage = new MobileSqliteSyncStorage({
+      cipher: createExpoEnvelopeCipher(deviceId, keys),
+      database,
+      deviceId,
+      keyVersion: key.version,
+      sha256Hex: mobileSha256Hex,
+    });
+    session = new MobileOfflineSession({ deviceId, keys, storage });
+  } catch (error) {
+    // The database opened but the runtime is unusable (e.g. no envelope
+    // cipher); close it so the next attempt is not served a cached handle.
+    await database.closeDatabase().catch(() => undefined);
+    throw error;
+  }
   return Object.freeze({
     close: async (): Promise<void> => {
       await storage.closeDatabase();

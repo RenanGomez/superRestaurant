@@ -54,6 +54,8 @@
     "src/offline/sync-store.test.ts",
     "src/offline/sync-envelope.ts",
     "src/offline/sync-envelope.test.ts",
+    "src/offline/js-envelope-cipher.ts",
+    "src/offline/js-envelope-cipher.test.ts",
     "src/offline/sync-key.ts",
     "src/offline/sync-key.test.ts",
     "src/offline/sync-transport.ts",
