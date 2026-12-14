@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-13T17:30:00-07:00",
+    "updatedAt": "2026-12-14T04:20:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "Loop 1 detenido por una condición de parada incorrecta (trataba «blocked» como resuelto). Se reabren 9 unidades que sí son ejecutables y se corrigen el script y el criterio: el plan solo termina cuando no queda nada pendiente y todo bloqueo es externo (hardware/credenciales)."
+    "status": "Loop en curso: M-31 (día completo sobre el paquete) cerrada con el gate real en CI; Compose smoke reparado. Quedan M-32 y M-33 pendientes ejecutables y M-41/M-42 bloqueadas externas (emulador/túnel)."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -241,12 +241,11 @@
           "id": "M-31",
           "title": "OL-81 Día completo sobre el paquete",
           "level": "B",
-          "status": "pending",
-          "detail": "`operable-local.spec.ts` no existe: hay que escribirlo contra la instalación. Es implementación pendiente.",
-          "gate": "Spec escrita y verde.",
-          "evidence": "apps/web/e2e/operable-local.spec.ts",
-          "blockedReason": "Ya no depende de M-30; queda pendiente de implementar el spec contra el paquete.",
-          "nextAction": "Escribir el spec y ejecutarlo sobre la instalación de M-30."
+          "status": "done",
+          "detail": "Cerrada el 2026-12-14 con la corrida real del job Real bundle first boot (workflow_dispatch sobre feat/m31-operable-local-day, run 49206440588, commit 27410c49): instalación limpia, /estado 6/6 en 16 680 ms, siembra de restaurante/sucursal/manager/catálogo y apps/web/e2e/operable-local.spec.ts en verde en desktop 1366×800 y 390×844 (turno/caja, captura con pizza mitad y mitad, conversión a orden, Enviar a cocina, cobro exacto y corte Z con diferencia 0.00, consola y red limpias; el service worker se bloquea con E2E_BLOCK_SERVICE_WORKERS=1). La iteración también reparó dos gates: el Compose smoke (esperaba con un isVisible() prematuro la apertura de caja y seguía con el registro cerrado; ahora espera el panel y confirma Órdenes por cobrar) y los jobs de Ubuntu fijados a ubuntu-24.04 por el 403 de packages.microsoft.com en 26.04. PR #250 con CI verde (run 49208405708).",
+          "gate": "Spec escrita y verde en desktop y 390x844 sobre el paquete.",
+          "evidence": "apps/web/e2e/operable-local.spec.ts × tools/release/seed-operable-local.mjs × e2e/compose-smoke/run.mjs × docs/agentic/ol-evidence/m31-operable-local-day-2026-12-13.md × https://github.com/RenanGomez/superRestaurant/actions/runs/49206440588 × https://github.com/RenanGomez/superRestaurant/pull/250",
+          "nextAction": "Ninguna: gate real en verde y PR #250 integrado. Siguiente unidad del loop: M-32 (chaos.mjs)."
         },
         {
           "id": "M-32",
@@ -624,6 +623,10 @@
     {
       "at": "2026-12-13T16:05:00-07:00",
       "text": "M-30: job Windows installer smoke verde (run 49128843354, PR #247): setup.exe compila, instala/desinstala 2021/2019 ms y conserva data. Sigue pending el gate /estado con el bundle real (OL-64 + primer arranque)."
+    },
+    {
+      "at": "2026-12-14T04:20:00-07:00",
+      "text": "M-31 (W3, nivel B) CERRADA: run 49206440588 del job Real bundle first boot verifica el día completo sobre el paquete instalado en desktop y 390×844 (/estado 6/6 en 16 680 ms; corte Z con diferencia 0.00). En la misma rama se reparó el Compose smoke (run.mjs esperaba un isVisible() prematuro de la apertura de caja) y se fijaron los jobs de Ubuntu a ubuntu-24.04. PR #250 con CI verde (run 49208405708)."
     }
   ],
   "highlights": [

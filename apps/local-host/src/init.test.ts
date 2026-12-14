@@ -166,6 +166,10 @@ class FakeProcessRunner implements ProcessRunner {
         this.events.push("psql:set-passwords");
         return { exitCode: 0, stdout: "", stderr: "" };
       }
+      if (sql.includes("ALTER ROLE app_api WITH LOGIN PASSWORD")) {
+        this.events.push("psql:app-api-login");
+        return { exitCode: 0, stdout: "", stderr: "" };
+      }
       if (sql.includes("ALTER ROLE supabase_auth_admin NOCREATEROLE")) {
         this.events.push("psql:restore-nocreaterole");
         return { exitCode: 0, stdout: "", stderr: "" };
@@ -348,6 +352,7 @@ test("runs full two-phase init in strict order, encrypts secrets, restricts keys
       "psql:00b-post-gotrue.sql",
       "psql:01-storage-shim.sql",
       "app:migrate",
+      "psql:app-api-login",
       "pg:stop",
     ]);
 
@@ -476,6 +481,7 @@ test("restores NOCREATEROLE on GoTrue failure and resumes cleanly on next init",
       "psql:00b-post-gotrue.sql",
       "psql:01-storage-shim.sql",
       "app:migrate",
+      "psql:app-api-login",
       "pg:stop",
     ]);
 
@@ -582,7 +588,7 @@ test("resumes cleanly from app_migrations failure without repeating GoTrue or bo
 
     assert.equal(result.alreadyInitialized, false);
     assert.equal(result.resumedFromPhase, "bootstrap_post_gotrue");
-    assert.deepEqual(secondRunner.events, ["pg:start", "app:migrate", "pg:stop"]);
+    assert.deepEqual(secondRunner.events, ["pg:start", "app:migrate", "psql:app-api-login", "pg:stop"]);
   });
 });
 

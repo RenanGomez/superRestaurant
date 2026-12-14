@@ -27,6 +27,11 @@ export default defineConfig({
     // Las fotos del menú se sirven desde el Supabase hospedado; el stack local usa un stub con
     // certificado autofirmado y CI opta por confiar en él para poder ver el `img` renderizado.
     ...(process.env.E2E_IGNORE_HTTPS_ERRORS === "1" ? { ignoreHTTPSErrors: true } : {}),
+    // Sobre el paquete instalado el certificado es la CA propia del gateway: ignoreHTTPSErrors
+    // cubre las peticiones de la página, pero Chromium valida aparte el script del service worker
+    // y deja "An SSL certificate error occurred when fetching the script" en consola. La jornada
+    // OL-81 no prueba la PWA offline, así que el job bloquea el registro del worker.
+    ...(process.env.E2E_BLOCK_SERVICE_WORKERS === "1" ? { serviceWorkers: "block" as const } : {}),
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     ...(storageState === undefined ? {} : { storageState }),

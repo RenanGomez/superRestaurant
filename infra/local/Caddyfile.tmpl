@@ -42,7 +42,7 @@ https://:{{API_PORT}} {
 	}
 
 	handle /api/* {
-		uri strip_prefix /api
+		# Nest sirve bajo /api/v1; el gateway no quita el prefijo para no romper las rutas.
 		reverse_proxy 127.0.0.1:{{API_UPSTREAM_PORT}}
 	}
 

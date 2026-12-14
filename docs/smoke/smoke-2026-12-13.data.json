@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-13 (cierre MVP 1.0, orquestacion DeepSeek V4.1 Flash). M-10, M-11, M-13, M-22 y M-30 cerradas con corridas reales en CI; M-23 (consentimiento CRM) cerrada con la spec journey-24 sobre el stack local real. M-30: el paquete real instala y arranca con /estado 6/6 en 12 823 ms (run 49183580224). Quedan pendientes M-31-M-33; blocked externas M-41/M-42; deuda P2: pizza entera del catalogo legado y el Compose smoke intermitente (caja reaparece cerrada tras cobrar). Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-13/14 (cierre MVP 1.0, orquestación DeepSeek V4.1 Flash). M-10, M-11, M-13, M-22, M-23, M-30 y M-31 cerradas con corridas reales en CI. M-31: el día completo corre sobre el paquete instalado en desktop y 390×844 (run 49206440588). En la misma rama se reparó el Compose smoke, que llevaba rojo desde antes. Quedan pendientes M-32 y M-33; blocked externas M-41/M-42; deuda P2: pizza entera del catálogo legado. Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -178,8 +178,12 @@
   "r2": {},
   "changes": [
     {
-      "h": "Deuda P2 visible: Compose smoke intermitente",
-      "p": "El job Compose smoke falla de forma intermitente en main y en el PR: tras «cobrar en efectivo» la pantalla de caja vuelve a mostrar «Sin caja» y la espera agota 60 s; en la red aparece POST /api/sync/devices 404. No lo introdujo M-30 (el gate del instalador pasa y el mismo PR tuvo una corrida con Compose verde); queda como unidad P2 aparte para no mezclarla con el cierre del paquete."
+      "h": "M-31 DONE: día completo sobre el paquete instalado",
+      "p": "El job Real bundle first boot (workflow_dispatch sobre feat/m31-operable-local-day, run 49206440588) instaló el bundle real, arrancó con /estado 6/6 en 16 680 ms, sembró restaurante/sucursal/manager/catálogo y corrió apps/web/e2e/operable-local.spec.ts en verde en desktop 1366×800 y 390×844: login por formulario, turno/caja, captura con pizza mitad y mitad, conversión a orden, «Enviar a cocina», cobro exacto y corte Z con diferencia 0.00, consola y red limpias (service worker bloqueado). El job pasó en 13 m 33 s y subió first-boot-evidence. Siguiente unidad: M-32 (chaos y restauración)."
+    },
+    {
+      "h": "Compose smoke reparado (deuda P2 cerrada)",
+      "p": "El job Compose smoke fallaba desde antes de M-30: e2e/compose-smoke/run.mjs comprobaba con un isVisible() de un solo intento si la caja estaba abierta y, si el panel no había montado, seguía con el registro cerrado; el cobro agotaba 60 s con «Abre la caja para cobrar» en pantalla. Ahora espera el encabezado del panel o la lista, abre la caja, valida cashStatus=opened y confirma «Órdenes por cobrar». También se fijaron los jobs de Ubuntu a ubuntu-24.04 (playwright install --with-deps daba 403 en 26.04). Verde en el PR #250 (run 49208405708)."
     },
     {
       "h": "M-30 DONE: el paquete real instala y arranca con /estado 6/6",
@@ -291,6 +295,10 @@
     }
   ],
   "decisions": [
+    {
+      "h": "Jobs de Ubuntu fijados a 24.04",
+      "p": "ubuntu-latest pasó a 26.04 (resolute) y packages.microsoft.com devuelve 403 para esa distro, rompiendo playwright install --with-deps. Los cinco jobs de .github/workflows/ci.yml fijan ubuntu-24.04 hasta que la imagen soporte la instalación de dependencias de Playwright."
+    },
     "M-23 queda DONE el 2026-12-13: e imprescindible que un reintento identico de consentimiento sea exito idempotente (200), no 503; el API normaliza status=replayed a ok.",
     "M-13 se cierra el 2026-12-13: las 11 filas de «Dia operable» tienen ruta de UI automatizada (run 49116311119, PR #244). Deuda P2: la pizza entera del catalogo legado (con mitades) devuelve 409 al confirmar desde la UI; mitad y mitad confirma.",
     "M-10 se cierra con la corrida real 49091018566 (11/11 en CI); el PR #241 queda listo y no se fusiona en esta iteraci?n por instrucci?n de la misma (solo push de rama y PR).",

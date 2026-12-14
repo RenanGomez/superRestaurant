@@ -337,9 +337,12 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         // the local-host convention for other launch paths.
         DATA_DIR: paths.dataDir,
         SR_DATA_DIR: paths.dataDir,
+        // El gateway TLS local usa la CA propia; sin esto la API no puede verificar los tokens
+        // contra GoTrue ni consultar los archivos servidos por Caddy.
+        NODE_EXTRA_CA_CERTS: paths.caCertPath,
         SUPABASE_URL: `https://localhost:${ports.api}`,
         SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
-        DATABASE_URL: `postgresql://sr_api:${encodeURIComponent(secrets.srApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
+        DATABASE_URL: `postgresql://app_api:${encodeURIComponent(secrets.appApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
         DATABASE_CA_CERT_PATH: paths.caCertPath,
         DATABASE_EXPECTED_HOST: "127.0.0.1",
         SYNC_CURSOR_SECRET: resolveSyncCursorSecret(secrets),
@@ -356,6 +359,7 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         NODE_ENV: "production",
         HOSTNAME: "127.0.0.1",
         PORT: String(SERVICE_PORTS.web),
+        NODE_EXTRA_CA_CERTS: paths.caCertPath,
         SUPABASE_URL: `https://localhost:${ports.api}`,
         SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
         API_BASE_URL: `https://localhost:${ports.api}`,
@@ -373,6 +377,7 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         NODE_ENV: "production",
         HOSTNAME: "127.0.0.1",
         PORT: String(SERVICE_PORTS.kds),
+        NODE_EXTRA_CA_CERTS: paths.caCertPath,
         KDS_API_BASE_URL: `https://localhost:${ports.api}`,
         KDS_SUPABASE_URL: `https://localhost:${ports.api}`,
         KDS_SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",

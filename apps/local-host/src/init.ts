@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
-import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { access, chmod, link, mkdir, open, readdir, readFile, rename, rm } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -230,6 +230,7 @@ interface LocalSecretsBundle {
   readonly jwtSecret: string;
   readonly postgresPassword: string;
   readonly srApiPassword: string;
+  readonly appApiPassword: string;
   readonly supabaseAuthAdminPassword: string;
   readonly publishableKey: string;
   readonly caPrivateKeyPem: string;
@@ -703,6 +704,7 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
         jwtSecret: generateSecretToken(48),
         postgresPassword: generateSecretToken(32),
         srApiPassword: generateSecretToken(32),
+        appApiPassword: generateSecretToken(32),
         supabaseAuthAdminPassword: generateSecretToken(32),
         publishableKey: `sb_publishable_${generateSecretToken(32)}`,
         caPrivateKeyPem,
@@ -844,6 +846,18 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
           throw new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations", error);
         }
       }
+
+      // `app_api` exists only after the app migrations; grant it LOGIN here so the
+      // API can use the same capability role the Docker bootstrap uses.
+      await assignApiRolePassword(
+        paths,
+        options.binaries.psql,
+        ports.postgres,
+        databaseName,
+        secrets.postgresPassword,
+        secrets.appApiPassword,
+        runner,
+      );
     } finally {
       if (preGotrueActiveWithoutPost) {
         await bestEffortRestoreNoCreaterole(
@@ -1100,6 +1114,7 @@ function toSecretValues(bundle: LocalSecretsBundle): SecretValues {
     jwtSecret: bundle.jwtSecret,
     postgresPassword: bundle.postgresPassword,
     srApiPassword: bundle.srApiPassword,
+    appApiPassword: bundle.appApiPassword,
     supabaseAuthAdminPassword: bundle.supabaseAuthAdminPassword,
     publishableKey: bundle.publishableKey,
     caPrivateKeyPem: bundle.caPrivateKeyPem,
@@ -1130,11 +1145,26 @@ function parseSecretsBundle(values: SecretValues): LocalSecretsBundle {
     jwtSecret,
     postgresPassword,
     srApiPassword,
+    appApiPassword: resolveAppApiPassword({ jwtSecret, appApiPassword: values.appApiPassword }),
     supabaseAuthAdminPassword,
     publishableKey,
     caPrivateKeyPem,
     syncCursorSecret: resolveSyncCursorSecret({ jwtSecret, syncCursorSecret: values.syncCursorSecret }),
   };
+}
+
+/**
+ * `app_api` is the capability role the API uses for critical writes. Migration
+ * 20260830000100 creates it NOLOGIN and the Docker bootstrap adds LOGIN after
+ * the migrations; the installed package must do the same or every DB-backed
+ * route fails closed with 403. Bundles written before this change have no
+ * `appApiPassword`, so one is derived deterministically from the JWT secret to
+ * keep resumed initialisations stable.
+ */
+function resolveAppApiPassword(input: { readonly jwtSecret: string; readonly appApiPassword?: string | undefined }): string {
+  const provided = input.appApiPassword?.trim();
+  if (provided !== undefined && provided !== "") return provided;
+  return createHmac("sha256", input.jwtSecret).update("app-api-password-v1").digest("base64url");
 }
 
 async function runPostgresInit(
@@ -1299,6 +1329,26 @@ async function runPsqlFile(
   runner: ProcessRunner,
 ): Promise<void> {
   await runPsql(paths, psqlBin, pgPort, databaseName, postgresPassword, { file: sqlFilePath }, runner);
+}
+
+async function assignApiRolePassword(
+  paths: LocalInitPaths,
+  psqlBin: string,
+  pgPort: number,
+  databaseName: string,
+  postgresPassword: string,
+  appApiPassword: string,
+  runner: ProcessRunner,
+): Promise<void> {
+  // Passwords must never reach the server log; disable statement logging first.
+  const sql = [
+    "SET log_min_error_statement = panic;",
+    "SET log_statement = 'none';",
+    `ALTER ROLE app_api WITH LOGIN PASSWORD '${escapeSqlLiteral(appApiPassword)}';`,
+    "ALTER ROLE app_api VALID UNTIL 'infinity';",
+    "",
+  ].join("\n");
+  await runPsql(paths, psqlBin, pgPort, databaseName, postgresPassword, { sql }, runner);
 }
 
 async function assignLoginRolePasswords(

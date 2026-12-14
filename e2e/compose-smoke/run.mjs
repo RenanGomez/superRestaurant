@@ -160,12 +160,18 @@ async function main() {
     step("abrir caja");
     await gotoStable(page, "/app/caja");
     await ensureBranch(page);
+    // El panel de apertura y la vista de cobro llegan tras las lecturas del servidor: esperar el
+    // encabezado evita que un `isVisible()` prematuro deje la caja cerrada y el cobro sin montar.
+    const openPanel = page.getByRole("heading", { name: "Abre la caja para cobrar", exact: true });
     const openRegister = page.getByRole("button", { name: "Abrir caja", exact: true });
-    if (await openRegister.isVisible().catch(() => false)) {
+    const payableOrders = page.getByRole("heading", { name: "Órdenes por cobrar", exact: true });
+    await openPanel.or(payableOrders).first().waitFor({ state: "visible", timeout: 60_000 });
+    if (await openPanel.isVisible().catch(() => false)) {
       await Promise.all([
         page.waitForURL(/cashStatus=opened/u, { timeout: 90_000 }),
         openRegister.click(),
       ]);
+      await payableOrders.waitFor({ state: "visible", timeout: 60_000 });
     }
 
     step("crear orden de mostrador");

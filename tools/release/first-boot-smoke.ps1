@@ -9,12 +9,15 @@
   until the page reports six services "En marcha" (or the timeout elapses),
   records the elapsed time and stops the product. On failure it dumps the tail
   of every data/logs/*.log file so the CI artifact explains what broke.
+  With -KeepRunning the product stays up after a pass (OL-81 seeds and drives
+  it over the real install); the caller stops it with Detener.bat.
 #>
 [CmdletBinding()]
 param(
   [string]$InstallDir = 'C:\superRestaurant',
   [int]$TimeoutSeconds = 90,
-  [string]$JsonOut
+  [string]$JsonOut,
+  [switch]$KeepRunning
 )
 
 $ErrorActionPreference = 'Stop'
@@ -100,7 +103,11 @@ catch {
   Write-Error $_
 }
 finally {
-  Stop-Product
+  if ($KeepRunning -and $result.status -eq 'passed') {
+    $result.servicesUp = $result.servicesUp
+  } else {
+    Stop-Product
+  }
   if ($JsonOut) {
     $parent = Split-Path -Parent $JsonOut
     if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent | Out-Null }
