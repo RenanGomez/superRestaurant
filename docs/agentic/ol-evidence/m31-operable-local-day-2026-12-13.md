@@ -74,13 +74,44 @@ La primera corrida real (run 49186702416) pasó la instalación y el primer arra
 
 ## Corrida real 2 (2026-12-14, run 49203723527)
 
-La jornada completa pas� en `desktop` y `mobile` sobre el paquete instalado: login, turno, captura
-con pizza mitad y mitad, conversi�n a orden, env�o a cocina, cobro exacto y corte Z con diferencia
-`0.00`. El job fall� s�lo en las aserciones suaves de consola: Chromium registra
+La jornada completa pas� en `desktop` y `mobile` sobre el paquete instalado: login, turno, captura
+con pizza mitad y mitad, conversi�n a orden, env�o a cocina, cobro exacto y corte Z con diferencia
+`0.00`. El job fall� s�lo en las aserciones suaves de consola: Chromium registra
 `An SSL certificate error occurred when fetching the script.` porque el service worker (PWA) valida
-el certificado aparte de `ignoreHTTPSErrors` y la CA propia del gateway no est� en su almac�n.
+el certificado aparte de `ignoreHTTPSErrors` y la CA propia del gateway no est� en su almac�n.
 
-- Correcci�n: `playwright.config.ts` acepta `E2E_BLOCK_SERVICE_WORKERS=1` y pasa
+- Correcci�n: `playwright.config.ts` acepta `E2E_BLOCK_SERVICE_WORKERS=1` y pasa
   `serviceWorkers: "block"`; el job del paquete lo activa. La jornada OL-81 no prueba la PWA offline.
-- Verificaci�n local: `tsc -p apps/web/tsconfig.e2e.json` en 0 y `git diff --check` limpio.
+- Verificaci�n local: `tsc -p apps/web/tsconfig.e2e.json` en 0 y `git diff --check` limpio.
 - Reintento del gate: workflow_dispatch sobre `feat/m31-operable-local-day` con el commit anterior.
+
+## Corrida real 3 (2026-12-14, run 49206440588) — GATE VERDE
+
+Workflow `Windows installer smoke` (workflow_dispatch sobre `feat/m31-operable-local-day`), job
+**Real bundle first boot** (13 m 33 s), commit `27410c49`:
+
+- Instalación limpia del bundle real y `Iniciar` → `/estado` con **6/6 servicios «En marcha» en
+  16 680 ms** (< 90 s).
+- `seed-operable-local.mjs` sembró restaurante, sucursal, manager y catálogo contra
+  GoTrue/PostgreSQL/API del paquete; el login real de la spec funcionó.
+- `e2e/operable-local.spec.ts` en verde en **desktop 1366×800 y mobile 390×844**: turno/caja,
+  captura con pizza mitad y mitad, conversión a orden, «Enviar a cocina», cobro exacto y corte Z
+  con diferencia `0.00`, sin errores de consola, de página, 5xx ni peticiones fallidas (el service
+  worker queda bloqueado con `E2E_BLOCK_SERVICE_WORKERS=1`, así que la CA propia no genera ruido).
+- Artefactos: `first-boot-evidence` (first-boot.json, installer-harness.json,
+  operable-local-state.json, logs y reporte HTML).
+
+## Gate de PR #250 y reparación del Compose smoke
+
+La misma iteración encontró el Compose smoke rojo (deuda P2 ya anotada) y lo reparó:
+
+- Causa real: `e2e/compose-smoke/run.mjs` decidía con un `isVisible()` de un solo intento si la
+  caja estaba abierta; si el panel todavía no había montado, seguía sin abrir el registro y el
+  cobro agotaba los 60 s con «Abre la caja para cobrar» en pantalla (captura
+  `failure-1797220133156.png` del run 49207390176).
+- Corrección: espera a que aparezca «Abre la caja para cobrar» o «Órdenes por cobrar», abre con
+  `Abrir caja`, valida `cashStatus=opened` y confirma «Órdenes por cobrar» antes de continuar.
+- También se fijaron los jobs de Ubuntu a `ubuntu-24.04`: `playwright install --with-deps`
+  devolvía 403 contra `packages.microsoft.com/ubuntu/26.04` en `ubuntu-latest`.
+- PR #250, run de CI 49208405708: Verify, PostgreSQL verification, Playwright smoke, journeys
+  desktop/mobile, Compose smoke e instalador en verde.

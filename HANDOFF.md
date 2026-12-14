@@ -1,3 +1,17 @@
+## Cierre MVP 1.0 — M-31 DONE: día completo sobre el paquete instalado (2026-12-14, iteración 30)
+
+- **Unidad:** M-31 (W3, nivel B) — OL-81 «día completo sobre el paquete». Era el `next` (in_progress) del loop.
+- **Resultado:** gate real en verde. Workflow `Windows installer smoke` (workflow_dispatch sobre `feat/m31-operable-local-day`), job **Real bundle first boot**, run [49206440588](https://github.com/RenanGomez/superRestaurant/actions/runs/49206440588): instalación limpia, `Iniciar` → `/estado` 6/6 en 16 680 ms, siembra real y `e2e/operable-local.spec.ts` en verde en desktop 1366×800 y 390×844 (turno/caja, captura con pizza mitad y mitad, conversión a orden, «Enviar a cocina», cobro exacto, corte Z con diferencia `0.00`, consola y red limpias).
+- **Qué se corrigió en esta iteración:** (1) el service worker del paquete provocaba `An SSL certificate error occurred when fetching the script.` en consola; el job pasa `E2E_BLOCK_SERVICE_WORKERS=1` y `playwright.config.ts` lo traduce a `serviceWorkers: "block"`; (2) **Compose smoke**, rojo desde antes de M-31: `e2e/compose-smoke/run.mjs` decidía con un `isVisible()` de un solo intento si la caja estaba abierta; si el panel no había montado seguía con el registro cerrado y el cobro agotaba 60 s. Ahora espera «Abre la caja para cobrar» / «Órdenes por cobrar», abre, valida `cashStatus=opened` y confirma «Órdenes por cobrar»; (3) los jobs de Ubuntu se fijan a `ubuntu-24.04` porque `playwright install --with-deps` devolvía 403 contra `packages.microsoft.com/ubuntu/26.04` en `ubuntu-latest`.
+- **Verificación local:** `node --check e2e/compose-smoke/run.mjs` exit 0; el `tsc` e2e y `node --check` del sembrador ya estaban en 0. El Compose smoke se verificó en CI (Docker local no está disponible).
+- **CI del PR #250:** run [49208405708](https://github.com/RenanGomez/superRestaurant/actions/runs/49208405708) con Verify, PostgreSQL verification, Playwright smoke, journeys desktop (3 m 56 s), journeys mobile (10 m 48 s), Compose smoke (3 m 24 s) e instalador en verde.
+- **Archivos:** `apps/web/playwright.config.ts`, `.github/workflows/release-windows.yml` (ya de la iteración 29), `.github/workflows/ci.yml`, `e2e/compose-smoke/run.mjs`, `docs/agentic/ol-evidence/m31-operable-local-day-2026-12-13.md`, `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `PLAN_CIERRE_MVP_1.0.md`, `MVP_PROGRESS.html`.
+- **CodeGraph:** no se usó; arnés e2e, workflow y config de Playwright, sin símbolos de dominio ni contratos.
+- **Migración/remoto/offline:** sin migraciones ni datos reales. Push de `feat/m31-operable-local-day` (tres commits) y merge del PR #250; sin push directo a `main`.
+- **Riesgo/deuda:** el `POST /api/sync/devices` 404 del arnés de compose sigue como ruido conocido (el dispositivo del paquete sí se registra); la pizza entera del catálogo legado sigue en deuda P2.
+- **Siguiente acción mínima:** M-32 (OL-83 resiliencia y restauración: `tools/release/chaos.mjs` y drill sobre el paquete).
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
+
 ## Cierre MVP 1.0 — M-31 IN_PROGRESS: día completo sobre el paquete instalado (2026-12-13, iteración 29)
 
 - **Unidad:** M-31 (W3, nivel B) — OL-81 «día completo sobre el paquete». Era el `next` del loop.
