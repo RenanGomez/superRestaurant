@@ -205,3 +205,43 @@ entorno: el primer arranque nunca habia configurado el cursor de sincronizacion 
   como autoridad.
 - **Gate pendiente:** nuevo `workflow_dispatch` con este commit; se registra al terminar.
 
+
+## 13. Iteracion 6 (2026-12-13): web standalone sin `@swc/helpers`
+
+El run **49181613230** (commit `22eb46a6`) ya no fallaba por local-host: PostgreSQL, GoTrue y
+la API arrancaron sanos, y `/estado` quedo en 5 de 6. `web.log` del artefacto lo explica:
+
+``text
+Error: Cannot find module '@swc/helpers/_/_interop_require_default'
+Require stack:
+- C:\superRestaurant\app\1.0.0\web\apps\web\node_modules\next\dist\shared\lib\constants.js
+- C:\superRestaurant\app\1.0.0\web\apps\web\server.js
+``
+
+Causa: Next en modo `standalone` con pnpm deja los paquetes de la app como junctions hacia
+`node_modules/.pnpm`, y las dependencias hermanas viven en `.pnpm/<pkg>/node_modules`.
+`tools/release/assemble.mjs` copiaba el arbol con `dereference: true`; las junctions se
+volvian directorios reales y `@swc/helpers` quedaba fuera del alcance de resolucion. Defecto
+de empaquetado, no del entorno.
+
+- **Fix:** nuevo `hoistNextStandaloneModules()` aplana `standalone/node_modules/.pnpm/node_modules`
+  en el `node_modules` del destino; `prepareWeb` lo llama justo despues de copiar. Test
+  unitario nuevo en `assemble.test.mjs`.
+- **Verificacion local real** con el `.next/standalone` del repo: `prepareWeb` produce el
+  arbol y `require.resolve` desde `web/apps/web` encuentra `next`, `react`,
+  `react-dom`, `styled-jsx`, `client-only`, `@next/env` y
+  `@swc/helpers/_/_interop_require_default`. `node --test tools/release/assemble.test.mjs`
+  -> **8/8 pass**.
+
+## 14. Gate de CI (iteracion 6)
+
+- Workflow ``Windows installer smoke`` (job ``Real bundle first boot``), ``workflow_dispatch``
+  sobre ``fix/m30-first-boot-layout``: run **49183580224**
+  (``https://github.com/RenanGomez/superRestaurant/actions/runs/49183580224``), commit ``ad743bca``.
+- Resultado: **passed** en 13m18s. El gate ``Iniciar -> /estado`` midio **12 823 ms** con
+  **6 servicios ``En marcha``** (postgres, gotrue, api, web, kds y caddy) y sin servicios con
+  problemas; los dos ``Unable to connect`` de ``errors`` son los sondeos previos a que el
+  gateway levantara. ``web.log``: ``Ready in 0ms`` en ``127.0.0.1:3000``; ``kds.log``:
+  ``KDS listening on http://127.0.0.1:3002``. Artefacto ``first-boot-evidence`` descargado y
+  revisado. M-30 queda DONE.
+
