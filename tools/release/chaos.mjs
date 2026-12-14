@@ -310,7 +310,6 @@ async function runLocalHostCli({ installDir, dataDir, node, argv }) {
 async function loginManager({ ports, timeoutMs = 30_000, attempts = [] }) {
   const deadline = Date.now() + timeoutMs;
   let last = "sin respuesta";
-  let lastStatus = 0;
   while (true) {
     const at = new Date().toISOString();
     try {
@@ -324,7 +323,6 @@ async function loginManager({ ports, timeoutMs = 30_000, attempts = [] }) {
         body: { email: "operable-local@invalid.test", password: "operable-local-only" },
       });
       const token = response.body?.access_token;
-      lastStatus = response.status;
       if (response.status === 200 && typeof token === "string") {
         attempts.push({ at, status: 200 });
         return token;
@@ -480,6 +478,7 @@ export async function main(argv = process.argv.slice(2)) {
     backup: null,
     restore: null,
     authAttempts: [],
+    stage: "baseline",
     errors: [],
   };
 
@@ -527,6 +526,7 @@ export async function main(argv = process.argv.slice(2)) {
     report.backup = { filename: backup.filename, path: backup.path, sizeBytes: backup.sizeBytes };
     report.phases.push(phase("backup", report.backup));
 
+    report.stage = "kill-postgres";
     const pgStart = Date.now();
     let processes = await listProcesses();
     let roles = classifyProcesses(processes, { installDir, dataDir: install.dataDir });
@@ -548,6 +548,7 @@ export async function main(argv = process.argv.slice(2)) {
       phase("kill-postgres", { recoveredMs: Date.now() - pgStart, services: recoveredPg.up, automatic: true }),
     );
 
+    report.stage = "kill-api";
     const apiStart = Date.now();
     processes = await listProcesses();
     roles = classifyProcesses(processes, { installDir, dataDir: install.dataDir });
@@ -568,6 +569,7 @@ export async function main(argv = process.argv.slice(2)) {
       throw new Error("the drill operation was lost after the service crash");
     }
 
+    report.stage = "full-restart";
     const restartStart = Date.now();
     await stopProduct(installDir).catch(() => false);
     processes = await listProcesses();
@@ -600,6 +602,7 @@ export async function main(argv = process.argv.slice(2)) {
 
     await stopProduct(installDir).catch(() => false);
     await sleep(2_000);
+    report.stage = "restore";
     const pgCtl = installBinary(installDir, "runtime", "pgsql", "bin", "pg_ctl.exe");
     const pgDataDir = join(install.dataDir, "pgdata");
     const pgStartRun = await runCommand(
@@ -631,6 +634,7 @@ export async function main(argv = process.argv.slice(2)) {
     report.restore = { filename: report.backup.filename, operationPresent: true, services: restoredHealthy.up };
     report.phases.push(phase("restore-backup", report.restore));
 
+    report.stage = "verify";
     const countsAfterRestore = await snapshotCounts({ apiRequire, ...install });
     const restoreSummary = summarizeCounts(baseline, countsAfterRestore);
     report.operationsLost = afterCrashLost;
