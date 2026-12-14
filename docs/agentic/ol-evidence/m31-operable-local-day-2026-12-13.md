@@ -71,3 +71,16 @@ La primera corrida real (run 49186702416) pasÃ³ la instalaciÃ³n y el primer arra
   se ejercitan en CI y el fallo se reporta como `OPERABLE_LOCAL_SEED_FAILED` con HTTP/estado.
 - La spec cierra la caja, asÃ­ que una corrida deja la instalaciÃ³n de CI sin turno abierto; es
   intencional y no toca datos de producciÃ³n.
+
+## Corrida real 2 (2026-12-14, run 49203723527)
+
+La jornada completa pasó en `desktop` y `mobile` sobre el paquete instalado: login, turno, captura
+con pizza mitad y mitad, conversión a orden, envío a cocina, cobro exacto y corte Z con diferencia
+`0.00`. El job falló sólo en las aserciones suaves de consola: Chromium registra
+`An SSL certificate error occurred when fetching the script.` porque el service worker (PWA) valida
+el certificado aparte de `ignoreHTTPSErrors` y la CA propia del gateway no está en su almacén.
+
+- Corrección: `playwright.config.ts` acepta `E2E_BLOCK_SERVICE_WORKERS=1` y pasa
+  `serviceWorkers: "block"`; el job del paquete lo activa. La jornada OL-81 no prueba la PWA offline.
+- Verificación local: `tsc -p apps/web/tsconfig.e2e.json` en 0 y `git diff --check` limpio.
+- Reintento del gate: workflow_dispatch sobre `feat/m31-operable-local-day` con el commit anterior.

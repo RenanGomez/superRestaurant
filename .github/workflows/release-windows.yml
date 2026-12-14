@@ -229,6 +229,7 @@ jobs:
           E2E_OPERABLE_STATE: ${{ github.workspace }}\operable-local-state.json
           E2E_BASE_URL: https://localhost:8443
           E2E_IGNORE_HTTPS_ERRORS: "1"
+          E2E_BLOCK_SERVICE_WORKERS: "1"
           PLAYWRIGHT_CHANNEL: chromium
         run: |
           node node_modules/@playwright/test/cli.js test e2e/operable-local.spec.ts --project desktop --project mobile --reporter=list,html
