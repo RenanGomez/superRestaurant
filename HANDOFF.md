@@ -1,3 +1,17 @@
+## Cierre MVP 1.0 — M-31 IN_PROGRESS: día completo sobre el paquete instalado (2026-12-13, iteración 29)
+
+- **Unidad:** M-31 (W3, nivel B) — OL-81 «día completo sobre el paquete». Era el `next` del loop.
+- **Qué faltaba:** `apps/web/e2e/operable-local.spec.ts` no existía. La instalación de M-30 arranca con migraciones y GoTrue vacíos: sin restaurante, sucursal, cuenta ni catálogo, un spec de navegador no podía ejecutar la jornada.
+- **Cambios:** (1) spec `operable-local.spec.ts` que corre login por formulario → turno/caja → captura de mostrador con la pizza sembrada → conversión a orden → «Enviar a cocina» → cobro exacto en efectivo → cierre conciliado (diferencia `0.00`), en `desktop` 1366×800 y `mobile` 390×844, con console/red/5xx limpios y skip salvo `E2E_OPERABLE_LOCAL=1`; (2) `tools/release/seed-operable-local.mjs` que lee `install.json` y `secrets.dat` (DPAPI) del instalador, crea la cuenta manager por la admin API de GoTrue o con `pgcrypto`, inserta restaurante/sucursal/membership/rol, inicia sesión real y siembra el catálogo de pizza con ese token; (3) `first-boot-smoke.ps1 -KeepRunning`; (4) workflow `release-windows.yml`: tras el primer arranque real, siembra, instala chromium, corre la spec desktop+mobile, detiene el producto y sube evidencia (estado, logs, reporte).
+- **Verificación local:** `node --check tools/release/seed-operable-local.mjs` exit 0; `node node_modules/typescript/bin/tsc --noEmit -p apps/web/tsconfig.e2e.json` exit 0. `pnpm --filter @super-restaurant/web e2e:typecheck` no corre aquí (pnpm intenta purgar `node_modules` sin TTY); se ejecutó el mismo `tsc` directo.
+- **Gate real:** workflow `Windows installer smoke` (workflow_dispatch sobre `feat/m31-operable-local-day`), run https://github.com/RenanGomez/superRestaurant/actions/runs/49186702416 (en curso al cerrar esta nota), PR #250. Se fusionó antes el PR #249 (M-30) por estar verde y ser la base.
+- **Archivos:** `apps/web/e2e/operable-local.spec.ts`, `tools/release/seed-operable-local.mjs`, `tools/release/first-boot-smoke.ps1`, `.github/workflows/release-windows.yml`, `docs/agentic/ol-evidence/m31-operable-local-day-2026-12-13.md`, `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **CodeGraph:** no se usó; cambios en arnés e2e y tooling de release, sin símbolos de dominio ni contratos.
+- **Migración/remoto/offline:** sin migraciones ni datos reales. Push de rama `feat/m31-operable-local-day` y PR #250; sin push directo a `main`.
+- **Riesgo/deuda:** si GoTrue no otorga el rol admin de `service_role`, el sembrador cae a `pgcrypto`; ambos caminos quedan cubiertos y cualquier fallo se reporta como `OPERABLE_LOCAL_SEED_FAILED`. La spec deja la instalación de CI sin turno abierto (cierre intencional).
+- **Siguiente acción mínima:** confirmar el run 49186702416 en verde; si falla, corregir siembra/selector en la misma rama. Después siguen M-32 (chaos/restauración) y M-33 (guías).
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
+
 ## Cierre MVP 1.0 — M-30 DONE: paquete real instala y arranca (2026-12-13, iteración 28)
 
 - **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next`.

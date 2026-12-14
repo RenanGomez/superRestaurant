@@ -238,16 +238,15 @@
           "evidence": "docs/agentic/ol-evidence/m30-first-boot-fix-2026-12-13.md · https://github.com/RenanGomez/superRestaurant/actions/runs/49183580224"
         },
         {
-          "id": "M-31",
-          "title": "OL-81 Día completo sobre el paquete",
-          "level": "B",
-          "status": "pending",
-          "detail": "`operable-local.spec.ts` no existe: hay que escribirlo contra la instalación. Es implementación pendiente.",
-          "gate": "Spec escrita y verde.",
-          "evidence": "apps/web/e2e/operable-local.spec.ts",
-          "blockedReason": "Ya no depende de M-30; queda pendiente de implementar el spec contra el paquete.",
-          "nextAction": "Escribir el spec y ejecutarlo sobre la instalación de M-30."
-        },
+            "id": "M-31",
+            "title": "OL-81 Día completo sobre el paquete",
+            "level": "B",
+            "status": "in_progress",
+            "detail": "Implementado el 2026-12-13: apps/web/e2e/operable-local.spec.ts conduce la instalación real (login, turno/caja, captura de mostrador con pizza, conversión a orden, envío a cocina, cobro exacto y cierre conciliado) en desktop y 390x844 con consola/red limpias; tools/release/seed-operable-local.mjs aprovisiona restaurante/sucursal/manager/catálogo contra GoTrue+PostgreSQL+API del paquete (admin API o pgcrypto y login real) y el job Real bundle first boot encadena primer arranque con -KeepRunning, siembra y Playwright. Verificación local: node --check y tsc -p apps/web/tsconfig.e2e.json en 0. Gate real en curso: run 49186702416 (workflow_dispatch sobre feat/m31-operable-local-day, PR #250).",
+            "gate": "Spec escrita y verde en desktop y 390x844 sobre el paquete.",
+            "evidence": "apps/web/e2e/operable-local.spec.ts × tools/release/seed-operable-local.mjs × docs/agentic/ol-evidence/m31-operable-local-day-2026-12-13.md × https://github.com/RenanGomez/superRestaurant/actions/runs/49186702416",
+            "nextAction": "Confirmar el run 49186702416 en verde; si el runner expone un fallo de siembra o selector, corregirlo en la misma rama y marcarla DONE."
+          },
         {
           "id": "M-32",
           "title": "OL-83 Resiliencia y restauración",
