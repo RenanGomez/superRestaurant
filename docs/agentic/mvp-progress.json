@@ -251,12 +251,11 @@
           "id": "M-32",
           "title": "OL-83 Resiliencia y restauración",
           "level": "A",
-          "status": "pending",
-          "detail": "`tools/release/chaos.mjs` no existe: hay que implementarlo (matar Postgres/API/supervisor, reiniciar, restaurar) y correrlo sobre el paquete.",
-          "gate": "Simulacro con cero operaciones perdidas.",
-          "evidence": "tools/release/chaos.mjs",
-          "blockedReason": "Depende de M-30 y de un entorno estable (B-3).",
-          "nextAction": "Implementar chaos.mjs y correr el drill sobre el paquete con PostgreSQL/API/supervisor reales."
+          "status": "in_progress",
+          "detail": "Implementado en la rama `feat/m32-chaos-drill`: `tools/release/chaos.mjs` crea una operacion durable por el API, respalda con el CLI nuevo `local-host backup`, mata PostgreSQL, la API y el supervisor con `taskkill`, exige recuperacion automatica de `/estado` 6/6, reinicia con el lanzador, restaura el respaldo con `local-host restore` y comprueba que la operacion y los conteos criticos sobreviven. El CLI gana `backup` y `restore` (los `.bat` ya los invocaban). Pruebas: chaos.test 5/5 e index.test 23/23; typecheck local-host y `git diff --check` limpios. El drill real corre en el job Real bundle first boot.",
+          "gate": "Simulacro con cero operaciones perdidas y recuperacion automatica.",
+          "evidence": "tools/release/chaos.mjs / tools/release/chaos.test.mjs / docs/agentic/ol-evidence/m32-chaos-2026-12-14.md",
+          "nextAction": "Correr el job Real bundle first boot (workflow_dispatch sobre feat/m32-chaos-drill) y registrar run + chaos-report.json."
         },
         {
           "id": "M-33",
@@ -279,7 +278,7 @@
           "evidence": "docs/agentic/s1-s10-evidence-2026-12-12.md · docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "M-34 cerrada: la tabla S1–S10 existe y dice la verdad (ningún S verde completo). M-30–M-33 bloqueadas por falta de paquete instalable; se desbloquean construyendo el bundle/instalador (OL-62/OL-64).",
+      "next": "M-32 implementada, pendiente la corrida real del drill en CI. M-33 (guias) sigue pendiente.",
       "built": 75
     },
     {

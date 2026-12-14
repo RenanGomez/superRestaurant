@@ -1121,6 +1121,25 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         stdout("Instalaci?n local preparada.");
         return 0;
       }
+      case "backup": {
+        const runtime = await (deps.createRuntime ?? createLocalHost)(options);
+        const result = await runtime.ports.backup.run("manual");
+        stdout(
+          JSON.stringify({ filename: result.filename, path: result.path, sizeBytes: result.sizeBytes }),
+        );
+        return 0;
+      }
+      case "restore": {
+        const backupPath = positionalArgs(args)[0];
+        if (backupPath === undefined) {
+          stderr("Uso: local-host restore <archivo.dump>");
+          return 2;
+        }
+        const runtime = await (deps.createRuntime ?? createLocalHost)(options);
+        await runtime.ports.backup.restore(backupPath);
+        stdout("RestauraciA3n completada.");
+        return 0;
+      }
       case "update": {
         const version = positionalArgs(args)[0];
         if (version === undefined) {
@@ -1161,7 +1180,9 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         return 0;
       }
       case "help":
-        stdout("Uso: local-host <init|start|stop|update <version>|autostart <on|off|status>|status>");
+        stdout(
+          "Uso: local-host <init|start|stop|backup|restore <archivo>|update <version>|autostart <on|off|status>|status>",
+        );
         return 0;
       default:
         stderr(userMessage("LOCAL_HOST_COMMAND_UNKNOWN"));
