@@ -167,6 +167,31 @@ export async function findNextServer(standaloneDir, depth = 0) {
 }
 
 /**
+ * Next's standalone output with pnpm leaves the app's packages as junctions
+ * into `node_modules/.pnpm`, and the sibling dependencies (for example
+ * `@swc/helpers`) live only inside `.pnpm/<pkg>/node_modules`. Copying the tree
+ * with dereference turns those junctions into real directories and loses that
+ * reachability, so the release web server crashed with MODULE_NOT_FOUND. This
+ * flattens pnpm's hoisted store (`.pnpm/node_modules`) into the standalone
+ * `node_modules` of the destination so every traced dependency stays resolvable.
+ */
+export async function hoistNextStandaloneModules(standalone, destination) {
+  const hoisted = join(standalone, "node_modules", ".pnpm", "node_modules");
+  if (!(await exists(hoisted))) return [];
+  const target = join(destination, "node_modules");
+  await mkdir(target, { recursive: true });
+  const copied = [];
+  for (const entry of await readdir(hoisted, { withFileTypes: true })) {
+    if (entry.name === "." || entry.name === "..") continue;
+    const to = join(target, entry.name);
+    if (await exists(to)) continue;
+    await cp(join(hoisted, entry.name), to, { recursive: true, dereference: true });
+    copied.push(entry.name);
+  }
+  return copied;
+}
+
+/**
  * CommonJS entry wrapper so app/web/server.js exists even when Next nested the
  * app (for example apps/web/server.js); Next standalone server.js is CJS.
  */
@@ -188,6 +213,7 @@ export async function prepareWeb(root, destination) {
   const nested = relative(standalone, serverDir);
   await rm(destination, { recursive: true, force: true });
   await cp(standalone, destination, { recursive: true, dereference: true });
+  await hoistNextStandaloneModules(standalone, destination);
 
   const relocatedServer = nested === "" ? destination : join(destination, nested);
   if (resolve(relocatedServer) !== resolve(destination)) {
