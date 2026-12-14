@@ -58,6 +58,9 @@ test.describe("ol-81 día completo sobre el paquete", () => {
 
   test("abre turno, captura, cobra y cierra la caja conciliada", async ({ page }, testInfo) => {
     test.skip(process.env.E2E_OPERABLE_LOCAL !== "1", "Solo corre en el job del paquete instalado");
+    // The installed package renders the whole capture/checkout flow on one machine, slower than
+    // the disposable CI stack; the day must finish before Playwright's default 90 s.
+    test.setTimeout(240_000);
     const diag = attachDiagnostics(page, testInfo);
     const deadline = { timeout: 30_000 };
 
@@ -103,6 +106,9 @@ test.describe("ol-81 día completo sobre el paquete", () => {
     await panel.getByRole("button", { name: "Enviar a cocina", exact: true }).click();
     await expect(panel.getByRole("heading", { name: "Enviadas" })).toBeVisible({ timeout: 25_000 });
     await panel.getByRole("link", { name: "Cobrar en caja", exact: true }).click();
+    // The caja route is server-rendered with several API reads; let the client transition commit
+    // before asserting the URL, otherwise the previous /app/orders URL is still current.
+    await expect(page.getByRole("heading", { name: "Cobrar cuenta" })).toBeVisible({ timeout: 60_000 });
     await assertAppPage(page, "/app/caja");
     await expect(page.getByRole("heading", { name: "Cobrar cuenta" })).toBeVisible(deadline);
     await payExactCash(page);
