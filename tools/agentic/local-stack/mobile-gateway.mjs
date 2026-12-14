@@ -11,6 +11,10 @@ const apiOrigin = new URL(process.env.MOBILE_API_ORIGIN ?? "http://127.0.0.1:300
 
 function proxy(req, res) {
   const target = req.url?.startsWith("/auth/v1/") ? authOrigin : apiOrigin;
+  const started = Date.now();
+  res.on("finish", () => {
+    console.log(`[gateway] ${req.method} ${req.url} -> ${target.origin} ${res.statusCode} ${Date.now() - started}ms`);
+  });
   const isHttps = target.protocol === "https:";
   const client = isHttps ? https : http;
   const upstream = client.request(

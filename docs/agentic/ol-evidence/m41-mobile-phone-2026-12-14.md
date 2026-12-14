@@ -35,6 +35,22 @@ Causas probables, en orden:
 
 Siguiente acción mínima: reproducir con un build de desarrollo (logs JS) o añadir telemetría local del motivo (`storage-unavailable` vs excepción) y corregir; después repetir el modo avión con 3 operaciones.
 
+## Diagnóstico M-42 (instrumentado en el APK, 2026-12-14)
+
+Con el APK instrumentado (`chore(mobile): registra el motivo cuando falla el almacen local`) y el teléfono conectado, logcat da la causa exacta:
+
+```
+E ReactNativeJS: [sync] no se pudo abrir el almacén local: ENCRYPTION_UNAVAILABLE
+```
+
+`ENCRYPTION_UNAVAILABLE` sale de `openMobileSyncDatabase` cuando `PRAGMA cipher_version` no devuelve una versión. Comprobaciones hechas:
+
+- El APK **sí** incluye SQLCipher: `libexpo-sqlite.so` contiene `sqlcipher` y `PRAGMA key`.
+- `app.json` declara `expo-sqlite` con `useSQLCipher: true`.
+- Un `expo prebuild -p android` local genera `android/gradle.properties` con `expo.sqlite.useSQLCipher=true`.
+
+Por tanto el fallo no es de empaquetado: la clave no queda activa en la conexión que consulta `cipher_version` (sospecha: pool/conexiones distintas en `expo-sqlite`, o el `PRAGMA key` no se aplica a la conexión de lectura). Siguiente acción: abrir la base con una sola conexión (o ejecutar `PRAGMA key` + `cipher_version` en la misma sentencia/ conexión), añadir prueba y repetir el modo avión.
+
 ## Evidencia
 
 - `01-login-sucursal.png`, `02-turno.png`, `03-mesas-sin-almacenamiento.png`.

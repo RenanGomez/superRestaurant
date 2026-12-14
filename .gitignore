@@ -116,3 +116,6 @@ recordings/
 dist-release/
 dist-installer/
 sr-installer-fixture-*/
+
+# Android platform-tools para pruebas en dispositivo (no versionar)
+tools/android/
