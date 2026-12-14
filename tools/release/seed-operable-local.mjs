@@ -228,6 +228,32 @@ async function seedCatalog({ ports, ca }, scope, token) {
   return saved.body?.catalog?.version;
 }
 
+/**
+ * The capture workspace refuses to confirm without an open operational shift,
+ * and the register is always opened inside one. The install boots with none, so
+ * the seed opens one for the day (idempotent: an existing open shift is reused).
+ */
+async function ensureShift({ ports, ca }, scope, token) {
+  const query = new URLSearchParams(scope).toString();
+  const headers = { authorization: `Bearer ${token}` };
+  const active = await requestJson({ secure: true, host: "localhost", port: ports.api, ca, path: `/api/v1/shifts/active?${query}`, headers });
+  if (active.status !== 200) throw new Error(`shift read failed: HTTP ${active.status} ${JSON.stringify(active.body)}`);
+  const open = (active.body?.shifts ?? []).find((shift) => shift?.status === "open");
+  if (typeof open?.shiftId === "string") return open.shiftId;
+  const shiftId = randomUUID();
+  const created = await requestJson({
+    secure: true, host: "localhost", port: ports.api, ca, path: "/api/v1/shifts/open", method: "POST", headers,
+    body: {
+      schemaVersion: 1, scope, shiftId, name: "Turno OL-81",
+      deviceId: randomUUID(), eventId: randomUUID(), idempotencyKey: randomUUID(), occurredAt: new Date().toISOString(),
+    },
+  });
+  if (created.status !== 200 && created.status !== 201) {
+    throw new Error(`shift open failed: HTTP ${created.status} ${JSON.stringify(created.body)}`);
+  }
+  return typeof created.body?.shiftId === "string" ? created.body.shiftId : shiftId;
+}
+
 function parseArgs(argv) {
   const args = { installDir: "C:\\superRestaurant", out: "operable-local-state.json" };
   for (let index = 0; index < argv.length; index += 1) {
@@ -248,6 +274,7 @@ async function main() {
     const scope = await provisionTenant(client, userId);
     const token = await loginAsManager(install);
     const catalogVersion = await seedCatalog(install, scope, token);
+    const shiftId = await ensureShift(install, scope, token);
     const state = {
       webUrl: `https://localhost:${install.ports.web}`,
       apiUrl: `https://localhost:${install.ports.api}`,
@@ -256,6 +283,7 @@ async function main() {
       restaurantId: scope.restaurantId,
       branchId: scope.branchId,
       catalogVersion,
+      shiftId,
       installDir: resolve(args.installDir),
       managerId: userId,
       // Only a short fingerprint of the install; never the secret itself.

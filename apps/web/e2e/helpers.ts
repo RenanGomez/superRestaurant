@@ -92,7 +92,8 @@ export async function ensureBranchSelected(page: Page, path: string): Promise<Br
     page.waitForURL(() => true, { timeout: 15_000 }).catch(() => undefined),
     page.getByRole("button", { name: "Confirmar sucursal" }).click({ noWaitAfter: false, timeout: 5_000 }),
   ]);
-  await page.locator(MAIN_NAV).getByText(ACTIVE_BRANCH).first().waitFor({ state: "visible", timeout: 15_000 });
+  // La navegación lateral se colapsa en móvil; el encabezado siempre muestra la sucursal activa.
+  await page.locator("header").getByText(ACTIVE_BRANCH).first().waitFor({ state: "visible", timeout: 15_000 });
   await page.waitForLoadState("networkidle").catch(() => undefined);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     await page.goto(path);
