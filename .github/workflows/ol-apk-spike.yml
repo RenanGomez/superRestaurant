@@ -6,6 +6,24 @@ name: OL APK spike
 
 on:
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "URL pública HTTPS del API (p. ej. el túnel)"
+        required: false
+        default: "https://localhost:8444/"
+      supabase_url:
+        description: "URL pública HTTPS de Supabase/Auth (normalmente el mismo túnel)"
+        required: false
+        default: "https://localhost:8444/"
+      publishable_key:
+        description: "Clave publicable que espera ese Auth"
+        required: false
+        default: "sb_publishable_ol_spike_test_only"
+
+env:
+  EXPO_PUBLIC_API_BASE_URL: ${{ inputs.api_base_url || 'https://localhost:8444/' }}
+  EXPO_PUBLIC_SUPABASE_URL: ${{ inputs.supabase_url || 'https://localhost:8444/' }}
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ inputs.publishable_key || 'sb_publishable_ol_spike_test_only' }}
 
 permissions:
   contents: read
@@ -13,11 +31,6 @@ permissions:
 concurrency:
   group: ol-apk-spike-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  EXPO_PUBLIC_API_BASE_URL: https://localhost:8444/
-  EXPO_PUBLIC_SUPABASE_URL: https://localhost:8444/
-  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ol_spike_test_only
 
 jobs:
   build-apk:
