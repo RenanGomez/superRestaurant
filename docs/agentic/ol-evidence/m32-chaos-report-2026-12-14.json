@@ -1,0 +1,91 @@
+{
+  "status": "passed",
+  "runId": "051d827f-c9a",
+  "installDir": "C:\\superRestaurant",
+  "startedAt": "2026-12-14T05:39:58.756Z",
+  "phases": [
+    {
+      "name": "baseline",
+      "startedAt": "2026-12-14T05:39:59.521Z",
+      "customers": 0,
+      "operation": "a391801c-eb7f-46e8-b97e-abbc4a981ed2"
+    },
+    {
+      "name": "backup",
+      "startedAt": "2026-12-14T05:40:00.784Z",
+      "filename": "superrestaurant-20261214-054000-manual.dump",
+      "path": "C:\\superRestaurant\\data\\backups\\superrestaurant-20261214-054000-manual.dump",
+      "sizeBytes": 1930680
+    },
+    {
+      "name": "kill-postgres",
+      "startedAt": "2026-12-14T05:40:09.357Z",
+      "recoveredMs": 8573,
+      "services": 6,
+      "automatic": true
+    },
+    {
+      "name": "kill-api",
+      "startedAt": "2026-12-14T05:40:13.189Z",
+      "recoveredMs": 3832,
+      "services": 6,
+      "automatic": true
+    },
+    {
+      "name": "kill-supervisor-and-restart",
+      "startedAt": "2026-12-14T05:40:21.980Z",
+      "recoveredMs": 8495,
+      "services": 6
+    },
+    {
+      "name": "restore-backup",
+      "startedAt": "2026-12-14T05:42:09.066Z",
+      "filename": "superrestaurant-20261214-054000-manual.dump",
+      "operationPresent": true,
+      "services": 6
+    }
+  ],
+  "operationsLost": 0,
+  "automaticRecovery": {
+    "postgres": true,
+    "api": true
+  },
+  "fullRestart": true,
+  "backup": {
+    "filename": "superrestaurant-20261214-054000-manual.dump",
+    "path": "C:\\superRestaurant\\data\\backups\\superrestaurant-20261214-054000-manual.dump",
+    "sizeBytes": 1930680
+  },
+  "restore": {
+    "filename": "superrestaurant-20261214-054000-manual.dump",
+    "operationPresent": true,
+    "services": 6,
+    "operationsLost": 0
+  },
+  "authAttempts": [
+    {
+      "at": "2026-12-14T05:39:58.782Z",
+      "status": 200
+    },
+    {
+      "at": "2026-12-14T05:40:08.086Z",
+      "status": 500,
+      "detail": "Database error querying schema"
+    },
+    {
+      "at": "2026-12-14T05:40:09.124Z",
+      "status": 200
+    },
+    {
+      "at": "2026-12-14T05:40:21.238Z",
+      "status": 200
+    },
+    {
+      "at": "2026-12-14T05:42:08.532Z",
+      "status": 200
+    }
+  ],
+  "stage": "verify",
+  "errors": [],
+  "finishedAt": "2026-12-14T05:42:09.112Z"
+}

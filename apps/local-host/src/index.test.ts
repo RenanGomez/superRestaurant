@@ -9,6 +9,7 @@ import { parseInstallConfig, type InstallConfig } from "./config.js";
 import {
   LocalHostError,
   buildLocalHostPaths,
+  buildPgRestoreArgs,
   buildServiceSpecs,
   createLocalHost,
   createVersionJunction,
@@ -350,6 +351,85 @@ test("update pasa por el controlador y devuelve el resultado del actualizador", 
     const result = await runtime.update("1.1.0");
     assert.equal(result.status, "updated");
     assert.deepEqual(harness.updated, ["1.1.0"]);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("CLI backup crea un respaldo manual y reporta el archivo", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-backup-cli-"));
+  try {
+    const harness = createHarness(dir);
+    const lines: string[] = [];
+    const runtime: LocalHostRuntime = {
+      ports: harness.ports,
+      start: async () => undefined,
+      stop: async () => undefined,
+      update: async (version) => updateResult(version),
+    };
+    const code = await main(["backup", "--data-dir", dir], {
+      stdout: (line) => lines.push(line),
+      stderr: () => undefined,
+      createRuntime: async () => runtime,
+    });
+    assert.equal(code, 0);
+    assert.ok(harness.calls.items.includes("backup:manual"));
+    const payload = JSON.parse(lines.at(-1) ?? "{}") as { filename?: string; path?: string };
+    assert.equal(payload.filename, "superrestaurant-20261203-030000-pre-migrate.dump");
+    assert.equal(payload.path, "C:\\backups\\pre.dump");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("buildPgRestoreArgs restaura propiedad y privilegios para que GoTrue vea auth.users", () => {
+  const args = buildPgRestoreArgs({
+    port: 54322,
+    database: "superrestaurant",
+    backupPath: "C:\\backups\\pre.dump",
+  });
+  assert.deepEqual(args, [
+    "--clean",
+    "--if-exists",
+    "--exit-on-error",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    "54322",
+    "-U",
+    "postgres",
+    "-d",
+    "superrestaurant",
+    "C:\\backups\\pre.dump",
+  ]);
+  assert.ok(!args.includes("--no-owner"), "--no-owner rompe la propiedad de auth para supabase_auth_admin");
+  assert.ok(!args.includes("--no-privileges"), "--no-privileges rompe el USAGE de auth para supabase_auth_admin");
+});
+
+test("CLI restore exige archivo y restaura el respaldo indicado", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "ol29-restore-cli-"));
+  try {
+    const harness = createHarness(dir);
+    const runtime: LocalHostRuntime = {
+      ports: harness.ports,
+      start: async () => undefined,
+      stop: async () => undefined,
+      update: async (version) => updateResult(version),
+    };
+    const missing = await main(["restore"], {
+      stdout: () => undefined,
+      stderr: () => undefined,
+      createRuntime: async () => runtime,
+    });
+    assert.equal(missing, 2);
+
+    const code = await main(["restore", "C:\\backups\\pre.dump", "--data-dir", dir], {
+      stdout: () => undefined,
+      stderr: () => undefined,
+      createRuntime: async () => runtime,
+    });
+    assert.equal(code, 0);
+    assert.deepEqual(harness.restored, ["C:\\backups\\pre.dump"]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

@@ -4,10 +4,10 @@
     "subtitle": "superRestaurant · ejecución autónoma DeepSeek V4.1 Flash",
     "version": "1.0",
     "startedAt": "2026-12-12",
-    "updatedAt": "2026-12-14T04:20:00-07:00",
+    "updatedAt": "2026-12-14T05:55:00-07:00",
     "plan": "PLAN_CIERRE_MVP_1.0.md",
     "orchestrator": "DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)",
-    "status": "Loop en curso: M-31 (día completo sobre el paquete) cerrada con el gate real en CI; Compose smoke reparado. Quedan M-32 y M-33 pendientes ejecutables y M-41/M-42 bloqueadas externas (emulador/túnel)."
+    "status": "Loop en curso: M-32 (OL-83 resiliencia y restauracion) cerrada con el drill real en CI (operationsLost=0, recuperacion automatica). Queda M-33 pendiente y M-41/M-42 bloqueadas externas (emulador/tunel)."
   },
   "definition": [
     "Jornadas J1–J12 verificadas de forma automatizada contra el stack local real (PostgreSQL 17 + Auth + API + web) en escritorio y 390×844, con consola y red limpias.",
@@ -251,12 +251,11 @@
           "id": "M-32",
           "title": "OL-83 Resiliencia y restauración",
           "level": "A",
-          "status": "pending",
-          "detail": "`tools/release/chaos.mjs` no existe: hay que implementarlo (matar Postgres/API/supervisor, reiniciar, restaurar) y correrlo sobre el paquete.",
-          "gate": "Simulacro con cero operaciones perdidas.",
-          "evidence": "tools/release/chaos.mjs",
-          "blockedReason": "Depende de M-30 y de un entorno estable (B-3).",
-          "nextAction": "Implementar chaos.mjs y correr el drill sobre el paquete con PostgreSQL/API/supervisor reales."
+          "status": "done",
+          "detail": "Cerrada el 2026-12-14 con la corrida real del job Real bundle first boot (workflow_dispatch sobre feat/m32-chaos-drill, run 49218902169, success). tools/release/chaos.mjs crea una operacion durable por el API, respalda con local-host backup, mata PostgreSQL/API/supervisor con taskkill, exige recuperacion automatica 6/6, reinicia con el lanzador y restaura el respaldo con local-host restore verificando la operacion y los conteos criticos. La causa raiz del restore fallido (pg_restore --no-owner --no-privileges dejaba el esquema auth sin USAGE para supabase_auth_admin y GoTrue respondia 500 con relation users does not exist) se corrigio en buildPgRestoreArgs (duenios y grants del mismo cluster + --exit-on-error) con prueba nueva. chaos-report.json: status=passed, operationsLost=0, automaticRecovery postgres/api true, fullRestart true, restore operationPresent true.",
+          "gate": "Simulacro con cero operaciones perdidas y recuperacion automatica.",
+          "evidence": "docs/agentic/ol-evidence/m32-chaos-2026-12-14.md / m32-chaos-report-2026-12-14.json / run 49218902169",
+          "nextAction": "M-33 (OL-84 guias del dueno y runbook del tecnico)."
         },
         {
           "id": "M-33",
@@ -279,7 +278,7 @@
           "evidence": "docs/agentic/s1-s10-evidence-2026-12-12.md · docs/agentic/entrega-mvp-1.0.md"
         }
       ],
-      "next": "M-34 cerrada: la tabla S1–S10 existe y dice la verdad (ningún S verde completo). M-30–M-33 bloqueadas por falta de paquete instalable; se desbloquean construyendo el bundle/instalador (OL-62/OL-64).",
+      "next": "M-32 implementada, pendiente la corrida real del drill en CI. M-33 (guias) sigue pendiente.",
       "built": 75
     },
     {
@@ -469,6 +468,10 @@
   ],
   "history": [
     {
+      "at": "2026-12-14T05:55:00-07:00",
+      "text": "M-32 (W3, nivel A) CERRADA: OL-83 resiliencia y restauracion con el drill real sobre el paquete instalado. workflow_dispatch run 49218902169 (job Real bundle first boot, commit 911895de, PR #251) en success: backup manual, taskkill de PostgreSQL y de la API con recuperacion automatica 6/6 en 8573 ms y 3832 ms, caida total + reinicio con el lanzador en 8495 ms, restore del dump con la operacion presente y operationsLost=0. La corrida anterior fallaba en el restore con GoTrue 500 (relation \"users\" does not exist): pg_restore --no-owner --no-privileges dejaba el esquema auth sin USAGE para supabase_auth_admin; buildPgRestoreArgs ya restaura duenios y grants del mismo cluster y usa --exit-on-error (prueba nueva). Pruebas: chaos.test 5/5 e index.test 170/170. CI del PR #251 verde tras reejecutar dos jobs por un 403 del mirror apt de Microsoft. Siguiente: M-33 (guias)."
+    },
+    {
       "at": "2026-12-13T17:30:00-07:00",
       "text": "M-30 (W3, nivel B) CERRADA: el paquete real instala y arranca solo. Tras cinco iteraciones de primer arranque (layout instalado, junction, pg hoisted, sesión de migraciones, PostgreSQL daemon, entorno GoTrue y SYNC_CURSOR_SECRET), la iteración 6 encontró que Next standalone con pnpm perdía @swc/helpers al copiar con dereference; tools/release/assemble.mjs ahora aplana .pnpm/node_modules en el release (test 8/8 y require.resolve verificado en local). Gate real en CI run 49183580224 (PR #249, commit ad743bca): instalación limpia y /estado con 6/6 servicios «En marcha» en 12 823 ms (< 90 s); web Ready en 3000 y KDS en 3002. Siguiente: M-31 (día completo sobre el paquete)."
     },
@@ -630,6 +633,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "done",
+      "t": "M-32: drill real verde (operationsLost=0, recuperacion automatica 6/6, restore con operacion presente)"
+    },
     {
       "s": "pending",
       "t": "M-13: specs D2-D4, T2 y T3 verdes (16/16 desktop y mobile); quedan D1/D6/D7/T4"

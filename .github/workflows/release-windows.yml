@@ -31,7 +31,7 @@ jobs:
           node-version: 24.19.0
 
       - name: Unit tests for release tooling
-        run: node --test tools/release/bundle.test.mjs tools/release/fetch-runtime.test.mjs
+        run: node --test tools/release/bundle.test.mjs tools/release/fetch-runtime.test.mjs tools/release/chaos.test.mjs
 
       - name: Build fixture bundle
         shell: pwsh
@@ -235,12 +235,30 @@ jobs:
           node node_modules/@playwright/test/cli.js test e2e/operable-local.spec.ts --project desktop --project mobile --reporter=list,html
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: OL-83 chaos drill (kill PostgreSQL/API/supervisor, restore backup)
+        shell: pwsh
+        env:
+          E2E_OPERABLE_STATE: ${{ github.workspace }}\operable-local-state.json
+        run: |
+          node tools/release/chaos.mjs --install-dir "C:\superRestaurant" --state "$env:E2E_OPERABLE_STATE" --out "$env:GITHUB_WORKSPACE\chaos-report.json" --timeout-seconds 240
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Stop the installed product
         if: always()
         shell: pwsh
         run: |
           $stop = "C:\superRestaurant\Detener.bat"
           if (Test-Path -LiteralPath $stop) { & cmd.exe /c "`"$stop`"" }
+          exit 0
+
+      - name: Collect installed service logs after the drill
+        if: always()
+        shell: pwsh
+        run: |
+          $dest = Join-Path $env:GITHUB_WORKSPACE "install-logs"
+          New-Item -ItemType Directory -Force -Path $dest | Out-Null
+          Get-ChildItem -LiteralPath "C:\superRestaurant\data\logs" -Filter "*.log" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $dest $_.Name) -Force }
           exit 0
 
       - name: Upload first boot evidence
@@ -252,6 +270,8 @@ jobs:
             first-boot.json
             installer-harness.json
             operable-local-state.json
+            chaos-report.json
             *.log
+            install-logs
             apps/web/playwright-report
           if-no-files-found: warn

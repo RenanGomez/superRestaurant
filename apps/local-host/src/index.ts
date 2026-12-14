@@ -592,6 +592,39 @@ interface BackupControllerOptions {
   readonly logger: (message: string) => void;
 }
 
+/**
+ * Arguments for restoring a manual backup into the local database.
+ *
+ * Ownership and privileges MUST be part of the restore: the dump is taken as
+ * the `postgres` superuser from this same cluster, and GoTrue connects as
+ * `supabase_auth_admin` with `search_path = auth`. Restoring with
+ * `--no-owner --no-privileges` leaves the `auth` schema owned by `postgres`
+ * without a USAGE grant, so Postgres silently skips it in `search_path` and
+ * unqualified GoTrue queries fail with `relation "users" does not exist`.
+ * Verified against PostgreSQL 17: plain `--clean --if-exists` restores the
+ * owner roles and grants and keeps `auth.users` visible to GoTrue.
+ */
+export function buildPgRestoreArgs(input: {
+  readonly port: number;
+  readonly database: string;
+  readonly backupPath: string;
+}): string[] {
+  return [
+    "--clean",
+    "--if-exists",
+    "--exit-on-error",
+    "-h",
+    "127.0.0.1",
+    "-p",
+    String(input.port),
+    "-U",
+    "postgres",
+    "-d",
+    input.database,
+    input.backupPath,
+  ];
+}
+
 function createBackupController(options: BackupControllerOptions): BackupController {
   const { config, paths, binaries, runner, logger } = options;
   const verifyBackup = async (backupPath: string): Promise<void> => {
@@ -641,21 +674,11 @@ function createBackupController(options: BackupControllerOptions): BackupControl
       }
       const result = await runner.run(
         binaries.pgRestore,
-        [
-          "--clean",
-          "--if-exists",
-          "--no-owner",
-          "--no-privileges",
-          "-h",
-          "127.0.0.1",
-          "-p",
-          String(config.ports.postgres),
-          "-U",
-          "postgres",
-          "-d",
-          "superrestaurant",
+        buildPgRestoreArgs({
+          port: config.ports.postgres,
+          database: "superrestaurant",
           backupPath,
-        ],
+        }),
         {
           env: {
             PGPASSWORD: password,
@@ -1121,6 +1144,25 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         stdout("Instalaci?n local preparada.");
         return 0;
       }
+      case "backup": {
+        const runtime = await (deps.createRuntime ?? createLocalHost)(options);
+        const result = await runtime.ports.backup.run("manual");
+        stdout(
+          JSON.stringify({ filename: result.filename, path: result.path, sizeBytes: result.sizeBytes }),
+        );
+        return 0;
+      }
+      case "restore": {
+        const backupPath = positionalArgs(args)[0];
+        if (backupPath === undefined) {
+          stderr("Uso: local-host restore <archivo.dump>");
+          return 2;
+        }
+        const runtime = await (deps.createRuntime ?? createLocalHost)(options);
+        await runtime.ports.backup.restore(backupPath);
+        stdout("Restauracion completada.");
+        return 0;
+      }
       case "update": {
         const version = positionalArgs(args)[0];
         if (version === undefined) {
@@ -1161,7 +1203,9 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         return 0;
       }
       case "help":
-        stdout("Uso: local-host <init|start|stop|update <version>|autostart <on|off|status>|status>");
+        stdout(
+          "Uso: local-host <init|start|stop|backup|restore <archivo>|update <version>|autostart <on|off|status>|status>",
+        );
         return 0;
       default:
         stderr(userMessage("LOCAL_HOST_COMMAND_UNKNOWN"));
