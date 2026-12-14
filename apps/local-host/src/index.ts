@@ -1137,7 +1137,7 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
         }
         const runtime = await (deps.createRuntime ?? createLocalHost)(options);
         await runtime.ports.backup.restore(backupPath);
-        stdout("RestauraciA3n completada.");
+        stdout("Restauracion completada.");
         return 0;
       }
       case "update": {
