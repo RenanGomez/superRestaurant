@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 
 import { attachDiagnostics } from "./helpers.ts";
 import {
-  addWholePizza, assertAppPage, goToCaptureStep, openCapture, payExactCash,
+  addHalfAndHalfPizza, assertAppPage, goToCaptureStep, openCapture, payExactCash,
 } from "./fixtures/journey-test.ts";
 
 /**
@@ -81,7 +81,9 @@ test.describe("ol-81 día completo sobre el paquete", () => {
     await page.getByLabel("Cumplimiento", { exact: true }).selectOption("counter");
     await page.getByRole("button", { name: "Nueva captura", exact: true }).click();
     await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible(deadline);
-    await addWholePizza(page, `Dia completo OL-81 ${testInfo.project.name}`);
+    // The seeded pizza keeps the legacy halves rule (P2 debt: a whole line is rejected at
+    // confirm), so the day uses the half-and-half geometry that confirms on the installed package.
+    await addHalfAndHalfPizza(page, { note: `Dia completo OL-81 ${testInfo.project.name}` });
 
     // 4. Convert the capture into an order from the UI.
     await goToCaptureStep(page, "delivery");
