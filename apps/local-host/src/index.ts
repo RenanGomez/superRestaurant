@@ -342,7 +342,7 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         NODE_EXTRA_CA_CERTS: paths.caCertPath,
         SUPABASE_URL: `https://localhost:${ports.api}`,
         SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
-        DATABASE_URL: `postgresql://sr_api:${encodeURIComponent(secrets.srApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
+        DATABASE_URL: `postgresql://app_api:${encodeURIComponent(secrets.appApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
         DATABASE_CA_CERT_PATH: paths.caCertPath,
         DATABASE_EXPECTED_HOST: "127.0.0.1",
         SYNC_CURSOR_SECRET: resolveSyncCursorSecret(secrets),
