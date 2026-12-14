@@ -8,7 +8,7 @@ import {
 } from "./fixtures/journey-test.ts";
 
 /**
- * OL-81 �D�a completo sobre el paquete�: the spec drives the installed product
+ * OL-81 «Día completo sobre el paquete»: the spec drives the installed product
  * (M-30 first boot) through one operator day against its own PostgreSQL, GoTrue
  * and Next server: sign in, open the shift/register, take a phone-order capture,
  * convert it to an order, send it to the kitchen, collect the exact cash and
@@ -53,7 +53,7 @@ async function moneyValue(page: import("@playwright/test").Page, label: string):
   return page.getByText(label, { exact: true }).locator("..").locator("p").nth(1).innerText();
 }
 
-test.describe("ol-81 dA�a completo sobre el paquete", () => {
+test.describe("ol-81 día completo sobre el paquete", () => {
   test.skip(state === undefined, "Requiere E2E_OPERABLE_LOCAL=1 y E2E_OPERABLE_STATE");
 
   test("abre turno, captura, cobra y cierra la caja conciliada", async ({ page }, testInfo) => {
@@ -63,9 +63,9 @@ test.describe("ol-81 dA�a completo sobre el paquete", () => {
 
     // 1. Sign in through the real login form (no saved session exists on a fresh install).
     await page.goto("/login");
-    await page.getByLabel("Correo electrA3nico").fill(state!.email);
-    await page.getByLabel("ContraseA�a").fill(state!.password);
-    await page.getByRole("button", { name: "Iniciar sesiA3n" }).click();
+    await page.getByLabel("Correo electrónico").fill(state!.email);
+    await page.getByLabel("Contraseña").fill(state!.password);
+    await page.getByRole("button", { name: "Iniciar sesión" }).click();
     await page.waitForURL(/\/app(\/|\?|$)/u, { timeout: 60_000 });
 
     // 2. Open the operational shift and the register.
@@ -114,7 +114,7 @@ test.describe("ol-81 dA�a completo sobre el paquete", () => {
     await page.getByRole("textbox", { name: "Efectivo contado" }).fill(countedPesos(expected));
     await page.getByRole("checkbox", { name: /Este cierre es definitivo/u }).check();
     await page.getByRole("button", { name: "Cerrar caja", exact: true }).click();
-    await expect(page.getByText("Caja cerrada. El corte operativo quedA3 congelado.")).toBeVisible({ timeout: 25_000 });
+    await expect(page.getByText("Caja cerrada. El corte operativo quedó congelado.")).toBeVisible({ timeout: 25_000 });
     await expect(page.getByRole("heading", { name: /Corte Z/u })).toBeVisible(deadline);
     const difference = await page.locator("dt", { hasText: "Diferencia:" }).locator("xpath=..").locator("dd").innerText();
     expect(difference.replace(/\s/gu, "")).toContain("0.00");
