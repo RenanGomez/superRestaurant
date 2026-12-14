@@ -82,9 +82,9 @@ export async function validateAssembleInputs(root) {
   }
 }
 
-function run(command, args, cwd) {
+function run(command, args, cwd, env = process.env) {
   return new Promise((settle, fail) => {
-    const child = spawn(command, args, { cwd, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
+    const child = spawn(command, args, { cwd, env, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
     let stdout = "";
     let stderr = "";
     child.stdout?.on("data", (chunk) => (stdout += chunk.toString("utf8")));
@@ -97,7 +97,16 @@ function run(command, args, cwd) {
   });
 }
 
-/** `pnpm deploy --legacy` keeps a deployable prod tree with its own node_modules. */
+/**
+ * `pnpm deploy --legacy` plus a hoisted node_modules: the release tree is copied
+ * dereferencing symlinks, so an isolated `.pnpm` layout would lose each
+ * package's sibling dependencies (for example `pg` without `pg-pool`). A flat
+ * node_modules keeps every runtime dependency resolvable after the copy.
+ */
+export function deployEnvironment(environment = process.env) {
+  return { ...environment, PNPM_CONFIG_NODE_LINKER: "hoisted" };
+}
+
 export async function deployPackage(root, filterName, destination, environment = process.env) {
   await rm(destination, { recursive: true, force: true });
   await mkdir(dirname(destination), { recursive: true });
@@ -105,6 +114,7 @@ export async function deployPackage(root, filterName, destination, environment =
     environment.PNPM_BIN ?? "pnpm",
     ["--filter", filterName, "deploy", "--prod", "--legacy", destination],
     root,
+    deployEnvironment(environment),
   );
   if (!(await exists(join(destination, "package.json")))) {
     throw new AssembleError("ASSEMBLE_DEPLOY_EMPTY", `pnpm deploy produced no package.json at ${destination}`);
@@ -157,6 +167,31 @@ export async function findNextServer(standaloneDir, depth = 0) {
 }
 
 /**
+ * Next's standalone output with pnpm leaves the app's packages as junctions
+ * into `node_modules/.pnpm`, and the sibling dependencies (for example
+ * `@swc/helpers`) live only inside `.pnpm/<pkg>/node_modules`. Copying the tree
+ * with dereference turns those junctions into real directories and loses that
+ * reachability, so the release web server crashed with MODULE_NOT_FOUND. This
+ * flattens pnpm's hoisted store (`.pnpm/node_modules`) into the standalone
+ * `node_modules` of the destination so every traced dependency stays resolvable.
+ */
+export async function hoistNextStandaloneModules(standalone, destination) {
+  const hoisted = join(standalone, "node_modules", ".pnpm", "node_modules");
+  if (!(await exists(hoisted))) return [];
+  const target = join(destination, "node_modules");
+  await mkdir(target, { recursive: true });
+  const copied = [];
+  for (const entry of await readdir(hoisted, { withFileTypes: true })) {
+    if (entry.name === "." || entry.name === "..") continue;
+    const to = join(target, entry.name);
+    if (await exists(to)) continue;
+    await cp(join(hoisted, entry.name), to, { recursive: true, dereference: true });
+    copied.push(entry.name);
+  }
+  return copied;
+}
+
+/**
  * CommonJS entry wrapper so app/web/server.js exists even when Next nested the
  * app (for example apps/web/server.js); Next standalone server.js is CJS.
  */
@@ -178,6 +213,7 @@ export async function prepareWeb(root, destination) {
   const nested = relative(standalone, serverDir);
   await rm(destination, { recursive: true, force: true });
   await cp(standalone, destination, { recursive: true, dereference: true });
+  await hoistNextStandaloneModules(standalone, destination);
 
   const relocatedServer = nested === "" ? destination : join(destination, nested);
   if (resolve(relocatedServer) !== resolve(destination)) {

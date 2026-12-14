@@ -8,6 +8,7 @@
  * Todo el estado externo se concentra en puertos inyectables (`LocalHostPorts`),
  * de modo que las pruebas ejercitan el ciclo completo sin PostgreSQL real.
  */
+import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import {
   mkdir,
@@ -23,10 +24,16 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { readInstallConfig, type InstallConfig } from "./config.js";
-import { DEFAULT_INSTALL_PORTS, initializeLocalHost } from "./init.js";
+import {
+  DEFAULT_INSTALL_PORTS,
+  buildGotrueEnvironment,
+  describeInitCause,
+  initializeLocalHost,
+  resolveSyncCursorSecret,
+} from "./init.js";
 import { readSecrets, type SecretValues } from "./secrets.js";
 import { runMigrations, type MigrationClient } from "./migrate.js";
 import {
@@ -104,7 +111,10 @@ function userMessage(code: string): string {
 
 export function describeError(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  return redactSecrets(text).slice(0, 500);
+  const record = typeof error === "object" && error !== null ? (error as Record<string, unknown>) : undefined;
+  const cause = record?.cause;
+  const suffix = cause === undefined ? "" : ` [${describeInitCause(cause)}]`;
+  return redactSecrets(`${text}${suffix}`).slice(0, 500);
 }
 
 // ---------------------------------------------------------------------------
@@ -283,9 +293,12 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
   return [
     {
       name: "postgres",
-      command: binaries.postgres,
-      args: ["-D", paths.pgDataDir, "-p", String(ports.postgres)],
+      // Windows refuses to run postgres.exe directly under an administrator;
+      // pg_ctl launches it with a restricted token, exactly like `init` does.
+      command: binaries.pgCtl,
+      args: ["start", "-D", paths.pgDataDir, "-l", join(paths.logsDir, "postgres.log"), "-w"],
       cwd: paths.dataDir,
+      daemon: true,
       health: tcpHealthProbe({ host: "127.0.0.1", port: ports.postgres }),
       stop: async () => {
         const runner = createNodeBackupProcessRunner();
@@ -302,17 +315,12 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
       command: binaries.gotrue,
       args: ["serve"],
       cwd: app,
-      env: {
-        GOTRUE_API_HOST: "127.0.0.1",
-        GOTRUE_API_PORT: String(ports.auth),
-        GOTRUE_SITE_URL: loopbackUrl(ports.web),
-        GOTRUE_JWT_SECRET: secrets.jwtSecret ?? "",
-        GOTRUE_JWT_EXP: "3600",
-        GOTRUE_DB_DRIVER: "postgres",
-        GOTRUE_DB_DATABASE_URL: `postgres://supabase_auth_admin:${encodeURIComponent(
-          secrets.supabaseAuthAdminPassword ?? "",
-        )}@127.0.0.1:${ports.postgres}/postgres`,
-      },
+      env: buildGotrueEnvironment({
+        ports,
+        jwtSecret: secrets.jwtSecret ?? "",
+        supabaseAuthAdminPassword: secrets.supabaseAuthAdminPassword ?? "",
+        caCertPath: paths.caCertPath,
+      }),
       health: httpHealthProbe({ url: loopbackUrl(ports.auth, "/health") }),
     },
     {
@@ -325,12 +333,16 @@ export function buildServiceSpecs(context: ServiceBuildContext): readonly Servic
         DEPLOYMENT_MODE: "local",
         HOST: "127.0.0.1",
         PORT: String(SERVICE_PORTS.api),
+        // The API reads DATA_DIR for local catalog images; SR_DATA_DIR stays as
+        // the local-host convention for other launch paths.
+        DATA_DIR: paths.dataDir,
         SR_DATA_DIR: paths.dataDir,
         SUPABASE_URL: `https://localhost:${ports.api}`,
         SUPABASE_PUBLISHABLE_KEY: secrets.publishableKey ?? "sb_publishable_local",
         DATABASE_URL: `postgresql://sr_api:${encodeURIComponent(secrets.srApiPassword ?? "")}@127.0.0.1:${ports.postgres}/superrestaurant?sslmode=verify-full`,
         DATABASE_CA_CERT_PATH: paths.caCertPath,
         DATABASE_EXPECTED_HOST: "127.0.0.1",
+        SYNC_CURSOR_SECRET: resolveSyncCursorSecret(secrets),
         CORS_ORIGINS: `https://localhost:${ports.web},https://localhost:${ports.api},https://localhost:${ports.kds}`,
       },
       health: httpHealthProbe({ url: loopbackUrl(SERVICE_PORTS.api, "/health") }),
@@ -402,6 +414,34 @@ export async function renderInstalledCaddyfile(paths: LocalHostPaths): Promise<b
 }
 
 /**
+ * Runs the first-boot migrations with a short-lived session. The session is
+ * always closed before returning: `init` stops its temporary PostgreSQL right
+ * after this, and a still-open client would receive a fatal `57P01` shutdown
+ * notice that Node reports as an unhandled error, crashing first boot.
+ */
+export async function runFirstBootMigrations(options: {
+  readonly paths: LocalHostPaths;
+  readonly config: InstallConfig;
+  readonly secrets: SecretValues;
+  readonly createClient?: MigrationClientFactory;
+}): Promise<void> {
+  const factory = options.createClient ?? createPgMigrationClient;
+  const client = await factory({ paths: options.paths, config: options.config, secrets: options.secrets });
+  try {
+    await runMigrations(client, join(options.paths.currentDir, "sql"), {
+      backupBeforeMigrate: async () => undefined,
+    });
+  } finally {
+    try {
+      if (typeof client.release === "function") await client.release();
+      else if (typeof client.end === "function") await client.end();
+    } catch {
+      // The runner may have destroyed the session already; nothing else to do.
+    }
+  }
+}
+
+/**
  * First boot: when `data\config\install.json` is missing, runs the full local
  * initialization (PostgreSQL, GoTrue, bootstrap SQL, migrations) and renders the
  * Caddyfile. Idempotent: later starts only refresh the Caddyfile.
@@ -432,10 +472,7 @@ export async function ensureFirstBoot(options: LocalHostOptions, paths: LocalHos
       migrationRunner: {
         async migrate(): Promise<void> {
           const secrets = await readSecrets(paths.secretsPath);
-          const client = await createPgMigrationClient({ paths, config: installConfig, secrets });
-          await runMigrations(client, join(paths.currentDir, "sql"), {
-            backupBeforeMigrate: async () => undefined,
-          });
+          await runFirstBootMigrations({ paths, config: installConfig, secrets });
         },
       },
       logger,
@@ -843,9 +880,20 @@ async function createDefaultPorts(options: LocalHostOptions): Promise<LocalHostP
   const migration: MigrationController = {
     run: async () => {
       const client = await migrationClientFactory({ paths, config, secrets });
-      return runMigrations(client, paths.migrationsDir, {
-        backupBeforeMigrate: backup.backupBeforeMigrate,
-      });
+      try {
+        return await runMigrations(client, paths.migrationsDir, {
+          backupBeforeMigrate: backup.backupBeforeMigrate,
+        });
+      } finally {
+        // Never leave the session open: `pg_ctl stop` during first boot would
+        // otherwise have to terminate an idle connection on every run.
+        try {
+          if (typeof client.release === "function") await client.release();
+          else if (typeof client.end === "function") await client.end();
+        } catch {
+          // Session already destroyed by the runner; nothing else to do.
+        }
+      }
     },
   };
   const specs = (options.buildServices ?? buildServiceSpecs)({
@@ -1125,9 +1173,19 @@ export async function main(argv: readonly string[], deps: CliDependencies = {}):
 // ---------------------------------------------------------------------------
 
 const entry = process.argv[1];
-const isDirectRun =
-  entry !== undefined && import.meta.url === pathToFileURL(resolve(entry)).href;
-if (isDirectRun) {
+
+/** Compares real paths so `app\current` (junction) also starts the CLI. */
+export function isDirectRun(entryPath: string | undefined, moduleUrl: string): boolean {
+  if (entryPath === undefined) return false;
+  const fallback = moduleUrl === pathToFileURL(resolve(entryPath)).href;
+  try {
+    return realpathSync(resolve(entryPath)) === realpathSync(fileURLToPath(moduleUrl));
+  } catch {
+    return fallback;
+  }
+}
+
+if (isDirectRun(entry, import.meta.url)) {
   void main(process.argv.slice(2)).then((code) => {
     if (code !== 0) process.exitCode = code;
   });

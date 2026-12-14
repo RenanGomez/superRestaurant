@@ -297,6 +297,13 @@ export interface ServiceSpec {
   readonly stopHookTimeoutMs?: number;
   /** Optional graceful shutdown (e.g. `pg_ctl stop -m fast`) run before killing. */
   readonly stop?: () => Promise<void>;
+  /**
+   * The command starts the service in the background and exits (`pg_ctl start`).
+   * The process lifecycle is then driven by the health probe instead of by the
+   * controller's exit: PostgreSQL refuses to run as an administrator, and only
+   * `pg_ctl` launches the server with a restricted token on Windows.
+   */
+  readonly daemon?: boolean;
 }
 
 /** Sorts known services into `SERVICE_ORDER`; unknown names keep their relative order at the end. */
@@ -771,14 +778,22 @@ export class ServiceSupervisor {
         record.healthy = true;
         record.ready.resolve();
         this.emit({ type: "service-healthy", name: record.spec.name, pid: record.pid });
-        const exit = await record.exit;
-        if (this.stopping) return;
-        this.emit({
-          type: "service-exited",
-          name: record.spec.name,
-          code: exit.code,
-          signal: exit.signal,
-        });
+        if (record.spec.daemon === true) {
+          await this.waitWhileHealthy(record);
+          if (this.stopping) return;
+          record.healthy = false;
+          await this.terminate(record);
+          if (this.stopping) return;
+        } else {
+          const exit = await record.exit;
+          if (this.stopping) return;
+          this.emit({
+            type: "service-exited",
+            name: record.spec.name,
+            code: exit.code,
+            signal: exit.signal,
+          });
+        }
       } else if (record.alive) {
         await this.terminate(record);
       }
@@ -819,6 +834,26 @@ export class ServiceSupervisor {
     });
   }
 
+  /**
+   * Keeps watching a daemon service (for example PostgreSQL started by
+   * `pg_ctl`) after its controller exited: resolves when the probe stops
+   * reporting healthy or the supervisor stops.
+   */
+  private async waitWhileHealthy(record: ServiceRecord): Promise<void> {
+    const intervalMs = Math.max(this.healthIntervalMs, 1_000);
+    while (!this.stopping) {
+      await this.sleep(intervalMs, this.stopController.signal);
+      if (this.stopping) return;
+      let healthy = false;
+      try {
+        healthy = await record.spec.health({ signal: this.stopController.signal });
+      } catch {
+        healthy = false;
+      }
+      if (!healthy) return;
+    }
+  }
+
   private writeLog(record: ServiceRecord, text: string | undefined): void {
     if (text === undefined || text.length === 0) return;
     record.log.write(text);
@@ -835,6 +870,19 @@ export class ServiceSupervisor {
 
   private async terminate(record: ServiceRecord): Promise<void> {
     const handle = record.handle;
+    if (record.spec.daemon === true) {
+      if (record.spec.stop !== undefined) {
+        const timeoutMs = record.spec.stopHookTimeoutMs ?? this.stopHookTimeoutMs;
+        const outcome = await this.runStopHook(record.spec.stop, timeoutMs);
+        if (outcome === "timeout") {
+          this.emit({ type: "service-stop-timeout", name: record.spec.name, timeoutMs });
+        } else if (outcome === "failed") {
+          this.emit({ type: "service-stop-hook-failed", name: record.spec.name });
+        }
+      }
+      if (handle !== undefined && record.alive) handle.kill(record.spec.stopSignal ?? "SIGTERM");
+      return;
+    }
     if (handle === undefined || !record.alive) return;
 
     if (record.spec.stop !== undefined) {

@@ -7,8 +7,10 @@ import test from "node:test";
 import {
   AssembleError,
   assemble,
+  deployEnvironment,
   findNextServer,
   kdsServerSource,
+  prepareWeb,
   pruneAssembledPart,
   validateAssembleInputs,
   webServerWrapper,
@@ -34,6 +36,7 @@ async function fixture() {
   await write(root, "apps/api/operations/deliveries.test.js");
   await write(root, "apps/api/chunk.js.map");
   await write(root, "apps/web/.next/standalone/node_modules/next/package.json", '{"name":"next"}\n');
+  await write(root, "apps/web/.next/standalone/node_modules/.pnpm/node_modules/@swc/helpers/package.json", '{"name":"@swc/helpers"}\n');
   await write(root, "apps/web/.next/standalone/apps/web/server.js", "// next server\n");
   await write(root, "apps/web/.next/static/chunks/app.js");
   await write(root, "apps/web/public/icon.png");
@@ -80,8 +83,13 @@ test("pruneAssembledPart drops env files, sources, tests and maps but keeps runt
   }
 });
 
-test("webServerWrapper requires the nested Next server without top-level await", () => {
-  const source = webServerWrapper(join("apps", "web", "server.js"));
+test("deployEnvironment forces a hoisted node_modules for the deployable tree", () => {
+  const env = deployEnvironment({ PATH: "C:\\bin", PNPM_CONFIG_NODE_LINKER: "isolated" });
+  assert.equal(env.PNPM_CONFIG_NODE_LINKER, "hoisted");
+  assert.equal(env.PATH, "C:\\bin");
+});
+
+test("webServerWrapper requires the nested Next server without top-level await", () => {  const source = webServerWrapper(join("apps", "web", "server.js"));
   assert.match(source, /require\("\.\/apps\/web\/server\.js"\)/u);
   assert.doesNotMatch(source, /await /u);
 });
@@ -98,6 +106,18 @@ test("findNextServer locates a nested standalone server", async () => {
   try {
     const found = await findNextServer(join(root, "apps/web/.next/standalone"));
     assert.equal(found, join(root, "apps/web/.next/standalone/apps/web"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("prepareWeb hoists pnpm's store so Next sibling dependencies resolve", async () => {
+  const root = await fixture();
+  try {
+    const out = join(root, "web");
+    await prepareWeb(root, out);
+    assert.equal(await exists(join(out, "node_modules/@swc/helpers/package.json")), true);
+    assert.equal(await exists(join(out, "apps/web/server.js")), true);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

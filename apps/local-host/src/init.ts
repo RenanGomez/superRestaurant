@@ -120,14 +120,52 @@ export class LocalInitError extends Error {
   public readonly code: LocalInitErrorCode;
   public readonly phase?: InitPhase;
 
-  public constructor(code: LocalInitErrorCode, phase?: InitPhase) {
+  public constructor(code: LocalInitErrorCode, phase?: InitPhase, cause?: unknown) {
     super(USER_ERROR_MESSAGES[code]);
     this.name = "LocalInitError";
     this.code = code;
     if (phase !== undefined) {
       this.phase = phase;
     }
+    if (cause !== undefined) {
+      // Non-enumerable so logs/serialization keep the friendly message.
+      Object.defineProperty(this, "cause", {
+        value: cause,
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      });
+    }
   }
+}
+
+/**
+ * Redacted, structured description of a failed init phase for launcher logs.
+ * Only exposes codes, file names and short (sanitized) messages.
+ */
+export function describeInitCause(error: unknown): string {
+  if (typeof error !== "object" || error === null) {
+    return `tipo=${typeof error}`;
+  }
+  const record = error as Record<string, unknown>;
+  const code = typeof record.code === "string" ? record.code : undefined;
+  const file = typeof record.file === "string" ? record.file : undefined;
+  const cause = record.cause;
+  const causeRecord =
+    typeof cause === "object" && cause !== null ? (cause as Record<string, unknown>) : undefined;
+  const pgCode = causeRecord !== undefined && typeof causeRecord.code === "string" ? causeRecord.code : undefined;
+  const pgSeverity =
+    causeRecord !== undefined && typeof causeRecord.severity === "string" ? causeRecord.severity : undefined;
+  const message = error instanceof Error ? error.message.slice(0, 240) : undefined;
+  const parts = [
+    code === undefined ? undefined : `codigo=${code}`,
+    file === undefined ? undefined : `archivo=${file}`,
+    pgCode === undefined && pgSeverity === undefined
+      ? undefined
+      : `postgres=${[pgCode, pgSeverity].filter((part) => part !== undefined).join("/")}`,
+    message === undefined ? undefined : `detalle=${message}`,
+  ].filter((part): part is string => part !== undefined);
+  return parts.length === 0 ? `tipo=${typeof error}` : parts.join(" ");
 }
 
 export interface LocalInitOptions {
@@ -195,6 +233,26 @@ interface LocalSecretsBundle {
   readonly supabaseAuthAdminPassword: string;
   readonly publishableKey: string;
   readonly caPrivateKeyPem: string;
+  readonly syncCursorSecret: string;
+}
+
+const SYNC_CURSOR_SECRET_MIN_LENGTH = 32;
+
+/**
+ * Secreto HMAC que firma los cursores de sincronizacion de la API. Las instalaciones
+ * creadas antes de que existiera se derivan del `jwtSecret` de forma determinista, de
+ * modo que el supervisor y una reanudacion de `init` obtienen el mismo valor sin migrar
+ * el blob de secretos.
+ */
+export function resolveSyncCursorSecret(values: {
+  readonly jwtSecret?: string | undefined;
+  readonly syncCursorSecret?: string | undefined;
+}): string {
+  const explicit = values.syncCursorSecret;
+  if (explicit !== undefined && explicit.trim().length > 0 && Array.from(explicit).length >= SYNC_CURSOR_SECRET_MIN_LENGTH) {
+    return explicit;
+  }
+  return createHash("sha256").update(`superRestaurant.sync-cursor:${values.jwtSecret ?? ""}`).digest("base64url");
 }
 
 export const DEFAULT_INSTALL_PORTS: InstallPorts = Object.freeze({
@@ -221,6 +279,43 @@ const PHASE_ORDER: readonly InitPhase[] = [
 
 const DEFAULT_DATABASE_NAME = "superrestaurant";
 const DEFAULT_GOTRUE_HEALTH_TIMEOUT_MS = 30_000;
+
+/**
+ * Entorno canonico de GoTrue. Lo usan tanto la preparacion inicial (migraciones
+ * de `auth` durante `init`) como el supervisor de estado estable; compartir el
+ * mapa evita que ambos arranques se desincronicen (API_EXTERNAL_URL, base de
+ * datos o TLS distintos).
+ */
+export function buildGotrueEnvironment(params: {
+  readonly ports: InstallPorts;
+  readonly jwtSecret: string;
+  readonly supabaseAuthAdminPassword: string;
+  readonly caCertPath: string;
+  readonly databaseName?: string;
+}): Record<string, string> {
+  const databaseName = params.databaseName ?? DEFAULT_DATABASE_NAME;
+  const encodedPassword = encodeURIComponent(params.supabaseAuthAdminPassword);
+  const encodedRootCert = encodeURIComponent(params.caCertPath);
+  return {
+    GOTRUE_DB_DRIVER: "postgres",
+    DATABASE_URL: `postgres://supabase_auth_admin:${encodedPassword}@127.0.0.1:${params.ports.postgres}/${databaseName}?sslmode=verify-full&sslrootcert=${encodedRootCert}`,
+    GOTRUE_DB_NAMESPACE: "auth",
+    GOTRUE_API_HOST: "127.0.0.1",
+    PORT: String(params.ports.auth),
+    GOTRUE_SITE_URL: `https://localhost:${params.ports.web}`,
+    API_EXTERNAL_URL: `https://localhost:${params.ports.api}`,
+    GOTRUE_JWT_SECRET: params.jwtSecret,
+    GOTRUE_JWT_EXP: "3600",
+    GOTRUE_JWT_DEFAULT_GROUP_NAME: "authenticated",
+    GOTRUE_DISABLE_SIGNUP: "true",
+    GOTRUE_MAILER_AUTOCONFIRM: "true",
+    GOTRUE_EXTERNAL_EMAIL_ENABLED: "true",
+    GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true",
+    GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "0",
+    GOTRUE_LOG_LEVEL: "warn",
+  };
+}
+
 const DEFAULT_GOTRUE_HEALTH_POLL_MS = 250;
 const DEFAULT_PROCESS_TIMEOUT_MS = 120_000;
 const CA_VALIDITY_DAYS = 3650;
@@ -611,6 +706,7 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
         supabaseAuthAdminPassword: generateSecretToken(32),
         publishableKey: `sb_publishable_${generateSecretToken(32)}`,
         caPrivateKeyPem,
+        syncCursorSecret: generateSecretToken(48),
       };
       await writeSecrets(paths.secretsPath, toSecretValues(secrets), protector);
       await markPhase("secrets");
@@ -686,8 +782,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
             runner,
           );
           await markPhase("bootstrap_pre_gotrue");
-        } catch {
-          throw new LocalInitError("INIT_BOOTSTRAP_PRE_FAILED", "bootstrap_pre_gotrue");
+        } catch (error) {
+          log(`Diagnostico de preparacion (bootstrap_pre_gotrue): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_BOOTSTRAP_PRE_FAILED", "bootstrap_pre_gotrue", error);
         }
       }
 
@@ -708,8 +805,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
             pollIntervalMs: options.gotrueHealthPollIntervalMs ?? DEFAULT_GOTRUE_HEALTH_POLL_MS,
           });
           await markPhase("gotrue_migrate");
-        } catch {
-          throw new LocalInitError("INIT_GOTRUE_MIGRATE_FAILED", "gotrue_migrate");
+        } catch (error) {
+          log(`Diagnostico de preparacion (gotrue_migrate): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_GOTRUE_MIGRATE_FAILED", "gotrue_migrate", error);
         }
       }
 
@@ -729,8 +827,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
           preGotrueActiveWithoutPost = false;
           await runPsqlFile(paths, options.binaries.psql, ports.postgres, databaseName, secrets.postgresPassword, storageShimPath, runner);
           await markPhase("bootstrap_post_gotrue");
-        } catch {
-          throw new LocalInitError("INIT_BOOTSTRAP_POST_FAILED", "bootstrap_post_gotrue");
+        } catch (error) {
+          log(`Diagnostico de preparacion (bootstrap_post_gotrue): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_BOOTSTRAP_POST_FAILED", "bootstrap_post_gotrue", error);
         }
       }
 
@@ -740,8 +839,9 @@ async function runLocalInitialization(options: LocalInitOptions): Promise<LocalI
         try {
           await options.migrationRunner.migrate();
           await markPhase("app_migrations");
-        } catch {
-          throw new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations");
+        } catch (error) {
+          log(`Diagnostico de preparacion (app_migrations): ${describeInitCause(error)}`);
+          throw new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations", error);
         }
       }
     } finally {
@@ -1003,6 +1103,7 @@ function toSecretValues(bundle: LocalSecretsBundle): SecretValues {
     supabaseAuthAdminPassword: bundle.supabaseAuthAdminPassword,
     publishableKey: bundle.publishableKey,
     caPrivateKeyPem: bundle.caPrivateKeyPem,
+    syncCursorSecret: bundle.syncCursorSecret,
   };
 }
 
@@ -1032,6 +1133,7 @@ function parseSecretsBundle(values: SecretValues): LocalSecretsBundle {
     supabaseAuthAdminPassword,
     publishableKey,
     caPrivateKeyPem,
+    syncCursorSecret: resolveSyncCursorSecret({ jwtSecret, syncCursorSecret: values.syncCursorSecret }),
   };
 }
 
@@ -1327,30 +1429,15 @@ async function runGotrueMigrations(params: {
   readonly timeoutMs: number;
   readonly pollIntervalMs: number;
 }): Promise<void> {
-  const encodedPassword = encodeURIComponent(params.secrets.supabaseAuthAdminPassword);
-  const encodedRootCert = encodeURIComponent(params.paths.caCertPath);
-  const databaseUrl = `postgres://supabase_auth_admin:${encodedPassword}@127.0.0.1:${params.ports.postgres}/${params.databaseName}?sslmode=verify-full&sslrootcert=${encodedRootCert}`;
-
   const proc = params.runner.spawnBackground(params.gotrueBin, [], {
     cwd: params.paths.dataDir,
-    env: {
-      GOTRUE_DB_DRIVER: "postgres",
-      DATABASE_URL: databaseUrl,
-      GOTRUE_DB_NAMESPACE: "auth",
-      GOTRUE_API_HOST: "127.0.0.1",
-      PORT: String(params.ports.auth),
-      GOTRUE_SITE_URL: `https://localhost:${params.ports.web}`,
-      API_EXTERNAL_URL: `https://localhost:${params.ports.api}`,
-      GOTRUE_JWT_SECRET: params.secrets.jwtSecret,
-      GOTRUE_JWT_EXP: "3600",
-      GOTRUE_JWT_DEFAULT_GROUP_NAME: "authenticated",
-      GOTRUE_DISABLE_SIGNUP: "true",
-      GOTRUE_MAILER_AUTOCONFIRM: "true",
-      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true",
-      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true",
-      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: "0",
-      GOTRUE_LOG_LEVEL: "warn",
-    },
+    env: buildGotrueEnvironment({
+      ports: params.ports,
+      jwtSecret: params.secrets.jwtSecret,
+      supabaseAuthAdminPassword: params.secrets.supabaseAuthAdminPassword,
+      caCertPath: params.paths.caCertPath,
+      databaseName: params.databaseName,
+    }),
   });
 
   const healthUrl = `http://127.0.0.1:${params.ports.auth}/health`;

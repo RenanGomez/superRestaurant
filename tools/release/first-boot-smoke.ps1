@@ -60,6 +60,7 @@ try {
   $launcherOut = Join-Path $InstallDir 'data\logs\launcher.out.log'
   $launcherErr = Join-Path $InstallDir 'data\logs\launcher.err.log'
   Start-Process -FilePath 'cmd.exe' -ArgumentList '/c', "`"$launcher`"" -WindowStyle Hidden `
+    -WorkingDirectory $InstallDir `
     -RedirectStandardOutput $launcherOut -RedirectStandardError $launcherErr | Out-Null
 
   $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)

@@ -192,6 +192,81 @@ test("runs the graceful stop hook before terminating the process", async () => {
   });
 });
 
+test("daemon services stay healthy after the controller exits and run the stop hook", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const hooks: string[] = [];
+    const supervisor = new ServiceSupervisor({
+      services: [
+        {
+          ...serviceSpec("postgres", async () => true, {
+            stop: async () => {
+              hooks.push("postgres");
+            },
+          }),
+          daemon: true,
+        },
+      ],
+      dataDir: directory,
+      launcher,
+      healthTimeoutMs: 500,
+      healthIntervalMs: 1,
+      sleep: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      },
+    });
+
+    await supervisor.start();
+    launcher.handles[0]?.crash();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    assert.equal(launcher.launches.length, 1);
+    assert.equal(supervisor.getStatus()[0]?.state, "healthy");
+
+    await supervisor.stop();
+    assert.deepEqual(hooks, ["postgres"]);
+    assert.deepEqual(launcher.killOrder, []);
+  });
+});
+
+test("daemon services restart when the probe starts failing", async () => {
+  await withTemporaryDirectory(async (directory) => {
+    const launcher = new FakeLauncher();
+    const hooks: string[] = [];
+    let failures = 0;
+    const supervisor = new ServiceSupervisor({
+      services: [
+        {
+          ...serviceSpec("postgres", async () => failures < 2, {
+            stop: async () => {
+              hooks.push("postgres");
+            },
+          }),
+          daemon: true,
+        },
+      ],
+      dataDir: directory,
+      launcher,
+      restartBackoffMs: [0],
+      healthTimeoutMs: 500,
+      healthIntervalMs: 1,
+      sleep: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      },
+    });
+
+    await supervisor.start();
+    launcher.handles[0]?.crash();
+    failures = 5;
+    await waitUntil(() => launcher.launches.length === 2);
+    failures = 0;
+    await waitUntil(() => supervisor.getStatus()[0]?.state === "healthy");
+
+    await supervisor.stop();
+    assert.ok(hooks.length >= 1);
+  });
+});
+
 test("restarts a crashed service with the configured backoff", async () => {
   await withTemporaryDirectory(async (directory) => {
     const launcher = new FakeLauncher();
@@ -331,7 +406,7 @@ test("redactSecrets consumes escaped quotes, backslashes, unicode and mixed-case
   assert.equal(redactSecrets('{"secret":"a\\\\b\\\\\\"c","ok":true}'), '{"secret":[REDACTED],"ok":true}');
   assert.equal(redactSecrets("{'secret':'ab\\\\','ok':true}"), "{'secret':[REDACTED],'ok':true}");
 
-  assert.equal(redactSecrets('{"password":"contraseña_ñ_🔒","user":"ana"}'), '{"password":[REDACTED],"user":"ana"}');
+  assert.equal(redactSecrets('{"password":"contraseÃ±a_Ã±_ðŸ”’","user":"ana"}'), '{"password":[REDACTED],"user":"ana"}');
   assert.equal(redactSecrets('{"token":"ab\\u0022cd\\u00f1","ok":1}'), '{"token":[REDACTED],"ok":1}');
 
   assert.equal(

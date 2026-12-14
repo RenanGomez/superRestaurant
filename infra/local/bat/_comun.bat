@@ -10,7 +10,10 @@ if /i "%~1"=="recovery" (
   set "MARCADOR=tools\local-admin-recovery.mjs"
 )
 
-for %%C in ("%CD%" "%~dp0" "%~dp0.." "%~dp0..\.." "%~dp0..\..\..") do (
+rem El layout instalado manda sobre el directorio de trabajo: un lanzador
+rem instalado abierto desde el repositorio (o desde cualquier otra carpeta)
+rem debe resolver la instalacion y no la copia de trabajo del repositorio.
+for %%C in ("%~dp0." "%~dp0.." "%~dp0..\.." "%~dp0..\..\.." "%CD%") do (
   if not defined SR_ROOT (
     if exist "%%~fC\%MARCADOR%" set "SR_ROOT=%%~fC"
   )

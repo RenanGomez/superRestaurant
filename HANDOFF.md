@@ -1,3 +1,42 @@
+## Cierre MVP 1.0 — M-30 DONE: paquete real instala y arranca (2026-12-13, iteración 28)
+
+- **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next`.
+- **Causa raíz de la iteración:** el gate real 49181613230 dejó PostgreSQL, GoTrue y la API sanos pero `/estado` en 5/6: `web.log` fallaba con `Cannot find module '@swc/helpers/_/_interop_require_default'`. Next `standalone` con pnpm deja la app como junctions a `node_modules/.pnpm` y sus dependencias hermanas viven en `.pnpm/<pkg>/node_modules`; `assemble.mjs` copiaba con `dereference: true` y perdía esa resolubilidad.
+- **Cambio de producto:** `tools/release/assemble.mjs` gana `hoistNextStandaloneModules()`, que aplana `.pnpm/node_modules` en el `node_modules` del release; `prepareWeb` lo llama tras copiar. Test nuevo en `assemble.test.mjs`.
+- **Verificación local:** `node --test tools/release/assemble.test.mjs` **8/8 pass**. Con el `.next/standalone` real del repo, `prepareWeb` + `require.resolve` desde `web/apps/web` encuentra `next`, `react`, `react-dom`, `styled-jsx`, `client-only`, `@next/env` y `@swc/helpers/_/_interop_require_default`.
+- **Gate real (corrida real en CI):** workflow `Windows installer smoke`, run [49183580224](https://github.com/RenanGomez/superRestaurant/actions/runs/49183580224) sobre `fix/m30-first-boot-layout`, commit `ad743bca`: instalación limpia + `Iniciar` → `/estado` con **6/6 servicios «En marcha» en 12 823 ms** (< 90 s). `web.log` Ready en `127.0.0.1:3000`; `kds.log` escuchando en 3002. Artefacto `first-boot-evidence` descargado y revisado.
+- **Archivos:** `tools/release/assemble.mjs`, `tools/release/assemble.test.mjs`, `docs/agentic/ol-evidence/m30-first-boot-fix-2026-12-13.md`, `TODO.md`, `HANDOFF.md`, `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **CodeGraph:** no se usó; cambios en el ensamblador de release y su prueba, sin símbolos de dominio ni contratos.
+- **Migración/remoto/offline:** sin migraciones ni datos reales. Push de `fix/m30-first-boot-layout` y actualización del PR #249; sin push directo a `main`.
+- **Riesgo/deuda:** el job `Compose smoke` falló de forma intermitente en `main` y en el PR (síntoma preexistente: tras "cobrar en efectivo" la caja reaparece cerrada; `POST /api/sync/devices` 404). No lo introdujo M-30 (el gate del instalador y el resto de jobs pasan) y queda como deuda P2 separada. El KDS sigue sin registrar su dispositivo de sync (P2).
+- **Siguiente acción mínima:** M-31 (día completo sobre el paquete) usando el instalador ya verificado; abrir la causa del Compose smoke como unidad propia si el loop la prioriza.
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
+
+
+
+## Cierre MVP 1.0 — M-30 IN_PROGRESS: SYNC_CURSOR_SECRET y arnés KDS (2026-12-13, iteración 27)
+
+- **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next`.
+- **Cambio de producto:** `init.ts` genera `syncCursorSecret` (48 B CSPRNG) y lo persiste cifrado;
+  `resolveSyncCursorSecret()` deriva uno estable del `jwtSecret` para instalaciones previas y
+  `buildServiceSpecs` pasa `SYNC_CURSOR_SECRET` a la API. Antes del fix el gate real fallaba con
+  `SYNC_CURSOR_SECRET_INVALID` y la API reiniciaba en bucle (run 49177623211).
+- **Cambio de arnés:** `journey-22-kds` reintenta el lote tras pulsar «Actualizar» (hasta 3 veces)
+  porque el socket del KDS no quedaba en vivo en el proxy Vite de CI y el primer lote se rechazaba;
+  el servidor sigue siendo la autoridad.
+- **Verificación local:** `local-host` **167/167** (test build), `tsc` y `eslint src` en 0;
+  `tsc --noEmit` del proyecto e2e y eslint de la spec en 0.
+- **Gate real:** run 49177623211 (`install` y primer arranque completos, 6 servicios 2/6 por la API);
+  nuevo `workflow_dispatch` pendiente con este commit para medir `/estado` 6/6 < 90 s.
+- **Archivos:** `apps/local-host/src/init.ts`, `apps/local-host/src/index.ts`, `init.test.ts`,
+  `index.test.ts`, `apps/web/e2e/journeys/journey-22-kds.spec.ts`,
+  `docs/agentic/ol-evidence/m30-first-boot-fix-2026-12-13.md`, `TODO.md`, `HANDOFF.md`,
+  `docs/agentic/mvp-progress.json`, `MVP_PROGRESS.html`.
+- **Riesgo/deuda:** el KDS no registra su dispositivo de sync (`POST /sync/devices`), por lo que
+  `/sync/pull` devuelve 403 y el modo offline no reconcilia; queda como deuda P2, no bloquea T4.
+- **Siguiente acción mínima:** despachar el gate real y, si pasa, marcar M-30 DONE; si vuelve a
+  fallar, seguir el nuevo log de la API.
+
 ## Cierre MVP 1.0 — M-30 IN_PROGRESS: arnés de instalación limpia del instalador (2026-12-13, iteración 26)
 
 - **Unidad:** M-30 (W3, nivel B) — OL-80 instalación limpia. Era el `next` del loop.

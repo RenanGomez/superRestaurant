@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { pathToFileURL } from "node:url";
 
 import { parseInstallConfig, type InstallConfig } from "./config.js";
 import {
@@ -12,8 +13,10 @@ import {
   createLocalHost,
   createVersionJunction,
   describeError,
+  isDirectRun,
   main,
   resolveDataDir,
+  runFirstBootMigrations,
   type AutostartController,
   type BackupController,
   type LocalHostBinaries,
@@ -25,6 +28,8 @@ import {
   type UpdaterController,
 } from "./index.js";
 import type { BackupResult } from "./backup.js";
+import { MigrationError } from "./migrate.js";
+import { LocalInitError } from "./init.js";
 import type { AutostartStatus } from "./autostart.js";
 import type { BackupStatus } from "./status-page/index.js";
 import type { UpdateResult } from "./update.js";
@@ -369,6 +374,27 @@ test("la junction cambia la versi贸n activa y rechaza una versi贸n no descargada
   }
 });
 
+test("isDirectRun reconoce la ruta real y la ruta de la junction app\\current", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol80-direct-run-"));
+  try {
+    const versionDir = join(root, "app", "1.0.0");
+    await mkdir(join(versionDir, "local-host", "dist"), { recursive: true });
+    const entry = join(versionDir, "local-host", "dist", "index.js");
+    await writeFile(entry, "export {};\n", "utf8");
+    const currentDir = join(root, "app", "current");
+    await symlink(versionDir, currentDir, process.platform === "win32" ? "junction" : "dir");
+
+    assert.equal(isDirectRun(entry, pathToFileURL(entry).href), true);
+    assert.equal(
+      isDirectRun(join(currentDir, "local-host", "dist", "index.js"), pathToFileURL(entry).href),
+      true,
+    );
+    assert.equal(isDirectRun(undefined, pathToFileURL(entry).href), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("CLI start escribe el pid y stop deja la solicitud de parada", async () => {
   const dir = await mkdtemp(join(tmpdir(), "ol29-cli-"));
   try {
@@ -441,6 +467,19 @@ test("describeError redacta secretos", () => {
   assert.ok(text.includes("password="));
 });
 
+test("describeError agrega el diagnostico de la causa de un LocalInitError", () => {
+  const cause = new MigrationError("MIGRATION_EXECUTION_FAILED", "Migration failed", {
+    file: "20260830000100_create_tenancy_memberships.sql",
+    cause: { code: "42501", severity: "ERROR" },
+  });
+  const error = new LocalInitError("INIT_APP_MIGRATIONS_FAILED", "app_migrations", cause);
+  const text = describeError(error);
+  assert.ok(text.includes("No se pudieron aplicar las actualizaciones iniciales"));
+  assert.match(text, /codigo=MIGRATION_EXECUTION_FAILED/u);
+  assert.match(text, /archivo=20260830000100_create_tenancy_memberships\.sql/u);
+  assert.match(text, /postgres=42501\/ERROR/u);
+});
+
 test("buildServiceSpecs arma el orden can贸nico con sus puertos", () => {
   const dir = "C:\\superRestaurant\\data";
   const paths = buildLocalHostPaths(dir, { installRoot: "C:\\superRestaurant" });
@@ -455,18 +494,31 @@ test("buildServiceSpecs arma el orden can贸nico con sus puertos", () => {
     ["postgres", "gotrue", "api", "web", "kds", "caddy"],
   );
   assert.ok(specs.every((spec) => typeof spec.health === "function"));
-  assert.ok(specs[0]!.args?.includes("18547"));
-  assert.ok(specs[1]!.env?.GOTRUE_API_PORT === "18546");
+  assert.equal(specs[0]!.command, "C:\\runtime\\pgsql\\bin\\pg_ctl.exe");
+  assert.equal(specs[0]!.daemon, true);
+  assert.ok(specs[0]!.args?.includes("start"));
+  assert.ok(specs[0]!.args?.includes(paths.pgDataDir));
+  assert.ok(specs[1]!.env?.PORT === "18546");
+  // Regresion: el supervisor debe arrancar GoTrue con el mismo contrato que
+  // `init` (API_EXTERNAL_URL, base `superrestaurant` y TLS verificado).
+  assert.equal(specs[1]!.env?.API_EXTERNAL_URL, "https://localhost:18544");
+  assert.equal(specs[1]!.env?.GOTRUE_DB_NAMESPACE, "auth");
+  assert.match(specs[1]!.env?.DATABASE_URL ?? "", /\/superrestaurant\?sslmode=verify-full/u);
   assert.ok(specs[3]!.env?.PORT === "3000");
   assert.ok(specs[2]!.env?.PORT === "3001");
   assert.ok(specs[4]!.env?.PORT === "3002");
   assert.equal(specs[2]!.env?.SUPABASE_URL, "https://localhost:18544");
   assert.equal(specs[2]!.env?.DATABASE_EXPECTED_HOST, "127.0.0.1");
+  // Regresion: la API aborta con DATA_DIR_REQUIRED si no recibe la carpeta de datos.
+  assert.equal(specs[2]!.env?.DATA_DIR, paths.dataDir);
+  // La API exige un secreto HMAC de >= 32 caracteres para los cursores de sync.
+  assert.ok((specs[2]!.env?.SYNC_CURSOR_SECRET ?? "").length >= 32);
+  assert.notEqual(specs[2]!.env?.SYNC_CURSOR_SECRET, "jwt");
   assert.equal(specs[3]!.env?.API_BASE_URL, "https://localhost:18544");
   assert.equal(specs[4]!.env?.KDS_API_BASE_URL, "https://localhost:18544");
 });
 
-test("las rutas siguen el layout de instalaci髇", () => {
+test("las rutas siguen el layout de instalaci锟絥", () => {
   const root = resolve(tmpdir(), "superRestaurant");
   const paths = buildLocalHostPaths(join(root, "data"));
   assert.equal(paths.installRoot, root);
@@ -516,8 +568,58 @@ test("CLI start ejecuta el primer arranque antes de crear el runtime", async () 
   }
 });
 
-test("CLI init ejecuta el primer arranque y devuelve 0", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "ol80-init-"));
+test("las migraciones de primer arranque cierran la sesi贸n antes de parar PostgreSQL", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol80-migrate-"));
+  try {
+    const paths = buildLocalHostPaths(join(root, "data"), { installRoot: root });
+    await mkdir(join(paths.currentDir, "sql"), { recursive: true });
+    let closed = 0;
+    await runFirstBootMigrations({
+      paths,
+      config: installConfig(root),
+      secrets: {},
+      createClient: async () => ({
+        query: async (sql: string) => {
+          if (sql.includes("pg_advisory_unlock")) return { rows: [{ pg_advisory_unlock: true }] };
+          if (sql.startsWith("SELECT version, NULL::text AS checksum")) return { rows: [] };
+          return { rows: [] };
+        },
+        end: async () => {
+          closed += 1;
+        },
+      }),
+    });
+    assert.equal(closed, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("las migraciones de primer arranque cierran la sesi贸n aunque fallen", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ol80-migrate-fail-"));
+  try {
+    const paths = buildLocalHostPaths(join(root, "data"), { installRoot: root });
+    let closed = 0;
+    await assert.rejects(
+      runFirstBootMigrations({
+        paths,
+        config: installConfig(root),
+        secrets: {},
+        createClient: async () => ({
+          query: async () => ({ rows: [] }),
+          end: async () => {
+            closed += 1;
+          },
+        }),
+      }),
+    );
+    assert.equal(closed, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("CLI init ejecuta el primer arranque y devuelve 0", async () => {  const dir = await mkdtemp(join(tmpdir(), "ol80-init-"));
   try {
     const lines: string[] = [];
     let calls = 0;
