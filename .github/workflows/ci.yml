@@ -17,7 +17,7 @@ concurrency:
 jobs:
   verify:
     name: Verify
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -50,7 +50,7 @@ jobs:
 
   pg-verify:
     name: PostgreSQL verification
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17
@@ -220,7 +220,7 @@ jobs:
 
   e2e-smoke:
     name: Playwright smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17
@@ -254,7 +254,7 @@ jobs:
 
   e2e-journeys:
     name: Playwright journeys (${{ matrix.project }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -388,7 +388,7 @@ jobs:
 
   compose-smoke:
     name: Compose smoke
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       COMPOSE_SMOKE_BASE_URL: https://superrestaurant.localhost:8443
