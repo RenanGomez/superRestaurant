@@ -1,3 +1,12 @@
+## Prueba en teléfono Android — M-41 hecho, M-42 pendiente por almacén local (2026-12-14)
+
+- **Dispositivo conectado:** Huawei JNY-LX2 (`WGSUT20604001082`), depuración USB autorizada. `adb` en `tools/android/platform-tools/adb.exe`.
+- **Montaje:** stack local + `tools/agentic/local-stack/mobile-gateway.mjs` (une `/auth/v1` y `/api/v1` en `:8444`) + `cloudflared tunnel --url http://localhost:8444`. El APK se construye con `ol-apk-spike.yml` (parametrizable) apuntando a la URL del túnel y `sb_publishable_local_stack_only`.
+- **Credenciales:** `http-flow-manager@invalid.test` / `local-stack-only`; sucursal `http-flow branch A`; turno con `seed-journeys.mjs`.
+- **M-41 verificado:** login por túnel, sucursal, turno y `POST /tables/board` 201; capturas en `docs/agentic/ol-evidence/m41-phone/` y detalle en `m41-mobile-phone-2026-12-14.md`.
+- **Hallazgo M-42:** la app muestra «En línea · sin almacenamiento local» (`storageAvailable=false`) y no permite encolar offline. Es un defecto de inicialización del runtime SQLCipher, no un bloqueo externo. M-42 vuelve a `pending`.
+- **Cómo repetir:** levantar stack → gateway → túnel → `gh workflow run ol-apk-spike.yml --ref <rama> -f api_base_url=<url>/ -f supabase_url=<url>/ -f publishable_key=sb_publishable_local_stack_only` → descargar artefacto → `adb uninstall com.superrestaurant.mobile` (cambia la firma por corrida) → `adb install` → login.
+
 ## Cierre MVP 1.0 - M-33 DONE: guia del dueno y runbook del tecnico (2026-12-14, iteracion 33)
 
 - **Unidad:** M-33 (W3, nivel D) - OL-84 guias del dueno y runbook del tecnico. Era el next del loop.
