@@ -1,3 +1,16 @@
+## Rediseño visual completo de la app móvil — `feat/mobile-ui-redesign` (2026-12-15)
+
+- **Alcance (nivel C · Producto):** rediseño integral de `apps/mobile/src/ui/**` ejecutado por Gemini vía Antigravity (`agy`) según `docs/plans/plan-mobile-ui-antigravity.md` (excepción explícita a AGENTS §19.7). Sin tocar `offline/**`, `auth`, `config`, `sync-engine`, dominio, API ni SQL.
+- **Cambios principales:**
+  - `apps/mobile/src/ui/theme.ts`: tokens accesibles AA/AAA (terracota `#B83B24` + azul profundo `#163A6B`/`#132B4C` + neutros cálidos `#F7F4F0`), tipografía, elevación, radios y estados.
+  - `apps/mobile/src/ui/components.tsx`: sistema de componentes reutilizable (`Button`/`ActionButton`, `IconButton`, `Field`, `Card`, `Badge`, `Chip`, `Banner`, `SheetModal`, `EmptyState`/`StateBlock`, `LoadingBlock`/`SkeletonBlock`, `AppBar`, `SegmentedControl`, `Stepper`, `BrandMark`, `Monogram`, `SectionHeader`, `Divider`), sin `alert/confirm/prompt`, respetando `useReducedMotion` y targets ≥ 44 px (primarios ≥ 48 px).
+  - `apps/mobile/src/ui/ui-helpers.ts` + `ui-helpers.test.ts`: helpers puros Hermes-safe (búsqueda/filtro de menú sin acentos, resumen de ocupación de mesas, etiquetas de roles, iniciales, formato de turno y verificación automática de contraste WCAG AA).
+  - Pantallas rediseñadas: `sign-in-screen.tsx`, `branch-screen.tsx`, `shift-screen.tsx`, `app.tsx` (AppBar compacto + menú de sesión en `SheetModal`), `sync-banner.tsx` (solo presentación; textos y `useMobileSyncBridge` intactos), `pending-sync-screen.tsx`, `tables-screen.tsx`, `menu-screen.tsx` (con búsqueda y chips de categoría), `order-draft-screen.tsx` (comanda, configurador, tarjeta de cobro y corrección de mojibake `lA-neas`/`EnvA-a`), `active-orders-panel.tsx`, `root.tsx` y `native-secure-store-diagnostics.tsx`.
+  - `apps/mobile/metro.config.js`: añade `"wasm"` a `assetExts` (requerido por `expo-sqlite` en `expo export --platform web`) y acota `watchFolders` a `packages/` y `node_modules/`.
+- **Verificación:** `pnpm --filter @super-restaurant/mobile lint`, `typecheck`, `test` (incl. `ui-helpers.test.js` 6/6) y `build` (Android) en verde; export web + Playwright 390×844 y 1024×768 con 0 overflow horizontal, 0 targets < 44 px y 0 `pageErrors`. Capturas antes/después en `docs/agentic/visual-mobile-2026-12-15/` y evidencia en `docs/agentic/ol-evidence/mobile-ui-redesign-2026-12-15.md`.
+- **Riesgos / pendiente físico:** M-42 sigue pendiente de la corrida física en Huawei JNY-LX2 (construir APK combinando este PR y PR #257, modo avión con 3 operaciones y reconexión).
+- **Subagentes:** ninguno (sesión directa Gemini/Antigravity).
+
 ## Cierre MVP 1.0 - M-42 IN_PROGRESS: causa raíz del almacén local y cifrador Hermes (2026-12-14, iteración 34)
 
 - **Unidad:** M-42 (W4, nivel A) - modo avión y reconciliación. Era el `next` (pending) del loop.

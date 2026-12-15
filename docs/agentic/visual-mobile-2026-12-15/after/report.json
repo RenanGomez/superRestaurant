@@ -1,0 +1,166 @@
+{
+  "baseUrl": "http://127.0.0.1:54744",
+  "capturedAt": "2026-12-15T08:04:03.032Z",
+  "viewports": {
+    "390x844": {
+      "consoleErrors": [
+        "[sync] no se pudo abrir el almacén local: MOBILE_DEVICE_IDENTITY_UNAVAILABLE MOBILE_DEVICE_IDENTITY_UNAVAILABLE",
+        "[sync] ciclo falló en open: MOBILE_DEVICE_IDENTITY_UNAVAILABLE MOBILE_DEVICE_IDENTITY_UNAVAILABLE",
+        "WebSocket connection to 'ws://127.0.0.1:4312/socket.io/?EIO=4&transport=websocket' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "screens": [
+        {
+          "label": "01-login",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "02-sucursal",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "03-turno",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "04-mesas",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "08-sesion",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "05-menu",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "06-pendientes",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "07-pedido",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "07b-configurador",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "07c-pedido-con-linea",
+          "innerWidth": 390,
+          "scrollWidth": 390,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        }
+      ]
+    },
+    "1024x768": {
+      "consoleErrors": [
+        "[sync] no se pudo abrir el almacén local: MOBILE_DEVICE_IDENTITY_UNAVAILABLE MOBILE_DEVICE_IDENTITY_UNAVAILABLE",
+        "[sync] ciclo falló en open: MOBILE_DEVICE_IDENTITY_UNAVAILABLE MOBILE_DEVICE_IDENTITY_UNAVAILABLE",
+        "WebSocket connection to 'ws://127.0.0.1:4312/socket.io/?EIO=4&transport=websocket' failed: Error in connection establishment: net::ERR_CONNECTION_REFUSED"
+      ],
+      "pageErrors": [],
+      "screens": [
+        {
+          "label": "01-login",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "02-sucursal",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "03-turno",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "04-mesas",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "08-sesion",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "05-menu",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "06-pendientes",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "07-pedido",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "07b-configurador",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        },
+        {
+          "label": "07c-pedido-con-linea",
+          "innerWidth": 1024,
+          "scrollWidth": 1024,
+          "horizontalOverflow": false,
+          "smallTargets": []
+        }
+      ]
+    }
+  }
+}
