@@ -39,6 +39,8 @@
     "src/mobile-state.ts",
     "src/mobile-state.test.ts",
     "src/ui/theme.ts",
+    "src/ui/ui-helpers.ts",
+    "src/ui/ui-helpers.test.ts",
     "src/ui/sync-banner.tsx",
     "src/ui/sync-banner-lifecycle.ts",
     "src/ui/sync-banner-lifecycle.test.ts",
