@@ -249,8 +249,8 @@ export async function openMobileSyncDatabase(options: OpenMobileSyncDatabaseOpti
       // esa conexión no hereda el `PRAGMA key`: SQLCipher falla con «file is not
       // a database». La serialización entre operaciones ya la hace el store en JS,
       // así que basta una transacción sobre la conexión ya cifrada.
-      await database.withTransactionAsync(async (transaction) => {
-        outcome.value = await work(transactionPort(transaction));
+      await database.withTransactionAsync(async () => {
+        outcome.value = await work(transactionPort(database));
       });
       if (!("value" in outcome)) throw new MobileSyncStorageError("STORAGE_COMMIT_FAILED", "transaction");
       return outcome.value as T;
