@@ -11,6 +11,13 @@
 - **Siguiente acción mínima:** construir el APK de `feat/m42-offline-envelope-cipher`, instalarlo en el Huawei, verificar que hay almacenamiento local y correr el modo avión con 3 operaciones.
 - **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
 
+## Delegación de la UI móvil a Gemini/Antigravity (2026-12-15)
+
+- **Decisión de Emmanuel:** la interfaz visual de `apps/mobile` la completa y pule Antigravity (Gemini); DeepSeek deja de tocar la UI. Excepción explícita a AGENTS §19.7 para esta parte.
+- **Plan:** `docs/plans/plan-mobile-ui-antigravity.md`. **Prompt listo para pegar:** `docs/agentic/prompts/antigravity-mobile-ui.md`.
+- **Base recomendada:** `main` con el PR #257 fusionado (cifrado Hermes, `PRAGMA key` en transacción, rutas `/api/v1/sync/*`).
+- **Estado funcional al delegar:** el teléfono ya abre el almacén local (la barra dejó de decir «sin almacenamiento local»); falta la corrida física de M-42 (modo avión, 3 operaciones, reconexión) con el APK que incluya el fix de rutas de sync.
+
 ## Prueba en teléfono Android — M-41 hecho, M-42 pendiente por almacén local (2026-12-14)
 
 - **Dispositivo conectado:** Huawei JNY-LX2 (`WGSUT20604001082`), depuración USB autorizada. `adb` en `tools/android/platform-tools/adb.exe`.
