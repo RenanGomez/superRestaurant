@@ -167,7 +167,11 @@ export function useMobileSyncBridge(options: {
         storageAvailable: true,
         syncing: syncingRef.current,
       }));
-    } catch {
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { readonly code?: unknown }).code)
+        : error instanceof Error ? error.message : String(error);
+      console.error(`[sync] refresh falló: ${code}`);
       storageRef.current = false;
       setSnapshot((previous) => Object.freeze({ ...previous, storageAvailable: false }));
     }

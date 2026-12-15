@@ -86,7 +86,11 @@ export function createSyncBannerLifecycle<Runtime>(
         }
       }
       await deps.onState({ status: "ready" }, runtime, isActive);
-    } catch {
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { readonly code?: unknown }).code)
+        : error instanceof Error ? error.message : String(error);
+      console.error(`[sync] ciclo de almacén falló: ${code}`);
       if (active) {
         await deps.onState({ notice: "storage-unavailable", status: "unavailable" }, runtime, isActive);
       }
