@@ -51,7 +51,7 @@ const pullRequest: SyncPullRequest = {
   scope: pushRequest.scope,
 };
 
-test("push and pull travel as authenticated POSTs to /sync/push and /sync/pull", async () => {
+test("push and pull travel as authenticated POSTs to /api/v1/sync/push and /api/v1/sync/pull", async () => {
   const { calls, fetcher } = fakeFetch(200, { protocolVersion: 1 });
   const transport = createMobileSyncTransport({ accessToken: () => Promise.resolve(TOKEN), apiBaseUrl: BASE, fetcher });
 
@@ -67,6 +67,22 @@ test("push and pull travel as authenticated POSTs to /sync/push and /sync/pull",
   }
   assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), pushRequest);
   assert.deepEqual(JSON.parse(String(calls[1]?.init.body)), pullRequest);
+});
+
+test("registerDevice posts the device and scope to /api/v1/sync/devices", async () => {
+  const { calls, fetcher } = fakeFetch(200, { status: "active" });
+  const transport = createMobileSyncTransport({ accessToken: () => Promise.resolve(TOKEN), apiBaseUrl: BASE, fetcher });
+  const registration = { deviceId: "11111111-1111-4111-8111-111111111111", scope: { restaurantId: "r", branchId: "b" } };
+
+  assert.equal(typeof transport.registerDevice, "function");
+  await transport.registerDevice?.(registration as Parameters<NonNullable<typeof transport.registerDevice>>[0]);
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]?.url, `${BASE}${MOBILE_SYNC_PATHS.devices}`);
+  assert.equal(calls[0]?.url, `${BASE}/api/v1/sync/devices`);
+  assert.equal(calls[0]?.init.method, "POST");
+  assert.equal((calls[0]?.init.headers as Record<string, string>)["authorization"], `Bearer ${TOKEN}`);
+  assert.deepEqual(JSON.parse(String(calls[0]?.init.body)), registration);
 });
 
 test("the token is read per request, so a renewed session is picked up", async () => {

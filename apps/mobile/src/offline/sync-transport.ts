@@ -20,6 +20,7 @@
  */
 import {
   SyncTransportError,
+  type SyncDeviceRegistrationRequest,
   type SyncPullRequest,
   type SyncPushRequest,
   type SyncSnapshotResyncRequest,
@@ -30,12 +31,14 @@ import {
 // que ve el móvil es solo el origen (config.ts rechaza rutas), así que el
 // prefijo va aquí; sin él el push/pull daba 404 y el motor marcaba «Sin conexión».
 export const MOBILE_SYNC_PATHS = Object.freeze({
+  devices: "/api/v1/sync/devices",
   push: "/api/v1/sync/push",
   pull: "/api/v1/sync/pull",
   snapshot: "/api/v1/sync/snapshot",
 });
 
 export interface MobileSyncTransportPaths {
+  readonly devices: string;
   readonly push: string;
   readonly pull: string;
   readonly snapshot: string;
@@ -104,6 +107,7 @@ async function readDeclaredRevocationCode(response: Response): Promise<string | 
 export function createMobileSyncTransport(options: MobileSyncTransportOptions): SyncTransportPort {
   const base = normalizeBaseUrl(options.apiBaseUrl);
   const paths: MobileSyncTransportPaths = Object.freeze({
+    devices: normalizePath(options.paths?.devices ?? MOBILE_SYNC_PATHS.devices),
     push: normalizePath(options.paths?.push ?? MOBILE_SYNC_PATHS.push),
     pull: normalizePath(options.paths?.pull ?? MOBILE_SYNC_PATHS.pull),
     snapshot: normalizePath(options.paths?.snapshot ?? MOBILE_SYNC_PATHS.snapshot),
@@ -218,6 +222,9 @@ export function createMobileSyncTransport(options: MobileSyncTransportOptions): 
   }
 
   return Object.freeze({
+    // Sin registro previo del dispositivo, `/sync/pull` responde 403 y el motor
+    // se queda «Sin conexión». El motor llama a registerDevice en init().
+    registerDevice: (request: SyncDeviceRegistrationRequest): Promise<unknown> => post(paths.devices, request),
     push: (request: SyncPushRequest): Promise<unknown> => post(paths.push, request),
     pull: (request: SyncPullRequest): Promise<unknown> => post(paths.pull, request),
     pullSnapshot: (request: SyncSnapshotResyncRequest): Promise<unknown> => post(paths.snapshot, request),
