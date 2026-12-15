@@ -24,6 +24,15 @@
 - **Siguiente acción mínima:** construir el APK de `feat/m42-offline-envelope-cipher`, instalarlo en el Huawei, verificar que hay almacenamiento local y correr el modo avión con 3 operaciones.
 - **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
 
+## Cierre del día — UI móvil y sync (2026-12-15)
+
+- **PR #259 (Antigravity) fusionado:** rediseño visual de `apps/mobile` (tokens, kit de componentes, pantallas, menú de sesión, capturas antes/después en `docs/agentic/visual-mobile-2026-12-15/`). Verificado: CI 6/6, sin tocar `offline/**`, auth, config, API ni SQL; sin `alert/confirm/prompt`.
+- **PR #258 fusionado:** `docs/plans/plan-mobile-ui-antigravity.md` y `docs/agentic/prompts/antigravity-mobile-ui.md`.
+- **PR #260 fusionado (`947022d7`):** `registerDevice` en el transporte móvil (`POST /api/v1/sync/devices`) tras comprobar en el teléfono que `/api/v1/sync/pull` daba 403 y el motor se quedaba «Sin conexión». Prueba nueva en `sync-transport.test.ts`.
+- **M-42 sigue `in_progress` (98 %):** falta la corrida física con el APK que incluya la UI nueva y el registro del dispositivo: modo avión → 3 operaciones encoladas → reconexión → sync sin duplicados.
+- **Cómo retomar mañana:** levantar stack (`tools/agentic/local-stack/start.mjs`), gateway (`mobile-gateway.mjs`), túnel (`cloudflared tunnel --url http://localhost:8444`), sembrar catálogo/turno/mesas (`seed-journeys.mjs` + `tmp/seed-table-m42.mjs` o equivalente), construir APK con `ol-apk-spike.yml --ref main -f api_base_url=<túnel>/ -f supabase_url=<túnel>/ -f publishable_key=sb_publishable_local_stack_only`, instalar por `adb`, login (`http-flow-manager@invalid.test` / `local-stack-only`) y probar.
+- **Estado local:** stack, gateway, cloudflared y Postgres detenidos; loop detenido con `.mvp-loop-stop`; `main` en `947022d7`.
+
 ## Delegación de la UI móvil a Gemini/Antigravity (2026-12-15)
 
 - **Decisión de Emmanuel:** la interfaz visual de `apps/mobile` la completa y pule Antigravity (Gemini); DeepSeek deja de tocar la UI. Excepción explícita a AGENTS §19.7 para esta parte.
