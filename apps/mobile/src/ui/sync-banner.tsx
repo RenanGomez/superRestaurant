@@ -25,7 +25,7 @@ import {
   type SyncConnectivityStateV1,
 } from "@super-restaurant/shared-types";
 
-import { ActionButton } from "./components.js";
+import { Badge, Button } from "./components.js";
 import { createSyncBannerLifecycle } from "./sync-banner-lifecycle.js";
 import { colors, radius, spacing, typography } from "./theme.js";
 
@@ -46,12 +46,29 @@ export function SyncBanner({
   readonly snapshot: MobileSyncSnapshot;
 }): React.JSX.Element {
   const model = describeSyncBanner(snapshot, branchName);
+  const offlineTone = snapshot.connectivity === "offline" && model.tone === "info";
   const toneStyle = model.tone === "error"
     ? styles.bannerError
-    : model.tone === "success" ? styles.bannerSuccess : styles.bannerInfo;
+    : model.tone === "success"
+      ? styles.bannerSuccess
+      : offlineTone
+        ? styles.bannerWarning
+        : styles.bannerInfo;
   const toneText = model.tone === "error"
     ? styles.textError
-    : model.tone === "success" ? styles.textSuccess : styles.textInfo;
+    : model.tone === "success"
+      ? styles.textSuccess
+      : offlineTone
+        ? styles.textWarning
+        : styles.textInfo;
+  const dotColor = model.tone === "error"
+    ? colors.danger
+    : model.tone === "success"
+      ? colors.success
+      : offlineTone
+        ? colors.warning
+        : colors.info;
+
   return <View
     accessibilityLabel={model.message}
     accessibilityLiveRegion="polite"
@@ -59,14 +76,17 @@ export function SyncBanner({
     style={[styles.banner, toneStyle]}
   >
     <View style={styles.bannerText}>
-      <Text style={[styles.connectivity, toneText]}>{model.connectivityLabel}</Text>
-      <Text style={[styles.detail, toneText]}>{model.message}</Text>
+      <View style={styles.statusLine}>
+        <View style={[styles.statusDot, { backgroundColor: dotColor }]} />
+        <Text style={[styles.connectivity, toneText]}>{model.connectivityLabel}</Text>
+      </View>
       {model.attentionLabel === undefined
         ? null
-        : <Text style={[styles.attention, toneText]}>{model.attentionLabel}</Text>}
+        : <Badge label={model.attentionLabel} tone="danger" />}
+      <Text style={[styles.detail, toneText]}>{model.message}</Text>
     </View>
     <View style={styles.bannerActions}>
-      <ActionButton label="Ver pendientes" onPress={onOpenQueue} tone="secondary" />
+      <Button label="Ver pendientes" onPress={onOpenQueue} size="sm" variant="secondary" />
     </View>
   </View>;
 }
@@ -420,11 +440,10 @@ export function useMobileSyncBridge(options: {
 }
 
 const styles = StyleSheet.create({
-  attention: { fontWeight: "700", ...typography.caption },
   banner: {
     alignItems: "center",
-    borderRadius: radius.control,
-    borderWidth: 1,
+    borderBottomWidth: 1,
+    borderLeftWidth: 4,
     flexDirection: "row",
     flexWrap: "wrap",
     gap: spacing.sm,
@@ -433,13 +452,33 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   bannerActions: { flexShrink: 0 },
-  bannerError: { backgroundColor: colors.dangerSurface, borderColor: colors.danger },
-  bannerInfo: { backgroundColor: colors.infoSurface, borderColor: colors.info },
-  bannerSuccess: { backgroundColor: "#e9f6ee", borderColor: "#1b6e3c" },
-  bannerText: { flexGrow: 1, flexShrink: 1, gap: 2, minWidth: 0 },
-  connectivity: { fontWeight: "700", ...typography.body },
-  detail: { ...typography.caption },
+  bannerError: {
+    backgroundColor: colors.dangerSurface,
+    borderBottomColor: colors.dangerBorder,
+    borderLeftColor: colors.danger,
+  },
+  bannerInfo: {
+    backgroundColor: colors.infoSurface,
+    borderBottomColor: colors.infoBorder,
+    borderLeftColor: colors.info,
+  },
+  bannerSuccess: {
+    backgroundColor: colors.successSurface,
+    borderBottomColor: colors.successBorder,
+    borderLeftColor: colors.success,
+  },
+  bannerText: { flexBasis: 190, flexGrow: 1, flexShrink: 1, gap: spacing.xxs, minWidth: 0 },
+  bannerWarning: {
+    backgroundColor: colors.warningSurface,
+    borderBottomColor: colors.warningBorder,
+    borderLeftColor: colors.warning,
+  },
+  connectivity: { ...typography.label, flexShrink: 1, fontWeight: "700" },
+  detail: { fontSize: 13, lineHeight: 18 },
+  statusDot: { borderRadius: radius.pill, flexShrink: 0, height: 8, marginTop: 6, width: 8 },
+  statusLine: { alignItems: "flex-start", flexDirection: "row", flexWrap: "nowrap", gap: spacing.xs + 2 },
   textError: { color: colors.danger },
   textInfo: { color: colors.info },
-  textSuccess: { color: "#14532d" },
+  textSuccess: { color: colors.success },
+  textWarning: { color: colors.warning },
 });

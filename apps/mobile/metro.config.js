@@ -11,7 +11,14 @@ const config = getDefaultConfig(projectRoot);
 // are part of the build. Hierarchical lookup stays enabled on purpose: pnpm
 // stores each package's own dependencies next to it inside the store, and
 // disabling it would hide them from Metro.
-config.watchFolders = [workspaceRoot];
+config.watchFolders = [
+  path.resolve(workspaceRoot, "packages"),
+  path.resolve(workspaceRoot, "node_modules"),
+];
+
+if (!config.resolver.assetExts.includes("wasm")) {
+  config.resolver.assetExts.push("wasm");
+}
 
 // Local visual verification only: with MOBILE_VISUAL_HARNESS=1 the root screen
 // is replaced by the harness in `harness/`. Without the variable Metro never

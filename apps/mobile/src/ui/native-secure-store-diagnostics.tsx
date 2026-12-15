@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { digestStringAsync, CryptoDigestAlgorithm } from "expo-crypto";
 import { createExpoDeviceIdentity, expoSecureStore } from "../expo-device-identity.js";
+import { Button, Caption, Card, Subheading } from "./components.js";
+import { colors, spacing } from "./theme.js";
 
 const DIGEST_KEY = "superRestaurant.deviceId.digest.v1";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -25,6 +27,26 @@ export function NativeSecureStoreDiagnostics(): React.JSX.Element {
       setState({ available: false, validUuid: false, stableInProcess: false, stableAfterRestart: false, supabaseSessionNotRestored: true });
     } finally { setRunning(false); }
   }
-  return <View style={styles.card}><Text style={styles.title}>Diagnóstico nativo (desarrollo)</Text><Text style={styles.caption}>Expo Go · no se muestran UUID, tokens ni secretos.</Text><Pressable accessibilityRole="button" disabled={running} onPress={() => { void run(); }} style={styles.button}><Text style={styles.buttonText}>{running ? "Comprobando…" : "Ejecutar diagnóstico"}</Text></Pressable>{state !== undefined && <View accessibilityLiveRegion="polite">{Object.entries(state).map(([key, value]) => <Text key={key} style={styles.result}>{key}: {value ? "true" : "false"}</Text>)}</View>}</View>;
+  return <View style={styles.wrap}>
+    <Card variant="elevated">
+      <Subheading>Diagnóstico nativo (desarrollo)</Subheading>
+      <Caption>Expo Go · no se muestran UUID, tokens ni secretos.</Caption>
+      <Button
+        busy={running}
+        disabled={running}
+        label={running ? "Comprobando…" : "Ejecutar diagnóstico"}
+        onPress={() => { void run(); }}
+        variant="accent"
+      />
+      {state !== undefined && <View accessibilityLiveRegion="polite" style={styles.results}>
+        {Object.entries(state).map(([key, value]) => <Text key={key} style={styles.result}>{`${key}: ${value ? "true" : "false"}`}</Text>)}
+      </View>}
+    </Card>
+  </View>;
 }
-const styles = StyleSheet.create({ card: { borderColor: "#d6d9df", borderRadius: 12, borderWidth: 1, gap: 8, margin: 16, padding: 16 }, title: { fontSize: 16, fontWeight: "700" }, caption: { color: "#5f6470", fontSize: 12 }, button: { alignItems: "center", backgroundColor: "#1f5eff", borderRadius: 8, padding: 12 }, buttonText: { color: "white", fontWeight: "700" }, result: { fontFamily: "monospace", fontSize: 12 } });
+
+const styles = StyleSheet.create({
+  result: { color: colors.text, fontFamily: "monospace", fontSize: 13, lineHeight: 18 },
+  results: { gap: spacing.xs, marginTop: spacing.xs },
+  wrap: { padding: spacing.md },
+});

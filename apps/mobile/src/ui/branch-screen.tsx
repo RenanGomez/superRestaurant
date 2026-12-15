@@ -4,17 +4,22 @@ import type { BranchMembershipSummaryV1 } from "@super-restaurant/shared-types";
 import type { MobileBranchScope } from "../mobile-client.js";
 import { failureMessage, type MobileFailure, type MobileResource } from "../mobile-state.js";
 import {
-  ActionButton,
+  AppBar,
+  Badge,
   Banner,
   Body,
-  Caption,
+  BrandMark,
+  Button,
+  EmptyState,
   Heading,
   LoadingBlock,
-  StateBlock,
+  Monogram,
+  Overline,
   Subheading,
   useFocusRing,
 } from "./components.js";
-import { colors, radius, spacing, touchTarget, typography } from "./theme.js";
+import { colors, elevation, radius, spacing, states, touchTarget, typography } from "./theme.js";
+import { formatRoleBadge } from "./ui-helpers.js";
 
 export function BranchScreen({ branchFailure, memberships, notice, onRetry, onSelect, onSignOut, pendingScope }: {
   readonly branchFailure: MobileFailure | undefined;
@@ -28,55 +33,64 @@ export function BranchScreen({ branchFailure, memberships, notice, onRetry, onSe
   const list = memberships.value ?? [];
 
   return <View style={styles.screen}>
-    <View style={styles.header}>
-      <View style={styles.headerText}>
-        <Caption>superRestaurant</Caption>
-        <Heading>Elige tu sucursal</Heading>
+    <AppBar
+      eyebrow="superRestaurant"
+      leading={<BrandMark compact onDark />}
+      title="Sucursales"
+      trailing={<Button label="Salir" onPress={onSignOut} size="sm" variant="onDark" />}
+    />
+
+    <View style={styles.body}>
+      <View style={styles.container}>
+        <View style={styles.intro}>
+          <Heading>Elige tu sucursal</Heading>
+          <Body tone="muted">Selecciona el restaurante y la sucursal en la que vas a operar hoy.</Body>
+        </View>
+
+        {notice === undefined ? null : <Banner message={notice} tone="info" />}
+        {branchFailure === undefined || branchFailure === "authorization"
+          ? null
+          : <Banner message={failureMessage(branchFailure)} tone="error" />}
+
+        {memberships.status === "loading" || memberships.status === "idle"
+          ? <LoadingBlock label="Consultando tus sucursales…" />
+          : null}
+
+        {memberships.status === "failed"
+          ? <EmptyState
+            action={{ label: "Reintentar", onPress: onRetry }}
+            description={failureMessage(memberships.failure ?? "unavailable")}
+            title="No se pudieron cargar tus sucursales"
+            tone="error"
+          />
+          : null}
+
+        {memberships.status === "ready" && list.length === 0
+          ? <EmptyState
+            action={{ label: "Actualizar", onPress: onRetry }}
+            description="Tu cuenta no tiene sucursales asignadas o su acceso fue revocado. Solicita autorización a un supervisor."
+            title="Sin sucursales asignadas"
+          />
+          : null}
+
+        {memberships.status === "ready" && list.length > 0
+          ? <FlatList
+            accessibilityLabel="Sucursales autorizadas"
+            contentContainerStyle={styles.list}
+            data={list}
+            keyExtractor={(item) => `${item.scope.restaurantId}:${item.scope.branchId}`}
+            renderItem={({ item }) => <MembershipRow
+              busy={pendingScope !== undefined}
+              membership={item}
+              onSelect={onSelect}
+              pending={pendingScope !== undefined
+                && pendingScope.restaurantId === item.scope.restaurantId
+                && pendingScope.branchId === item.scope.branchId}
+            />}
+          />
+          : null}
       </View>
-      <ActionButton label="Salir" onPress={onSignOut} tone="secondary" />
     </View>
-
-    {notice === undefined ? null : <Banner message={notice} tone="info" />}
-    {branchFailure === undefined || branchFailure === "authorization"
-      ? null
-      : <Banner message={failureMessage(branchFailure)} tone="error" />}
-
-    {memberships.status === "loading" || memberships.status === "idle"
-      ? <LoadingBlock label="Consultando tus sucursales…" />
-      : null}
-
-    {memberships.status === "failed"
-      ? <StateBlock
-        action={{ label: "Reintentar", onPress: onRetry }}
-        description={failureMessage(memberships.failure ?? "unavailable")}
-        title="No se pudieron cargar tus sucursales"
-      />
-      : null}
-
-    {memberships.status === "ready" && list.length === 0
-      ? <StateBlock
-        action={{ label: "Actualizar", onPress: onRetry }}
-        description="Tu cuenta no tiene sucursales asignadas o su acceso fue revocado. Solicita autorización a un supervisor."
-        title="Sin sucursales asignadas"
-      />
-      : null}
-
-    {memberships.status === "ready" && list.length > 0
-      ? <FlatList
-        accessibilityLabel="Sucursales autorizadas"
-        contentContainerStyle={styles.list}
-        data={list}
-        keyExtractor={(item) => `${item.scope.restaurantId}:${item.scope.branchId}`}
-        renderItem={({ item }) => <MembershipRow
-          busy={pendingScope !== undefined}
-          membership={item}
-          onSelect={onSelect}
-          pending={pendingScope !== undefined
-            && pendingScope.restaurantId === item.scope.restaurantId
-            && pendingScope.branchId === item.scope.branchId}
-        />}
-      />
-      : null}
   </View>;
 }
 
@@ -95,32 +109,36 @@ function MembershipRow({ busy, membership, onSelect, pending }: {
     disabled={busy}
     onPress={() => { onSelect({ branchId: membership.scope.branchId, restaurantId: membership.scope.restaurantId }); }}
     {...focus.handlers}
-    style={(state) => [
+    style={(pressState) => [
       styles.row,
-      (state.pressed || focus.focused) && styles.rowPressed,
+      pending && styles.rowPending,
+      pressState.pressed && !busy && styles.rowPressed,
+      focus.focused && styles.rowFocused,
       busy && !pending && styles.rowInactive,
     ]}
   >
+    <Monogram label={membership.restaurantName} tone={pending ? "brand" : "accent"} />
     <View style={styles.rowText}>
-      <Subheading>{membership.restaurantName}</Subheading>
-      <Body>{membership.branchName}</Body>
-      <Caption>{membership.roles.join(" · ")}</Caption>
+      <Overline numberOfLines={1}>{membership.restaurantName}</Overline>
+      <Subheading numberOfLines={1}>{membership.branchName}</Subheading>
+      <View style={styles.roles}>
+        {membership.roles.map((role) => <Badge key={role} label={formatRoleBadge(role)} tone="neutral" />)}
+      </View>
     </View>
-    <Text style={styles.rowStatus}>{pending ? "Validando…" : "Abrir"}</Text>
+    <View style={[styles.rowActionPill, pending && styles.rowActionPillPending]}>
+      <Text style={[styles.rowStatus, pending && styles.rowStatusPending]}>
+        {pending ? "Validando…" : "Abrir ›"}
+      </Text>
+    </View>
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
-  header: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-    justifyContent: "space-between",
-    marginBottom: spacing.md,
-  },
-  headerText: { flexGrow: 1, flexShrink: 1, gap: spacing.xs, minWidth: 0 },
-  list: { gap: spacing.sm, paddingBottom: spacing.lg },
+  body: { alignItems: "center", flex: 1, paddingHorizontal: spacing.md, paddingTop: spacing.lg },
+  container: { flex: 1, gap: spacing.md, maxWidth: 720, width: "100%" },
+  intro: { gap: spacing.xs },
+  list: { gap: spacing.sm + 4, paddingBottom: spacing.xl },
+  roles: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginTop: spacing.xxs },
   row: {
     alignItems: "center",
     backgroundColor: colors.surface,
@@ -130,12 +148,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: spacing.md,
     justifyContent: "space-between",
-    minHeight: touchTarget.primary,
+    minHeight: touchTarget.large + 20,
     padding: spacing.md,
+    ...elevation.sm,
   },
-  rowInactive: { opacity: 0.6 },
-  rowPressed: { borderColor: colors.focus, borderWidth: 3 },
-  rowStatus: { color: colors.accent, fontWeight: "600", ...typography.body },
-  rowText: { flexShrink: 1, gap: spacing.xs, minWidth: 0 },
-  screen: { flex: 1, gap: spacing.sm, padding: spacing.lg },
+  rowActionPill: {
+    backgroundColor: colors.brandSurface,
+    borderColor: colors.brandBorder,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+  },
+  rowActionPillPending: { backgroundColor: colors.accentSurface, borderColor: colors.accentBorder },
+  rowFocused: { borderColor: colors.focus, borderWidth: states.focusBorderWidth },
+  rowInactive: { opacity: states.disabledOpacity },
+  rowPending: { borderColor: colors.brand },
+  rowPressed: { backgroundColor: colors.surfacePressed },
+  rowStatus: { ...typography.label, color: colors.brandDark, fontWeight: "700" },
+  rowStatusPending: { color: colors.accent },
+  rowText: { flexGrow: 1, flexShrink: 1, gap: spacing.xxs, minWidth: 0 },
+  screen: { backgroundColor: colors.background, flex: 1 },
 });
