@@ -2,8 +2,19 @@ import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from
 import type { DiningLayoutV1, DiningLayoutZoneV1, DiningTableV1, TableBoardV1 } from "@super-restaurant/shared-types";
 
 import { failureMessage, type MobileResource } from "../mobile-state.js";
-import { Banner, Body, Caption, LoadingBlock, StateBlock, Subheading, useFocusRing } from "./components.js";
-import { colors, radius, spacing, tabletBreakpoint, touchTarget, typography } from "./theme.js";
+import {
+  Badge,
+  Banner,
+  Body,
+  Caption,
+  EmptyState,
+  LoadingBlock,
+  SectionHeader,
+  Subheading,
+  useFocusRing,
+} from "./components.js";
+import { colors, elevation, radius, spacing, states, tabletBreakpoint, touchTarget, typography } from "./theme.js";
+import { summarizeTableOccupancy } from "./ui-helpers.js";
 
 const SHAPES: Readonly<Record<DiningTableV1["shape"], string>> = Object.freeze({
   rectangle: "Rectangular",
@@ -22,32 +33,57 @@ export function TablesScreen({ board, boardFailed, onRetryBoard, layout, onRetry
   readonly selectedTableId: string | undefined;
 }): React.JSX.Element {
   const { width } = useWindowDimensions();
-  const columns = width >= tabletBreakpoint ? 2 : 1;
+  const columns = width >= 1024 ? 3 : width >= tabletBreakpoint ? 2 : 2;
 
   if (layout.status === "idle" || layout.status === "loading") {
     return <LoadingBlock label="Cargando mesas de la sucursal…" />;
   }
   if (layout.status === "failed" || layout.value === undefined) {
-    return <StateBlock
+    return <EmptyState
       action={{ label: "Reintentar", onPress: onRetry }}
       description={failureMessage(layout.failure ?? "unavailable")}
       title="No se pudieron cargar las mesas"
+      tone="error"
     />;
   }
   if (layout.value.zones.length === 0) {
-    return <StateBlock
+    return <EmptyState
       action={{ label: "Actualizar", onPress: onRetry }}
       description="Esta sucursal todavía no tiene zonas ni mesas configuradas. El plano se administra desde la web."
       title="Sin zonas configuradas"
     />;
   }
 
+  const summary = summarizeTableOccupancy(layout.value, board);
+
+  const header = <View style={styles.boardHeader}>
+    {boardFailed
+      ? <Banner
+        action={{ label: "Reintentar", onPress: onRetryBoard }}
+        compact
+        message="No se pudo consultar la ocupación."
+        title="Ocupación no disponible"
+        tone="warning"
+      />
+      : board === undefined
+        ? <LoadingBlock compact label="Consultando ocupación…" />
+        : <View style={styles.summaryStrip}>
+          <View style={styles.summaryBadges}>
+            <Badge label={`${summary.total} ${summary.total === 1 ? "mesa" : "mesas"}`} tone="neutral" />
+            <Badge dot label={`Libres: ${summary.free}`} tone="success" />
+            <Badge dot label={`Ocupadas: ${summary.occupied}`} tone="brand" />
+            {summary.unknown > 0 ? <Badge label={`Sin estado: ${summary.unknown}`} tone="neutral" /> : null}
+          </View>
+          <Caption>Ocupación consultada en el servidor.</Caption>
+        </View>}
+  </View>;
+
   return <FlatList
     accessibilityLabel="Zonas y mesas de la sucursal"
     contentContainerStyle={styles.list}
     data={layout.value.zones}
     keyExtractor={(zone) => zone.zoneId}
-    ListHeaderComponent={boardFailed ? <StateBlock action={{ label: "Reintentar", onPress: onRetryBoard }} description="No se pudo consultar la ocupación." title="Ocupación no disponible" /> : board === undefined ? <LoadingBlock label="Consultando ocupación…" /> : <Banner message="Ocupación consultada en el servidor." tone="info" />}
+    ListHeaderComponent={header}
     renderItem={({ item }) => <ZoneSection
       board={board}
       columns={columns}
@@ -66,10 +102,12 @@ function ZoneSection({ board, columns, onSelectTable, selectedTableId, zone }: {
   readonly zone: DiningLayoutZoneV1;
 }): React.JSX.Element {
   return <View style={styles.zone}>
-    <Subheading>{zone.name}</Subheading>
-    <Caption>{zone.tables.length === 1 ? "1 mesa" : `${zone.tables.length} mesas`}</Caption>
+    <SectionHeader
+      badge={zone.tables.length === 1 ? "1 mesa" : `${zone.tables.length} mesas`}
+      title={zone.name}
+    />
     {zone.tables.length === 0
-      ? <Body>Esta zona no tiene mesas.</Body>
+      ? <Body tone="muted">Esta zona no tiene mesas.</Body>
       : <View style={styles.tables}>
         {zone.tables.map((table) => <View key={table.tableId} style={[styles.tableSlot, { width: `${100 / columns}%` }]}>
           <TableButton
@@ -93,6 +131,22 @@ function TableButton({ occupancy, onSelect, selected, table, zoneName }: {
 }): React.JSX.Element {
   const focus = useFocusRing();
   const capacity = table.capacity === 1 ? "1 persona" : `${table.capacity} personas`;
+  const accentStripe = occupancy === "free"
+    ? colors.success
+    : occupancy === "occupied"
+      ? colors.brand
+      : colors.borderStrong;
+  const occupancyLabel = occupancy === "free"
+    ? "Libre"
+    : occupancy === "occupied"
+      ? "Ocupada"
+      : "Ocupación desconocida";
+  const occupancyTone = occupancy === "free"
+    ? "success"
+    : occupancy === "occupied"
+      ? "brand"
+      : "neutral";
+
   return <Pressable
     accessibilityHint="Abre el borrador de comanda de esta mesa en este dispositivo"
     accessibilityLabel={`${zoneName}, ${table.name}, ${capacity}`}
@@ -100,41 +154,73 @@ function TableButton({ occupancy, onSelect, selected, table, zoneName }: {
     accessibilityState={{ selected }}
     onPress={() => { onSelect(table); }}
     {...focus.handlers}
-    style={(state) => [
+    style={(pressState) => [
       styles.table,
+      { borderTopColor: accentStripe },
       selected && styles.tableSelected,
-      (state.pressed || focus.focused) && styles.tablePressed,
+      pressState.pressed && styles.tablePressed,
+      focus.focused && styles.tableFocused,
     ]}
   >
-    <View style={styles.tableText}>
-      <Subheading>{table.name}</Subheading>
-      <Body>{capacity}</Body>
-      <Caption>{SHAPES[table.shape]}</Caption>
-      <Caption>{occupancy === "free" ? "Libre" : occupancy === "occupied" ? "Ocupada" : "Ocupación desconocida"}</Caption>
+    <View style={styles.tableTop}>
+      <Subheading numberOfLines={2} style={styles.tableName}>{table.name}</Subheading>
+      <Badge dot={occupancy !== undefined} label={occupancyLabel} tone={occupancyTone} />
     </View>
-    <Text style={styles.tableAction}>{selected ? "Abierta" : "Comanda"}</Text>
+    <View style={styles.tableMeta}>
+      <Caption numberOfLines={1}>{`${capacity} · ${SHAPES[table.shape]}`}</Caption>
+    </View>
+    <View style={styles.tableFooter}>
+      <Text style={[styles.tableAction, selected && styles.tableActionSelected]}>
+        {selected ? "Abierta" : "Comanda ›"}
+      </Text>
+    </View>
   </Pressable>;
 }
 
 const styles = StyleSheet.create({
+  boardHeader: { marginBottom: spacing.xs },
   list: { gap: spacing.lg, paddingBottom: spacing.xl },
-  table: {
-    alignItems: "center",
+  summaryBadges: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs + 2 },
+  summaryStrip: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
     borderRadius: radius.card,
     borderWidth: 1,
-    flexDirection: "row",
+    gap: spacing.xs,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    ...elevation.sm,
+  },
+  table: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radius.card,
+    borderTopWidth: 4,
+    borderWidth: 1,
+    flexGrow: 1,
     gap: spacing.sm,
     justifyContent: "space-between",
-    minHeight: touchTarget.primary,
-    padding: spacing.md,
+    minHeight: touchTarget.large + 68,
+    padding: spacing.sm + 4,
+    ...elevation.sm,
   },
-  tableAction: { color: colors.accent, fontWeight: "600", ...typography.body },
-  tablePressed: { borderColor: colors.focus, borderWidth: 3 },
-  tableSelected: { borderColor: colors.accent, borderWidth: 3 },
-  tableSlot: { padding: spacing.xs },
-  tableText: { flexShrink: 1, gap: spacing.xs, minWidth: 0 },
+  tableAction: { ...typography.label, color: colors.brandDark, fontWeight: "700" },
+  tableActionSelected: { color: colors.accent },
+  tableFocused: { borderColor: colors.focus, borderWidth: states.focusBorderWidth },
+  tableFooter: {
+    alignItems: "center",
+    borderTopColor: colors.surfaceMuted,
+    borderTopWidth: 1,
+    flexDirection: "row",
+    justifyContent: "flex-end",
+    paddingTop: spacing.xs + 2,
+  },
+  tableMeta: { gap: spacing.xxs },
+  tableName: { flexShrink: 1 },
+  tablePressed: { backgroundColor: colors.surfacePressed },
+  tableSelected: { borderColor: colors.accent, borderWidth: 2 },
+  tableSlot: { flexDirection: "column", padding: spacing.xs },
+  tableTop: { alignItems: "flex-start", gap: spacing.xs },
   tables: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -spacing.xs },
-  zone: { gap: spacing.xs },
+  zone: { gap: spacing.sm },
 });

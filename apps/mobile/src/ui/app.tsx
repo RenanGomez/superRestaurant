@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   parseBranchScope,
   parseQuoteCashPaymentRequestV1,
@@ -91,7 +91,22 @@ import type { MobileSession } from "../session.js";
 import { endMobileSession } from "../sign-out.js";
 import { type ActiveOrdersRealtimeConfig } from "./active-orders-panel.js";
 import { BranchScreen } from "./branch-screen.js";
-import { ActionButton, Banner, Caption, LoadingBlock, StateBlock, Subheading, useFocusRing } from "./components.js";
+import {
+  AppBar,
+  Badge,
+  Banner,
+  BrandMark,
+  Button,
+  Caption,
+  Card,
+  Divider,
+  EmptyState,
+  LoadingBlock,
+  Monogram,
+  SegmentedControl,
+  SheetModal,
+  Subheading,
+} from "./components.js";
 import { MenuScreen } from "./menu-screen.js";
 import { OrderDraftScreen } from "./order-draft-screen.js";
 import { PendingSyncScreen } from "./pending-sync-screen.js";
@@ -99,7 +114,8 @@ import { SignInScreen } from "./sign-in-screen.js";
 import { SyncBanner, useMobileSyncBridge } from "./sync-banner.js";
 import { TablesScreen } from "./tables-screen.js";
 import { ShiftScreen } from "./shift-screen.js";
-import { colors, radius, spacing, touchTarget, typography } from "./theme.js";
+import { colors, spacing } from "./theme.js";
+import { formatOperatorHandle } from "./ui-helpers.js";
 
 const TAB_LABELS: Readonly<Record<MobileTab, string>> = Object.freeze({ menu: "Menú", tables: "Mesas" });
 
@@ -149,6 +165,7 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
   const kitchenRef = useRef(new Map<string, SendOrderToKitchenCommandV1>());
   const kitchenBusyRef = useRef(false);
   const [draftCategory, setDraftCategory] = useState<string | undefined>(undefined);
+  const [sessionMenuOpen, setSessionMenuOpen] = useState(false);
   // Every conversation with the identity provider goes through the gate, so a
   // late notification, a late session read or a listener the provider never
   // released cannot revive a session this device already closed.
@@ -176,6 +193,7 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
   const branchId = scope?.branchId;
   const restaurantId = scope?.restaurantId;
   const readable = canReadBranchData(state);
+  useEffect(() => { if (!readable) setSessionMenuOpen(false); }, [readable]);
 
   /**
    * Ends the session on this device only, keeping the reason to explain it. The
@@ -981,7 +999,7 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
     ? "La sincronización está bloqueada. Revisa la cola de pendientes antes de registrar el cobro."
     : undefined;
 
-  if (screen === "starting") return <LoadingBlock label="Abriendo superRestaurant…" />;
+  if (screen === "starting") return <View style={styles.centeredScreen}><LoadingBlock label="Abriendo superRestaurant…" /></View>;
 
   // `gate.signIn` is what opens a new generation: entering again is always a
   // deliberate act, never something a provider event can do on its own.
@@ -1000,7 +1018,7 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
   }
 
   if (screen === "shifts") {
-    if (state.revalidating) return <LoadingBlock label="Confirmando sesión y sucursal…" />;
+    if (state.revalidating) return <View style={styles.centeredScreen}><LoadingBlock label="Confirmando sesión y sucursal…" /></View>;
     const selectedMembership = state.memberships.value?.find((candidate) => (
       candidate.scope.restaurantId === restaurantId && candidate.scope.branchId === branchId
     ));
@@ -1026,28 +1044,25 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
     ))
     : undefined;
 
+  const operatorHandle = readable ? formatOperatorHandle(state.session?.email) : "Sesión";
+
   return <View style={styles.workspace}>
-    <View style={styles.header}>
-      <View style={styles.headerText}>
-        {readable
-          ? <>
-            <Caption>{membership?.restaurantName ?? "Restaurante autorizado"}</Caption>
-            <Subheading>{membership?.branchName ?? "Sucursal autorizada"}</Subheading>
-            <Caption>{state.shift?.name ?? "Turno no seleccionado"}</Caption>
-            <Caption>{state.session?.email ?? ""}</Caption>
-          </>
-          : <>
-            <Caption>superRestaurant</Caption>
-            <Subheading>Acceso sin confirmar</Subheading>
-            <Caption>No se muestra información hasta revalidar tu acceso.</Caption>
-          </>}
-      </View>
-      <View style={styles.headerActions}>
-        <ActionButton label="Cambiar turno" onPress={() => { dispatch({ type: "shiftReleased" }); }} tone="secondary" />
-        <ActionButton label="Cambiar sucursal" onPress={() => { dispatch({ type: "branchReleased" }); }} tone="secondary" />
-        <ActionButton label="Salir" onPress={() => { endSession(undefined); }} tone="secondary" />
-      </View>
-    </View>
+    <AppBar
+      eyebrow={readable ? (membership?.restaurantName ?? "Restaurante autorizado") : "superRestaurant"}
+      leading={<BrandMark compact onDark />}
+      subtitle={readable
+        ? (state.shift?.name ?? "Turno no seleccionado")
+        : "No se muestra información hasta revalidar tu acceso."}
+      title={readable ? (membership?.branchName ?? "Sucursal autorizada") : "Acceso sin confirmar"}
+      trailing={<Button
+        accessibilityHint="Abre el menú de sesión para cambiar turno, cambiar sucursal o salir"
+        accessibilityLabel="Menú de sesión"
+        label={operatorHandle}
+        onPress={() => { setSessionMenuOpen(true); }}
+        size="sm"
+        variant="onDark"
+      />}
+    />
 
     <SyncBanner
       branchName={membership?.branchName}
@@ -1064,14 +1079,15 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
           snapshot={sync.snapshot}
         />
       </View>
-      : <>
-        <View accessibilityRole="tablist" style={styles.tabs}>
-          {(["tables", "menu"] as const).map((tab) => <WorkspaceTab
-            key={tab}
-            onPress={() => { dispatch({ tab, type: "tabSelected" }); }}
-            selected={state.tab === tab}
-            tab={tab}
-          />)}
+      : <View style={styles.body}>
+        <View style={styles.tabsWrap}>
+          <SegmentedControl
+            accessibilityLabel="Vistas principales"
+            onChange={(tab) => { dispatch({ tab, type: "tabSelected" }); }}
+            options={(["tables", "menu"] as const).map((tab) => ({ label: TAB_LABELS[tab], value: tab }))}
+            role="tablist"
+            value={state.tab}
+          />
         </View>
 
         <View style={styles.content}>
@@ -1123,7 +1139,49 @@ export function App({ auth, config, deviceIdentity, lifecycle, orderDelivery, ra
             tab={state.tab}
           />
         </View>
-      </>}
+      </View>}
+
+    <SheetModal
+      onClose={() => { setSessionMenuOpen(false); }}
+      subtitle={readable ? (state.session?.email ?? "") : "Acceso sin confirmar"}
+      title="Sesión de operación"
+      visible={sessionMenuOpen}
+    >
+      {readable
+        ? <Card padding="sm" variant="tinted">
+          <View style={styles.sessionProfile}>
+            <Monogram label={membership?.branchName ?? "SR"} tone="accent" />
+            <View style={styles.sessionProfileText}>
+              <Subheading numberOfLines={1}>{membership?.branchName ?? "Sucursal autorizada"}</Subheading>
+              <Caption numberOfLines={1}>{membership?.restaurantName ?? "Restaurante autorizado"}</Caption>
+              <View style={styles.sessionBadges}>
+                <Badge dot label={state.shift?.name ?? "Sin turno"} tone="success" />
+              </View>
+            </View>
+          </View>
+        </Card>
+        : null}
+
+      <Button
+        fullWidth
+        label="Cambiar turno"
+        onPress={() => { setSessionMenuOpen(false); dispatch({ type: "shiftReleased" }); }}
+        variant="secondary"
+      />
+      <Button
+        fullWidth
+        label="Cambiar sucursal"
+        onPress={() => { setSessionMenuOpen(false); dispatch({ type: "branchReleased" }); }}
+        variant="secondary"
+      />
+      <Divider />
+      <Button
+        fullWidth
+        label="Salir"
+        onPress={() => { setSessionMenuOpen(false); endSession(undefined); }}
+        variant="dangerOutline"
+      />
+    </SheetModal>
   </View>;
 }
 
@@ -1138,28 +1196,6 @@ function useAuthGate(auth: MobileAuthPort): MobileAuthGate {
     held.current = { gate: gateMobileAuth(auth), port: auth };
   }
   return held.current.gate;
-}
-
-function WorkspaceTab({ onPress, selected, tab }: {
-  readonly onPress: () => void;
-  readonly selected: boolean;
-  readonly tab: MobileTab;
-}): React.JSX.Element {
-  const focus = useFocusRing();
-  return <Pressable
-    accessibilityLabel={TAB_LABELS[tab]}
-    accessibilityRole="tab"
-    accessibilityState={{ selected }}
-    onPress={onPress}
-    {...focus.handlers}
-    style={(state) => [
-      styles.tab,
-      selected && styles.tabSelected,
-      (state.pressed || focus.focused) && styles.tabPressed,
-    ]}
-  >
-    <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>{TAB_LABELS[tab]}</Text>
-  </Pressable>;
 }
 
 /**
@@ -1263,10 +1299,11 @@ function WorkspaceContent({
     </>;
   }
   if (revalidationFailure !== undefined) {
-    return <StateBlock
+    return <EmptyState
       action={{ label: "Reintentar", onPress: onRetryRevalidation }}
       description={failureMessage(revalidationFailure)}
       title="No se pudo revalidar tu acceso"
+      tone="error"
     />;
   }
   if (tab === "menu") return <MenuScreen menu={menu} onRetry={() => { onRetryRead("menu"); }} />;
@@ -1294,13 +1331,14 @@ function WorkspaceContent({
   if (located === undefined) {
     // The table itself is gone, so there is no composition to return to and no
     // choice to confirm: the only honest action states the loss in its label.
-    return <StateBlock
+    return <EmptyState
       action={{
         label: draft.lines.length === 0 ? "Volver a mesas" : "Descartar borrador y volver a mesas",
         onPress: () => { onDraftEvent({ type: "tableReleased" }); },
       }}
       description="Esta mesa ya no aparece en el plano de la sucursal. El borrador local no puede seguir asociado a ella."
       title="La mesa ya no está disponible"
+      tone="error"
     />;
   }
 
@@ -1341,30 +1379,12 @@ function WorkspaceContent({
 }
 
 const styles = StyleSheet.create({
+  body: { flex: 1, gap: spacing.sm + 2, paddingHorizontal: spacing.md, paddingTop: spacing.sm + 2 },
+  centeredScreen: { backgroundColor: colors.background, flex: 1, justifyContent: "center", padding: spacing.lg },
   content: { flex: 1 },
-  header: {
-    alignItems: "flex-start",
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: spacing.md,
-    justifyContent: "space-between",
-  },
-  headerActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, width: "100%" },
-  headerText: { flexGrow: 1, flexShrink: 1, gap: spacing.xs, minWidth: 0 },
-  tab: {
-    alignItems: "center",
-    borderColor: colors.border,
-    borderRadius: radius.control,
-    borderWidth: 1,
-    flexGrow: 1,
-    justifyContent: "center",
-    minHeight: touchTarget.primary,
-    paddingHorizontal: spacing.md,
-  },
-  tabLabel: { color: colors.text, fontWeight: "600", ...typography.body },
-  tabLabelSelected: { color: colors.accentText },
-  tabPressed: { borderColor: colors.focus, borderWidth: 3 },
-  tabSelected: { backgroundColor: colors.accent, borderColor: colors.accent },
-  tabs: { flexDirection: "row", gap: spacing.sm, marginVertical: spacing.md },
-  workspace: { flex: 1, padding: spacing.lg },
+  sessionBadges: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginTop: spacing.xxs },
+  sessionProfile: { alignItems: "center", flexDirection: "row", gap: spacing.md },
+  sessionProfileText: { flexGrow: 1, flexShrink: 1, gap: spacing.xxs, minWidth: 0 },
+  tabsWrap: { flexShrink: 0 },
+  workspace: { backgroundColor: colors.background, flex: 1 },
 });

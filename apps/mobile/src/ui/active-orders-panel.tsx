@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import {
   REALTIME_NAMESPACE,
   decodeKitchenReadyWireFrame,
@@ -15,8 +15,19 @@ import {
 
 import { renderMinorAmount } from "../money.js";
 import { failureMessage, type MobileResource } from "../mobile-state.js";
-import { ActionButton, Banner, Body, Caption, LoadingBlock, StateBlock, Subheading } from "./components.js";
-import { colors, radius, spacing } from "./theme.js";
+import {
+  Badge,
+  Banner,
+  Body,
+  Button,
+  Caption,
+  Card,
+  EmptyState,
+  LoadingBlock,
+  Subheading,
+  type BadgeTone,
+} from "./components.js";
+import { colors, radius, spacing, typography } from "./theme.js";
 
 export interface ActiveOrdersRealtimeConfig {
   readonly accessToken: string;
@@ -36,10 +47,26 @@ const ITEM_STATUS_LABELS: Readonly<Record<ActiveTableOrderSummaryV2["items"][num
     sent: "enviado",
   });
 
+const ITEM_STATUS_TONES: Readonly<Record<ActiveTableOrderSummaryV2["items"][number]["status"], BadgeTone>> =
+  Object.freeze({
+    cancelled: "danger",
+    delivered: "neutral",
+    pending: "brand",
+    preparing: "warning",
+    ready: "success",
+    sent: "info",
+  });
+
 const ORDER_STATUS_LABELS: Readonly<Record<ActiveTableOrderSummaryV2["status"], string>> = Object.freeze({
   draft: "borrador en el servidor",
   open: "abierta",
   partially_paid: "parcialmente pagada",
+});
+
+const ORDER_STATUS_TONES: Readonly<Record<ActiveTableOrderSummaryV2["status"], BadgeTone>> = Object.freeze({
+  draft: "neutral",
+  open: "accent",
+  partially_paid: "warning",
 });
 
 /**
@@ -124,14 +151,15 @@ export function ActiveOrdersPanel({ activeOrders, collectingOrderId, onCollectOr
   }, [realtime?.accessToken, realtime?.apiBaseUrl, realtime?.stationId, scope?.branchId, scope?.restaurantId]);
 
   if (activeOrders.status === "idle" || activeOrders.status === "loading") {
-    return <LoadingBlock label="Consultando las órdenes activas de la mesa…" />;
+    return <LoadingBlock compact label="Consultando las órdenes activas de la mesa…" />;
   }
 
   if (activeOrders.status === "failed") {
-    return <StateBlock
+    return <EmptyState
       action={{ label: "Reintentar", onPress: onRetry }}
       description={failureMessage(activeOrders.failure ?? "unavailable")}
       title="No se pudieron cargar las órdenes activas"
+      tone="error"
     />;
   }
 
@@ -143,21 +171,23 @@ export function ActiveOrdersPanel({ activeOrders, collectingOrderId, onCollectOr
       const detail = matchedItem === undefined
         ? `Platillo listo en ${alert.stationId} · Orden ${alert.orderId.slice(0, 8)}`
         : `Platillo listo: ${matchedItem.quantity} × ${matchedItem.productName} (${alert.stationId})`;
-      return <View key={alert.eventId} style={styles.alertRow}>
-        <Banner message={detail} tone="success" />
-        <ActionButton
-          label="Descartar aviso"
-          onPress={() => { setReadyAlerts((current) => current.filter((item) => item.eventId !== alert.eventId)); }}
-          tone="secondary"
-        />
-      </View>;
+      return <Banner
+        action={{
+          label: "Descartar aviso",
+          onPress: () => { setReadyAlerts((current) => current.filter((item) => item.eventId !== alert.eventId)); },
+        }}
+        key={alert.eventId}
+        message={detail}
+        title="Cocina lista"
+        tone="success"
+      />;
     })}
   </View>;
 
   if (orders.length === 0) {
     return <View style={styles.list}>
       {alertsBlock}
-      <Banner message="Esta mesa no tiene órdenes activas registradas en el servidor." tone="info" />
+      <Banner compact message="Esta mesa no tiene órdenes activas registradas en el servidor." tone="info" />
     </View>;
   }
 
@@ -191,62 +221,109 @@ function ActiveOrderCard({ collecting, onCollectOrder, order, selected, onSelect
   readonly order: ActiveTableOrderSummaryV2;
 }): React.JSX.Element {
   const payable = order.status === "open" || order.status === "partially_paid";
-  return <View style={styles.card}>
-    <Subheading>{`Orden ${order.orderId.slice(0, 8)} · ${ORDER_STATUS_LABELS[order.status]}`}</Subheading>
-    <Caption>
-      {/* `null` is a valid historic value: the order predates operational shifts. */}
-      {order.shiftId === null
-        ? `Sin turno registrado · versión ${order.version}`
-        : `Turno ${order.shiftId.slice(0, 8)} · versión ${order.version}`}
-    </Caption>
+  const hasPendingKitchen = (order.status === "open" || order.status === "draft")
+    && order.items.some((item) => item.status === "pending")
+    && onSendKitchen !== undefined;
+
+  return <Card accentColor={selected ? colors.brand : colors.accent} variant="elevated">
+    <View style={styles.cardHeader}>
+      <View style={styles.cardTitleWrap}>
+        <Subheading>{`Orden ${order.orderId.slice(0, 8)}`}</Subheading>
+        <Badge dot label={ORDER_STATUS_LABELS[order.status]} tone={ORDER_STATUS_TONES[order.status]} />
+      </View>
+      <Caption>
+        {/* `null` is a valid historic value: the order predates operational shifts. */}
+        {order.shiftId === null
+          ? `Sin turno · v${order.version}`
+          : `Turno ${order.shiftId.slice(0, 8)} · v${order.version}`}
+      </Caption>
+    </View>
+
     {order.items.length === 0
       ? <Caption>Sin líneas registradas.</Caption>
-      : order.items.map((item) => <View key={item.orderItemId} style={[styles.line, item.status === "ready" && styles.readyLine]}>
-        <Body>{`${item.quantity} × ${item.productName}`}</Body>
-        <Caption>
-          {`${ITEM_STATUS_LABELS[item.status]} · ${item.unit} · unitario `
-            + `${renderMinorAmount(item.unitPrice.amountMinor, item.unitPrice.currency)}`}
-        </Caption>
-        {item.modifiers.map((modifier) => <Caption key={`${item.orderItemId}:${modifier.optionId}`}>
-          {`· ${modifier.groupName ?? "Modificador"}: ${modifier.optionName} ×${modifier.quantity} `
-            + `(${renderMinorAmount(modifier.unitPrice.amountMinor, modifier.unitPrice.currency)})`}
-        </Caption>)}
-      </View>)}
-    {order.status === "open" && onSelectOrder !== undefined ? <ActionButton
-      disabled={kitchenBusy === true} label={selected ? "Usar orden nueva" : "Agregar a esta orden"}
-      onPress={() => { onSelectOrder(selected ? undefined : order.orderId); }} tone="secondary" /> : null}
-    {(order.status === "open" || order.status === "draft") && order.items.some((item) => item.status === "pending") && onSendKitchen !== undefined
-      ? <ActionButton disabled={kitchenBusy === true} label="Enviar pendientes a cocina" onPress={() => { onSendKitchen(order); }} /> : null}
-    {payable && onCollectOrder !== undefined
-      ? <View style={styles.actions}>
-        <ActionButton
+      : <View style={styles.itemsList}>
+        {order.items.map((item) => <View
+          key={item.orderItemId}
+          style={[styles.line, item.status === "ready" && styles.readyLine]}
+        >
+          <View style={styles.lineTop}>
+            <View style={styles.qtyPill}>
+              <Text style={styles.qtyText}>{`${item.quantity}×`}</Text>
+            </View>
+            <Body style={styles.lineName}>{item.productName}</Body>
+            <Badge label={ITEM_STATUS_LABELS[item.status]} tone={ITEM_STATUS_TONES[item.status]} />
+          </View>
+          <Caption>
+            {`${item.unit} · unitario ${renderMinorAmount(item.unitPrice.amountMinor, item.unitPrice.currency)}`}
+          </Caption>
+          {item.modifiers.map((modifier) => <Caption key={`${item.orderItemId}:${modifier.optionId}`}>
+            {`· ${modifier.groupName ?? "Modificador"}: ${modifier.optionName} ×${modifier.quantity} `
+              + `(${renderMinorAmount(modifier.unitPrice.amountMinor, modifier.unitPrice.currency)})`}
+          </Caption>)}
+        </View>)}
+      </View>}
+
+    <View style={styles.actions}>
+      {hasPendingKitchen
+        ? <Button
+          disabled={kitchenBusy === true}
+          label="Enviar pendientes a cocina"
+          onPress={() => { onSendKitchen(order); }}
+          size="md"
+          variant="primary"
+        />
+        : null}
+      {payable && onCollectOrder !== undefined
+        ? <Button
           disabled={collecting}
           label={collecting ? "Cobro abierto" : "Cobrar cuenta"}
           onPress={() => { onCollectOrder(order.orderId); }}
-          tone={collecting ? "secondary" : "primary"}
+          size="md"
+          variant={collecting ? "secondary" : hasPendingKitchen ? "accent" : "primary"}
         />
-      </View>
-      : null}
-  </View>;
+        : null}
+      {order.status === "open" && onSelectOrder !== undefined
+        ? <Button
+          disabled={kitchenBusy === true}
+          label={selected ? "Usar orden nueva" : "Agregar a esta orden"}
+          onPress={() => { onSelectOrder(selected ? undefined : order.orderId); }}
+          size="sm"
+          variant="secondary"
+        />
+        : null}
+    </View>
+  </Card>;
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: "row", flexWrap: "wrap", marginTop: spacing.xs },
-  alertRow: { gap: spacing.xs },
+  actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, marginTop: spacing.xs },
   alerts: { gap: spacing.sm },
-  card: {
+  cardHeader: { gap: spacing.xxs },
+  cardTitleWrap: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  itemsList: { gap: spacing.xs + 2 },
+  line: {
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.control,
+    gap: spacing.xxs,
+    padding: spacing.sm + 2,
+  },
+  lineName: { flexGrow: 1, flexShrink: 1, fontWeight: "600", minWidth: 0 },
+  lineTop: { alignItems: "center", flexDirection: "row", flexWrap: "wrap", gap: spacing.xs + 2 },
+  list: { gap: spacing.sm },
+  qtyPill: {
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: radius.card,
+    borderRadius: radius.sm,
     borderWidth: 1,
-    gap: spacing.xs,
-    padding: spacing.md,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
   },
-  line: { gap: 2, paddingTop: spacing.xs },
-  list: { gap: spacing.sm },
+  qtyText: { ...typography.label, color: colors.accent, fontWeight: "700" },
   readyLine: {
-    borderLeftColor: colors.accent,
-    borderLeftWidth: 3,
-    paddingLeft: spacing.sm,
+    backgroundColor: colors.successSurface,
+    borderColor: colors.successBorder,
+    borderLeftColor: colors.success,
+    borderLeftWidth: 4,
+    borderWidth: 1,
   },
 });
