@@ -1,3 +1,16 @@
+## Cierre MVP 1.0 - M-42 IN_PROGRESS: causa raíz del almacén local y cifrador Hermes (2026-12-14, iteración 34)
+
+- **Unidad:** M-42 (W4, nivel A) - modo avión y reconciliación. Era el `next` (pending) del loop.
+- **Causa raíz:** el APK instalado sí incluye SQLCipher (`cipher_version`, `sqlcipher_extra_init`, `exsqlite3_key` y `libcrypto.so` dentro de `libexpo-sqlite.so` del `base.apk` extraído con `adb pull`), pero Hermes no expone `crypto.subtle`; `createExpoEnvelopeCipher` fallaba cerrado con `ENCRYPTION_UNAVAILABLE("subtle")` después de abrir la base y por eso la app quedaba "sin almacenamiento local". El diagnóstico previo de `cipher_version` era una pista falsa.
+- **Cambio de producto:** `apps/mobile/src/offline/js-envelope-cipher.ts` nuevo: HKDF-SHA256 + AES-256-GCM con `@noble/ciphers`/`@noble/hashes`, mismo formato de nonce (12 B), tag (16 B) y AAD que WebCrypto, nonce de `expo-crypto`. `createExpoEnvelopeCipher` usa WebCrypto si existe y si no cae al cifrador JS (sigue fail-closed). `openMobileSyncDatabase` consulta `cipher_version` antes de `PRAGMA key`; `openMobileOfflineRuntime` cierra la base si el cifrador/sesión falla.
+- **Verificación local:** `pnpm --filter @super-restaurant/mobile test` en verde con `js-envelope-cipher` 9/9 (HKDF idéntico a WebCrypto, interoperabilidad en ambos sentidos, mismos bytes con el mismo IV, AAD/tag alterados y nonce corto rechazados, UTF-8 no ASCII); `tsc --noEmit` exit 0; eslint exit 0.
+- **Archivos:** `apps/mobile/src/offline/js-envelope-cipher.ts`, `apps/mobile/src/offline/js-envelope-cipher.test.ts`, `apps/mobile/src/offline/expo-offline.ts`, `apps/mobile/tsconfig.test.build.json`, `apps/mobile/package.json`, `pnpm-lock.yaml`, `docs/agentic/ol-evidence/m42-envelope-cipher-2026-12-14.md`, TODO/HANDOFF/mvp-progress.
+- **CodeGraph:** no se usó; cambio acotado al adaptador de cifrado y sus pruebas.
+- **Migración/remoto/offline:** sin migraciones ni datos reales; sin push a `main`.
+- **Riesgo/deuda:** la puerta real de M-42 sigue abierta: APK de la rama, modo avión con 3 operaciones, reconexión y ledger sin duplicados en el teléfono. El cifrador JS es criptografía de librería auditada, no propia; la prueba de interoperabilidad cubre el formato.
+- **Siguiente acción mínima:** construir el APK de `feat/m42-offline-envelope-cipher`, instalarlo en el Huawei, verificar que hay almacenamiento local y correr el modo avión con 3 operaciones.
+- **Subagentes:** ninguno (DeepSeek V4.1 Flash único, §19.7).
+
 ## Prueba en teléfono Android — M-41 hecho, M-42 pendiente por almacén local (2026-12-14)
 
 - **Dispositivo conectado:** Huawei JNY-LX2 (`WGSUT20604001082`), depuración USB autorizada. `adb` en `tools/android/platform-tools/adb.exe`.

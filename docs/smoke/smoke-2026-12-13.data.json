@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda del 2026-12-13/14 (cierre MVP 1.0, orquestacion DeepSeek V4.1 Flash). M-10, M-11, M-13, M-22, M-23, M-30, M-31, M-32 y M-33 cerradas con corridas reales o revision documental verificada. M-32: drill real de resiliencia/restauracion con operationsLost=0 (run 49218902169). M-33: guia del dueno y runbook del tecnico con enlaces 0 faltantes y contraste con el paquete. Estado del tablero: 32 done, 0 pendientes y 2 blocked externas (M-41/M-42: emulador/tunel); 93%. Deuda P2: pizza entera del catalogo legado y capturas fisicas del lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
+  "sub": "Ronda del 2026-12-13/14 (cierre MVP 1.0, orquestacion DeepSeek V4.1 Flash). M-10, M-11, M-13, M-22, M-23, M-30, M-31, M-32 y M-33 cerradas con corridas reales o revision documental verificada. M-32: drill real de resiliencia/restauracion con operationsLost=0 (run 49218902169). M-33: guia del dueno y runbook del tecnico con enlaces 0 faltantes y contraste con el paquete. Estado del tablero: 32 done, 1 en curso (M-42) y 0 blocked externas; 93%. Deuda P2: pizza entera del catalogo legado y capturas fisicas del lote H. Marca cada punto y deja notas; se guarda solo en este navegador.",
   "sections": [
     {
       "t": "0. Preparación",
@@ -178,6 +178,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "M-42 EN CURSO: causa ra?z del almac?n local (Hermes sin crypto.subtle)",
+      "p": "El APK instalado s? incluye SQLCipher (verificado en libexpo-sqlite.so del base.apk), pero Hermes no expone crypto.subtle ni getRandomValues; createExpoEnvelopeCipher fallaba cerrado con ENCRYPTION_UNAVAILABLE y la app quedaba sin almacenamiento local. Se a?adi? js-envelope-cipher.ts (HKDF-SHA256 + AES-256-GCM con @noble/ciphers/@noble/hashes, mismo nonce/tag/AAD que WebCrypto) y fallback autom?tico; el probe de cifrado va antes de PRAGMA key y la DB se cierra si el runtime falla. Pruebas: js-envelope-cipher 9/9, suite mobile completa, typecheck y lint en 0. Falta APK + modo avi?n con 3 operaciones en el tel?fono."
+    },
+    {
       "h": "M-32 DONE: resiliencia y restauracion sobre el paquete",
       "p": "El job Real bundle first boot (workflow_dispatch sobre feat/m32-chaos-drill, run 49218902169) corrio tools/release/chaos.mjs: creo una operacion durable, respaldo, mato PostgreSQL/API/supervisor, exigio recuperacion automatica /estado 6/6, reinicio total y restauracion del respaldo con la operacion presente. chaos-report.json: status=passed, operationsLost=0, automaticRecovery postgres/api=true. La corrida fallida destapo que pg_restore --no-owner --no-privileges dejaba auth sin USAGE para GoTrue; buildPgRestoreArgs ahora restaura duenos y grants con --exit-on-error. PR #251 fusionado con CI verde."
     },
@@ -303,6 +307,7 @@
     }
   ],
   "decisions": [
+    "M-42 no se marca verde hasta la corrida real en el tel?fono (modo avi?n con 3 operaciones, reconexi?n y ledger sin duplicados); la correcci?n del cifrador est? cubierta por pruebas de interoperabilidad, no por la E2E f?sica.",
     "El tablero del MVP queda en 32 done, 0 pendientes y 2 blocked externas (M-41/M-42: emulador Android y tunel), 93%. No se declara MVP 1.0 completo mientras S3/S10 y el lote H sigan abiertos.",
     "M-33 se cierra el 2026-12-14 como documentacion revisada (nivel D): los datos de las guias se contrastaron con codigo y corridas reales, y sus limites se declaran; las capturas del instalador quedan en first-boot-evidence y en el lote H, no se finge una prueba visual nueva.",
     {

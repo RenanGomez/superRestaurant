@@ -303,23 +303,21 @@
           "detail": "Verificado en teléfono real (Huawei JNY-LX2) el 2026-12-14: APK firmado de CI instalado, login por túnel HTTPS, selección de sucursal y turno, y peticiones reales a branch/context, shifts/active, dining/layout y tables/board. Evidencia en docs/agentic/ol-evidence/m41-mobile-phone-2026-12-14.md.",
           "gate": "Login y operación en dispositivo real por túnel.",
           "evidence": "docs/agentic/ol-evidence/m41-mobile-phone-2026-12-14.md",
-          "blockedReason": "Entorno: emulador Android + túnel no disponibles aquí.",
-          "nextAction": "Levantar emulador y quick tunnel, emparejar por QR y capturar login/pedido."
+          "nextAction": "Ninguna: verificado en tel?fono real (Huawei JNY-LX2); ver docs/agentic/ol-evidence/m41-mobile-phone-2026-12-14.md."
         },
         {
           "id": "M-42",
           "title": "Offline real: modo avión y reconciliación",
           "level": "A",
-          "status": "pending",
-          "detail": "El modo avión no se pudo probar: en el teléfono la app reporta «sin almacenamiento local» (storageAvailable=false), así que no permite encolar. No es bloqueo externo: es un defecto de inicialización del almacén SQLCipher/runtime. Siguiente: diagnosticar con build de desarrollo o telemetría del motivo y corregir; después repetir 3 operaciones offline y reconciliación.",
-          "gate": "3 operaciones encoladas, reconexión y sync sin duplicados en el teléfono.",
-          "evidence": "docs/agentic/ol-evidence/m41-mobile-phone-2026-12-14.md",
-          "blockedReason": "Entorno: emulador + stack estable (B-3).",
-          "nextAction": "E2E de modo avión sobre emulador con ledger sin duplicados."
+          "status": "in_progress",
+          "detail": "Causa ra?z encontrada el 2026-12-14: el tel?fono s? abre SQLCipher (el APK instalado contiene cipher_version/sqlcipher_extra_init), pero el runtime Hermes no expone crypto.subtle ni crypto.getRandomValues; createExpoEnvelopeCipher fallaba cerrado con ENCRYPTION_UNAVAILABLE(\"subtle\") y por eso storageAvailable=false. Se a?adi? un cifrador JS equivalente (HKDF-SHA256 + AES-256-GCM de @noble/ciphers/@noble/hashes) con el mismo formato de nonce/tag/AAD y se conserva WebCrypto cuando existe; adem?s el chequeo de cifrado se hace antes de PRAGMA key y la DB se cierra si el runtime no se puede construir. Pruebas: js-envelope-cipher 9/9 (interoperabilidad con WebCrypto, AAD/tag alterados, nonce inv?lido), suite mobile 100% con typecheck y lint en 0. Falta la corrida real en el tel?fono: APK con el fix, 3 operaciones encoladas en modo avi?n, reconexi?n y ledger sin duplicados.",
+          "gate": "3 operaciones encoladas en modo avi?n, reconexi?n y sync sin duplicados en el tel?fono.",
+          "evidence": "apps/mobile/src/offline/js-envelope-cipher.ts ? apps/mobile/src/offline/js-envelope-cipher.test.ts ? apps/mobile/src/offline/expo-offline.ts ? docs/agentic/ol-evidence/m42-envelope-cipher-2026-12-14.md",
+          "nextAction": "Construir APK de la rama feat/m42-offline-envelope-cipher, instalar en el Huawei JNY-LX2, activar modo avi?n, encolar 3 operaciones, reconectar y verificar el ledger sin duplicados."
         }
       ],
-      "next": "M-40 cerrada con run real (success) y artefacto verificado. M-41 (emulador + túnel) y M-42 (modo avión + reconciliación) quedan bloqueadas por emulador Android/túnel y stack estable (B-3).",
-      "built": 65
+      "next": "M-42 en curso: causa ra?z corregida (Hermes sin crypto.subtle) con pruebas de interoperabilidad; falta el APK y la prueba de modo avi?n en el tel?fono. M-41 qued? verificado en tel?fono real.",
+      "built": 75
     },
     {
       "id": "W5",
@@ -464,6 +462,10 @@
     }
   ],
   "history": [
+    {
+      "at": "2026-12-14T10:35:00-07:00",
+      "text": "M-42 (W4, nivel A) EN CURSO: causa ra?z del almac?n local. El APK s? incluye SQLCipher, pero Hermes no expone crypto.subtle; createExpoEnvelopeCipher fallaba con ENCRYPTION_UNAVAILABLE y la app quedaba sin offline. Se a?adi? createJsEnvelopeCipher (HKDF-SHA256 + AES-256-GCM con @noble) con el mismo formato de nonce/tag/AAD, fallback autom?tico, probe de cifrado antes de PRAGMA key y cierre de la DB si el runtime falla. Pruebas: js-envelope-cipher 9/9, suite mobile completa, typecheck y lint en 0. Falta APK + modo avi?n en el tel?fono para cerrar."
+    },
     {
       "at": "2026-12-14T09:35:00-07:00",
       "text": "Prueba en Huawei JNY-LX2: login por túnel, sucursal, turno y mesas OK. Hallazgo: «sin almacenamiento local» bloquea el modo avión; M-42 vuelve a pending con el defecto documentado."
@@ -638,6 +640,10 @@
     }
   ],
   "highlights": [
+    {
+      "s": "pending",
+      "t": "M-42: causa ra?z corregida (Hermes sin crypto.subtle) con pruebas de interoperabilidad; falta APK y prueba de modo avi?n"
+    },
     {
       "s": "done",
       "t": "M-32: drill real verde (operationsLost=0, recuperacion automatica 6/6, restore con operacion presente)"
