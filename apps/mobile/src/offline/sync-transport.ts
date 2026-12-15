@@ -26,10 +26,13 @@ import {
   type SyncTransportPort,
 } from "@super-restaurant/sync-engine";
 
+// El API NestJS monta todo bajo el prefijo global `/api/v1`. El `apiBaseUrl`
+// que ve el móvil es solo el origen (config.ts rechaza rutas), así que el
+// prefijo va aquí; sin él el push/pull daba 404 y el motor marcaba «Sin conexión».
 export const MOBILE_SYNC_PATHS = Object.freeze({
-  push: "/sync/push",
-  pull: "/sync/pull",
-  snapshot: "/sync/snapshot",
+  push: "/api/v1/sync/push",
+  pull: "/api/v1/sync/pull",
+  snapshot: "/api/v1/sync/snapshot",
 });
 
 export interface MobileSyncTransportPaths {

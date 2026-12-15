@@ -55,6 +55,7 @@ export function createSyncBannerLifecycle<Runtime>(
 
   const run = async (): Promise<void> => {
     let runtime: Runtime | undefined;
+    let step = "open";
     try {
       runtime = await deps.openRuntime();
       if (!active) {
@@ -65,12 +66,14 @@ export function createSyncBannerLifecycle<Runtime>(
         return;
       }
       deps.onOpened(runtime);
+      step = "health";
       const health = await deps.loadHealth(runtime);
       if (!active) return;
       if (health.locked) {
         // A store locked by a previous sign-out with retained evidence, or by a
         // scope/device revocation, only reopens with this fresh authenticated
         // scope and actor. A quarantined store is never resurrected.
+        step = "resume";
         const resumed = await deps.resumeSession(runtime);
         if (!active) return;
         if (resumed.status !== "resumed") {
@@ -85,8 +88,14 @@ export function createSyncBannerLifecycle<Runtime>(
           return;
         }
       }
+      step = "state";
       await deps.onState({ status: "ready" }, runtime, isActive);
-    } catch {
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { readonly code?: unknown }).code)
+        : error instanceof Error ? error.message : String(error);
+      const detail = error instanceof Error ? error.message : "";
+      console.error(`[sync] ciclo falló en ${step}: ${code} ${detail}`.trim());
       if (active) {
         await deps.onState({ notice: "storage-unavailable", status: "unavailable" }, runtime, isActive);
       }

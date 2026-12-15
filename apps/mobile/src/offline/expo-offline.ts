@@ -245,8 +245,12 @@ export async function openMobileSyncDatabase(options: OpenMobileSyncDatabaseOpti
     },
     withExclusiveTransaction: async <T>(work: (transaction: MobileSyncTransactionPort) => Promise<T>): Promise<T> => {
       const outcome: { value?: T } = {};
-      await database.withExclusiveTransactionAsync(async (transaction) => {
-        outcome.value = await work(transactionPort(transaction));
+      // `withExclusiveTransactionAsync` abre una conexión nueva en expo-sqlite y
+      // esa conexión no hereda el `PRAGMA key`: SQLCipher falla con «file is not
+      // a database». La serialización entre operaciones ya la hace el store en JS,
+      // así que basta una transacción sobre la conexión ya cifrada.
+      await database.withTransactionAsync(async () => {
+        outcome.value = await work(transactionPort(database));
       });
       if (!("value" in outcome)) throw new MobileSyncStorageError("STORAGE_COMMIT_FAILED", "transaction");
       return outcome.value as T;

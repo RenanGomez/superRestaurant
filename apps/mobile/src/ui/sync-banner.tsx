@@ -167,7 +167,11 @@ export function useMobileSyncBridge(options: {
         storageAvailable: true,
         syncing: syncingRef.current,
       }));
-    } catch {
+    } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { readonly code?: unknown }).code)
+        : error instanceof Error ? error.message : String(error);
+      console.error(`[sync] refresh falló: ${code} ${error instanceof Error ? error.message : ""}`.trim());
       storageRef.current = false;
       setSnapshot((previous) => Object.freeze({ ...previous, storageAvailable: false }));
     }
@@ -279,7 +283,7 @@ export function useMobileSyncBridge(options: {
           const code = typeof error === "object" && error !== null && "code" in error
             ? String((error as { readonly code?: unknown }).code)
             : error instanceof Error ? error.message : String(error);
-          console.error(`[sync] no se pudo abrir el almacén local: ${code}`);
+          console.error(`[sync] no se pudo abrir el almacén local: ${code} ${error instanceof Error ? error.message : ""}`.trim());
           throw error;
         }
       },
