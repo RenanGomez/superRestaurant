@@ -13,6 +13,12 @@ import { ensureTls } from './tls.mjs';
 // The stack refuses shared databases. CI may supply the disposable loopback cluster it creates
 // for the job (`SR_TEST_DATABASE_URL`); LocalPostgres revalidates host, user, database and password.
 if (process.env.SR_TEST_DATABASE_URL !== undefined && process.env.CI !== 'true') throw new Error('External database configuration is forbidden for this stack');
+// Un cliente `pg` secundario puede emitir un error de conexión no manejado. Sin esto,
+// Node tumba el stack completo (API, Auth, web y PostgreSQL). Se registra y se sigue.
+process.on('uncaughtException', (error) => { console.error('[stack] uncaughtException:', error?.message ?? String(error)); });
+process.on('unhandledRejection', (reason) => { console.error('[stack] unhandledRejection:', reason instanceof Error ? reason.message : String(reason)); });
+// Mantiene vivo el proceso aunque un error residual deje el bucle sin handles activos.
+setInterval(() => {}, 60_000);
 const stateDir = resolve('.harness/state/tmp/local-stack');
 const statePath = resolve(stateDir, 'stack.json');
 const local = new LocalPostgres({ databasePrefix: 'superrestaurant_local_stack', marker: 'LOCAL_E2E_STACK_ONLY', authUsersExtraColumns: ', raw_user_meta_data jsonb' });
@@ -62,18 +68,21 @@ try {
   // En Windows el shim de pnpm no siempre resuelve `next` y el stack se quedaba esperando
   // una web que nunca arrancaba. `next` vive en apps/web/node_modules (dependencia del workspace).
   // `LOCAL_STACK_WEB_MODE=prod` sirve el build de producción (`next start`) para medir navegación real.
-  web = spawn(process.execPath, ['node_modules/next/dist/bin/next', webMode, '-p', '8082'], { cwd: resolve('apps/web'), env, stdio: 'inherit', windowsHide: true });
-  let spawnError; web.on('error', e => { spawnError = e; });
-  const deadline = Date.now() + 180000; let ready = false;
-  while (Date.now() < deadline) {
-    if (spawnError) throw spawnError;
-    if (web.exitCode !== null) throw new Error(`web exited: ${web.exitCode}`);
-    try { if ((await fetch('http://localhost:8082/login', { signal: AbortSignal.timeout(2000) })).status === 200) { ready = true; break; } } catch {}
-    await delay(1000);
+  const skipWeb = process.env.LOCAL_STACK_SKIP_WEB === '1';
+  if (!skipWeb) {
+    web = spawn(process.execPath, ['node_modules/next/dist/bin/next', webMode, '-p', '8082'], { cwd: resolve('apps/web'), env, stdio: 'inherit', windowsHide: true });
+    let spawnError; web.on('error', e => { spawnError = e; });
+    const deadline = Date.now() + 180000; let ready = false;
+    while (Date.now() < deadline) {
+      if (spawnError) throw spawnError;
+      if (web.exitCode !== null) throw new Error(`web exited: ${web.exitCode}`);
+      try { if ((await fetch('http://localhost:8082/login', { signal: AbortSignal.timeout(2000) })).status === 200) { ready = true; break; } } catch {}
+      await delay(1000);
+    }
+    if (!ready) throw new Error('web readiness timeout');
   }
-  if (!ready) throw new Error('web readiness timeout');
   mkdirSync(stateDir, { recursive: true });
-  const state = { authUrl: auth.url, apiBaseUrl, webUrl: 'http://localhost:8082', runId: local.runId, adminUrl: local.adminUrl, tokens: fixtures.tokens, fixtures: { restaurantId: fixtures.restaurantA, branchId: fixtures.branchA, actorIds: fixtures.actorIds }, credentials, pids: { stack: process.pid, web: web.pid } };
+  const state = { authUrl: auth.url, apiBaseUrl, webUrl: 'http://localhost:8082', runId: local.runId, adminUrl: local.adminUrl, tokens: fixtures.tokens, fixtures: { restaurantId: fixtures.restaurantA, branchId: fixtures.branchA, actorIds: fixtures.actorIds }, credentials, pids: { stack: process.pid, web: web?.pid ?? null } };
   writeFileSync(statePath, JSON.stringify(state, null, 2), { mode: 0o600 });
   // Nunca imprimir tokens ni adminUrl: viven solo en stack.json (0600).
   console.log(JSON.stringify({ authUrl: state.authUrl, apiBaseUrl: state.apiBaseUrl, webUrl: state.webUrl, runId: state.runId, pids: state.pids }, null, 2));
@@ -86,5 +95,6 @@ try {
       console.log('Stack listo; detenlo con SIGTERM (CI no usa el registro de Windows).');
     }
   }
-  await new Promise((_, reject) => { web.once('exit', code => reject(new Error(`web exited: ${code}`))); });
+  if (web) await new Promise((_, reject) => { web.once('exit', code => reject(new Error(`web exited: ${code}`))); });
+  else await new Promise(() => {});
 } catch (error) { console.error(error); process.exitCode = 1; } finally { await cleanup(); }
