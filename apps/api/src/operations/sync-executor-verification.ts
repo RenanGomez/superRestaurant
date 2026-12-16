@@ -114,10 +114,10 @@ export async function verifySyncExecutor(local: LocalPostgres): Promise<void> {
     const secondItemResult = await executor.execute("token", secondItem);
     assert.equal(secondItemResult?.status, "accepted");
     assert.equal(secondItemResult?.canonicalVersion, 3);
-    const persistedOrder = await local.admin.query("select channel, table_id::text as table_id, version, jsonb_array_length(aggregate->'items')::int as items, (select count(*)::int from app.order_audit_events where restaurant_id=$1 and order_id=$2) as audits from app.orders where restaurant_id=$1 and id=$2", [restaurant, tableOrderId]);
+    const persistedOrder = await local.admin.query("select channel, table_id::text as table_id, version::int as version, jsonb_array_length(aggregate->'items')::int as items, (select count(*)::int from app.order_audit_events where restaurant_id=$1 and order_id=$2) as audits from app.orders where restaurant_id=$1 and id=$2", [restaurant, tableOrderId]);
     assert.deepEqual(persistedOrder.rows[0], { channel: "table", table_id: table, version: 3, items: 2, audits: 3 });
-    const priced = await local.admin.query("select aggregate->'items'->0->>'quantity' as quantity, aggregate->'items'->0->>'note' as note, aggregate->'items'->0->'snapshot'->'unitPrice'->>'amountMinor' as unit_price from app.orders where restaurant_id=$1 and id=$2", [restaurant, tableOrderId]);
-    assert.deepEqual(priced.rows[0], { quantity: 2, note: "sin cebolla", unit_price: "15000" });
+    const priced = await local.admin.query("select (aggregate->'items'->0->>'quantity')::int as quantity, aggregate->'items'->0->>'note' as note, (aggregate->'items'->0->'snapshot'->'unitPrice'->>'amountMinor')::int as unit_price from app.orders where restaurant_id=$1 and id=$2", [restaurant, tableOrderId]);
+    assert.deepEqual(priced.rows[0], { quantity: 2, note: "sin cebolla", unit_price: 15000 });
     const invalidSelection = itemEnvelope(randomUUID(), 4, []);
     assert.ok(invalidSelection);
     assert.equal((await executor.execute("token", invalidSelection))?.code, "CATALOG_SELECTION_INVALID");
