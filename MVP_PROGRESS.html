@@ -489,7 +489,7 @@
         <div>
           <h2><span class="wave-id">W4</span> Mobile y túnel</h2>
           <p class="goal">El mesero opera desde el teléfono; sin red encola y sincroniza.</p>
-          <p class="next"><strong>Ahora:</strong> M-42 en curso: causa ra?z corregida (Hermes sin crypto.subtle) con pruebas de interoperabilidad; falta el APK y la prueba de modo avi?n en el tel?fono. M-41 qued? verificado en tel?fono real.</p>
+          <p class="next"><strong>Ahora:</strong> M-42 al 98 %: c?digo y CI verdes (PR #268 fusionada); falta solo la prueba f?sica final con el APK de #268 (tel?fono desconectado el 2026-12-16). Decisi?n 2026-12-16: app m?vil = vista de actividad/admin; POS m?vil = web responsive/PWA.</p>
         </div>
         <div class="wave-score">
           <div class="big">83%</div>
@@ -526,8 +526,8 @@
           <td class="id">M-42</td>
           <td>
             <div class="item-title">Offline real: modo avión y reconciliación</div>
-            <div class="item-detail">Causa ra?z encontrada el 2026-12-14: el tel?fono s? abre SQLCipher (el APK instalado contiene cipher_version/sqlcipher_extra_init), pero el runtime Hermes no expone crypto.subtle ni crypto.getRandomValues; createExpoEnvelopeCipher fallaba cerrado con ENCRYPTION_UNAVAILABLE(&quot;subtle&quot;) y por eso storageAvailable=false. Se a?adi? un cifrador JS equivalente (HKDF-SHA256 + AES-256-GCM de @noble/ciphers/@noble/hashes) con el mismo formato de nonce/tag/AAD y se conserva WebCrypto cuando existe; adem?s el chequeo de cifrado se hace antes de PRAGMA key y la DB se cierra si el runtime no se puede construir. Pruebas: js-envelope-cipher 9/9 (interoperabilidad con WebCrypto, AAD/tag alterados, nonce inv?lido), suite mobile 100% con typecheck y lint en 0. Falta la corrida real en el tel?fono: APK con el fix, 3 operaciones encoladas en modo avi?n, reconexi?n y ledger sin duplicados.</div>
-            <div class="item-meta"><span class="tag">nivel A</span><span class="evidence">apps/mobile/src/offline/js-envelope-cipher.ts ? apps/mobile/src/offline/js-envelope-cipher.test.ts ? apps/mobile/src/offline/expo-offline.ts ? docs/agentic/ol-evidence/m42-envelope-cipher-2026-12-14.md</span></div>
+            <div class="item-detail">Actualizado 2026-12-16: con el APK #267 el tel?fono ya valid? sonda de conectividad, cat?logo cacheado, borrador de 3 l?neas, guardado offline (Pendientes: 2) y drenaje al reconectar; el servidor rechazaba Order table y OrderItem. PR #268 fusionado corrige el ejecutor de sync (Order table + tableId, OrderItem create con snapshot de cat?logo y agregado por dominio) y el m?vil env?a tableId; verificaci?n de integraci?n pg-verify en verde (mesa + 2 l?neas + replay sin duplicados + rechazos). Falta la pasada f?sica final con APK de #268 en el Huawei: modo avi?n, 3 operaciones, reconexi?n y verificar 1 pedido con 2 l?neas sin duplicados; pausada hasta reconectar el tel?fono.</div>
+            <div class="item-meta"><span class="tag">nivel A</span><span class="evidence">docs/agentic/ol-evidence/m42-estado-2026-12-16.md ? apps/mobile/src/offline/js-envelope-cipher.ts ? docs/agentic/ol-evidence/m42-envelope-cipher-2026-12-14.md</span></div>
           </td>
           <td class="gate-cell">3 operaciones encoladas en modo avi?n, reconexi?n y sync sin duplicados en el tel?fono.</td>
           <td class="status"><span class="badge badge-in_progress">En curso</span></td>
