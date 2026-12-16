@@ -298,7 +298,11 @@ export async function enqueueOrderPlanOffline(input: {
   let decision: { readonly allowed: boolean; readonly reasonCode: string | null };
   try {
     decision = await input.port.canEnqueue(first);
-  } catch {
+  } catch (error) {
+    const code = typeof error === "object" && error !== null && "code" in error
+      ? String((error as { readonly code?: unknown }).code)
+      : "";
+    console.error(`[sync] canEnqueue falló: ${code} ${error instanceof Error ? error.message : String(error)}`.trim());
     return Object.freeze({ eventIds: [], queued: false, reasonCode: null });
   }
   if (!decision.allowed) {
