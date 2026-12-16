@@ -73,21 +73,21 @@ jobs:
           set -euo pipefail
           nohup node tools/agentic/local-stack/mobile-gateway.mjs > "$RUNNER_TEMP/gateway.log" 2>&1 &
           URL=""
-          # Los quick tunnels pueden devolver 429 (rate limit) desde la IP del runner:
-          # reintentar con una espera entre intentos.
+          # Los quick tunnels pueden tardar en resolver su DNS o devolver 429 desde
+          # la IP del runner: esperar hasta 3 minutos por intento y reintentar.
           for attempt in 1 2 3 4 5; do
             nohup "$RUNNER_TEMP/cloudflared" tunnel --url http://localhost:8444 --no-autoupdate > "$RUNNER_TEMP/cf.log" 2>&1 &
             CF_PID=$!
-            for _ in $(seq 1 20); do
+            for _ in $(seq 1 60); do
               URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cf.log" | head -1 || true)
-              if [ -n "$URL" ] && curl -fsS "$URL/api/v1/health" > /dev/null; then break 2; fi
+              if [ -n "$URL" ] && curl -fsS --max-time 5 "$URL/api/v1/health" > /dev/null; then break 2; fi
               kill -0 "$CF_PID" 2>/dev/null || break
-              sleep 2
+              sleep 3
             done
             kill "$CF_PID" 2>/dev/null || true
             URL=""
             echo "Intento $attempt de túnel falló; esperando..."
-            sleep 25
+            sleep 15
           done
           if [ -z "$URL" ]; then echo "::error::no tunnel URL"; cat "$RUNNER_TEMP/cf.log"; exit 1; fi
           echo "MOBILE_BACKEND_URL=$URL" >> "$GITHUB_ENV"
