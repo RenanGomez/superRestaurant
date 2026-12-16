@@ -267,15 +267,29 @@ export function useMobileSyncBridge(options: {
       onState: async (state, opened, isActive) => {
         if (state.status === "ready") {
           if (opened === undefined) return;
+          const transport = createMobileOfflineTransport(opened, {
+            accessToken: async (): Promise<string | undefined> => tokenRef.current,
+            apiBaseUrl,
+          });
+          // El motor no llama a registerDevice: sin este alta previa el pull
+          // responde 403 y la barra se queda en «Sin conexión».
+          if (transport.registerDevice !== undefined) {
+            try {
+              await transport.registerDevice({ deviceId: opened.deviceId, scope: active });
+            } catch (error) {
+              const code = typeof error === "object" && error !== null && "code" in error
+                ? String((error as { readonly code?: unknown }).code)
+                : error instanceof Error ? error.message : String(error);
+              console.error(`[sync] no se pudo registrar el dispositivo: ${code}`);
+            }
+          }
+          if (!isActive()) return;
           const engine = new DeviceSyncEngine({
             clientType: "mobile",
             connectivity: () => connectivityRef.current,
             deviceId: opened.deviceId,
             storage: opened.storage,
-            transport: createMobileOfflineTransport(opened, {
-              accessToken: async (): Promise<string | undefined> => tokenRef.current,
-              apiBaseUrl,
-            }),
+            transport,
           });
           await engine.init();
           if (!isActive()) return;
