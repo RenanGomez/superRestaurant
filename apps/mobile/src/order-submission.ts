@@ -253,6 +253,7 @@ export function buildOfflineOrderInputs(input: {
     payload: Object.freeze({
       channel: plan.channel,
       currency: plan.currency,
+      tableId: plan.tableId,
       timeZone: plan.timeZone,
     }),
     preconditions: { hasCatalogSnapshots: true, originatedOnThisDevice: true },

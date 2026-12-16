@@ -66,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           node tools/agentic/local-stack/seed-journeys.mjs
+          node tools/agentic/local-stack/seed-mobile-catalog.mjs
           node tools/agentic/local-stack/seed-mobile-table.mjs
       - name: Start gateway and public tunnel
         run: |

@@ -559,8 +559,9 @@ test("an offline delivery queues the order first, then each line, with stable id
   assert.deepEqual(order.payload, {
     channel: delivery.channel,
     currency: delivery.currency,
+    tableId: delivery.tableId,
     timeZone: delivery.timeZone,
-  }, "no lines are smuggled into the order create");
+  }, "the order create carries its table and no smuggled lines");
   assert.deepEqual(order.preconditions, { hasCatalogSnapshots: true, originatedOnThisDevice: true });
 
   assert.deepEqual(
