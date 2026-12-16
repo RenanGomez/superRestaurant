@@ -328,10 +328,39 @@ export function useMobileSyncBridge(options: {
     });
     lifecycle.start();
 
+    // En React Native `navigator.onLine` no refleja el modo avión: sin esta sonda
+    // la app se cree «En línea», intenta la red con cada operación y nunca encola.
+    let probing = false;
+    const probeConnectivity = async (): Promise<void> => {
+      if (probing || scopeRef.current === undefined) return;
+      probing = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => { controller.abort(); }, 3000);
+      let reachable = false;
+      try {
+        const response = await fetch(`${apiBaseUrl.replace(/\/+$/u, "")}/api/v1/health`, { signal: controller.signal });
+        reachable = response.ok;
+      } catch {
+        reachable = false;
+      } finally {
+        clearTimeout(timeout);
+        probing = false;
+      }
+      if (scopeRef.current === undefined) return;
+      const next = reachable ? "online" : "offline";
+      if (connectivityRef.current === next) return;
+      connectivityRef.current = next;
+      await refresh();
+      if (next === "online" && engineRef.current !== undefined && storageRef.current) void syncNow();
+    };
+    void probeConnectivity();
+    const probeTimer = setInterval(() => { void probeConnectivity(); }, 5000);
+
     const timer = setInterval(() => { void refresh(); }, 20_000);
     return () => {
       lifecycle.stop();
       clearInterval(timer);
+      clearInterval(probeTimer);
       engineRef.current = undefined;
       storageRef.current = false;
       const current = runtime;
