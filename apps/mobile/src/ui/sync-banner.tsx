@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { randomUUID } from "expo-crypto";
 import type { MobileConfig } from "../config.js";
 import type { MobileSession } from "../session.js";
 import type { OrderDeliveryPlanV1 } from "../order-plan.js";
@@ -286,8 +287,12 @@ export function useMobileSyncBridge(options: {
           if (!isActive()) return;
           const engine = new DeviceSyncEngine({
             clientType: "mobile",
+            clock: { nowMs: () => Date.now() },
             connectivity: () => connectivityRef.current,
             deviceId: opened.deviceId,
+            // Hermes no trae Web Crypto: el generador por defecto falla con
+            // `ID_GENERATION_INVALID: Web Crypto unavailable` al encolar.
+            ids: { uuid: () => randomUUID() },
             storage: opened.storage,
             transport,
           });
