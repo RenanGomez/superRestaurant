@@ -421,6 +421,10 @@ async function enqueueAll(events: readonly EnqueueInput[], port: MobileOfflineEn
       const entry = await port.enqueue(event);
       eventIds.push(entry.eventId);
     } catch (error) {
+      const code = typeof error === "object" && error !== null && "code" in error
+        ? String((error as { readonly code?: unknown }).code)
+        : "";
+      console.error(`[sync] enqueue falló: ${code} ${error instanceof Error ? error.message : String(error)}`.trim());
       return Object.freeze({
         eventIds: Object.freeze([...eventIds]),
         queued: false,
