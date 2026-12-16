@@ -71,12 +71,22 @@ jobs:
         run: |
           set -euo pipefail
           nohup node tools/agentic/local-stack/mobile-gateway.mjs > "$RUNNER_TEMP/gateway.log" 2>&1 &
-          nohup "$RUNNER_TEMP/cloudflared" tunnel --url http://localhost:8444 --no-autoupdate > "$RUNNER_TEMP/cf.log" 2>&1 &
           URL=""
-          for _ in $(seq 1 30); do
-            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cf.log" | head -1 || true)
-            if [ -n "$URL" ] && curl -fsS "$URL/api/v1/health" > /dev/null; then break; fi
-            sleep 2
+          # Los quick tunnels pueden devolver 429 (rate limit) desde la IP del runner:
+          # reintentar con una espera entre intentos.
+          for attempt in 1 2 3 4 5; do
+            nohup "$RUNNER_TEMP/cloudflared" tunnel --url http://localhost:8444 --no-autoupdate > "$RUNNER_TEMP/cf.log" 2>&1 &
+            CF_PID=$!
+            for _ in $(seq 1 20); do
+              URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cf.log" | head -1 || true)
+              if [ -n "$URL" ] && curl -fsS "$URL/api/v1/health" > /dev/null; then break 2; fi
+              kill -0 "$CF_PID" 2>/dev/null || break
+              sleep 2
+            done
+            kill "$CF_PID" 2>/dev/null || true
+            URL=""
+            echo "Intento $attempt de túnel falló; esperando..."
+            sleep 25
           done
           if [ -z "$URL" ]; then echo "::error::no tunnel URL"; cat "$RUNNER_TEMP/cf.log"; exit 1; fi
           echo "MOBILE_BACKEND_URL=$URL" >> "$GITHUB_ENV"
