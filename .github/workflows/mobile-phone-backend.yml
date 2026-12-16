@@ -1,0 +1,92 @@
+name: Mobile phone backend
+
+# Backend estable en CI para la prueba física del APK (M-41/M-42):
+# PostgreSQL 17 (servicio), stack local (Auth stub + API, sin web), gateway que une
+# /auth/v1 y /api/v1 en un origen y túnel público de Cloudflare. Publica la URL en el
+# resumen del job y se queda vivo hasta el timeout (1 hora).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-phone-backend
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend público para el teléfono
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    env:
+      CI: "true"
+      SR_TEST_DATABASE_URL: postgresql://postgres:ci-test-only@127.0.0.1:5432/postgres
+      LOCAL_STACK_SKIP_WEB: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.19.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @super-restaurant/api... build
+      - name: Install cloudflared
+        run: |
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
+          chmod +x "$RUNNER_TEMP/cloudflared"
+      - name: Start stack
+        run: |
+          set -euo pipefail
+          nohup node tools/agentic/local-stack/start.mjs > "$RUNNER_TEMP/stack.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/stack.pid"
+          for _ in $(seq 1 120); do
+            if [ -f .harness/state/tmp/local-stack/stack.json ]; then exit 0; fi
+            if ! kill -0 "$(cat "$RUNNER_TEMP/stack.pid")" 2>/dev/null; then
+              echo "::error::stack exited"; cat "$RUNNER_TEMP/stack.log"; exit 1
+            fi
+            sleep 2
+          done
+          echo "::error::stack timeout"; cat "$RUNNER_TEMP/stack.log"; exit 1
+      - name: Seed catalog, shift, zone and table
+        run: |
+          set -euo pipefail
+          node tools/agentic/local-stack/seed-journeys.mjs
+          node tools/agentic/local-stack/seed-mobile-table.mjs
+      - name: Start gateway and public tunnel
+        run: |
+          set -euo pipefail
+          nohup node tools/agentic/local-stack/mobile-gateway.mjs > "$RUNNER_TEMP/gateway.log" 2>&1 &
+          nohup "$RUNNER_TEMP/cloudflared" tunnel --url http://localhost:8444 --no-autoupdate > "$RUNNER_TEMP/cf.log" 2>&1 &
+          URL=""
+          for _ in $(seq 1 30); do
+            URL=$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cf.log" | head -1 || true)
+            if [ -n "$URL" ] && curl -fsS "$URL/api/v1/health" > /dev/null; then break; fi
+            sleep 2
+          done
+          if [ -z "$URL" ]; then echo "::error::no tunnel URL"; cat "$RUNNER_TEMP/cf.log"; exit 1; fi
+          echo "MOBILE_BACKEND_URL=$URL" >> "$GITHUB_ENV"
+          echo "::notice title=MOBILE_BACKEND_URL::$URL"
+          echo "$URL" > "$RUNNER_TEMP/mobile-backend-url.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mobile-backend-url
+          path: ${{ runner.temp }}/mobile-backend-url.txt
+      - name: Keep backend alive
+        run: |
+          echo "Backend en $MOBILE_BACKEND_URL (vivo hasta que termine el job)"
+          sleep 3480
