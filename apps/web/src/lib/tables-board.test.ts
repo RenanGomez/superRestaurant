@@ -29,7 +29,7 @@ test("waiter initials show a useful label without leaking an unknown id", () => 
 test("waiterLabel resolves names and falls back without exposing the full id", () => {
   const members = [{ userId: "aaaa1111-1111-4111-8111-111111111111", displayName: "Ana Pérez" }, { userId: "bbbb2222-2222-4222-8222-222222222222", displayName: null }];
   assert.equal(waiterLabel(members, "aaaa1111-1111-4111-8111-111111111111"), "Ana Pérez");
-  assert.equal(waiterLabel(members, "bbbb2222-2222-4222-8222-222222222222"), "Mesero BBBB");
+  assert.equal(waiterLabel(members, "bbbb2222-2222-4222-8222-222222222222"), "Mesero sin nombre");
   assert.equal(waiterLabel(members, "cccc3333-3333-4333-8333-333333333333", "cccc3333-3333-4333-8333-333333333333"), "Yo");
   assert.equal(waiterLabel(members, null), "Sin mesero");
 });
@@ -43,10 +43,10 @@ test("waiter options never produce an empty label and skip the actor and duplica
     { userId: "cccc3333-3333-4333-8333-333333333333", displayName: " Luis " },
   ];
   assert.deepEqual(waiterOptions(members, actor), [
-    { userId: "bbbb2222-2222-4222-8222-222222222222", label: "Mesero sin nombre (BBBB)" },
+    { userId: "bbbb2222-2222-4222-8222-222222222222", label: "Mesero sin nombre" },
     { userId: "cccc3333-3333-4333-8333-333333333333", label: "Luis" },
   ]);
-  assert.equal(waiterOptionLabel({ userId: "dddd4444", displayName: null }), "Mesero sin nombre (DDDD)");
+  assert.equal(waiterOptionLabel({ userId: "dddd4444", displayName: null }), "Mesero sin nombre");
 });
 
 test("waiter card state marks only the order being saved", () => {

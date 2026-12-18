@@ -277,7 +277,7 @@ function CourierPicker({ couriers, label = "Asignar a", orderId, version }: {
       <p className="text-[12px] font-semibold text-text-muted">{label}</p>
       <div className="flex flex-wrap gap-2">
         {couriers.map((courier) => {
-          const name = courier.displayName ?? `Repartidor ${courier.userId.slice(0, 4)}`;
+          const name = courier.displayName?.trim() || "Repartidor sin nombre";
           return (
             <form key={courier.userId} action={assignDeliveryAction}>
               <AuditFields />

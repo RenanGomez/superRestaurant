@@ -71,7 +71,7 @@ export default async function AppLayout({ children }: { readonly children: React
                 )}
               </span>
             )}
-            <span className="hidden min-w-0 truncate text-[13px] text-text-muted md:inline">{user.email ?? user.id}</span>
+            <span className="hidden min-w-0 truncate text-[13px] text-text-muted md:inline">{user.email ?? "Cuenta"}</span>
             <form action={logoutAction}>
               <button
                 type="submit"
