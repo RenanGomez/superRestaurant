@@ -25,7 +25,7 @@
   .live{width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:6px;flex:0 0 auto;animation:pulse 1.4s infinite}
   .next{margin:8px 0 0;font-size:13.5px;color:var(--text)}
   .next strong{color:var(--accent)}
-  .ring{--p:100%;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) var(--p), var(--line) 0);position:relative;flex:0 0 auto}
+  .ring{--p:98%;width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--accent) var(--p), var(--line) 0);position:relative;flex:0 0 auto}
   .ring::before{content:"";position:absolute;inset:10px;border-radius:50%;background:var(--panel)}
   .ring div{position:relative;text-align:center}
   .ring .num{font-size:30px;font-weight:700;line-height:1}
@@ -124,19 +124,19 @@
       <div class="meta">Orquestador: DeepSeek V4.1 Flash 1017 (único motor: implementación y revisión)</div>
       <div class="now"><span class="live" aria-hidden="true"></span>M-41 verificado en teléfono real por túnel HTTPS. M-42 sigue pendiente por un defecto real: el almacén local (SQLCipher/runtime) no inicializa en el APK, la app falla cerrado y no permite operar offline.</div>
     </div>
-    <div class="ring" role="img" aria-label="Avance global 100%">
+    <div class="ring" role="img" aria-label="Avance global 98%">
       <div>
-        <div class="num">100%</div>
+        <div class="num">98%</div>
         <div class="cap">avance ponderado</div>
       </div>
     </div>
   </header>
 
   <div class="summary">
-    <div class="card"><div class="k">Items</div><div class="v">34/34</div><div class="n">hechos sobre el total del plan</div></div>
-    <div class="card"><div class="k">Olas</div><div class="v">7</div><div class="n">7 completas</div></div>
+    <div class="card"><div class="k">Items</div><div class="v">34/35</div><div class="n">hechos sobre el total del plan</div></div>
+    <div class="card"><div class="k">Olas</div><div class="v">7</div><div class="n">6 completas</div></div>
     <div class="card"><div class="k">Construido</div><div class="v">81%</div><div class="n">código auditado, aún sin verificar todo</div></div>
-    <div class="card"><div class="k">Cerrado</div><div class="v">100%</div><div class="n">con evidencia automatizada</div></div>
+    <div class="card"><div class="k">Cerrado</div><div class="v">98%</div><div class="n">con evidencia automatizada</div></div>
     <div class="card"><div class="k">Puertas</div><div class="v">6/6</div><div class="n">verdes</div></div>
     <div class="card"><div class="k">Bloqueos</div><div class="v">3</div><div class="n">declarados, con acción</div></div>
   </div>
@@ -601,15 +601,15 @@
         <div>
           <h2><span class="wave-id">W6</span> Entrega</h2>
           <p class="goal">Cerrar el plan con evidencia y un informe que se pueda leer en cinco minutos.</p>
-          <p class="next"><strong>Ahora:</strong> PLAN CERRADO con M-62: informe de entrega actualizado con lo hecho, lo verificado, la deuda y el lote H. No quedan unidades pendientes; 11 quedan bloqueadas por entorno/hardware con motivo y siguiente acción.</p>
+          <p class="next"><strong>Ahora:</strong> MVP 1.0 cerrado en 34/34; M-63 agregada como ola final post-smokes (instalación doble clic + icono + dominio/nombre local amigable). Inicia solo tras resolver smoke-2026-12-15 (incl. sección 9 móvil).</p>
         </div>
         <div class="wave-score">
-          <div class="big">100%</div>
-          <div class="small">3/3 hechos</div>
+          <div class="big">75%</div>
+          <div class="small">3/4 hechos</div>
           <div class="small">construido 50%</div>
         </div>
       </header>
-      <div class="bar"><span style="width:100%"></span></div>
+      <div class="bar"><span style="width:75%"></span></div>
       <div class="table-wrap">
         <table>
           <thead><tr><th>ID</th><th>Entregable</th><th>Criterio de aceptación</th><th>Estado</th></tr></thead>
@@ -643,6 +643,16 @@
           </td>
           <td class="gate-cell">Revisión final: coherencia con TODO.md y mvp-progress.json; git diff --check.</td>
           <td class="status"><span class="badge badge-done">Hecho</span></td>
+        </tr>
+        <tr class="item item-pending" data-status="pending">
+          <td class="id">M-63</td>
+          <td>
+            <div class="item-title">Paquete de escritorio para usuario final (post-smokes) + dominio/nombre local</div>
+            <div class="item-detail">Agregada 2026-12-17 por decisión de Emmanuel. Se inicia SOLO después de que los smokes pendientes (smoke-2026-12-15, incluida la sección 9 de app móvil nativa) queden resueltos. Objetivo: que un usuario final reciba setup.exe e instale una vez; luego solo use el icono del escritorio. El icono arranca los servicios y abre el navegador automáticamente con nombre visible «superRestaurant · Vittorinos» y URL local amigable (&lt;sucursal&gt;.superrestaurant.local vía Caddy/hosts, fallback https://localhost:8443); incluye cuenta/restaurante pre-sembrados o onboarding, certificado local confiable y autoarranque opcional.</div>
+            <div class="item-meta"><span class="tag">nivel B/C</span><span class="evidence">TODO.md · PLAN_CIERRE_MVP_1.0.md · docs/smoke/smoke-2026-12-15.data.json</span></div>
+          </td>
+          <td class="gate-cell">Prueba limpia en Windows: instalar una vez, doble clic en el icono y entrar sin pasos técnicos; smokes 2026-12-15 (web + sección 9 móvil) resueltos antes de iniciar.</td>
+          <td class="status"><span class="badge badge-pending">Pendiente</span></td>
         </tr></tbody>
         </table>
       </div>

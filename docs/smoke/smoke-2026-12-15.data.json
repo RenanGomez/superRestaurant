@@ -1,0 +1,546 @@
+{
+  "sub": "Smoke final de la parte web operativa del dia a dia (2026-12-15): abrir turno y caja, tomar pedidos por telefono, mesas, cocina/KDS, cobro, entregas, corte y resumen del dia, en escritorio y en 390x844, mas la seccion 9 de smoke de la app movil nativa (APK Android) en telefono real. Nada esta marcado como verificado: marca cada punto tras probarlo en el navegador o en el telefono y deja notas; se guarda solo en este navegador. Usa siempre http://localhost:8082 (no 127.0.0.1). Con F12 abierto, cualquier error rojo en consola es un hallazgo.",
+  "sections": [
+    {
+      "t": "0. Arranque y preparación",
+      "items": [
+        {
+          "id": "p-stack",
+          "h": "Servidores arriba",
+          "s": [
+            "Doble clic en `tools\\agentic\\local-servers\\start-local.bat` y esperar `Listo: API y web responden.`",
+            "API: `http://127.0.0.1:3000/api/v1/health` y `/ready` devuelven 200; web: `http://localhost:8082/login` devuelve 200"
+          ],
+          "e": "Los tres responden 200 y el login carga sin errores en consola.",
+          "checked": false
+        },
+        {
+          "id": "p-mig",
+          "h": "Migraciones al día en la base que usas",
+          "s": [
+            "Solo lectura: `node apps/api/dist/operations/run-migration-preflight.js`",
+            "Pizza V2, colonias SEPOMEX, «Domicilio exige cliente» y capturas abiertas dependen de migraciones recientes"
+          ],
+          "e": "El preflight no lista migraciones pendientes. Si lista alguna, los pasos marcados con [migración] pueden fallar al guardar: anótalo como bloqueo, no como defecto de la pantalla.",
+          "checked": false
+        },
+        {
+          "id": "p-data",
+          "h": "Cuenta y datos mínimos",
+          "s": [
+            "Manager de Vittorinos Pizza · Sucursal Navojoa (y un segundo usuario `courier` solo para la prueba 5.3; si no existe, márcala OMITIDO)",
+            "Al menos una zona de entrega activa (por ejemplo CP 85860) y un cliente con teléfono y dirección",
+            "Navegador sin extensiones que inyecten controles (Grammarly) en localhost:8082"
+          ],
+          "e": "Con la sesión iniciada se ve «Sucursal Navojoa» en la barra lateral.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "1. Acceso y navegación",
+      "items": [
+        {
+          "id": "n-login",
+          "h": "Login y recorrido de la barra lateral",
+          "s": [
+            "Entrar a `/login` con la cuenta de manager",
+            "Recorrer Mesas → Menú → Inventario → Caja → Órdenes → Entregas → Clientes → Captura → Zonas → Tablero → Resumen → Conexión",
+            "Cambiar de pestaña menos de 15 s y volver"
+          ],
+          "e": "Navegación sin recarga completa ni pantalla «Rendering»; sección activa con barra blanca a la izquierda; iconos y textos legibles; cero errores rojos en consola.",
+          "checked": false
+        },
+        {
+          "id": "n-atajos",
+          "h": "Atajos y aviso de cambios sin guardar",
+          "s": [
+            "En `/app/customers` empezar una dirección nueva sin guardar y pulsar `Alt+N`",
+            "En el modal «Hay cambios sin guardar» probar `Esc` (Quedarme) y luego `Alt+N` → Salir",
+            "En Captura: `Ctrl+K`/`Alt+K`, `N` sola, `Alt+Shift+R`, `Esc`"
+          ],
+          "e": "El aviso es un modal dentro de la app (nunca `confirm()` del navegador); `Alt+N` abre Captura con el buscador de cliente enfocado; `N` sola no hace nada; `Esc` cierra una capa a la vez.",
+          "checked": false
+        },
+        {
+          "id": "n-mobile-nav",
+          "h": "Barra inferior en 390×844",
+          "s": [
+            "F12 → Device Toolbar → 390×844",
+            "Probar los 4 accesos (Mesas, Captura, Órdenes, Caja) y el botón «Más»; cerrar con `Esc` o ✕"
+          ],
+          "e": "Sin desbordamiento horizontal; «Más» muestra el resto de secciones y no tapa contenido; targets táctiles ≥ 44 px.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "2. Apertura del día: turno, caja y menú",
+      "items": [
+        {
+          "id": "d-caja-abrir",
+          "h": "Abrir turno y caja con fondo inicial",
+          "s": [
+            "`/app/caja`: si no hay caja abierta, escribir un fondo en pesos (por ejemplo `500`) y abrirla",
+            "Recargar con F5"
+          ],
+          "e": "La caja queda abierta con el fondo indicado y sobrevive a F5; el turno abierto se toma solo en Captura y Mesas sin pedir nada más.",
+          "checked": false
+        },
+        {
+          "id": "d-menu",
+          "h": "Menú: producto, precio en pesos y publicación",
+          "s": [
+            "`/app/menu`: recorrer Categorías, Productos, Modificadores y Tamaños",
+            "Editar un producto (precio `130` o `130.50`, estación, unidad), duplicarlo con «Duplicar» y subir/encuadrar una foto",
+            "Publicar la nueva versión y recargar"
+          ],
+          "e": "Precios como `$130.00` (nunca «u.m.» ni «ISO»); «Duplicar» crea `(copia)` con foto y grupos; al publicar y recargar todo persiste y el botón queda en «Todo publicado».",
+          "checked": false
+        },
+        {
+          "id": "d-pizza",
+          "h": "Pizza por mitades (configuración) [migración]",
+          "s": [
+            "En un producto de pizza activar «Permitir mitades», asignar grupo de sabores, grupo de ingredientes e ingredientes gratis",
+            "Verificar que un grupo usado en uno aparece deshabilitado en el otro; publicar y recargar"
+          ],
+          "e": "Tamaños, grupos y configuración de mitades persisten tras publicar y recargar, sin error de conflicto.",
+          "checked": false
+        },
+        {
+          "id": "d-inventario",
+          "h": "Inventario abre y responde",
+          "s": [
+            "Abrir `/app/inventario` y revisar la lista de existencias"
+          ],
+          "e": "Carga sin errores en consola; si no hay datos muestra un estado vacío claro, no una pantalla rota. Cualquier hallazgo funcional aquí va como nota (no está en la lista de pruebas guiadas).",
+          "checked": false
+        },
+        {
+          "id": "d-zonas",
+          "h": "Zonas de entrega [migración]",
+          "s": [
+            "`/app/delivery-zones`: crear una zona con tarifa fija y tiempo estimado, agregar colonias SEPOMEX y/o CP `85860`",
+            "Guardar y recargar"
+          ],
+          "e": "La zona persiste tras F5; las colonias con nombre repetido se distinguen (por ejemplo «Beltrones (ampliación)»).",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "3. Clientes y captura telefónica (pedido a domicilio y para recoger)",
+      "items": [
+        {
+          "id": "c-buscar",
+          "h": "Buscar, dar de alta y direccionar un cliente",
+          "s": [
+            "`/app/customers`: buscar por 4+ dígitos de teléfono y por palabras del nombre en otro orden",
+            "«+ Nuevo cliente» con etiqueta de teléfono; «+ Nueva dirección» (Datos adicionales inicia colapsado) y «Cancelar»",
+            "Quitar un teléfono (con dos) y confirmar en el diálogo de la app"
+          ],
+          "e": "Las filas abren la ficha sin resultados viejos; «Cancelar» no guarda nada; quitar teléfono pide confirmación in-app y persiste tras recargar.",
+          "checked": false
+        },
+        {
+          "id": "c-cobertura",
+          "h": "Validar dirección contra la zona [migración]",
+          "s": [
+            "En la ficha, dirección con CP `85860` y colonia dentro de la zona → «Validar para esta sucursal»",
+            "Repetir con una colonia fuera de zona o texto libre; editar el CP"
+          ],
+          "e": "Dentro: «Zona … · Envío $X · hh:mm–hh:mm». Fuera: «Fuera de cobertura» con motivo. Editar el CP limpia el resumen hasta revalidar.",
+          "checked": false
+        },
+        {
+          "id": "c-domicilio",
+          "h": "Captura a domicilio: cliente primero",
+          "s": [
+            "`/app/capture`, cumplimiento Domicilio: intentar avanzar sin cliente",
+            "Elegir el cliente por teléfono en un toque y «Usar esta dirección»",
+            "Agregar un producto simple (1 toque) y uno con modificadores con «Nota para cocina»"
+          ],
+          "e": "Domicilio exige cliente y dirección en cobertura [migración]; el estado de la dirección (zona, cargo, ventana o «Fuera de cobertura») se ve antes de cotizar; el estimado del servidor aparece en menos de 1 s.",
+          "checked": false
+        },
+        {
+          "id": "c-mitad",
+          "h": "Pizza mitad y mitad en captura [migración]",
+          "s": [
+            "Elegir tamaño, «Mitad y mitad», sabores y un ingrediente en ambas mitades; quitar uno con «Sin X»",
+            "Agregar, recargar con F5, cambiar la cantidad de otra línea y abrir «Editar» sobre la pizza"
+          ],
+          "e": "Un ingrediente repetido en ambas mitades se cobra una vez; «Sin X» no baja el precio; el total coincide con el estimado del servidor; la pizza conserva mitades e ingredientes tras F5 y tras editar otra línea.",
+          "checked": false
+        },
+        {
+          "id": "c-cobro-envio",
+          "h": "Cotizar entrega, cobrar, convertir y enviar a cocina",
+          "s": [
+            "Instrucciones de entrega (se autoguardan) y «Cotizar entrega» sin hora programada",
+            "Cobro: `250` en «Otro monto» y luego «Exacto»; revisar subtotal, envío, total y «Cambio: $X»",
+            "Cambiar una cantidad y confirmar de nuevo el cobro; «Convertir captura en orden»",
+            "«Enviar a cocina» dos veces seguidas; probar «Ver orden» y «Nueva captura»"
+          ],
+          "e": "La cotización promete 30–45 min; «Exacto» limpia «Otro monto»; aparece «Cambió el pedido: confirma de nuevo el cobro»; «Enviada a cocina · N líneas» no se duplica con el segundo toque; la orden aparece en KDS y en «Por asignar».",
+          "checked": false
+        },
+        {
+          "id": "c-recoger",
+          "h": "Pedido «Para recoger» sin cliente [migración]",
+          "s": [
+            "Borrador con cumplimiento Recoger, solo nombre y teléfono de contacto",
+            "Agregar un producto, elegir cobro y confirmar; F5 a mitad del borrador"
+          ],
+          "e": "El contacto se guarda, sobrevive a F5 y se convierte en orden sin dar de alta un cliente.",
+          "checked": false
+        },
+        {
+          "id": "c-bandeja",
+          "h": "Bandeja de borradores, espera, traspaso y cancelar sin venta",
+          "s": [
+            "Crear un borrador vacío y volver a la bandeja (`Alt+Shift+R`)",
+            "Reabrir un borrador con productos tras F5; «Más» → «Pasar la captura a otro operador» o «Dejar en espera»",
+            "Otro borrador: «Cancelar» con motivo obligatorio"
+          ],
+          "e": "Los borradores vacíos no ensucian la lista; el reabierto conserva folio, cliente, líneas y total; el cancelado sale de activos y aparece en Órdenes → «Canceladas» con su motivo.",
+          "checked": false
+        },
+        {
+          "id": "c-abiertas",
+          "h": "Capturas abiertas en la ficha del cliente [migración]",
+          "s": [
+            "Con un cliente que tenga borrador abierto, ver «Capturas abiertas» en su ficha y pulsar «Retomar»",
+            "Comprobar el aviso de modo consulta y pulsar «Retomar» dentro de Captura"
+          ],
+          "e": "El enlace no reclama el borrador hasta pulsar «Retomar» dentro de Captura; un cliente sin borradores muestra el estado vacío.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "4. Servicio en salón: mesas, órdenes y cocina",
+      "items": [
+        {
+          "id": "m-cuenta",
+          "h": "Abrir cuenta en una mesa y enviar a cocina",
+          "s": [
+            "`/app/tables`: tocar una mesa libre, asignar mesero y nombre de cuenta, «Abrir cuenta»",
+            "Agregar un producto con tamaño y nota y «Enviar a cocina»; cambiar o quitar el mesero desde la tarjeta"
+          ],
+          "e": "El diálogo se ve completo (sin recorte abajo); 3–4 toques en total; «Mesa N» y el nombre de la cuenta acompañan al detalle, comanda y ticket.",
+          "checked": false
+        },
+        {
+          "id": "m-multi",
+          "h": "Varias cuentas en la misma mesa",
+          "s": [
+            "En una mesa ocupada pulsar «+ Nueva» y alternar entre las pestañas de cuentas"
+          ],
+          "e": "Cada pestaña muestra su propio total; el plano muestra el contador de cuentas abiertas.",
+          "checked": false
+        },
+        {
+          "id": "m-plano",
+          "h": "Editar el plano",
+          "s": [
+            "`/app/tables/edit`: mover dos mesas, «Guardar plano» (y otra vez mover + «Cancelar»)",
+            "Cambiar tamaño, nombre, capacidad y forma; «Guardar datos»; «Nueva mesa» (cerrar con `Esc` una vez)"
+          ],
+          "e": "Cancelar revierte; el tamaño no altera la capacidad; la mesa nueva cae en un hueco libre; todo persiste al volver a Mesas.",
+          "checked": false
+        },
+        {
+          "id": "o-lista",
+          "h": "Órdenes activas y acciones sobre líneas",
+          "s": [
+            "`/app/orders`: filtrar por Mesa / Domicilio / Para llevar",
+            "Abrir el detalle, «Agregar producto», «Marcar lista», «Marcar entregada» y «Cancelar línea» con motivo"
+          ],
+          "e": "Hora en la zona del restaurante, nombre real de mesa (nunca un UUID), envío y propina separados; las acciones dependen del rol y estado; la línea cancelada desaparece del KDS.",
+          "checked": false
+        },
+        {
+          "id": "o-kds",
+          "h": "KDS y aviso «platillo listo»",
+          "s": [
+            "Levantar KDS (`pnpm --filter @super-restaurant/kds dev`), elegir estación y recargar para confirmar que la recuerda",
+            "«Empezar todo» y «Listo todo» en una orden mientras miras `/app/orders` en otra pestaña"
+          ],
+          "e": "Tarjetas por orden, verde / ámbar (10 min) / rojo (20 min), «Nuevo», mitades por separado y notas destacadas; `/app/orders` recibe el aviso sin recargar y solo de su sucursal/estación.",
+          "checked": false
+        },
+        {
+          "id": "o-imprimir",
+          "h": "Comanda y ticket desde el navegador",
+          "s": [
+            "En una orden enviada: «Imprimir comanda» (o `P`), alternar 80 mm / 58 mm",
+            "Tras cobrar: «Imprimir ticket»"
+          ],
+          "e": "Vista previa limpia y diálogo nativo; la comanda trae solo líneas enviadas, mesa, mitades y notas; el ticket trae folio corto, IVA, envío, propina y pagos reales idénticos al recibo.",
+          "checked": false
+        },
+        {
+          "id": "o-cancelar",
+          "h": "Cancelar orden completa y pestaña «Canceladas»",
+          "s": [
+            "Con rol gerente: «Cancelar orden» sobre una orden ya cobrada, con motivo",
+            "Intentar cancelar una orden con entrega «en ruta»",
+            "Pestaña «Canceladas» y «Cargar más»"
+          ],
+          "e": "Con dinero cobrado: «Queda pendiente devolver $X en caja»; con entrega en ruta se bloquea con mensaje claro; «Canceladas» muestra motivo, quién canceló (sin su correo), fecha y devolución pendiente.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "5. Entregas y repartidor",
+      "items": [
+        {
+          "id": "e-despacho",
+          "h": "Por asignar → despacho → liquidación",
+          "s": [
+            "`/app/deliveries`: localizar el pedido a domicilio en «Por asignar» (una prepagada debe verse con «Pagada»)",
+            "Asignar repartidor en 2 toques; «Salió»; «Entregada»; «Liquidar» y confirmar"
+          ],
+          "e": "Desaparece de «Por asignar» sin duplicarse; el recibido viene precargado y el cambio lo calcula el servidor; una entrega con tarjeta o transferencia remite a Caja (aquí solo se liquida efectivo).",
+          "checked": false
+        },
+        {
+          "id": "e-fallida",
+          "h": "Incidencia «No se pudo» y reasignación",
+          "s": [
+            "En una entrega despachada: «No se pudo» con motivo; reasignarla"
+          ],
+          "e": "Motivo guardado; queda en su columna sin duplicarse en «Por asignar».",
+          "checked": false
+        },
+        {
+          "id": "e-courier",
+          "h": "Vista aislada del repartidor",
+          "s": [
+            "En ventana privada, entrar como `courier` y abrir `/app/deliveries` → «Ver pedido»",
+            "Intentar abrir una entrega de otro repartidor"
+          ],
+          "e": "Solo ve sus entregas; «Ver pedido» muestra líneas vigentes, dirección e instrucciones y «Cobrar en efectivo $X» o «Pago pendiente en Caja»; una entrega ajena da acceso denegado.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "6. Cobro y cierre de caja",
+      "items": [
+        {
+          "id": "k-efectivo",
+          "h": "Cobrar en efectivo con cambio y propina",
+          "s": [
+            "`/app/caja`: elegir una orden de la lista (sin teclear UUID), Efectivo, monto rápido mayor al saldo y propina opcional",
+            "Revisar «Cambio después de propina», «Cobrar» y recargar con F5"
+          ],
+          "e": "Cobro sin falsos mensajes de error; recibo durable con cobrado, cambio, propina y saldo que sobrevive a F5 y permite «Imprimir ticket». Un segundo toque rápido en «Cobrar» no duplica el cobro.",
+          "checked": false
+        },
+        {
+          "id": "k-dividido",
+          "h": "Pago dividido: efectivo + tarjeta externa",
+          "s": [
+            "«Dividir pago», bajar el importe a la mitad y cobrar en Efectivo (aviso «Faltan $X»)",
+            "Cobrar el resto con Tarjeta externa (terminal y referencia de 6+ caracteres); expandir los pagos realizados"
+          ],
+          "e": "El saldo llega a `$0.00`, la orden queda pagada y el desglose muestra cada pago, su método y quién lo cobró.",
+          "checked": false
+        },
+        {
+          "id": "k-transfer",
+          "h": "Transferencia con referencia",
+          "s": [
+            "Método Transferencia con referencia (por ejemplo `SPEI-12345`) y «Cobrar»",
+            "Intentar cobrar por transferencia una entrega «en ruta» y luego una ya «Entregada»"
+          ],
+          "e": "No pide «Recibido» ni calcula cambio; el recibo muestra «Transferencia · Ref. SPEI-12345»; el efectivo esperado no sube; la entrega en ruta se bloquea y la entregada se liquida.",
+          "checked": false
+        },
+        {
+          "id": "k-corte",
+          "h": "Corte X y cierre de caja",
+          "s": [
+            "`/app/caja/corte`: revisar fondo, ventas por método, propinas, efectivo esperado y movimientos",
+            "Contar una cantidad distinta de la esperada y probar cerrar sin motivo; luego con motivo y «Este cierre es definitivo»"
+          ],
+          "e": "Con diferencia exige motivo; el cierre es definitivo e inmutable; sin «u.m.» ni «ISO» en pantalla.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "7. Cierre del día: resumen, tablero y conexión",
+      "items": [
+        {
+          "id": "r-resumen",
+          "h": "Resumen del día cuadra con la caja",
+          "s": [
+            "`/app/reports/day`: fecha de hoy en `America/Hermosillo`",
+            "Comparar ventas, propinas, envíos, canceladas y la tabla por turno contra el Corte X/Z de 6.4",
+            "Cambiar a un día sin operación"
+          ],
+          "e": "Los montos cuadran al centavo con los pagos y cancelaciones capturados hoy; un día sin ventas muestra ceros limpios sin error.",
+          "checked": false
+        },
+        {
+          "id": "r-tablero",
+          "h": "Tablero",
+          "s": [
+            "Abrir `/app/reports/dashboard` y revisar que sus cifras no contradicen el Resumen del día"
+          ],
+          "e": "Carga sin errores; los totales del día coinciden con el Resumen. Cualquier discrepancia es hallazgo.",
+          "checked": false
+        },
+        {
+          "id": "r-sync",
+          "h": "Conexión / sincronización",
+          "s": [
+            "Abrir `/app/sync` y revisar el estado de conexión y pendientes",
+            "Con DevTools → Network → Offline, hacer una acción simple y volver a «No throttling»"
+          ],
+          "e": "Sin pendientes huérfanos tras reconectar; el cobro o la acción hecha sin red no se pierde ni se duplica.",
+          "checked": false
+        },
+        {
+          "id": "r-pwa",
+          "h": "PWA instalable",
+          "s": [
+            "F12 → Application: `/manifest.webmanifest` con iconos y Service Worker `sw.js` activo"
+          ],
+          "e": "Manifest válido, Service Worker registrado sin errores y sin cachear respuestas privadas del API.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "8. Verificación transversal en 390×844 (teléfono)",
+      "items": [
+        {
+          "id": "x-captura-mobile",
+          "h": "Captura móvil de punta a punta",
+          "s": [
+            "`/app/capture` en 390×844: carrusel de categorías, hoja de producto (mitades de pizza apiladas) y pasos Pedido → Cliente → Entrega",
+            "Tocar la barra flotante «Total de productos» y confirmar «Convertir captura en orden»"
+          ],
+          "e": "La barra flotante no tapa «Convertir captura en orden»; targets ≥ 44 px; sin desbordamiento horizontal.",
+          "checked": false
+        },
+        {
+          "id": "x-vistas-mobile",
+          "h": "Mesas, Órdenes, Caja y Entregas en móvil",
+          "s": [
+            "Abrir el diálogo de una mesa, el detalle de una orden (una vista a la vez), el panel de cobro y una tarjeta de entrega",
+            "Abrir un tooltip `?` y tocar fuera para cerrarlo"
+          ],
+          "e": "Todos los diálogos caben completos; tooltips dentro del viewport; consola limpia.",
+          "checked": false
+        },
+        {
+          "id": "x-consola",
+          "h": "Consola y red limpias durante todo el recorrido",
+          "s": [
+            "Mantener F12 abierto durante todas las secciones anteriores y anotar cada error rojo o petición fallida (4xx/5xx inesperada)"
+          ],
+          "e": "Cero errores rojos y cero 5xx. Un 409/403 esperado (por ejemplo cancelar con entrega en ruta) no cuenta.",
+          "checked": false
+        }
+      ]
+    },
+    {
+      "t": "9. Smoke de la app móvil nativa (APK Android)",
+      "items": [
+        {
+          "id": "m-apk-sesion",
+          "h": "APK instalado e inicio de sesión por túnel",
+          "s": [
+            "Instala el APK firmado más reciente (`ol-apk-spike.yml` o el artefacto que te compartan) en un teléfono Android con el backend alcanzable (stack local + túnel o backend de CI)",
+            "Abre la app e inicia sesión con la cuenta de manager; elige la sucursal y el turno abierto"
+          ],
+          "e": "La cabecera muestra restaurante, sucursal, turno y usuario; la barra de sync dice «En línea · [sucursal] · Sin pendientes» y el tablero de Mesas lista las mesas consultadas en el servidor.",
+          "checked": false
+        },
+        {
+          "id": "m-apk-mesa-menu",
+          "h": "Mesa abierta y catálogo cacheado",
+          "s": [
+            "Abre una mesa libre (por ejemplo `Mesa M-42` en el seed de CI) y revisa que el catálogo muestre precios unitarios publicados y grupos de modificadores",
+            "Toca `+ Agregar`, elige un grupo obligatorio (por ejemplo `Orilla de Queso`) y pulsa `Agregar al borrador`"
+          ],
+          "e": "Se ve «Borrador local, sin orden creada»; el producto con su modificador obligatorio se agrega sin error y el borrador muestra la línea con sus opciones.",
+          "checked": false
+        },
+        {
+          "id": "m-apk-modo-avion",
+          "h": "Modo avión: encolar un pedido de 2 líneas (3 operaciones)",
+          "s": [
+            "Activa modo avión (o apaga Wi-Fi y datos) y espera a que la barra cambie a «Sin conexión»",
+            "Con la mesa abierta y el catálogo ya cargado, agrega 2 líneas con `+ Agregar` → grupo obligatorio → `Agregar al borrador`; confirma «Borrador 2 líneas»",
+            "Pulsa «Guardar pedido sin conexión»"
+          ],
+          "e": "La barra muestra «Pendientes: 3» (1 alta de pedido + 2 líneas) y el mensaje «Pedido guardado en este dispositivo, pendiente de sincronizar…»; no aparece «No se pudo guardar».",
+          "checked": false
+        },
+        {
+          "id": "m-apk-reconexion",
+          "h": "Reconexión: sincronizar y quedar sin pendientes",
+          "s": [
+            "Desactiva el modo avión o restaura la red y espera hasta 30 s",
+            "Abre «Ver pendientes» y luego vuelve a la pantalla principal de sync"
+          ],
+          "e": "La barra pasa a «En línea · [sucursal] · Sin pendientes · Última sincronización: HH:MM»; «Ver pendientes» muestra Pendientes 0 y «Todo confirmado», sin «Requiere revisión» ni errores de sync.",
+          "checked": false
+        },
+        {
+          "id": "m-apk-servidor-sin-duplicados",
+          "h": "Servidor: 1 pedido con 2 líneas, sin duplicados",
+          "s": [
+            "Con la sesión de manager en web o API, consulta `GET /api/v1/orders/active?restaurantId=…&branchId=…&tableId=…` de la mesa usada (o revisa la mesa en la web)",
+            "Cierra y vuelve a abrir la app (o espera otro ciclo de sync) y repite la consulta"
+          ],
+          "e": "Hay exactamente 1 pedido para la mesa, con 2 líneas del producto usado en estado `pending` y versión 3 (1 alta de pedido + 2 altas de línea); no aparecen pedidos ni líneas duplicadas tras reabrir.",
+          "checked": false
+        },
+        {
+          "id": "m-apk-cerrar-sesion",
+          "h": "Cierre de sesión y nueva entrada",
+          "s": [
+            "Abre el menú de sesión y pulsa «Salir»; vuelve a abrir la app",
+            "Inicia sesión de nuevo y verifica la selección de sucursal y turno"
+          ],
+          "e": "La app pide credenciales otra vez tras salir (la sesión no queda persistida en el dispositivo) y al reingresar permite elegir sucursal y turno.",
+          "checked": false
+        }
+      ]
+    }
+  ],
+  "r2": {},
+  "changes": [
+    {
+      "h": "Smoke operativo web del dia a dia (esta ronda)",
+      "p": "Ronda nueva centrada solo en la operacion web diaria: apertura de caja, menu, clientes y captura telefonica, mesas, ordenes y cocina, entregas, cobro y corte, resumen del dia y verificacion en 390x844. Reemplaza el enfoque de cierre de MVP de la ronda 2026-12-13/14; esa ronda se conserva intacta."
+    },
+    {
+      "h": "Respaldo automatizado ya existente",
+      "p": "Los journeys J1-J7 y J9-J12 de escritorio y 390x844 pasaron en CI en la ronda anterior (runs 49091018566 y 49094929767). Este smoke es la prueba humana en navegador real de lo mismo mas lo que la automatizacion no cubre: aspecto, tacto, lectura de textos y sensacion de ritmo."
+    },
+    {
+      "h": "Fuera de alcance de este smoke",
+      "p": "La app movil nativa ya tiene su propia seccion 9 (APK Android). Quedan fuera de alcance: instalador y paquete del restaurante, impresora fisica ESC/POS y credenciales reales de Cloudflare (lote H). Descuentos y cortesias (J8) siguen como deuda explicita: el comando orders.discount.apply no existe."
+    },
+    {
+      "h": "Seccion 9: smoke de la app movil nativa (APK Android)",
+      "p": "Se agrego el recorrido pendiente para el APK en telefono real: login por tunel, seleccion de sucursal y turno, mesa con catalogo cacheado, modo avion con 2 lineas (3 operaciones), reconexion sin pendientes, verificacion en servidor de 1 pedido con 2 lineas sin duplicados y cierre de sesion. Complementa la prueba fisica de M-41/M-42 y no sustituye la verificacion humana: queda sin marcar."
+    }
+  ],
+  "decisions": [
+    "Nada de este smoke se declara verificado hasta que lo marques tu en el navegador; los puntos marcados [migracion] dependen de que la base que uses tenga aplicadas las migraciones recientes (corre el preflight de la seccion 0).",
+    "Un hallazgo bloqueante (cobro duplicado, total distinto entre captura, caja y resumen, fuga entre sucursales, error 5xx) detiene el cierre del MVP web; un hallazgo visual o de texto va a deuda y se agenda.",
+    "Si todo pasa, exporta el resultado con el boton del HTML y compartelo: con eso se actualizan TODO, HANDOFF y el tablero MVP_PROGRESS.",
+    "La seccion 9 (smoke movil nativo) usa un APK firmado apuntando a un backend alcanzable; si el tunel o la URL del APK expiraron, reconstruye el APK antes de reportarlo como fallo. El smoke web de escritorio y 390x844 sigue siendo la referencia del POS responsive/PWA; la app movil nativa se orienta a vista de actividad/administracion."
+  ]
+}

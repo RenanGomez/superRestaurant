@@ -1,5 +1,9 @@
 # PROJECT_NOTES
 
+## Ola final post-smokes: experiencia de usuario final (Emmanuel, 2026-12-17): decisión durable
+
+- Primero se cierran los smokes pendientes (`smoke-2026-12-15`, web + sección 9 móvil). Después, en la ola final (M-63/W6), el paquete Windows debe permitir a un usuario final instalar una vez con `setup.exe` y luego solo usar un icono en el escritorio: el icono arranca los servicios y abre el navegador automáticamente con nombre «superRestaurant · Vittorinos» y URL local amigable (`<sucursal>.superrestaurant.local` o fallback `https://localhost:8443`), con cuenta/restaurante listos (pre-sembrado u onboarding), certificado local confiable y autoarranque opcional.
+
 ## Reenfoque de la app móvil (Emmanuel, 2026-12-16): decisión durable
 
 - La app móvil nativa (`apps/mobile`) se reorienta a **vista de actividad/administración para dueño/admin** (consulta remota de la operación del restaurante).
