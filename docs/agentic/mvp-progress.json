@@ -309,14 +309,14 @@
           "id": "M-42",
           "title": "Offline real: modo avión y reconciliación",
           "level": "A",
-          "status": "in_progress",
-          "detail": "Actualizado 2026-12-16: con el APK #267 el tel?fono ya valid? sonda de conectividad, cat?logo cacheado, borrador de 3 l?neas, guardado offline (Pendientes: 2) y drenaje al reconectar; el servidor rechazaba Order table y OrderItem. PR #268 fusionado corrige el ejecutor de sync (Order table + tableId, OrderItem create con snapshot de cat?logo y agregado por dominio) y el m?vil env?a tableId; verificaci?n de integraci?n pg-verify en verde (mesa + 2 l?neas + replay sin duplicados + rechazos). Falta la pasada f?sica final con APK de #268 en el Huawei: modo avi?n, 3 operaciones, reconexi?n y verificar 1 pedido con 2 l?neas sin duplicados; pausada hasta reconectar el tel?fono.",
+          "status": "done",
+          "detail": "Cerrada 2026-12-17: APK de #268 (run 50208253500) en Samsung SM-A525M contra backend CI run 50208006793. Con el APK #267 se valid? sonda de conectividad, cat?logo cacheado y guardado offline (Pendientes: 2), pero el servidor rechazaba Order table y OrderItem; #268 corrigi? el ejecutor de sync (Order table + tableId, OrderItem create con snapshot de cat?logo y agregado por dominio, m?vil env?a tableId) y pg-verify lo cubre (mesa + 2 l?neas + replay sin duplicados + rechazos). Pasada f?sil final: modo avi?n, 2 l?neas = 3 operaciones (1 Order + 2 OrderItem), Pendientes: 3, reconexi?n y En l?nea ? Sin pendientes (19:42); servidor devuelve 1 pedido de Mesa M-42 (orderId eda8e6c6-20ff-437b-ba47-89b6cab222ac, version 3) con 2 l?neas Pizza Personalizada pending y 0 duplicados.",
           "gate": "3 operaciones encoladas en modo avi?n, reconexi?n y sync sin duplicados en el tel?fono.",
-          "evidence": "docs/agentic/ol-evidence/m42-estado-2026-12-16.md ? apps/mobile/src/offline/js-envelope-cipher.ts ? docs/agentic/ol-evidence/m42-envelope-cipher-2026-12-14.md",
-          "nextAction": "Relanzar mobile-phone-backend.yml y ol-apk-spike.yml desde main con URL nueva, instalar el APK en el Huawei JNY-LX2, repetir modo avi?n con 2 l?neas (3 operaciones), reconectar y verificar el pedido en servidor sin duplicados; luego cerrar M-42 en el tablero."
+          "evidence": "docs/agentic/ol-evidence/m42-phone-2026-12-17.md ? docs/agentic/ol-evidence/m42-2026-12-17-pendientes-3.png ? docs/agentic/ol-evidence/m42-2026-12-17-en-linea-sin-pendientes.png ? docs/agentic/ol-evidence/m42-estado-2026-12-16.md ? docs/agentic/ol-evidence/m42-envelope-cipher-2026-12-14.md",
+          "nextAction": "Ninguna: M-42 cerrada y verificada en tel?fono real (Samsung SM-A525M); ver docs/agentic/ol-evidence/m42-phone-2026-12-17.md."
         }
       ],
-      "next": "M-42 al 98 %: c?digo y CI verdes (PR #268 fusionada); falta solo la prueba f?sica final con el APK de #268 (tel?fono desconectado el 2026-12-16). Decisi?n 2026-12-16: app m?vil = vista de actividad/admin; POS m?vil = web responsive/PWA.",
+      "next": "MVP 1.0: 34/34 items. M-42 cerrada el 2026-12-17 con prueba f?sica (modo avi?n ? 3 operaciones ? reconexi?n ? 1 pedido con 2 l?neas sin duplicados). Decisi?n 2026-12-16: app m?vil = vista de actividad/admin; POS m?vil = web responsive/PWA.",
       "built": 75
     },
     {
