@@ -107,7 +107,7 @@ Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-
 |---|---|---|---|---|
 | M-40 | APK firmado en CI (`ol-apk-spike`) y artefacto descargable | B | workflow verde + APK | pendiente |
 | M-41 | Emparejamiento por QR + login por túnel en emulador | B | emulador + capturas | pendiente |
-| M-42 | Modo avión: 3 operaciones encoladas → reconexión → sync sin duplicados | A | E2E offline + ledger | pendiente |
+| M-42 | Modo avión: 3 operaciones encoladas → reconexión → sync sin duplicados | A | E2E offline + ledger | hecho 2026-12-17 (Samsung SM-A525M, APK run 50208253500; `docs/agentic/ol-evidence/m42-phone-2026-12-17.md`) |
 
 ### W5 — Producción, seguridad y observabilidad
 

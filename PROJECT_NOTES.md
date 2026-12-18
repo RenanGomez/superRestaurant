@@ -1,5 +1,11 @@
 # PROJECT_NOTES
 
+## Reenfoque de la app móvil (Emmanuel, 2026-12-16): decisión durable
+
+- La app móvil nativa (`apps/mobile`) se reorienta a **vista de actividad/administración para dueño/admin** (consulta remota de la operación del restaurante).
+- El **POS móvil será el POS web responsive/PWA** (`apps/web`): no se amplía más la app nativa como POS de mesero.
+- El offline nativo construido para M-42 (cola SQLCipher + sync de pedidos de mesa y líneas, con servidor revalidando precios y ledger sin duplicados) se conserva como capacidad existente, pero no es la apuesta de producto para captura móvil de meseros.
+
 ## Plan «Operable local» (Emmanuel, 2026-12-01)
 
 - Objetivo: producto 100 % operable sin hosting inicial: instalación en una PC Windows que arranca con un `.bat` (Postgres, Auth, API, web, KDS y gateway locales), móviles de los dueños por túnel, y el mismo código listo para hosting. Integraciones (pagos con terminal, CFDI, correo, push) quedan para actualizaciones futuras.
