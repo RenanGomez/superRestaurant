@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { BranchScope, DeliveryZoneV1, SettlementSummaryV1, UpsertDeliveryZoneCommandV1 } from "@super-restaurant/shared-types";
 import { CheckField, Field } from "../../../components/field-hint";
 import { captureDeviceId } from "../../../lib/capture-workspace";
@@ -37,6 +37,9 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
   const [options, setOptions] = useState<readonly SettlementSummaryV1[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchMessage, setSearchMessage] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const searchContainer = useRef<HTMLDivElement>(null);
   const [postalBatch, setPostalBatch] = useState("");
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchMessage, setBatchMessage] = useState<string>();
@@ -83,11 +86,44 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
     return () => { cancelled = true; window.clearTimeout(timeout); };
   }, [deliveryScope, query]);
 
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent): void => {
+      if (searchContainer.current !== null && event.target instanceof Node && !searchContainer.current.contains(event.target)) {
+        setOpen(false);
+        setActiveIndex(-1);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [open]);
+
+  function onQueryKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (event.key === "Escape") {
+      if (open) { event.preventDefault(); setOpen(false); setActiveIndex(-1); }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (options.length === 0) return;
+      event.preventDefault();
+      setOpen(true);
+      setActiveIndex((current) => event.key === "ArrowDown"
+        ? (current < options.length - 1 ? current + 1 : 0)
+        : (current > 0 ? current - 1 : options.length - 1));
+      return;
+    }
+    if (event.key === "Enter" && open && activeIndex >= 0) {
+      const active = options[activeIndex];
+      if (active !== undefined) { event.preventDefault(); toggleSettlement(active); }
+    }
+  }
+
   function select(zone?: DeliveryZoneV1) {
     setEditing(zone); setName(zone?.name ?? ""); setPostalCodes(zone?.postalCodes.join(", ") ?? "");
     setLocalities(zone?.localities.join(", ") ?? ""); setFee(zone === undefined ? "" : (zone.feeMinor / 100).toFixed(2));
     setChosen((zone?.settlementIds ?? []).map((settlementId) => ({ settlementId, name: `Colonia ${settlementId.slice(0, 8)}`, postalCode: "" })));
     setQuery(""); setOptions([]); setSearching(false); setSearchMessage(undefined);
+    setOpen(false); setActiveIndex(-1);
     setPostalBatch(""); setBatchBusy(false); setBatchMessage(undefined);
     setActive(zone?.active ?? true); setReason(""); setConfirmDeactivate(false); setError(undefined);
   }
@@ -191,21 +227,40 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
         <div className="grid gap-2">
           <label htmlFor={`${optionsId}-query`} className="text-sm font-semibold">Colonias cubiertas</label>
           <p className="text-xs text-text-muted">Busca por nombre y agrega colonias. Los chips son exactamente las colonias que se guardan.</p>
-          <input id={`${optionsId}-query`} className={input} type="search"
-            autoComplete="off" placeholder="Escribe el nombre de la colonia" value={query}
-            onChange={(event) => setQuery(event.target.value)} />
-          {searching && <p role="status" className="text-sm text-text-muted">Buscando colonias…</p>}
-          {searchMessage !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-2 text-sm">{searchMessage}</p>}
-          {!searching && searchMessage === undefined && query.trim().length >= 2 && options.length === 0
-            && <p role="status" className="text-sm text-text-muted">No hay colonias con ese prefijo.</p>}
-          {options.length > 0 && <ul id={optionsId} className="grid max-h-64 gap-1 overflow-y-auto rounded-lg border border-border p-1">
-            {options.map((settlement) => { const picked = chosenIds.includes(settlement.settlementId);
-              return <li key={settlement.settlementId}><button type="button" aria-pressed={picked}
-                className={`${button} w-full text-left`} onClick={() => toggleSettlement(settlement)}>
-                <span className="block text-sm font-semibold">{settlement.name} · {settlement.postalCode}</span>
-                <span className="block text-xs text-text-muted">{settlement.settlementType} · {settlement.municipality}, {settlement.state} · {picked ? "Quitar" : "Agregar"}</span>
-              </button></li>; })}
-          </ul>}
+          <div ref={searchContainer} className="relative">
+            <input id={`${optionsId}-query`} className={input} type="search"
+              role="combobox" aria-autocomplete="list" aria-expanded={open && query.trim().length >= 2}
+              aria-controls={optionsId}
+              aria-activedescendant={open && activeIndex >= 0 && options[activeIndex] !== undefined ? `${optionsId}-option-${activeIndex}` : undefined}
+              autoComplete="off" placeholder="Escribe el nombre de la colonia" value={query}
+              onFocus={() => setOpen(true)}
+              onBlur={() => window.setTimeout(() => {
+                if (searchContainer.current !== null && !searchContainer.current.contains(document.activeElement)) {
+                  setOpen(false);
+                  setActiveIndex(-1);
+                }
+              }, 0)}
+              onKeyDown={onQueryKeyDown}
+              onChange={(event) => { setQuery(event.target.value); setOpen(true); setActiveIndex(-1); }} />
+            {open && query.trim().length >= 2 && <div id={optionsId} className="absolute left-0 right-0 top-full z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-xl">
+              {searching && <p role="status" className="px-3 py-2 text-sm text-text-muted">Buscando colonias…</p>}
+              {searchMessage !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-2 text-sm">{searchMessage}</p>}
+              {!searching && searchMessage === undefined && options.length === 0
+                && <p role="status" className="px-3 py-2 text-sm text-text-muted">No hay colonias con ese prefijo.</p>}
+              {options.length > 0 && <ul role="listbox" aria-label="Colonias" aria-multiselectable="true" className="grid gap-1">
+                {options.map((settlement, index) => { const picked = chosenIds.includes(settlement.settlementId); const active = activeIndex === index;
+                  return <li key={settlement.settlementId} role="presentation"><button id={`${optionsId}-option-${index}`} type="button" role="option" aria-selected={picked} tabIndex={-1}
+                    onMouseDown={(event) => event.preventDefault()} onPointerMove={() => setActiveIndex(index)} onClick={() => toggleSettlement(settlement)}
+                    className={`flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${active ? "bg-bg" : "hover:bg-bg"}`}>
+                    <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${picked ? "border-accent bg-accent text-white" : "border-border bg-surface"}`}>{picked ? "✓" : ""}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold">{settlement.name} · {settlement.postalCode}</span>
+                      <span className="block text-xs text-text-muted">{settlement.settlementType} · {settlement.municipality}, {settlement.state}</span>
+                    </span>
+                  </button></li>; })}
+              </ul>}
+            </div>}
+          </div>
           {chosen.length > 0 && <ul aria-label="Colonias seleccionadas" className="flex flex-wrap gap-2">
             {chosen.map((choice) => <li key={choice.settlementId}>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-bg px-3 text-sm"
