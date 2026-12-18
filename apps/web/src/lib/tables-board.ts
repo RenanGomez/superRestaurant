@@ -35,7 +35,7 @@ const INVISIBLE = /[​-‍⁠﻿]/gu;
 /** Label for a waiter button: name, or an explicit fallback. Never empty. */
 export function waiterOptionLabel(member: Pick<BranchMemberV1, "displayName" | "userId">): string {
   const name = member.displayName?.replace(INVISIBLE, "").trim();
-  return name ? name : `Mesero sin nombre (${member.userId.slice(0, 4).toLocaleUpperCase("es-MX")})`;
+  return name ? name : "Mesero sin nombre";
 }
 
 /** Waiter options other than the actor, one per user, each with a visible label. */
@@ -54,7 +54,7 @@ export function waiterLabel(members: readonly Pick<BranchMemberV1, "displayName"
   if (userId === null) return "Sin mesero";
   const name = members.find((member) => member.userId === userId)?.displayName?.trim();
   if (name) return name;
-  return userId === actorId ? "Yo" : `Mesero ${userId.slice(0, 4).toLocaleUpperCase("es-MX")}`;
+  return userId === actorId ? "Yo" : "Mesero sin nombre";
 }
 
 /**

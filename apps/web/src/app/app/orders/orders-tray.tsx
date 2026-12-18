@@ -159,7 +159,7 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
       {readyNotices.map((notice) => {
         const match = items.find((candidate) => candidate.orderId === notice.orderId);
         const label = match === undefined
-          ? `Orden ${notice.orderId.slice(0, 8)}`
+          ? "Orden recién lista"
           : match.channel === "table"
             ? tableLabel(match.tableId, tableNames, match.accountLabel)
             : channelLabel(match.channel);

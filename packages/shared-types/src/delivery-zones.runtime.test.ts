@@ -46,6 +46,15 @@ expect(parsedZone !== undefined && Object.isFrozen(parsedZone.settlementIds), "s
 
 const settlementZone = { ...baseZone, postalCodes: [], localities: [], settlementIds: ["33333333-3333-4333-8333-333333333334"] } as const;
 expect(parseDeliveryZoneV1(settlementZone) !== undefined, "zone with only settlement ids parses");
+const settlementDetail = {
+  settlementId: "33333333-3333-4333-8333-333333333334", name: "Centro", postalCode: "06000",
+  settlementType: "Colonia", municipality: "Hermosillo", state: "Sonora", countryCode: "MX",
+} as const;
+const zoneWithDetails = { ...settlementZone, settlements: [settlementDetail] } as const;
+const parsedZoneWithDetails = parseDeliveryZoneV1(zoneWithDetails);
+expect(parsedZoneWithDetails !== undefined && parsedZoneWithDetails.settlements?.length === 1
+  && parsedZoneWithDetails.settlements[0]?.name === "Centro"
+  && Object.isFrozen(parsedZoneWithDetails.settlements), "zone with readable settlement summaries parses frozen");
 // Historical rows/events without settlementIds still parse with [].
 const { settlementIds: _omittedSettlements, ...legacyZone } = baseZone;
 void _omittedSettlements;
@@ -75,6 +84,10 @@ for (const invalid of [
   { ...baseZone, postalCodes: ["  06000", "06010"] },
   { ...baseZone, settlementIds: ["not-a-uuid"] },
   { ...baseZone, settlementIds: ["44444444-4444-4444-8444-444444444444", "33333333-3333-4333-8333-333333333333"] },
+  { ...settlementZone, settlements: [{ ...settlementDetail, settlementId: "44444444-4444-4444-8444-444444444444" }] },
+  { ...settlementZone, settlements: [settlementDetail, settlementDetail] },
+  { ...settlementZone, settlements: [{ ...settlementDetail, name: "" }] },
+  { ...settlementZone, settlements: "not-an-array" },
   { ...baseZone, feeMinor: -1 },
   { ...baseZone, feeMinor: 1.5 },
   { ...baseZone, currency: "mxn" },

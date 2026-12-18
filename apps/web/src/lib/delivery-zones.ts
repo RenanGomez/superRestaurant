@@ -27,7 +27,7 @@ function canonicalize(input: string, maxLength: number): string[] {
 export function canonicalizePostalCodes(input: string): string[] { return canonicalize(input, 32); }
 export function canonicalizeLocalities(input: string): string[] { return canonicalize(input, 200); }
 
-/** The display facts a chip needs; existing zones only carry settlement ids, so `name` may be a fallback. */
+/** The display facts a chip needs; the server includes readable settlement summaries, with a safe fallback for legacy rows. */
 export interface SettlementChoiceV1 {
   readonly settlementId: string;
   readonly name: string;

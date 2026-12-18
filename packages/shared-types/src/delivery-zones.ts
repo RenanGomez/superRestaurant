@@ -55,6 +55,8 @@ export interface DeliveryZoneV1 {
   readonly localities: readonly string[];
   /** Colonias (SEPOMEX) cubiertas; vacío en zonas heredadas sólo por CP. */
   readonly settlementIds: readonly string[];
+  /** Resumen legible de las colonias (nombre, CP, tipo); el servidor lo incluye en list/upsert. */
+  readonly settlements?: readonly SettlementSummaryV1[];
   readonly feeMinor: number;
   readonly currency: string;
   readonly active: boolean;
@@ -302,15 +304,19 @@ export function parseListDeliveryZonesQueryV1(value: unknown): ListDeliveryZones
 
 export function parseDeliveryZoneV1(value: unknown): DeliveryZoneV1 | undefined {
   return safely(() => {
-    const withSettlements = exactRecord(value, [
+    const withSettlementDetails = exactRecord(value, [
+      "schemaVersion", "zoneId", "restaurantId", "branchId", "name", "postalCodes", "localities", "settlementIds",
+      "settlements", "feeMinor", "currency", "active", "version", "updatedAt",
+    ]);
+    const withSettlements = withSettlementDetails === undefined ? exactRecord(value, [
       "schemaVersion", "zoneId", "restaurantId", "branchId", "name", "postalCodes", "localities", "settlementIds",
       "feeMinor", "currency", "active", "version", "updatedAt",
-    ]);
-    const legacy = withSettlements === undefined ? exactRecord(value, [
+    ]) : undefined;
+    const legacy = withSettlementDetails === undefined && withSettlements === undefined ? exactRecord(value, [
       "schemaVersion", "zoneId", "restaurantId", "branchId", "name", "postalCodes", "localities",
       "feeMinor", "currency", "active", "version", "updatedAt",
     ]) : undefined;
-    const record = withSettlements ?? legacy;
+    const record = withSettlementDetails ?? withSettlements ?? legacy;
     if (record === undefined || own(record, "schemaVersion") !== DELIVERY_ZONE_SCHEMA_VERSION) return undefined;
     const zoneId = uuid(own(record, "zoneId"));
     const restaurantId = uuid(own(record, "restaurantId"));
@@ -318,9 +324,26 @@ export function parseDeliveryZoneV1(value: unknown): DeliveryZoneV1 | undefined 
     const name = boundedText(own(record, "name"), 1, MAX_ZONE_NAME_LENGTH);
     const postalCodes = parseOrderedTextArray(own(record, "postalCodes"), MAX_POSTAL_CODE_LENGTH);
     const localities = parseOrderedTextArray(own(record, "localities"), MAX_LOCALITY_LENGTH);
-    const settlementIds = withSettlements === undefined
-      ? Object.freeze([] as string[])
-      : parseOrderedUuidArray(own(record, "settlementIds"));
+    const hasSettlementIds = withSettlementDetails !== undefined || withSettlements !== undefined;
+    const settlementIds = hasSettlementIds
+      ? parseOrderedUuidArray(own(record, "settlementIds"))
+      : Object.freeze([] as string[]);
+    let settlements: readonly SettlementSummaryV1[] | undefined;
+    if (withSettlementDetails !== undefined) {
+      const rawSettlements = parseExactArray(own(record, "settlements"), MAX_ZONE_LIST_LENGTH);
+      if (rawSettlements === undefined || settlementIds === undefined) return undefined;
+      const parsedSettlements: SettlementSummaryV1[] = [];
+      const seen = new Set<string>();
+      for (const rawSettlement of rawSettlements) {
+        const settlement = parseSettlementSummary(rawSettlement);
+        if (settlement === undefined || seen.has(settlement.settlementId) || !settlementIds.includes(settlement.settlementId)) {
+          return undefined;
+        }
+        seen.add(settlement.settlementId);
+        parsedSettlements.push(settlement);
+      }
+      settlements = Object.freeze(parsedSettlements);
+    }
     const feeMinor = money(own(record, "feeMinor"));
     const currency = currencyCode(own(record, "currency"));
     const active = own(record, "active");
@@ -343,6 +366,7 @@ export function parseDeliveryZoneV1(value: unknown): DeliveryZoneV1 | undefined 
       postalCodes,
       localities,
       settlementIds,
+      ...(settlements === undefined ? {} : { settlements }),
       feeMinor,
       currency,
       active,

@@ -10,7 +10,7 @@ import { closeCashRegisterAction } from "../actions";
 import { movementLabel } from "../caja-helpers";
 import {
   AuditFields, CajaHeader, EmptyState, ErrorBanner, KNOWN_ERRORS, KNOWN_STATUSES, Metric, MoneyField, SuccessBanner,
-  formatDate, formatTime, loadCajaContext, newAudit, scalar, shortId, type SearchParams,
+  formatDate, formatTime, loadCajaContext, newAudit, scalar, type SearchParams,
 } from "../caja-shared";
 import { COBRAR_PATH, CORTE_PATH, corteView, registerState } from "../caja-view";
 import { CashierSubmitButton } from "../submit-button";
@@ -110,7 +110,7 @@ function OperationalReport({ report, title }: { readonly report: CashRegisterOpe
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-heading text-base font-semibold">Movimientos de efectivo</h3><span className="text-xs text-text-muted">{report.movementCount} en el turno</span></div>
         {report.movements.length === 0 ? <p className="mt-3 text-sm text-text-muted">Todavía no hay movimientos de efectivo.</p> : <ul className="mt-3 grid gap-2">
           {report.movements.map((movement) => <li key={movement.movementId} className="flex min-w-0 items-start justify-between gap-3 rounded-xl bg-bg p-3 text-sm">
-            <div className="min-w-0"><p className="font-semibold">{movementLabel(movement.type)}</p><p className="text-xs text-text-muted">{formatTime(movement.occurredAt)}{movement.sourcePaymentId !== null ? ` · Cobro ${shortId(movement.sourcePaymentId)}` : ""}</p></div>
+            <div className="min-w-0"><p className="font-semibold">{movementLabel(movement.type)}</p><p className="text-xs text-text-muted">{formatTime(movement.occurredAt)}{movement.sourcePaymentId !== null ? " · Cobro" : ""}</p></div>
             <span className="shrink-0 font-semibold">{movement.direction === "in" ? "+" : "−"}{formatMinorUnits(movement.amountMinor, register.currency)}</span>
           </li>)}
         </ul>}

@@ -202,6 +202,16 @@ test("listZones: SQL rows ordered by name (not zoneId) are re-sorted before pars
   assert.deepEqual(result.zones.map((zone) => zone.zoneId), [lowId, highId]);
 });
 
+test("listZones: preserves readable settlement summaries returned by SQL", async () => {
+  const listPort: DeliveryZoneListPort = {
+    listZones: async () => ({ schemaVersion: 1, scope, zones: [{
+      ...zoneWire, postalCodes: [], localities: [], settlementIds: [settlementId], settlements: [settlementSummary],
+    }] }),
+  };
+  const result = await serviceFor({ listPort }).listZones(principal, { schemaVersion: 1, scope: { kind: "branch", ...scope } });
+  assert.deepEqual(result.zones[0]?.settlements, [settlementSummary]);
+});
+
 test("listZones: denies actor without captures.read in the branch", async () => {
   const service = serviceFor({ roles: ["kitchen"] });
   await assert.rejects(

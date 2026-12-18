@@ -79,7 +79,7 @@ export function UnassignedDeliveries({ action, assignAction, couriers, scope }: 
       {couriers.length === 0 ? <p className="text-[12px] text-text-muted">No hay repartidores activos; asigna el rol en Accesos.</p> : <div className="grid gap-1.5">
         <p className="text-[12px] font-semibold text-text-muted">Asignar a</p>
         <div className="flex flex-wrap gap-2">{couriers.map((courier) => {
-          const name = courier.displayName ?? `Repartidor ${courier.userId.slice(0, 4)}`;
+          const name = courier.displayName?.trim() || "Repartidor sin nombre";
           return <form key={courier.userId} action={assignAction} onSubmit={(event) => {
             const form = event.currentTarget;
             (form.elements.namedItem("eventId") as HTMLInputElement).value = crypto.randomUUID();

@@ -20,7 +20,7 @@ import { openCashRegisterAction } from "./actions";
 import { paymentMethodLabel, parseReceiptQuery } from "./caja-helpers";
 import {
   AuditFields, CajaHeader, EmptyState, ErrorBanner, KNOWN_ERRORS, KNOWN_STATUSES, MoneyField, SuccessBanner,
-  loadCajaContext, newAudit, scalar, shortId, validUuid, type SearchParams,
+  formatTime, loadCajaContext, newAudit, scalar, validUuid, type SearchParams,
 } from "./caja-shared";
 import { COBRAR_PATH, CORTE_PATH, cobrarHref, cobrarView, registerState } from "./caja-view";
 import { PayableOrders } from "./payable-orders";
@@ -109,7 +109,7 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
           orderId={orderId}
           receipt={receipt}
           receiptUnavailable={receiptUnavailable}
-          sessionId={openReport?.register.cashRegisterSessionId}
+          sessionOpenedAt={openReport?.register.openedAt}
           tableNames={tableNamesMap}
         />
       )}
@@ -147,7 +147,7 @@ function OrderView({
   orderId,
   receipt,
   receiptUnavailable,
-  sessionId,
+  sessionOpenedAt,
   tableNames,
 }: {
   readonly checkout: FinancialApiResult<CheckoutOrderSummaryV1> | undefined;
@@ -156,7 +156,7 @@ function OrderView({
   readonly orderId: string | undefined;
   readonly receipt: PaymentCollectionSummaryV1 | undefined;
   readonly receiptUnavailable: boolean;
-  readonly sessionId: string | undefined;
+  readonly sessionOpenedAt: string | undefined;
   readonly tableNames: ReadonlyMap<string, string>;
 }): ReactNode {
   return (
@@ -165,7 +165,7 @@ function OrderView({
       <section className={`min-w-0 self-start ${PANEL}`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent">Cobro</p><h2 className="mt-1 font-heading text-[18px] font-semibold">Cobrar cuenta</h2></div>
-          {sessionId !== undefined && <span className="rounded-lg bg-bg px-3 py-2 font-mono text-[11px] text-text-muted">Caja {shortId(sessionId)}</span>}
+          {sessionOpenedAt !== undefined && <span className="rounded-lg bg-bg px-3 py-2 text-[11px] text-text-muted">Caja abierta desde {formatTime(sessionOpenedAt)}</span>}
         </div>
         {receipt !== undefined ? <ReceiptCard receipt={receipt} order={detail} header={header} /> : receiptUnavailable ? (
           <div id="cobrar" role="status" className="mt-4 grid gap-3 rounded-xl bg-bg p-4 text-[13px]">

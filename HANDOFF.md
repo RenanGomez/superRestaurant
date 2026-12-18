@@ -1,3 +1,16 @@
+## Post-cierre — nombres legibles en Zonas de entrega y otros IDs visibles (2026-12-17)
+
+- **Problema:** al editar una zona guardada, los chips mostraban `Colonia 03f88d7b` (prefijo del `settlementId`) porque `DeliveryZoneV1` solo traía IDs. Además se revisaron otros campos que exponían IDs crudos.
+- **Solución (nivel A para migración/contrato):**
+  - Migración `20261217000100_delivery_zone_settlement_details.sql`: `delivery_zone_to_jsonb` añade `settlements` (resumen legible: `settlementId`, `name`, `postalCode`, `settlementType`, `municipality`, `state`, `countryCode`) además de `settlementIds`. Sin tablas/policies nuevas; aplicada al dev `zwbyiefqeujstyzysydn` con preflight, sonda rollback-only ok, apply atómico y postcheck (detalle en `docs/agentic/dev-migrations-2026-12-17.md`).
+  - `@super-restaurant/shared-types`: `DeliveryZoneV1.settlements` opcional + parser estricto (acepta legado sin `settlements`, valida que cada resumen corresponda a un `settlementId` listado y sin duplicados).
+  - Web Zonas de entrega: al editar una zona los chips usan `name · postalCode` del resumen; conflicto y fallback sin UUID; se quitó `title` con ID del chip.
+  - Otros IDs visibles reemplazados: Caja muestra «Caja abierta desde HH:MM» en vez de `shortId(sessionId)`; corte muestra «Cobro» sin código de pago; repartidores/meseros sin nombre usan etiqueta legible en vez de prefijo de UUID; aviso de orden lista sin ID; fallback de usuario en header «Cuenta».
+  - Además se corrigió el dropdown de colonias de Zonas (PR #272): overlay flotante con checkboxes y filtrado en vivo.
+- **Verificación:** typecheck `shared-types`/API/web, ESLint, tests unitarios `delivery-zones` shared-types/API y `tables-board`/`delivery-zones` web; sonda de migración rollback-only y postcheck remoto OK. CI de la PR pendiente al registrar esta nota.
+- **Evidencia:** `docs/agentic/dev-migrations-2026-12-17.md`, `packages/shared-types/src/delivery-zones.runtime.test.ts`, `apps/api/src/delivery-zones.test.ts`, `apps/web/src/lib/tables-board.test.ts`.
+- **Sin secretos nuevos.** `main` en `853e8858` al abrir la rama `fix/human-readable-ids`.
+
 ## Ola final post-smokes: instalación de escritorio + dominio local (2026-12-17)
 
 - **Decisión de Emmanuel:** primero se resuelven los smokes pendientes (`docs/smoke/smoke-2026-12-15.data.json` / `.html`, incluida la sección 9 «Smoke de la app móvil nativa»); después se ejecuta en la ola final **M-63 (W6)** la experiencia de usuario final para Windows: `setup.exe`, un solo doble clic inicial y acceso directo en el escritorio; el icono arranca los servicios y abre el navegador automáticamente con nombre visible «superRestaurant · Vittorinos» y URL local amigable (`<sucursal>.superrestaurant.local` vía Caddy/hosts, con fallback `https://localhost:8443`); cuenta/restaurante pre-sembrados o onboarding, certificado local confiable y autoarranque opcional.

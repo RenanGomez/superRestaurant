@@ -196,6 +196,11 @@ begin
   result := app_private.upsert_delivery_zone(manager_actor, command);
   perform pg_temp.expect(result->>'status' is null and result->'zone'->'settlementIds' @> to_jsonb(array[s1::text]),
     'ZONE_CREATE_WITH_SETTLEMENT_REJECTED');
+  perform pg_temp.expect(
+    result->'zone'->'settlements'->0->>'settlementId' = s1::text
+    and result->'zone'->'settlements'->0->>'name' is not null
+    and length(result->'zone'->'settlements'->0->>'name') > 0,
+    'ZONE_SETTLEMENT_DETAILS_MISSING');
 
   -- Same settlement in a second active zone of the same Branch: unique conflict.
   result := app_private.upsert_delivery_zone(manager_actor, command || jsonb_build_object(

@@ -121,7 +121,13 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
   function select(zone?: DeliveryZoneV1) {
     setEditing(zone); setName(zone?.name ?? ""); setPostalCodes(zone?.postalCodes.join(", ") ?? "");
     setLocalities(zone?.localities.join(", ") ?? ""); setFee(zone === undefined ? "" : (zone.feeMinor / 100).toFixed(2));
-    setChosen((zone?.settlementIds ?? []).map((settlementId) => ({ settlementId, name: `Colonia ${settlementId.slice(0, 8)}`, postalCode: "" })));
+    const detailsById = new Map((zone?.settlements ?? []).map((settlement) => [settlement.settlementId, settlement] as const));
+    setChosen((zone?.settlementIds ?? []).map((settlementId) => {
+      const detail = detailsById.get(settlementId);
+      return detail === undefined
+        ? { settlementId, name: "Colonia sin nombre", postalCode: "" }
+        : { settlementId, name: detail.name, postalCode: detail.postalCode };
+    }));
     setQuery(""); setOptions([]); setSearching(false); setSearchMessage(undefined);
     setOpen(false); setActiveIndex(-1);
     setPostalBatch(""); setBatchBusy(false); setBatchMessage(undefined);
@@ -264,11 +270,11 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
           {chosen.length > 0 && <ul aria-label="Colonias seleccionadas" className="flex flex-wrap gap-2">
             {chosen.map((choice) => <li key={choice.settlementId}>
               <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-bg px-3 text-sm"
-                aria-label={`Quitar colonia ${choice.name}`} title={choice.settlementId} onClick={() => setChosen((current) => removeSettlementChoice(current, choice.settlementId))}>
+                aria-label={`Quitar colonia ${choice.name}`} onClick={() => setChosen((current) => removeSettlementChoice(current, choice.settlementId))}>
                 {choice.name}{choice.postalCode === "" ? "" : ` · ${choice.postalCode}`}<span aria-hidden="true">×</span>
               </button></li>)}
           </ul>}
-          {chosen.some((choice) => choice.postalCode === "") && <p className="text-xs text-text-muted">Las colonias ya guardadas se muestran por identificador; quítalas o búscalas por nombre para reemplazarlas.</p>}
+          {chosen.some((choice) => choice.postalCode === "") && <p className="text-xs text-text-muted">Algunas colonias guardadas no tienen ficha en el catálogo; quítalas o búscalas por nombre para reemplazarlas.</p>}
           <div className="flex flex-wrap items-end gap-2">
             <Field className="grid flex-1 basis-40 gap-1 text-sm" hint="Agrega todas las colonias registradas en un código postal." label="Todas las de un CP">{(id) => <><input id={id} className={input} inputMode="numeric" maxLength={5} pattern="[0-9]{5}" placeholder="85800" value={postalBatch} onChange={(event) => setPostalBatch(event.target.value)} /></>}</Field>
             <button type="button" className={button} disabled={batchBusy || busy} onClick={() => void addPostalCodeSettlements()}>{batchBusy ? "Buscando…" : "Agregar todas del CP"}</button>
@@ -277,7 +283,7 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
           {conflicts.length > 0 && <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
             <p className="font-semibold">Una colonia ya pertenece a otra zona activa.</p>
             <ul className="mt-1 list-disc pl-5">{conflicts.map((conflict) => <li key={`${conflict.zoneId}/${conflict.settlementId}`}>
-              {chosen.find((choice) => choice.settlementId === conflict.settlementId)?.name ?? conflict.settlementId} ya está en «{conflict.zoneName}». Quítala o edita esa zona.
+              {chosen.find((choice) => choice.settlementId === conflict.settlementId)?.name ?? "Una colonia seleccionada"} ya está en «{conflict.zoneName}». Quítala o edita esa zona.
             </li>)}</ul></div>}
         </div>
         {legacyPostalCoverage && <p role="status" className="rounded-lg border border-border bg-bg p-3 text-sm">
