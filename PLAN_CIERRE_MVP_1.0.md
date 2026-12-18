@@ -125,6 +125,7 @@ Cada ola termina con puertas verdes y su fila actualizada en el tablero. IDs `M-
 | M-60 | `TODO.md` y `HANDOFF.md` al día | coherencia + `git diff --check` | pendiente |
 | M-61 | Smoke HTML de la fecha + `MVP_PROGRESS.html` al 100 % de lo verificable | abre y refleja evidencia | pendiente |
 | M-62 | Informe de entrega final (`docs/agentic/entrega-mvp-1.0.md`) con lo hecho, lo verificado y el lote físico pendiente | revisión | pendiente |
+| M-63 | Paquete de escritorio para usuario final (post-smokes): instalador `setup.exe` con acceso directo en el escritorio; doble clic en el icono arranca los servicios y abre el navegador automáticamente con nombre visible «superRestaurant · Vittorinos» y URL local amigable (`<sucursal>.superrestaurant.local` vía Caddy/hosts o fallback `https://localhost:8443`); cuenta/restaurante pre-sembrados o onboarding, certificado local confiable y autoarranque opcional | Prueba limpia en Windows: instalar una vez, doble clic en el icono y entrar sin pasos técnicos; smokes 2026-12-15 (web + sección 9 móvil) resueltos antes de iniciar | pendiente (depende de smokes; decisión 2026-12-17) |
 
 ---
 

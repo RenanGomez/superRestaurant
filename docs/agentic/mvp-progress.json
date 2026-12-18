@@ -397,9 +397,19 @@
           "detail": "Informe reescrito el 2026-12-13 con: estado de cierre (23 done / 11 blocked / 0 pending), lo hecho y verificado por ola con evidencia, puertas globales, tres defectos reales corregidos, deuda explícita, lote H y siguiente acción mínima. Declara PLAN CERRADO y deja abiertas sólo las unidades bloqueadas por entorno/hardware: M-13, M-30–M-33, M-41, M-42, además de M-10, M-11, M-22 y M-23. No declara el MVP 1.0 completo como terminado.",
           "gate": "Revisión final: coherencia con TODO.md y mvp-progress.json; git diff --check.",
           "evidence": "docs/agentic/entrega-mvp-1.0.md"
+        },
+        {
+          "id": "M-63",
+          "title": "Paquete de escritorio para usuario final (post-smokes) + dominio/nombre local",
+          "level": "B/C",
+          "status": "pending",
+          "detail": "Agregada 2026-12-17 por decisión de Emmanuel. Se inicia SOLO después de que los smokes pendientes (smoke-2026-12-15, incluida la sección 9 de app móvil nativa) queden resueltos. Objetivo: que un usuario final reciba setup.exe e instale una vez; luego solo use el icono del escritorio. El icono arranca los servicios y abre el navegador automáticamente con nombre visible «superRestaurant · Vittorinos» y URL local amigable (<sucursal>.superrestaurant.local vía Caddy/hosts, fallback https://localhost:8443); incluye cuenta/restaurante pre-sembrados o onboarding, certificado local confiable y autoarranque opcional.",
+          "gate": "Prueba limpia en Windows: instalar una vez, doble clic en el icono y entrar sin pasos técnicos; smokes 2026-12-15 (web + sección 9 móvil) resueltos antes de iniciar.",
+          "evidence": "TODO.md · PLAN_CIERRE_MVP_1.0.md · docs/smoke/smoke-2026-12-15.data.json",
+          "nextAction": "Esperar cierre de los smokes pendientes; después implementar el paquete/instalador con dominio y nombre local, y verificar en PC Windows limpia."
         }
       ],
-      "next": "PLAN CERRADO con M-62: informe de entrega actualizado con lo hecho, lo verificado, la deuda y el lote H. No quedan unidades pendientes; 11 quedan bloqueadas por entorno/hardware con motivo y siguiente acción.",
+      "next": "MVP 1.0 cerrado en 34/34; M-63 agregada como ola final post-smokes (instalación doble clic + icono + dominio/nombre local amigable). Inicia solo tras resolver smoke-2026-12-15 (incl. sección 9 móvil).",
       "built": 50
     }
   ],

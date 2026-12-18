@@ -1,3 +1,8 @@
+## Ola final post-smokes: instalación de escritorio + dominio local (2026-12-17)
+
+- **Decisión de Emmanuel:** primero se resuelven los smokes pendientes (`docs/smoke/smoke-2026-12-15.data.json` / `.html`, incluida la sección 9 «Smoke de la app móvil nativa»); después se ejecuta en la ola final **M-63 (W6)** la experiencia de usuario final para Windows: `setup.exe`, un solo doble clic inicial y acceso directo en el escritorio; el icono arranca los servicios y abre el navegador automáticamente con nombre visible «superRestaurant · Vittorinos» y URL local amigable (`<sucursal>.superrestaurant.local` vía Caddy/hosts, con fallback `https://localhost:8443`); cuenta/restaurante pre-sembrados o onboarding, certificado local confiable y autoarranque opcional.
+- **Estado:** registrada como M-63 `pending` en `PLAN_CIERRE_MVP_1.0.md`, `TODO.md` y `docs/agentic/mvp-progress.json`, con dependencia explícita de los smokes; no inicia hasta que Emmanuel los dé por resueltos. Sin cambios de producto en esta unidad.
+
 ## Cierre MVP 1.0 — M-42 DONE: modo avión, 3 operaciones y sync sin duplicados (2026-12-17)
 
 - **Estado:** M-42 **DONE** (nivel A). MVP 1.0: **34/34 items** en `docs/agentic/mvp-progress.json`; `MVP_PROGRESS.html` regenerado al 100 %.
