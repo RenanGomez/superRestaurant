@@ -52,6 +52,7 @@ import { applyLineChange, buildSelectionPlan, type SelectionPlanLineDraft,
 import type { CaptureConfirmationContext } from "../../../lib/capture-confirmation-context";
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../../lib/shortcut-dispatch";
 import { formatDeliveryMatch, formatDeliveryQuote } from "../../../lib/delivery-zones";
+import { takePendingCaptureCustomer } from "../../../lib/pending-capture";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { customerDirectoryAction } from "../customers/actions";
 import { CaptureCustomerCard } from "./capture-customer";
@@ -162,6 +163,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [landingContactId, setLandingContactId] = useState("");
   const [landingCustomerError, setLandingCustomerError] = useState(false);
   const [originChooserOpen, setOriginChooserOpen] = useState(initialDraftId === undefined);
+  const [startupReady, setStartupReady] = useState(false);
   const [chooserAfterConfirm, setChooserAfterConfirm] = useState(false);
   const pendingCustomerRef = useRef<string | undefined>(initialCustomerId);
   const phoneOriginRef = useRef<HTMLButtonElement>(null);
@@ -440,30 +442,36 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   useEffect(() => { void (async () => {
     if (initialLoadStarted.current) return;
     initialLoadStarted.current = true;
-    const pendingAutosave = readPendingCaptureAutosave(window.localStorage, scope);
-    if (pendingAutosave !== undefined) {
-      setOriginChooserOpen(false);
-      const replay = await run("autosave", pendingAutosave);
-      if (replay?.ok) await refreshWorkspace(pendingAutosave.captureDraftId);
-      if (replay === undefined || !replay.ok) return;
-    }
-    await run("tray", { schemaVersion: 2, scope, limit: 20 });
-    if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
-    if (initialCustomerId !== undefined && pendingAutosave === undefined) {
-      window.history.replaceState({}, "", "/app/capture");
-      pendingCustomerRef.current = initialCustomerId;
-    }
-    if (initialDraftId !== undefined && pendingAutosave === undefined) {
-      const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
-        .catch(() => ({ ok: false as const, error: "unavailable" as const }));
-      const resolved = resolveLinkedCaptureDraft(workspace);
-      if (resolved.ok) {
-        setLinkedDraft(resolved.workspace);
-      } else {
-        setLinkedDraft(undefined);
-        setError(resolved.error);
-        setErrorOperation("workspace");
+    const rememberedCustomerId = takePendingCaptureCustomer();
+    const pendingCustomerId = initialCustomerId ?? (initialDraftId === undefined ? rememberedCustomerId : undefined);
+    pendingCustomerRef.current = pendingCustomerId;
+    try {
+      const pendingAutosave = readPendingCaptureAutosave(window.localStorage, scope);
+      if (pendingAutosave !== undefined) {
+        setOriginChooserOpen(false);
+        const replay = await run("autosave", pendingAutosave);
+        if (replay?.ok) await refreshWorkspace(pendingAutosave.captureDraftId);
+        if (replay === undefined || !replay.ok) return;
       }
+      await run("tray", { schemaVersion: 2, scope, limit: 20 });
+      if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
+      if (pendingCustomerId !== undefined && pendingAutosave === undefined) {
+        window.history.replaceState({}, "", "/app/capture");
+      }
+      if (initialDraftId !== undefined && pendingAutosave === undefined) {
+        const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
+          .catch(() => ({ ok: false as const, error: "unavailable" as const }));
+        const resolved = resolveLinkedCaptureDraft(workspace);
+        if (resolved.ok) {
+          setLinkedDraft(resolved.workspace);
+        } else {
+          setLinkedDraft(undefined);
+          setError(resolved.error);
+          setErrorOperation("workspace");
+        }
+      }
+    } finally {
+      setStartupReady(true);
     }
   })(); }, []);
 
@@ -1229,7 +1237,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const confirmQuoteInvalid = error === "conflict" && errorOperation === "confirm"
     && errorCode === "CAPTURE_DELIVERY_QUOTE_INVALID";
   return <div className={`flex flex-col gap-4 ${capture?.status === "draft" && mobileStep === "order" ? "pb-24 sm:pb-0" : ""}`} aria-busy={busy}>
-    {originChooserOpen && <CaptureOriginChooser focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />}
+    {originChooserOpen && <CaptureOriginChooser disabled={!startupReady} focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />}
     {capture?.status === "draft" && <nav ref={stepNavRef} tabIndex={-1} aria-label="Pasos de la captura"
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
       <button type="button" className={`${button} ${mobileStep === "order" ? "invisible" : ""}`} disabled={mobileStep === "order"}
@@ -1750,30 +1758,31 @@ function orderStatusLabel(value: CustomerRecentOrderListV1["orders"][number]["st
     partially_paid: "Pago parcial" }[value];
 }
 
-function CaptureOriginChooser({ focusRef, onChoose }: {
+function CaptureOriginChooser({ disabled, focusRef, onChoose }: {
+  readonly disabled: boolean;
   readonly focusRef: RefObject<HTMLButtonElement | null>;
   readonly onChoose: (origin: CaptureSourceChannelV1 | null) => void;
 }): ReactNode {
-  useEffect(() => { focusRef.current?.focus(); }, [focusRef]);
-  const optionClass = "flex aspect-square min-h-32 w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-border bg-bg p-4 text-center font-heading text-lg font-semibold transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-36 sm:text-xl";
+  useEffect(() => { if (!disabled) focusRef.current?.focus(); }, [disabled, focusRef]);
+  const optionClass = "flex aspect-square min-h-32 w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-border bg-bg p-4 text-center font-heading text-lg font-semibold transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60 sm:min-h-36 sm:text-xl";
   return <div className="fixed inset-y-0 right-0 left-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-center bg-[oklch(10%_0.02_250_/_.35)] p-4 sm:bottom-0 sm:left-[76px] sm:p-8 lg:left-56"
     role="dialog" aria-modal="true" aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser">
     <div className="w-full max-w-4xl rounded-3xl border border-border bg-surface p-5 shadow-2xl sm:p-8">
       <h2 id="capture-origin-title" className="text-center font-heading text-2xl font-bold sm:text-3xl">Inicia una nueva captura</h2>
       <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:grid-cols-4 sm:gap-5">
-        <button ref={focusRef} type="button" className={optionClass} onClick={() => onChoose("phone")} data-testid="capture-origin-phone">
+        <button ref={focusRef} type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("phone")} data-testid="capture-origin-phone">
           <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>
           <span>Telefónica</span>
         </button>
-        <button type="button" className={optionClass} onClick={() => onChoose("counter")} data-testid="capture-origin-counter">
+        <button type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("counter")} data-testid="capture-origin-counter">
           <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9.5 5 4h14l2 5.5" /><path d="M4 9.5V20h16V9.5" /><path d="M8 20v-5h8v5" /><path d="M7 4v5.5M12 4v5.5M17 4v5.5" /></svg>
           <span>Mostrador</span>
         </button>
-        <button type="button" className={optionClass} onClick={() => onChoose("table")} data-testid="capture-origin-table">
+        <button type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("table")} data-testid="capture-origin-table">
           <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="11" r="4" /><path d="M12 15v5M6 20v-4M18 20v-4M4 9a2 2 0 0 1 2-2M20 9a2 2 0 0 0-2-2M4 13a2 2 0 0 0 2 2M20 13a2 2 0 0 1-2 2" /></svg>
           <span>Mesa</span>
         </button>
-        <button type="button" className={optionClass} onClick={() => onChoose(null)} data-testid="capture-origin-skip">
+        <button type="button" className={optionClass} disabled={disabled} onClick={() => onChoose(null)} data-testid="capture-origin-skip">
           <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 12h15M13 6l6 6-6 6" /></svg>
           <span>Saltar</span>
         </button>

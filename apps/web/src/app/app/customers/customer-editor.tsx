@@ -17,6 +17,7 @@ import { matchDeliveryAddress } from "../delivery-match-action";
 import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
 import { hasUnsavedChanges, setCaptureTargetHref, setUnsavedChanges } from "../../../lib/unsaved-changes";
+import { rememberPendingCaptureCustomer } from "../../../lib/pending-capture";
 import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerSegmentSummary } from "./customer-segment-summary";
 import { CustomerSegmentsPanel } from "./customer-segments-panel";
@@ -319,8 +320,11 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
       if (customer !== undefined) acceptCustomer(customer.customerId);
     }
   }
-  function guardedNavigate(href: string): void {
-    const go = (): void => router.push(href);
+  function guardedNavigate(href: string, pendingCustomerId?: string): void {
+    const go = (): void => {
+      if (pendingCustomerId !== undefined) rememberPendingCaptureCustomer(pendingCustomerId);
+      router.push(href);
+    };
     if (hasUnsavedChanges()) { setPendingNav({ run: go }); return; }
     go();
   }
@@ -347,7 +351,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           <span aria-hidden="true" className="text-text-muted">&gt;</span>
           <span className="min-w-0 break-words font-semibold">{currentDetail?.customer.displayName ?? "Cliente"}</span>
         </nav>
-        <button type="button" onClick={() => guardedNavigate(`/app/capture?customerId=${encodeURIComponent(clientId)}&focus=customer`)}
+        <button type="button" onClick={() => guardedNavigate(`/app/capture?customerId=${encodeURIComponent(clientId)}&focus=customer`, clientId)}
           disabled={currentDetail === undefined}
           className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
           Nueva orden

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../lib/shortcut-dispatch";
 import { getCaptureTargetHref, hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { rememberPendingCaptureCustomerFromHref } from "../../lib/pending-capture";
 import { uiButton } from "../../lib/ui-classes";
 
 const button = uiButton();
@@ -39,6 +40,7 @@ export function GlobalShortcuts(): ReactNode {
       }
       const captureHref = getCaptureTargetHref();
       if (hasUnsavedChanges()) { setPendingHref(captureHref); return; }
+      rememberPendingCaptureCustomerFromHref(captureHref);
       router.push(captureHref);
     }
     window.addEventListener("keydown", onKeyDown);
@@ -79,7 +81,10 @@ export function GlobalShortcuts(): ReactNode {
         <button type="button" className={button} onClick={() => {
           const href = pendingHref;
           setPendingHref(undefined);
-          if (href !== undefined) router.push(href);
+          if (href !== undefined) {
+            rememberPendingCaptureCustomerFromHref(href);
+            router.push(href);
+          }
         }}>Salir</button>
       </div>
     </div>
