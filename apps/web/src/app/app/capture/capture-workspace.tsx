@@ -444,7 +444,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     }
     await run("tray", { schemaVersion: 2, scope, limit: 20 });
     if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
-    if (initialCustomerId !== undefined && pendingAutosave === undefined) selectLandingCustomer(initialCustomerId);
+    if (initialCustomerId !== undefined && pendingAutosave === undefined) {
+      window.history.replaceState({}, "", "/app/capture");
+      void startCaptureForCustomer(initialCustomerId);
+    }
     if (initialDraftId !== undefined && pendingAutosave === undefined) {
       const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
         .catch(() => ({ ok: false as const, error: "unavailable" as const }));
@@ -634,6 +637,38 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     if (saved === undefined) return;
     setNoteSheetLineId(undefined);
     setNoteSheetDraft("");
+  }
+
+  /** Direct «Nueva orden» from the customer view: opens a delivery draft for that customer
+   * without stopping on the landing search step. Falls back to the landing card when the
+   * customer cannot be opened or has no phone so the operator sees the reason. */
+  async function startCaptureForCustomer(customerId: string): Promise<void> {
+    const reply = await run("detail", { schemaVersion: 1, scope, customerId });
+    if (!reply?.ok || !("customer" in reply.value)) {
+      setLandingCustomer(undefined);
+      setLandingContactId("");
+      setLandingCustomerError(true);
+      return;
+    }
+    const detail = reply.value as CustomerDirectoryDetailV1;
+    const contactId = detail.customer.phones[0]?.contactId ?? "";
+    setLandingCustomer(detail);
+    setLandingContactId(contactId);
+    if (contactId === "") return;
+    setNoSaleNotice(false);
+    setHoldNotice(false);
+    setLinkedDraft(undefined);
+    const created = await run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(),
+      expectedVersion: 0, sourceChannel: "phone", fulfillmentChannel: "delivery", eventId: crypto.randomUUID(),
+      idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
+    if (created === undefined || !created.ok || !("replayed" in created.value)) return;
+    const drafted = created.value.detail;
+    if (drafted.attentionLeaseId === null) return;
+    const linked = await run("customer", { schemaVersion: 1, scope, captureDraftId: drafted.captureDraftId,
+      expectedVersion: drafted.version, attentionLeaseId: drafted.attentionLeaseId,
+      customerId: detail.customer.customerId, contactId, expectedCustomerVersion: detail.customer.version,
+      eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
+    if (linked?.ok) await refreshWorkspace(drafted.captureDraftId);
   }
 
   /** Opens a draft from the landing only when the chosen fulfillment has what it needs, then

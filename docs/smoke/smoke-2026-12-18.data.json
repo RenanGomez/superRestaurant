@@ -179,11 +179,11 @@
           "h": "Nueva orden desde la vista de cliente y Alt+N con cliente preseleccionado",
           "s": [
             "En la vista de un cliente (por ejemplo Emmanuel Gómez), pulsar el botón «Nueva orden» de la esquina superior derecha",
-            "Verificar que Captura abre con ese cliente ya seleccionado (tarjeta «Cliente: …» y teléfono de contacto listo)",
-            "Regresar a la vista del cliente y pulsar `Alt+N`; debe hacer lo mismo que buscar al cliente en Captura, seleccionarlo y pulsar Nueva captura",
+            "Verificar que se abre directamente la captura de la orden (borrador a domicilio con ese cliente ya vinculado), sin quedarse en la pantalla base de «Nueva captura» ni pedir buscarlo de nuevo",
+            "Regresar a la vista del cliente y pulsar `Alt+N`; debe abrir igual de directo otro borrador nuevo con el cliente ya vinculado",
             "Si hay cambios sin guardar en el cliente, confirmar que aparece el aviso in-app antes de salir"
           ],
-          "e": "«Nueva orden» y Alt+N abren `/app/capture` con el cliente preseleccionado y listo para iniciar la captura sin buscarlo otra vez; con cambios pendientes se advierte antes de salir.",
+          "e": "«Nueva orden» y Alt+N abren directamente la captura de la orden con el cliente ya vinculado (sin la ventana de búsqueda/nueva captura); si el cliente no tiene teléfono se muestra el motivo en la tarjeta y no se crea el borrador; con cambios pendientes se advierte antes de salir.",
           "checked": false
         },
         {
@@ -266,12 +266,13 @@
         },
         {
           "id": "x-new-order-preselect",
-          "h": "Cliente preseleccionado desde Clientes",
+          "h": "Nueva orden desde Clientes abre la captura directamente",
           "s": [
             "Desde la vista de un cliente en `/app/customers`, pulsar «Nueva orden» o `Alt+N`",
-            "Verificar en `/app/capture?customerId=...` que el cliente ya está seleccionado, su teléfono de contacto aparece y se puede pulsar «Nueva captura» sin volver a buscarlo"
+            "Verificar que no aparece la tarjeta de búsqueda de cliente ni el botón intermedio «Nueva captura»: se entra directo al borrador de la orden ya vinculado a ese cliente",
+            "Revisar que la URL quede en `/app/capture` sin `customerId` (recargar con F5 no debe duplicar el borrador) y que en «Borradores recuperables» aparezca el borrador creado"
           ],
-          "e": "La captura llega con el cliente y contacto listos; no hace falta buscarlo ni seleccionarlo de nuevo.",
+          "e": "«Nueva orden» y Alt+N abren directamente el borrador de captura con el cliente vinculado; la URL se limpia para evitar duplicados al recargar y el cliente no tiene que buscarse ni seleccionarse de nuevo.",
           "checked": false
         },
         {
