@@ -74,6 +74,8 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
   };
 
   const view = page === null ? null : buildDirectoryPageView(page);
+  const totalForSegment = (segment: CustomerSegmentCodeV1): number =>
+    view?.totals.find((total) => total.segment === segment)?.customers ?? 0;
 
   return (
     <section
@@ -83,7 +85,6 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-widest text-accent">Segmentación</p>
           <h2 id="customer-segments-heading" className="font-heading text-lg font-bold">
             Clientes
           </h2>
@@ -106,7 +107,7 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
                     selected ? "border-accent bg-accent text-white" : "border-border bg-transparent hover:border-accent"
                   }`}
                 >
-                  {option.label}
+                  {option.value === null ? option.label : `${option.label}: ${totalForSegment(option.value)}`}
                 </button>
               );
             })}
@@ -127,17 +128,6 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
           </label>
         </div>
       </div>
-
-      {view !== null ? (
-        <ul aria-label="Resumen de clientes por segmento" className="flex flex-wrap gap-2">
-          {view.totals.map((total) => (
-            <li key={total.segment} className="rounded-lg border border-border px-3 py-2 text-sm">
-              <span className="text-text-muted">{total.label}: </span>
-              <span className="font-semibold">{total.customers}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
 
       {page?.moneyVisible === false ? (
         <p role="note" className="text-sm text-text-muted">Los importes no están disponibles para tu rol.</p>
@@ -165,33 +155,30 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+          <table className="w-full min-w-[520px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs uppercase tracking-wider text-text-muted">
                 <th scope="col" className="py-2 pr-3 font-semibold">Cliente</th>
-                <th scope="col" className="py-2 pr-3 font-semibold">Segmento</th>
                 <th scope="col" className="py-2 pr-3 font-semibold text-right">Pedidos</th>
                 <th scope="col" className="py-2 pr-3 font-semibold text-right">Gasto</th>
                 <th scope="col" className="py-2 pr-3 font-semibold">Última compra</th>
-                <th scope="col" className="py-2 font-semibold">Canal</th>
               </tr>
             </thead>
             <tbody>
               {view.rows.map((row) => (
-                <tr key={row.customerId} className="border-b border-border/60 last:border-b-0">
-                  <td className="py-3 pr-3 font-medium">
-                    {onOpenCustomer === undefined ? row.name : (
-                      <button type="button" onClick={() => onOpenCustomer(row.customerId)}
-                        className="text-left underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
-                        {row.name}
-                      </button>
-                    )}
-                  </td>
-                  <td className="py-3 pr-3">{row.segment}</td>
+                <tr key={row.customerId}
+                  tabIndex={onOpenCustomer === undefined ? undefined : 0}
+                  onClick={onOpenCustomer === undefined ? undefined : () => onOpenCustomer(row.customerId)}
+                  onKeyDown={onOpenCustomer === undefined ? undefined : (event) => {
+                    if (event.key !== "Enter" && event.key !== " ") return;
+                    event.preventDefault();
+                    onOpenCustomer(row.customerId);
+                  }}
+                  className={`border-b border-border/60 last:border-b-0 ${onOpenCustomer === undefined ? "" : "cursor-pointer hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent"}`}>
+                  <td className="py-3 pr-3 font-medium">{row.name}</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{row.orders}</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{row.spent}</td>
                   <td className="py-3 pr-3 whitespace-nowrap">{row.lastPurchase}</td>
-                  <td className="py-3">{row.channel}</td>
                 </tr>
               ))}
             </tbody>

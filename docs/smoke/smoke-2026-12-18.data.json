@@ -140,14 +140,16 @@
         },
         {
           "id": "c-segmentation-pages",
-          "h": "Segmentación sin intervalo fijo, páginas 10/20/50 y filtros de todo el historial",
+          "h": "Tabla Clientes: encabezado, filtros con contadores, columnas y fila clicable",
           "s": [
-            "En la sección de Clientes/segmentación, revisar el encabezado y que no muestre un periodo de 30 días sino «Todo el historial»",
-            "Probar el selector «Por página» con 10, 20 y 50; usar «Anterior» y «Siguiente» y revisar el indicador «Página X de Y · N clientes»",
-            "Pulsar filtros Todos, Nuevos, Recurrentes e Inactivos y verificar que al cambiar filtro o tamaño vuelve a la página 1",
-            "Con datos de prueba, confirmar que «Todos» incluye clientes con 0 o 2 pedidos (etiqueta «Sin segmento»), Nuevos son 1 pedido, Recurrentes 3+ e Inactivos sin compras en 180 días"
+            "En `/app/customers`, revisar el encabezado: debe decir «Clientes» sin el rótulo «Segmentación» y mostrar «Todo el historial · Zona: America/Hermosillo»",
+            "Revisar los controles de la derecha: Todos seleccionado, Nuevos: N, Recurrentes: N, Inactivos: N (sin chips separados debajo) y el selector Por página 10/20/50",
+            "Revisar la tabla: solo debe mostrar las columnas Cliente, Pedidos, Gasto y Última compra (sin Segmento ni Canal)",
+            "Probar el selector Por página y Anterior/Siguiente; revisar el indicador «Página X de Y · N clientes»",
+            "Pulsar sobre cualquier parte de una fila (nombre, pedidos, gasto o última compra): debe abrir la vista del cliente; probar también con Enter/Espacio desde teclado",
+            "Verificar que los clientes de prueba E2E journey-* ya no aparecen en la tabla ni en los contadores"
           ],
-          "e": "La lista no tiene periodo fijo, pagina de 10/20/50 con Anterior/Siguiente y contadores, los filtros recalculan sobre todo el historial y «Todos» muestra también clientes sin segmento; cambiar filtro o tamaño reinicia a la página 1.",
+          "e": "La sección Clientes muestra el título y subtítulo de la imagen, filtros con contadores integrados y sin chips aparte, solo las columnas Cliente/Pedidos/Gasto/Última compra, y toda la fila abre la vista del cliente (ratón y teclado). Los 26 clientes E2E journey-* fueron removidos por soft-delete y no cuentan en la lista.",
           "checked": false
         },
         {
@@ -488,6 +490,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Clientes: tabla compacta, fila clicable y limpieza de clientes E2E",
+      "p": "La tabla de Clientes quedó como la imagen: encabezado sin rótulo Segmentación, filtros con contadores integrados (sin chips separados), solo columnas Cliente/Pedidos/Gasto/Última compra y fila completa clicable para abrir la ficha (ratón y teclado). Además se soft-deletearon los 26 clientes de prueba E2E journey-* con respaldo previo verificado, dejando solo los 5 clientes activos reales."
+    },
     {
       "h": "Panel de direcciones colapsado verde pastel con botón Cambiar",
       "p": "La fila colapsada de la dirección seleccionada usa fondo verde pastel (success-bg) y su botón Cambiar reabre la lista expandida de direcciones sin abrir el formulario de edición; elegir otra dirección vuelve a colapsar."
