@@ -252,6 +252,9 @@ export function AppBreadcrumb({ global = false, embedded = false }: {
 } = {}): ReactNode {
   const pathname = normalizePath(usePathname());
   const { trail, navigateToTrailEntry } = useNavigationTrail();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  if (!mounted) return null;
   if (global && (pathname === "/app/customers" || pathname.startsWith("/app/customers/"))) return null;
   if (trail.length === 0) return null;
   return <nav aria-label="Ruta de navegación" className={embedded ? "min-w-0" : "min-w-0 px-4 pt-4 sm:px-5 lg:px-8"}>
