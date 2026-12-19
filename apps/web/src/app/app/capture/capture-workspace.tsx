@@ -1479,7 +1479,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
         {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
-          selectedContact={selectedContact} selectedAddress={selectedAddress} addAddressRequest={addAddressRequest}
+          selectedContact={selectedContact} selectedAddress={fulfillmentSnapshot?.addressId} addAddressRequest={addAddressRequest}
           customerSaved={capture?.customerSnapshotRef !== null && capture?.customerSnapshotRef !== undefined
             && (customerSnapshot === null || customerSnapshot.customerId === customer.customer.customerId)}
           directoryAction={customerDirectoryAction} onDetail={setCustomer}

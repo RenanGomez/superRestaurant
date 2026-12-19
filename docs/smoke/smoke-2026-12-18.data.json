@@ -323,9 +323,10 @@
             "Abrir una captura con cliente ya seleccionado (desde «Nueva orden» o recuperando un borrador con cliente)",
             "Revisar que la cabecera muestre a la izquierda la tarjeta del origen y en la línea del título «Nueva captura · {cliente} {teléfono} {etiqueta}» (por ejemplo Emmanuel Gomez 6622751352 Principal) en lugar del nombre del restaurante, con el nombre del cliente del mismo tamaño que «Nueva captura»",
             "Confirmar que no se muestran los divs de Origen/Cumplimiento, «Cliente guardado» ni «Pedidos recientes»; entre la cabecera y Direcciones solo queda la línea de estado con «Borrador abierto.», el enlace «Abrir el cliente en Directorio» y el botón «Agregar dirección» a la derecha",
-            "Revisar que el panel muestre directamente «Direcciones», la ayuda de cobertura y las filas compactas con etiqueta, calle, colonia/ciudad/CP, validación y botones «Usar esta dirección»/«Editar» a la derecha; probar Agregar dirección, Editar y Usar esta dirección"
+            "Revisar que el panel muestre directamente «Direcciones», la ayuda de cobertura y las filas compactas con etiqueta, calle, colonia/ciudad/CP, validación y botones «Usar esta dirección»/«Editar» a la derecha; probar Agregar dirección, Editar y Usar esta dirección",
+            "Con una dirección seleccionada/guardada en la captura, el panel de Direcciones debe colapsarse a una sola fila con «Dirección», los datos de la dirección, su etiqueta y el botón «Editar»; al pulsar Editar debe abrir el formulario de esa dirección y al cancelar volver a la fila colapsada"
           ],
-          "e": "Con cliente seleccionado la captura muestra cabecera con datos del cliente, únicamente la línea de estado con acciones (Abrir en Directorio y Agregar dirección) y el panel de Direcciones con filas compactas; no aparecen Origen/Cumplimiento, Cliente guardado ni Pedidos recientes, y alta/edición/uso de direcciones siguen funcionando con sus avisos.",
+          "e": "Con cliente seleccionado la captura muestra cabecera con datos del cliente, únicamente la línea de estado con acciones (Abrir en Directorio y Agregar dirección) y el panel de Direcciones con filas compactas; no aparecen Origen/Cumplimiento, Cliente guardado ni Pedidos recientes, y alta/edición/uso de direcciones siguen funcionando con sus avisos. Al seleccionar una dirección, el panel se colapsa a una fila resumen (Dirección + datos + etiqueta + Editar) y no muestra las demás direcciones ni el botón Usar esta dirección.",
           "checked": false
         },
         {
@@ -506,6 +507,10 @@
     {
       "h": "Requisito de migraciones nuevas",
       "p": "Los puntos marcados [migración] requieren aplicar 20261218000100_delivery_coverage_setting_and_settlement_search.sql, 20261218000200_customer_directory_segment_pages.sql, 20261218000300_pizza_specialty_implicit_extras.sql y 20261218000400_menu_product_usage.sql. Si el preflight de la sección 0 lista pendientes, anótalo como bloqueo."
+    },
+    {
+      "h": "Panel de direcciones colapsado al seleccionar una dirección",
+      "p": "Cuando la captura ya tiene una dirección guardada/seleccionada para el cliente, la tarjeta de Direcciones se colapsa a una sola fila con el resumen de esa dirección y el botón Editar; las demás direcciones, la ayuda y el alta quedan ocultos hasta pulsar Editar o Agregar dirección. El colapso usa la dirección confirmada en el fulfillmentSnapshot para no ocultar errores de validación/conflictos mientras se guarda."
     }
   ],
   "decisions": [

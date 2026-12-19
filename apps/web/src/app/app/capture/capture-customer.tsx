@@ -171,6 +171,24 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
   /** A row note stops applying as soon as its address changes version or content. */
   const noteForAddress = (item: CustomerDirectoryDetailAddressV1): RowNote | undefined => note?.key === item.addressId
     && (note.signature === undefined || note.signature === addressSignature(item)) ? note : undefined;
+  const activeAddress = selectedAddress === undefined
+    ? undefined : detail.addresses.find((item) => item.addressId === selectedAddress);
+
+  if (customerSaved && phone !== undefined && activeAddress !== undefined && editing === undefined) {
+    return <div data-testid="capture-customer-card">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+          <span className="font-semibold">Dirección</span>
+          <span className="break-words">{[activeAddress.address.streetLine, activeAddress.address.unit].filter(Boolean).join(" ")}</span>
+          <span className="break-words text-text-muted">{[activeAddress.address.neighborhood, activeAddress.address.locality, activeAddress.address.postalCode].filter(Boolean).join(", ")}</span>
+          <span className="font-semibold">{activeAddress.address.label}</span>
+        </p>
+        <button type="button" className={`${button} shrink-0`} disabled={disabled}
+          onClick={() => { setNote(undefined); setEditing(activeAddress.addressId); }}>Editar</button>
+      </div>
+      {noteFor("card")}
+    </div>;
+  }
 
   return <div data-testid="capture-customer-card">
     {!(customerSaved && phone !== undefined) && <div className="mb-4">
