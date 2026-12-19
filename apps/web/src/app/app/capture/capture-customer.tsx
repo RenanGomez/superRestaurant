@@ -60,7 +60,9 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
   const [working, setWorking] = useState<string>();
   const [note, setNote] = useState<RowNote>();
   const [editing, setEditing] = useState<string>();
+  const [showAllAddresses, setShowAllAddresses] = useState(false);
   const handledAddRequest = useRef(addAddressRequest ?? 0);
+  const previousSelectedAddress = useRef(selectedAddress);
   const customerId = detail.customer.customerId;
   const phone = detail.customer.phones.find((item) => item.contactId === selectedContact);
   const disabled = locked || working !== undefined;
@@ -72,6 +74,12 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
     setNote(undefined);
     setEditing("new");
   }, [addAddressRequest]);
+
+  useEffect(() => {
+    if (previousSelectedAddress.current === selectedAddress) return;
+    previousSelectedAddress.current = selectedAddress;
+    setShowAllAddresses(false);
+  }, [selectedAddress]);
 
   function command(expectedVersion: number): Record<string, unknown> {
     return { schemaVersion: 1, scope, customerId, expectedVersion, deviceId, eventId: crypto.randomUUID(),
@@ -174,8 +182,8 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
   const activeAddress = selectedAddress === undefined
     ? undefined : detail.addresses.find((item) => item.addressId === selectedAddress);
 
-  if (customerSaved && phone !== undefined && activeAddress !== undefined && editing === undefined) {
-    return <div data-testid="capture-customer-card">
+  if (customerSaved && phone !== undefined && activeAddress !== undefined && editing === undefined && !showAllAddresses) {
+    return <div data-testid="capture-customer-card" className="-m-4 rounded-xl bg-success-bg p-4 sm:-m-5 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
           <span className="font-semibold">Dirección</span>
@@ -184,7 +192,7 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
           <span className="font-semibold">{activeAddress.address.label}</span>
         </p>
         <button type="button" className={`${button} shrink-0`} disabled={disabled}
-          onClick={() => { setNote(undefined); setEditing(activeAddress.addressId); }}>Editar</button>
+          onClick={() => { setNote(undefined); setShowAllAddresses(true); }}>Cambiar</button>
       </div>
       {noteFor("card")}
     </div>;
