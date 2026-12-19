@@ -156,11 +156,11 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
                 onClick={openQuickCreate}>Crear cliente rápido con {normalizeCustomerSearchQuery(mode, query)}</button>
             </li>}
           </ul>}
-          <span aria-live="polite" className="block h-5 text-xs leading-5 text-text-muted">{loading ? "Buscando coincidencias…" : ""}</span>
-          {error && <span role="alert" className="text-xs text-error">No se pudo buscar clientes. Revisa la conexión y reintenta.</span>}
         </>}
       </Field>
     </div>
+    <span aria-live="polite" className="block h-5 text-xs leading-5 text-text-muted">{loading ? "Buscando coincidencias…" : ""}</span>
+    {error && <span role="alert" className="text-xs text-error">No se pudo buscar clientes. Revisa la conexión y reintenta.</span>}
     {quick !== undefined && <QuickCreateForm scope={scope} seed={quick} disabled={disabled}
       onCancel={() => setQuick(undefined)} onCreated={customerId => { setQuick(undefined); chooseCustomer(customerId); }} />}
   </div>;

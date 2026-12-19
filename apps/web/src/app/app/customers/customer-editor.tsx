@@ -9,7 +9,7 @@ import type {
 } from "@super-restaurant/shared-types";
 import { Field } from "../../../components/field-hint";
 import { lastDaysRange } from "../../../lib/customer-segments";
-import { getCustomerAutocompleteRequest, getCustomerDirectorySuggestions, getCustomerPhoneRemoval, insertCustomerDirectorySuggestion, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerDirectorySuggestion, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
+import { getCustomerAutocompleteRequest, getCustomerPhoneRemoval, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { captureFulfillmentChannelLabel, captureSourceChannelLabel, countOrderArticles, formatCaptureUpdatedAt } from "../../../lib/customer-order-history";
 import { formatDeliveryMatch } from "../../../lib/delivery-zones";
@@ -140,9 +140,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   const visibleSearchResult = selectCurrentCustomerSearch(searchSnapshot, searchMode, searchQuery);
   const suggestionResult = autocompleteResult !== undefined
     && isCurrentCustomerAutocompleteRequest(autocompleteResult.request, searchMode, searchQuery) ? autocompleteResult.value : undefined;
-  const suggestions = useMemo(() => getCustomerDirectorySuggestions(suggestionResult, searchMode, searchQuery), [suggestionResult, searchMode, searchQuery]);
   const customerOptions = suggestionResult?.candidates ?? [];
-  const optionCount = suggestions.length + customerOptions.length;
+  const optionCount = customerOptions.length;
   const locked = busy || pending !== undefined || error === "denied";
   const segmentsRange = useMemo(
     () => timeZone === undefined ? undefined : lastDaysRange(new Date(), timeZone, 30),
@@ -299,14 +298,6 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     setSearch({ query, mode: effectiveMode });
     void run("search", { schemaVersion: 1, scope, mode: effectiveMode, query, limit: 20, cursor: null });
   }
-  function acceptSuggestion(suggestion: CustomerDirectorySuggestion): void {
-    setSearchQuery(insertCustomerDirectorySuggestion(searchQuery, suggestion.value, searchMode));
-    searchRequestSequence.current += 1;
-    setSearchSnapshot(undefined);
-    setActiveSuggestion(-1);
-    setSuggestionsOpen(true);
-    searchInputRef.current?.focus();
-  }
   function acceptCustomer(customerId: string): void {
     setActiveSuggestion(-1);
     setSuggestionsOpen(false);
@@ -324,12 +315,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
       setSuggestionsOpen(true);
       setActiveSuggestion(current => current > 0 ? current - 1 : optionCount - 1);
     } else {
-      const suggestion = suggestions[activeSuggestion];
-      if (suggestion !== undefined) acceptSuggestion(suggestion);
-      else {
-        const customer = customerOptions[activeSuggestion - suggestions.length];
-        if (customer !== undefined) acceptCustomer(customer.customerId);
-      }
+      const customer = customerOptions[activeSuggestion];
+      if (customer !== undefined) acceptCustomer(customer.customerId);
     }
   }
   function guardedNavigate(href: string): void {
@@ -404,8 +391,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
         <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Elige con qué dato quieres encontrar al cliente: teléfono o nombre se detectan automáticamente; dirección es manual." label="Buscar por">{(id) => <><select id={id} name="mode" className={inputClass} disabled={locked} value={searchMode} onChange={event => { setSearchMode(event.target.value as CustomerSearchModeV1); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(false); }}><option value="phone">Teléfono</option><option value="name">Nombre o alias</option><option value="address">Dirección o referencia</option></select></>}</Field>
         <Field className="relative flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm" hint="Escribe parte del teléfono, nombre o dirección; el modo se ajusta solo entre teléfono y nombre salvo que elijas Dirección." label="Dato de búsqueda">{(id) => <><input id={id} ref={searchInputRef} name="query" required maxLength={200} className={inputClass} disabled={locked} autoComplete="off"
           role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOpen && optionCount > 0} aria-controls="customer-search-suggestions"
-          aria-activedescendant={suggestionsOpen && activeSuggestion >= 0 ? activeSuggestion < suggestions.length
-            ? `customer-suggestion-${suggestions[activeSuggestion]?.id}` : `customer-option-${customerOptions[activeSuggestion - suggestions.length]?.customerId}` : undefined}
+          aria-activedescendant={suggestionsOpen && activeSuggestion >= 0
+            ? `customer-option-${customerOptions[activeSuggestion]?.customerId}` : undefined}
           value={searchQuery} onChange={event => {
             const value = event.target.value;
             setSearchQuery(value); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(true);
@@ -416,31 +403,23 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           }}
           onFocus={() => setSuggestionsOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setSuggestionsOpen(false); }, 0)}
           onKeyDown={searchKeyDown} />
-          {suggestionsOpen && optionCount > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Sugerencias y clientes autorizados" className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
-            {suggestions.length > 0 && <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Completar búsqueda</li>}
-            {suggestions.map((suggestion, index) => <li key={suggestion.id} role="presentation">
-              <button id={`customer-suggestion-${suggestion.id}`} type="button" role="option" aria-selected={activeSuggestion === index}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)} onClick={() => acceptSuggestion(suggestion)}>
-                <span className="block font-semibold"><span aria-hidden="true">🔎 </span>Buscar: {suggestion.value}</span><span className="block text-xs text-text-muted">De {suggestion.context}</span>
-              </button>
-            </li>)}
-            {customerOptions.length > 0 && <li role="presentation" className="border-t border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>}
+          {suggestionsOpen && customerOptions.length > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Clientes autorizados" className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
+            <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>
             {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation">
-              <button id={`customer-option-${customer.customerId}`} type="button" role="option" aria-selected={activeSuggestion === suggestions.length + index}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${activeSuggestion === suggestions.length + index ? "bg-bg" : "hover:bg-bg"}`}
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(suggestions.length + index)} onClick={() => acceptCustomer(customer.customerId)}>
+              <button id={`customer-option-${customer.customerId}`} type="button" role="option" aria-selected={activeSuggestion === index}
+                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}
+                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)} onClick={() => acceptCustomer(customer.customerId)}>
                 <span className="block font-semibold"><span aria-hidden="true">👤 </span>{customer.displayName}</span>
                 <span className="block break-words text-xs text-text-muted">{customer.phones.map(phone => phone.displayValue).join(" · ") || "Sin teléfono"}</span>
                 <span className="block break-words text-xs text-text-muted">{customer.addresses.map(address => [address.label, address.streetLine, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
               </button>
             </li>)}
           </ul>}
-          <span aria-live="polite" className="block h-5 text-xs leading-5 text-text-muted">{autocompleteLoading ? "Buscando sugerencias autorizadas…" : ""}</span>
         </>}</Field>
         <button className={buttonClass} disabled={locked}>Buscar</button>
         <button type="button" className={buttonClass} disabled={locked} onClick={() => { setCreateOpen(true); setNotice(""); setError(undefined); }}>Alta rápida</button>
       </form>
+      <p aria-live="polite" className="mt-1 h-5 text-xs leading-5 text-text-muted">{autocompleteLoading ? "Buscando sugerencias autorizadas…" : ""}</p>
       <p className="mt-3 text-xs text-text-muted">Un teléfono puede pertenecer a varias personas. Revisa nombre y dirección y elige una ficha explícitamente.</p>
       {visibleSearchResult !== undefined && <div className="mt-4 flex flex-col gap-2">
         {visibleSearchResult.candidates.length === 0 && <p className="text-sm">No hay coincidencias. Puedes registrar un cliente nuevo.</p>}
