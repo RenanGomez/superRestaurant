@@ -59,6 +59,7 @@ import {
 } from "../../../lib/capture-payment";
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
 import { CaptureOriginIcon, useCaptureOrigin } from "./capture-origin";
+import { useNavigationTrail } from "../navigation-trail";
 import { CaptureMenu } from "./capture-menu";
 import { CapturePayment } from "./capture-payment";
 import { CaptureTicket } from "./capture-ticket";
@@ -99,6 +100,7 @@ type CaptureStep = "order" | "customer" | "delivery";
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
   reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId, initialCustomerName }: CaptureWorkspaceParameters): ReactNode {
   const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer } = useCaptureOrigin();
+  const { pushWithTrail, collapseTrailToCurrent } = useNavigationTrail();
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -144,12 +146,13 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [landingContactId, setLandingContactId] = useState("");
   const [landingCustomerError, setLandingCustomerError] = useState(false);
   const [originChooserOpen, setOriginChooserOpen] = useState(initialDraftId === undefined);
-  const [originChooserBusy, setOriginChooserBusy] = useState(false);
-  const [startupReady, setStartupReady] = useState(false);
+  const [preparingDirectCustomer, setPreparingDirectCustomer] = useState(false);
   const [originCustomerName, setOriginCustomerName] = useState<string | undefined>(initialCustomerName);
   const [hideCustomerSearch, setHideCustomerSearch] = useState(false);
   const [chooserAfterConfirm, setChooserAfterConfirm] = useState(false);
   const pendingCustomerRef = useRef<string | undefined>(initialCustomerId);
+  const cachedCustomerRef = useRef<CustomerDirectoryDetailV1 | undefined>(undefined);
+  const detailPrefetchRef = useRef<Promise<CustomerDirectoryDetailV1 | undefined> | undefined>(undefined);
   const phoneOriginRef = useRef<HTMLButtonElement>(null);
   // shortcut: the Capture draft contract has no pickup-name/phone fields yet. The name stays in
   // this landing's local state (it only gates "Nueva captura") until a separate API task can
@@ -209,15 +212,15 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   }, []);
   useEffect(() => { setHeaderOrigin(sourceChannel); }, [setHeaderOrigin, sourceChannel]);
   useEffect(() => {
-    if (capture === undefined || customerSnapshot === null) {
+    if (capture === undefined || customer === undefined || capture.customerSnapshotRef === null) {
       setHeaderCustomer(undefined);
       return;
     }
-    const selectedPhone = customer?.customer.customerId === customerSnapshot.customerId
-      ? customer.customer.phones.find((item) => item.contactId === selectedContact) : undefined;
+    const selectedPhone = customer.customer.phones.find((item) => item.contactId === selectedContact)
+      ?? customer.customer.phones[0];
     setHeaderCustomer({
-      name: customerSnapshot.displayName,
-      phone: selectedPhone?.displayValue ?? customerSnapshot.phoneDisplayValue,
+      name: customer.customer.displayName,
+      phone: selectedPhone?.displayValue ?? customerSnapshot?.phoneDisplayValue ?? "",
       phoneLabel: selectedPhone?.label,
     });
   }, [capture, customer, customerSnapshot, selectedContact, setHeaderCustomer]);
@@ -438,43 +441,67 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     pendingCustomerRef.current = pendingCustomerId;
     if (pendingCustomerId !== undefined) {
       setHideCustomerSearch(true);
-      if (initialCustomerName === undefined && remembered?.customerId === pendingCustomerId
+      const handoffDetail = remembered?.customerId === pendingCustomerId ? remembered.detail : undefined;
+      if (handoffDetail !== undefined) {
+        cachedCustomerRef.current = handoffDetail;
+        setCustomer(handoffDetail);
+        setOriginCustomerName(handoffDetail.customer.displayName);
+      } else if (initialCustomerName === undefined && remembered?.customerId === pendingCustomerId
         && remembered.displayName !== undefined) setOriginCustomerName(remembered.displayName);
     }
-    try {
-      if (pendingAutosave !== undefined) {
-        setOriginChooserOpen(false);
-        const replay = await run("autosave", pendingAutosave);
-        if (replay?.ok) await refreshWorkspace(pendingAutosave.captureDraftId);
-        if (replay === undefined || !replay.ok) return;
+    const loadLandingSupport = (): void => {
+      void action("tray", { schemaVersion: 2, scope, limit: 20 })
+        .then((reply) => {
+          if (reply.ok && "items" in reply.value) setTray((reply.value as CaptureWorkTrayResultV1 | CaptureWorkTrayResultV2).items);
+        })
+        .catch(() => undefined);
+      if (canManageAssignment) {
+        void action("assignmentCandidates", { schemaVersion: 1, scope })
+          .then((reply) => {
+            if (reply.ok) setAssignmentCandidates((reply.value as { candidates: readonly CaptureAssignmentCandidateV1[] }).candidates);
+          })
+          .catch(() => undefined);
       }
-      const detailPreload = pendingCustomerId !== undefined && pendingAutosave === undefined
-        ? action("detail", { schemaVersion: 1, scope, customerId: pendingCustomerId })
-          .then((reply) => reply.ok && "customer" in reply.value ? reply.value as CustomerDirectoryDetailV1 : undefined)
-          .catch(() => undefined)
-        : Promise.resolve(undefined);
-      await run("tray", { schemaVersion: 2, scope, limit: 20 });
-      if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
-      if (pendingCustomerId !== undefined && pendingAutosave === undefined) {
-        window.history.replaceState({}, "", "/app/capture");
-      }
-      if (initialDraftId !== undefined && pendingAutosave === undefined) {
-        const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
-          .catch(() => ({ ok: false as const, error: "unavailable" as const }));
-        const resolved = resolveLinkedCaptureDraft(workspace);
-        if (resolved.ok) {
-          setLinkedDraft(resolved.workspace);
-        } else {
-          setLinkedDraft(undefined);
-          setError(resolved.error);
-          setErrorOperation("workspace");
-        }
-      }
-      const preloaded = await detailPreload;
-      if (preloaded !== undefined) setOriginCustomerName(preloaded.customer.displayName);
-    } finally {
-      setStartupReady(true);
+    };
+    if (pendingAutosave !== undefined) {
+      setOriginChooserOpen(false);
+      const replay = await run("autosave", pendingAutosave);
+      if (replay?.ok) await refreshWorkspace(pendingAutosave.captureDraftId);
+      return;
     }
+    if (initialDraftId !== undefined) {
+      const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
+        .catch(() => ({ ok: false as const, error: "unavailable" as const }));
+      const resolved = resolveLinkedCaptureDraft(workspace);
+      if (resolved.ok) {
+        setLinkedDraft(resolved.workspace);
+      } else {
+        setLinkedDraft(undefined);
+        setError(resolved.error);
+        setErrorOperation("workspace");
+      }
+      loadLandingSupport();
+      return;
+    }
+    if (pendingCustomerId !== undefined) {
+      window.history.replaceState({}, "", "/app/capture");
+      if (cachedCustomerRef.current !== undefined) {
+        detailPrefetchRef.current = Promise.resolve(cachedCustomerRef.current);
+      } else {
+        detailPrefetchRef.current = action("detail", { schemaVersion: 1, scope, customerId: pendingCustomerId })
+          .then((reply) => {
+            if (!reply.ok || !("customer" in reply.value)) return undefined;
+            const detail = reply.value as CustomerDirectoryDetailV1;
+            cachedCustomerRef.current = detail;
+            setCustomer(detail);
+            setOriginCustomerName(detail.customer.displayName);
+            return detail;
+          })
+          .catch(() => undefined);
+      }
+      return;
+    }
+    loadLandingSupport();
   })(); }, []);
 
   function base(): Record<string, unknown> {
@@ -659,32 +686,57 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
    * customer cannot be opened or has no phone so the operator sees the reason. */
   async function startCaptureForCustomer(customerId: string, origin: CaptureSourceChannelV1): Promise<void> {
     setSourceChannel(origin);
-    const reply = await run("detail", { schemaVersion: 1, scope, customerId });
-    if (!reply?.ok || !("customer" in reply.value)) {
-      setLandingCustomer(undefined);
+    let detail = cachedCustomerRef.current?.customer.customerId === customerId ? cachedCustomerRef.current : undefined;
+    if (detail === undefined) {
+      const prefetched = detailPrefetchRef.current;
+      detail = prefetched !== undefined ? await prefetched : undefined;
+    }
+    if (detail === undefined) {
+      const reply = await action("detail", { schemaVersion: 1, scope, customerId }).catch(() => undefined);
+      if (!reply?.ok || !("customer" in reply.value)) {
+        setLandingCustomer(undefined);
+        setLandingContactId("");
+        setLandingCustomerError(true);
+        return;
+      }
+      detail = reply.value as CustomerDirectoryDetailV1;
+      cachedCustomerRef.current = detail;
+    }
+    setOriginCustomerName(detail.customer.displayName);
+    const contactId = detail.customer.phones[0]?.contactId ?? "";
+    if (contactId === "") {
+      setLandingCustomer(detail);
       setLandingContactId("");
-      setLandingCustomerError(true);
       return;
     }
-    const detail = reply.value as CustomerDirectoryDetailV1;
-    const contactId = detail.customer.phones[0]?.contactId ?? "";
-    setLandingCustomer(detail);
-    setLandingContactId(contactId);
-    if (contactId === "") return;
     setNoSaleNotice(false);
     setHoldNotice(false);
     setLinkedDraft(undefined);
     const created = await run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(),
       expectedVersion: 0, sourceChannel: origin, fulfillmentChannel: "delivery", eventId: crypto.randomUUID(),
       idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
-    if (created === undefined || !created.ok || !("replayed" in created.value)) return;
+    if (created === undefined || !created.ok || !("replayed" in created.value)) {
+      setLandingCustomer(detail);
+      setLandingContactId(contactId);
+      return;
+    }
     const drafted = created.value.detail;
     if (drafted.attentionLeaseId === null) return;
+    setCustomer(detail);
+    setSelectedContact(contactId);
     const linked = await run("customer", { schemaVersion: 1, scope, captureDraftId: drafted.captureDraftId,
       expectedVersion: drafted.version, attentionLeaseId: drafted.attentionLeaseId,
       customerId: detail.customer.customerId, contactId, expectedCustomerVersion: detail.customer.version,
       eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
-    if (linked?.ok) await refreshWorkspace(drafted.captureDraftId);
+    if (linked === undefined || !linked.ok) return;
+    setSelectedContact(contactId);
+    void action("deliveryInstructionSuggestions", { schemaVersion: 1, scope, captureDraftId: drafted.captureDraftId })
+      .then((reply) => {
+        if (reply.ok && "items" in reply.value) {
+          setDeliveryInstructionSuggestions((reply.value as CaptureDeliveryInstructionSuggestionsV1).items);
+        }
+      })
+      .catch(() => undefined);
   }
 
   /** Opens a draft from the landing only when the chosen fulfillment has what it needs, then
@@ -713,6 +765,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
 
   function createAfterConfirmation(): void {
     if (kitchenSending) return;
+    collapseTrailToCurrent();
     setHideCustomerSearch(false);
     setChooserAfterConfirm(true);
     setOriginChooserOpen(true);
@@ -733,14 +786,12 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     const pendingCustomerId = pendingCustomerRef.current;
     if (pendingCustomerId !== undefined) {
       pendingCustomerRef.current = undefined;
-      setOriginChooserBusy(true);
+      setOriginChooserOpen(false);
+      setPreparingDirectCustomer(true);
       void (async () => {
         try { await startCaptureForCustomer(pendingCustomerId, chosen); }
         catch { setError("unavailable"); }
-        finally {
-          setOriginChooserBusy(false);
-          setOriginChooserOpen(false);
-        }
+        finally { setPreparingDirectCustomer(false); }
       })();
       return;
     }
@@ -753,9 +804,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       setDeliveryInstructionSuggestions([]);
       return;
     }
-    // Resuming a draft only rehydrates the frozen snapshot; re-reading the directory detail is what
-    // brings back the customer card (with its phones and addresses) for the operator.
-    await run("detail", { schemaVersion: 1, scope, customerId: reply.value.customerSnapshot.customerId });
+    const knownCustomerId = customer?.customer.customerId;
+    if (knownCustomerId !== reply.value.customerSnapshot.customerId) {
+      await run("detail", { schemaVersion: 1, scope, customerId: reply.value.customerSnapshot.customerId });
+    }
     if (reply.value.detail.fulfillmentChannel === "delivery") {
       await run("deliveryInstructionSuggestions", { schemaVersion: 1, scope, captureDraftId });
     } else {
@@ -1222,8 +1274,17 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     return () => window.removeEventListener("keydown", onKeyDown);
   });
   if (originChooserOpen) {
-    return <CaptureOriginChooser busy={originChooserBusy} customerName={originCustomerName}
-      disabled={!startupReady || originChooserBusy} focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
+    return <CaptureOriginChooser busy={false} customerName={originCustomerName}
+      disabled={false} focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
+  }
+  if (preparingDirectCustomer) {
+    return <div className="flex flex-col gap-4" aria-busy="true">
+      <div role="status" className="text-sm text-text-muted">Preparando la captura…</div>
+      <section className={`${panel} flex min-h-[360px] flex-col`} aria-label="Pedido">
+        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
+        <p role="status" className="p-4 text-sm text-text-muted">Cargando la captura…</p>
+      </section>
+    </div>;
   }
   const menuConflict = error === "conflict" && errorOperation === "selectionPlan";
   // H10: confirm_capture_draft_v3 refused to confirm a delivery order because the frozen quote is
@@ -1262,8 +1323,9 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         {!menuConflict && error === "conflict" && <button className={`${button} ml-3`} disabled={busy}
           onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>{errorCode === "CAPTURE_LEASE_TAKEN" ? "Ver borradores" : "Retomar"}</button>}
       </div>
-      {customer !== undefined && customerSnapshot !== null && <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <a href={`/app/customers?customerId=${encodeURIComponent(customer.customer.customerId)}`} className="text-sm text-accent underline">Abrir el cliente en Directorio</a>
+      {customer !== undefined && capture !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <button type="button" onClick={() => pushWithTrail(`/app/customers?customerId=${encodeURIComponent(customer.customer.customerId)}`)}
+          className="min-h-11 text-sm text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Abrir el cliente en Directorio</button>
         <button type="button" className={button} disabled={locked} onClick={() => setAddAddressRequest((current) => current + 1)}>Agregar dirección</button>
       </div>}
     </div>
@@ -1272,7 +1334,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <button type="button" className={`${button} ml-3`} disabled={busy}
         onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>Retomar</button>
     </div>}
-    {(capture === undefined || customerSnapshot === null) && <section className={panel} aria-label="Cliente y canal de la captura">
+    {(capture === undefined || (customerSnapshot === null && customer === undefined)) && <section className={panel} aria-label="Cliente y canal de la captura">
       {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
         onSelect={capture === undefined ? selectLandingCustomer : read} />}
       {capture === undefined && landingCustomer !== undefined && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
@@ -1418,7 +1480,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
         {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
           selectedContact={selectedContact} selectedAddress={selectedAddress} addAddressRequest={addAddressRequest}
-          customerSaved={customerSnapshot !== null && customerSnapshot.customerId === customer.customer.customerId}
+          customerSaved={capture?.customerSnapshotRef !== null && capture?.customerSnapshotRef !== undefined
+            && (customerSnapshot === null || customerSnapshot.customerId === customer.customer.customerId)}
           directoryAction={customerDirectoryAction} onDetail={setCustomer}
           onSelectPhone={(contactId) => selectCustomer(contactId)} onUseAddress={async (addressId, version) => {
             const saved = await selectAddress(addressId, version);

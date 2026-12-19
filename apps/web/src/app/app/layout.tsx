@@ -10,6 +10,7 @@ import { getRequestMemberships, getRequestSession, getRequestSystemAdminAccess, 
 
 import { AppNav } from "./app-nav";
 import { GlobalShortcuts } from "./global-shortcuts";
+import { AppBreadcrumb, NavigationTrailProvider } from "./navigation-trail";
 import { logoutAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -52,12 +53,13 @@ export default async function AppLayout({ children }: { readonly children: React
   const canSwitchBranch = (memberships?.memberships.length ?? 0) > 1;
 
   return (
-    <div className="flex min-h-screen bg-bg">
-      <GlobalShortcuts />
-      <OfflineRuntimeMount scope={membership?.scope} actorId={user.id} />
-      <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
+    <NavigationTrailProvider>
+      <div className="flex min-h-screen bg-bg">
+        <GlobalShortcuts />
+        <OfflineRuntimeMount scope={membership?.scope} actorId={user.id} />
+        <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
 
-      <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
+        <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
         <header className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-8">
           <span className="text-sm font-semibold text-text-muted">superRestaurant</span>
           <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-5">
@@ -82,14 +84,18 @@ export default async function AppLayout({ children }: { readonly children: React
             </form>
           </div>
         </header>
-        <SyncStatusBar
-          branchName={membership?.branchName}
-          scope={membership?.scope}
-          initialServerReachable={memberships !== undefined ? true : null}
-          initialConfirmedAt={null}
-        />
-        <main className="flex min-w-0 flex-1">{children}</main>
+          <SyncStatusBar
+            branchName={membership?.branchName}
+            scope={membership?.scope}
+            initialServerReachable={memberships !== undefined ? true : null}
+            initialConfirmedAt={null}
+          />
+          <main className="flex min-w-0 flex-1 flex-col">
+            <AppBreadcrumb />
+            <div className="flex min-w-0 flex-1">{children}</div>
+          </main>
+        </div>
       </div>
-    </div>
+    </NavigationTrailProvider>
   );
 }

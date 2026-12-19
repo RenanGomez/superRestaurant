@@ -1,12 +1,14 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../lib/shortcut-dispatch";
-import { getCaptureTargetCustomerName, getCaptureTargetHref, hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { getCaptureTargetCustomerDetail, getCaptureTargetCustomerName, getCaptureTargetHref, hasUnsavedChanges } from "../../lib/unsaved-changes";
 import { rememberPendingCaptureCustomerFromHref } from "../../lib/pending-capture";
 import { uiButton } from "../../lib/ui-classes";
+import { useNavigationTrail } from "./navigation-trail";
+import type { CustomerDirectoryDetailV1 } from "@super-restaurant/shared-types";
 
 const button = uiButton();
 const shortcuts: ShortcutTable = { capture: ariaKeyShortcut("capture") };
@@ -18,8 +20,12 @@ const shortcuts: ShortcutTable = { capture: ariaKeyShortcut("capture") };
  */
 export function GlobalShortcuts(): ReactNode {
   const pathname = usePathname();
-  const router = useRouter();
-  const [pendingTarget, setPendingTarget] = useState<{ readonly href: string; readonly customerName?: string | undefined }>();
+  const { pushWithTrail } = useNavigationTrail();
+  const [pendingTarget, setPendingTarget] = useState<{
+    readonly href: string;
+    readonly customerName?: string | undefined;
+    readonly customerDetail?: CustomerDirectoryDetailV1 | undefined;
+  }>();
   const stayRef = useRef<HTMLButtonElement>(null);
   const inCapture = pathname === "/app/capture" || pathname.startsWith("/app/capture/");
 
@@ -40,13 +46,14 @@ export function GlobalShortcuts(): ReactNode {
       }
       const captureHref = getCaptureTargetHref();
       const customerName = getCaptureTargetCustomerName();
-      if (hasUnsavedChanges()) { setPendingTarget({ href: captureHref, customerName }); return; }
-      rememberPendingCaptureCustomerFromHref(captureHref, customerName);
-      router.push(captureHref);
+      const customerDetail = getCaptureTargetCustomerDetail();
+      if (hasUnsavedChanges()) { setPendingTarget({ href: captureHref, customerName, customerDetail }); return; }
+      rememberPendingCaptureCustomerFromHref(captureHref, customerName, customerDetail);
+      pushWithTrail(captureHref);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [inCapture, router]);
+  }, [inCapture, pushWithTrail]);
 
   useEffect(() => {
     function onBeforeUnload(event: BeforeUnloadEvent): void {
@@ -80,10 +87,10 @@ export function GlobalShortcuts(): ReactNode {
       <div className="flex justify-end gap-2">
         <button ref={stayRef} type="button" className={button} onClick={() => setPendingTarget(undefined)}>Quedarme</button>
         <button type="button" className={button} onClick={() => {
-          const { href, customerName } = pendingTarget;
+          const { href, customerName, customerDetail } = pendingTarget;
           setPendingTarget(undefined);
-          rememberPendingCaptureCustomerFromHref(href, customerName);
-          router.push(href);
+          rememberPendingCaptureCustomerFromHref(href, customerName, customerDetail);
+          pushWithTrail(href);
         }}>Salir</button>
       </div>
     </div>

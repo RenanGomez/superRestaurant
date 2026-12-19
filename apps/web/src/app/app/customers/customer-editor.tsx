@@ -18,6 +18,7 @@ import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
 import { hasUnsavedChanges, setCaptureTargetHref, setUnsavedChanges } from "../../../lib/unsaved-changes";
 import { rememberPendingCaptureCustomer } from "../../../lib/pending-capture";
+import { useNavigationTrail, useTrailChild } from "../navigation-trail";
 import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerSegmentSummary } from "./customer-segment-summary";
 import { CustomerSegmentsPanel } from "./customer-segments-panel";
@@ -116,6 +117,7 @@ function searchTarget(command: unknown): CustomerAutocompleteRequest | undefined
 
 export function CustomerEditor({ scope, branchName, restaurantName, action, historyAction, openCapturesAction, consentsReadAction, consentsSaveAction, initialCustomerId, timeZone, canReadSegments, initialDirectoryPage }: CustomerEditorProps): ReactNode {
   const router = useRouter();
+  const { pushWithTrail } = useNavigationTrail();
   const [busy, setBusy] = useState(false);
   const [busyOperation, setBusyOperation] = useState<CustomerAction>();
   const [validatingAddressId, setValidatingAddressId] = useState<string>();
@@ -155,6 +157,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     () => timeZone === undefined ? undefined : lastDaysRange(new Date(), timeZone, 30),
     [timeZone],
   );
+  const trailCustomerName = clientId !== undefined && detail?.customer.customerId === clientId ? detail.customer.displayName : undefined;
+  useTrailChild(trailCustomerName, clientId === undefined ? undefined : `/app/customers?customerId=${encodeURIComponent(clientId)}`);
 
   useEffect(() => {
     autocompleteSequence.current += 1;
@@ -179,10 +183,16 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   }, [action, autocompleteRequest, locked, scope]);
 
   useEffect(() => {
-    if (initialCustomerId === undefined || !UUID_PATTERN.test(initialCustomerId)) return;
-    setClientId(initialCustomerId);
-    void loadDetail(initialCustomerId);
-  }, []);
+    if (initialCustomerId !== undefined && UUID_PATTERN.test(initialCustomerId)) {
+      setClientId(initialCustomerId);
+      setDetail(undefined);
+      void loadDetail(initialCustomerId);
+      return;
+    }
+    setClientId(undefined);
+    setDetail(undefined);
+    setDetailLoading(false);
+  }, [initialCustomerId]);
 
   useEffect(() => {
     function onPopState(): void {
@@ -202,8 +212,9 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
 
   useEffect(() => {
     if (clientId === undefined) { setCaptureTargetHref(null); return undefined; }
-    const customerName = detail?.customer.customerId === clientId ? detail.customer.displayName : undefined;
-    setCaptureTargetHref(customerCaptureHref(clientId, customerName), customerName);
+    const customerDetail = detail?.customer.customerId === clientId ? detail : undefined;
+    const customerName = customerDetail?.customer.displayName;
+    setCaptureTargetHref(customerCaptureHref(clientId, customerName), customerName, customerDetail);
     return () => setCaptureTargetHref(null);
   }, [clientId, detail]);
 
@@ -229,20 +240,6 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     if (options?.replace === true) window.history.replaceState({}, "", href);
     else window.history.pushState({}, "", href);
     void loadDetail(customerId);
-  }
-
-  function backToList(): void {
-    const run = (): void => {
-      window.history.pushState({}, "", "/app/customers");
-      setClientId(undefined);
-      setDetail(undefined);
-      setDetailLoading(false);
-      setError(undefined);
-      setNotice("");
-      setAddingAddress(false);
-    };
-    if (hasUnsavedChanges()) { setPendingNav({ run }); return; }
-    run();
   }
 
   async function run(operation: CustomerAction, command: unknown): Promise<void> {
@@ -328,10 +325,12 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
       if (customer !== undefined) acceptCustomer(customer.customerId);
     }
   }
-  function guardedNavigate(href: string, pendingCustomerId?: string, pendingCustomerName?: string): void {
+  function guardedNavigate(href: string, pendingCustomerId?: string, pendingCustomerName?: string,
+    pendingCustomerDetail?: CustomerDirectoryDetailV1): void {
     const go = (): void => {
-      if (pendingCustomerId !== undefined) rememberPendingCaptureCustomer(pendingCustomerId, pendingCustomerName);
-      router.push(href);
+      if (pendingCustomerId !== undefined) rememberPendingCaptureCustomer(pendingCustomerId, pendingCustomerName, pendingCustomerDetail);
+      if (pendingCustomerId !== undefined) pushWithTrail(href);
+      else router.push(href);
     };
     if (hasUnsavedChanges()) { setPendingNav({ run: go }); return; }
     go();
@@ -353,13 +352,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   if (clientId !== undefined) {
     const currentDetail = detail !== undefined && detail.customer.customerId === clientId ? detail : undefined;
     return <div className="flex min-w-0 flex-col gap-4" aria-busy={busy}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-          <button type="button" onClick={backToList} className="min-h-11 rounded-lg border border-border px-3 py-2 font-medium hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">&lt; Clientes</button>
-          <span aria-hidden="true" className="text-text-muted">&gt;</span>
-          <span className="min-w-0 break-words font-semibold">{currentDetail?.customer.displayName ?? "Cliente"}</span>
-        </nav>
-        <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName)}
+      <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+        <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail)}
           disabled={currentDetail === undefined}
           className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
           Nueva orden
@@ -417,13 +411,26 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           onKeyDown={searchKeyDown} />
           {suggestionsOpen && customerOptions.length > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Clientes autorizados" className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
             <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>
-            {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation">
+            {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation" className="flex items-stretch gap-1">
               <button id={`customer-option-${customer.customerId}`} type="button" role="option" aria-selected={activeSuggestion === index}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}
+                className={`min-h-11 min-w-0 flex-1 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}
                 onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)} onClick={() => acceptCustomer(customer.customerId)}>
                 <span className="block font-semibold"><span aria-hidden="true">👤 </span>{customer.displayName}</span>
                 <span className="block break-words text-xs text-text-muted">{customer.phones.map(phone => phone.displayValue).join(" · ") || "Sin teléfono"}</span>
                 <span className="block break-words text-xs text-text-muted">{customer.addresses.map(address => [address.label, address.streetLine, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
+              </button>
+              <button type="button" disabled={locked}
+                className="my-1 mr-1 min-h-11 shrink-0 self-center whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
+                aria-label={`Nueva captura para ${customer.displayName}`}
+                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSuggestionsOpen(false);
+                  setActiveSuggestion(-1);
+                  rememberPendingCaptureCustomer(customer.customerId, customer.displayName);
+                  pushWithTrail(customerCaptureHref(customer.customerId, customer.displayName));
+                }}>
+                Nueva captura
               </button>
             </li>)}
           </ul>}

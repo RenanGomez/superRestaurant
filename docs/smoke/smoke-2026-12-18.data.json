@@ -32,7 +32,6 @@
             "Al menos una zona de entrega activa (idealmente con una colonia, por ejemplo CP 85860) y otra zona para probar conflictos",
             "Un cliente con 2 o más teléfonos y direcciones, y otro cliente con un teléfono nuevo por probar",
             "Un producto que ya aparezca en al menos un pedido (aunque sea borrador o cancelado) y un producto que nunca se haya usado",
-
             "Al menos un grupo de modificadores con 2 o más opciones activas para configurar una pizza especialidad"
           ],
           "e": "Todos los datos de prueba están disponibles o se crean durante la propia ronda; anota como OMITIDO cualquier paso cuyo dato no exista.",
@@ -157,10 +156,10 @@
           "s": [
             "En `/app/customers`, buscar y seleccionar un cliente (desde resultados, sugerencia o segmentación)",
             "Revisar la URL: debe incluir `?customerId=...`; recargar con F5",
-            "Revisar el breadcrumb «‹ Clientes › {nombre del cliente}» en la parte superior izquierda",
-            "Pulsar «‹ Clientes» para regresar y luego usar el botón Atrás del navegador"
+            "Revisar el breadcrumb global arriba de la vista: `Clientes > {nombre del cliente}`",
+            "Pulsar `Clientes` en el breadcrumb para regresar a la lista y luego usar el botón Atrás del navegador"
           ],
-          "e": "Al seleccionar se abre la vista de cliente con su URL, F5 conserva la ficha, el breadcrumb muestra «‹ Clientes › Nombre» y al pulsarlo se regresa a la lista; Atrás del navegador también funciona.",
+          "e": "Al seleccionar se abre la vista de cliente con su URL, F5 conserva la ficha y el breadcrumb global muestra Clientes > Nombre; al pulsar Clientes se regresa a la lista y Atrás del navegador también funciona.",
           "checked": false
         },
         {
@@ -182,9 +181,23 @@
             "Elegir un origen en la ventana «Inicia una nueva captura»",
             "Verificar que se abre directamente la captura de la orden (borrador a domicilio con ese cliente ya vinculado), sin quedarse en la pantalla base de «Nueva captura» ni pedir buscarlo de nuevo",
             "Regresar a la vista del cliente y pulsar `Alt+N`; también debe aparecer la ventana de origen y, al elegir, abrir directo otro borrador nuevo con el cliente ya vinculado",
-            "Si hay cambios sin guardar en el cliente, confirmar que aparece el aviso in-app antes de salir"
+            "Si hay cambios sin guardar en el cliente, confirmar que aparece el aviso in-app antes de salir",
+            "En la pestaña Red (F12) confirmar que al entrar no se repite la petición de detalle del cliente y que los botones del modal responden de inmediato",
+            "Revisar el breadcrumb desde la vista de cliente: debe recordar `Clientes > {cliente} > Nueva captura` y permitir volver a las migas anteriores"
           ],
-          "e": "«Nueva orden» y Alt+N abren directamente la captura de la orden con el cliente ya vinculado (sin la ventana de búsqueda/nueva captura); si el cliente no tiene teléfono se muestra el motivo en la tarjeta y no se crea el borrador; con cambios pendientes se advierte antes de salir.",
+          "e": "«Nueva orden» y Alt+N abren directamente la captura de la orden con el cliente ya vinculado usando el detalle ya cargado (sin recargarlo ni pedir órdenes recientes), el modal aparece al instante y el breadcrumb recuerda el recorrido Clientes > cliente > Nueva captura; si el cliente no tiene teléfono se muestra el motivo y no se crea el borrador; con cambios pendientes se advierte antes de salir.",
+          "checked": false
+        },
+        {
+          "id": "c-search-new-capture-button",
+          "h": "Botón «Nueva captura» en los resultados del dropdown de Clientes",
+          "s": [
+            "En `/app/customers`, escribir un teléfono o nombre en el buscador y revisar el desplegable de coincidencias",
+            "Confirmar que cada fila de resultado tenga a la derecha el botón «Nueva captura»; pulsar el cuerpo de la fila debe seguir abriendo la ficha del cliente",
+            "Pulsar «Nueva captura» en un resultado: debe navegar a `/app/capture` con la ventana «Inicia una nueva captura para {nombre}» y el breadcrumb `Clientes > Nueva captura`",
+            "Elegir un origen y confirmar que abre directo el borrador vinculado a ese cliente sin pasar por su vista de perfil"
+          ],
+          "e": "Los resultados del dropdown permiten abrir la ficha (clic normal) o iniciar una captura directa con el botón Nueva captura; el botón no anida controles, respeta teclado/target táctil y abre el modal de origen con el cliente recordado.",
           "checked": false
         },
         {
@@ -246,10 +259,11 @@
           "h": "Ventana «Inicia una nueva captura» con origen, sin formulario detrás y cabecera acorde",
           "s": [
             "Abrir `/app/capture` desde la barra lateral: solo debe verse la ventana de origen (sin formulario de captura detrás) con título «Inicia una nueva captura» y 4 botones cuadrados con iconos: Telefónica, Mostrador, Mesa y Saltar",
-            "Probar cada botón en una entrada nueva: la cabecera debe mostrar a la izquierda una tarjeta con el icono y la etiqueta del origen (Telefónica, Mostrador o Mesa), y a su derecha el bloque «Captura {origen}» (telefónica, mostrador o mesa), «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden»; el campo Origen debe quedar en el valor elegido (Saltar = Teléfono)",
-            "Repetir desde «Nueva orden» en la vista de un cliente: la ventana debe decir «Inicia una nueva captura para {nombre del cliente}», sin formulario detrás; al elegir un botón debe abrir directo el borrador con el cliente ya vinculado, sin «Buscar por»/«Consulta», sin Origen/Cumplimiento, sin tarjetas intermedias y con la cabecera mostrando los datos del cliente",
+            "Probar cada botón en una entrada nueva: la cabecera debe mostrar a la izquierda una tarjeta con el icono y la etiqueta del origen (Telefónica, Mostrador o Mesa), y a su derecha el bloque «Captura {origen}» (telefónica, mostrador o mesa), «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden»; en la entrada desde la barra lateral el campo Origen queda en el valor elegido (Saltar = Teléfono)",
+            "Repetir desde «Nueva orden» en la vista de un cliente: la ventana debe decir «Inicia una nueva captura para {nombre del cliente}» y botones habilitados de inmediato; al elegir un botón debe abrir directo el borrador con el cliente ya vinculado, sin «Buscar por»/«Consulta», sin Origen/Cumplimiento, sin tarjetas intermedias y con la cabecera mostrando los datos del cliente",
             "Verificar que en la captura directa desde un cliente se muestren el detalle del cliente y sus direcciones completos, que la cabecera cambie al origen elegido y que la búsqueda de cliente solo aparezca al entrar por la barra lateral",
-            "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; que la barra de navegación izquierda siga visible y clicable detrás de la ventana; probar en escritorio y 390×844"
+            "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; que la barra de navegación izquierda siga visible y clicable detrás de la ventana; probar en escritorio y 390×844",
+            "Revisar que la cabecera con cliente muestre `Nueva captura · {cliente} {teléfono} {etiqueta}` con el nombre del cliente del mismo tamaño que «Nueva captura»"
           ],
           "e": "Toda captura nueva muestra primero solo la ventana de origen. Desde la barra lateral el título es «Inicia una nueva captura» y luego se ve la captura base con la búsqueda normal; desde un cliente el título es «Inicia una nueva captura para {nombre}», no se muestra el formulario detrás ni la búsqueda al entrar, y el borrador vinculado aparece ya cargado con detalle y direcciones del cliente. La cabecera cambia icono y texto a «Captura {origen}» según la elección; la ventana no tapa la barra lateral ni la barra inferior móvil.",
           "checked": false
@@ -278,11 +292,36 @@
           "checked": false
         },
         {
+          "id": "x-direct-client-fast",
+          "h": "Captura directa desde cliente sin recargar datos y con Pedido visible mientras carga",
+          "s": [
+            "Abrir la consola Red (F12) y desde la vista de un cliente pulsar «Nueva orden» o desde el dropdown de Clientes pulsar «Nueva captura»",
+            "Confirmar que la ventana «Inicia una nueva captura para {nombre}» aparece de inmediato con los 4 botones habilitados, sin esperar bandeja/asignación ni volver a pedir el detalle del cliente",
+            "Elegir un origen: el modal debe cerrar de inmediato; no debe repetirse la petición de detalle del cliente ni cargarse «Órdenes recientes»",
+            "Verificar que la captura abra con la sección Pedido visible para armar la orden y que la cabecera/direcciones del cliente se completen en cuanto llegan los datos, sin bloquear la ventana"
+          ],
+          "e": "Al entrar desde un cliente el modal aparece al instante y los botones responden; al elegir origen no se duplica la carga del cliente ni se piden órdenes recientes, y la ventana de Captura abre con Pedido disponible mientras los datos del cliente se muestran conforme llegan.",
+          "checked": false
+        },
+        {
+          "id": "x-breadcrumb-trail",
+          "h": "Breadcrumbs por recorrido en todas las vistas",
+          "s": [
+            "Desde la barra lateral entrar a Captura: el breadcrumb debe mostrar solo `Nueva captura`",
+            "Desde la vista de un cliente pulsar «Nueva orden»: el breadcrumb debe recordar el origen (`Clientes > Emmanuel Gomez > Nueva captura`) y al volver a una miga anterior debe regresar a esa vista",
+            "En una captura con cliente pulsar «Abrir el cliente en Directorio»: el breadcrumb debe mostrar `Nueva captura > Clientes > Emmanuel Gomez`",
+            "Estando en Captura iniciar otra Nueva captura (por ejemplo tras confirmar o desde la barra lateral): el breadcrumb debe quedar solo `Nueva captura`, sin duplicar la miga",
+            "Recorrer otra vista desde la barra lateral y confirmar que el breadcrumb muestra su raíz correspondiente"
+          ],
+          "e": "Cada vista muestra su breadcrumb; las migas anteriores son clicables, se recorta/deduplica el recorrido al volver o iniciar otra captura, y las rutas Captura/Clientes reflejan el origen real del recorrido en lugar de una jerarquía fija.",
+          "checked": false
+        },
+        {
           "id": "x-customer-card-layout",
           "h": "Captura con cliente: cabecera con datos, sin Origen/Cumplimiento ni bloques guardados/historial",
           "s": [
             "Abrir una captura con cliente ya seleccionado (desde «Nueva orden» o recuperando un borrador con cliente)",
-            "Revisar que la cabecera muestre a la izquierda la tarjeta del origen y en la línea del título «Nueva captura · {cliente} {teléfono} {etiqueta}» (por ejemplo Emmanuel Gomez 6622751352 Principal) en lugar del nombre del restaurante",
+            "Revisar que la cabecera muestre a la izquierda la tarjeta del origen y en la línea del título «Nueva captura · {cliente} {teléfono} {etiqueta}» (por ejemplo Emmanuel Gomez 6622751352 Principal) en lugar del nombre del restaurante, con el nombre del cliente del mismo tamaño que «Nueva captura»",
             "Confirmar que no se muestran los divs de Origen/Cumplimiento, «Cliente guardado» ni «Pedidos recientes»; entre la cabecera y Direcciones solo queda la línea de estado con «Borrador abierto.», el enlace «Abrir el cliente en Directorio» y el botón «Agregar dirección» a la derecha",
             "Revisar que el panel muestre directamente «Direcciones», la ayuda de cobertura y las filas compactas con etiqueta, calle, colonia/ciudad/CP, validación y botones «Usar esta dirección»/«Editar» a la derecha; probar Agregar dirección, Editar y Usar esta dirección"
           ],
@@ -448,6 +487,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Captura directa optimizada, dropdown con Nueva captura, breadcrumbs y cabecera",
+      "p": "La captura desde un cliente reutiliza el detalle ya cargado (o lo precarga sin bloquear el modal), elimina la recarga duplicada de cliente y las órdenes recientes, habilita el modal de origen al instante y muestra Pedido en cuanto existe el borrador mientras llegan los datos restantes. El nombre del cliente en la cabecera usa el mismo tamaño que «Nueva captura»; los resultados del dropdown de Clientes agregan un botón «Nueva captura» a la derecha; y todas las vistas muestran un breadcrumb de recorrido que recuerda el origen (Captura/Clientes) y se recorta al volver o iniciar otra captura."
+    },
     {
       "h": "Captura con cliente seleccionado: cabecera con cliente, sin Origen/Cumplimiento ni guardado/historial",
       "p": "Cuando hay un cliente seleccionado en Captura, la cabecera muestra su nombre, teléfono y etiqueta en la línea del título; se removieron el div de Origen/Cumplimiento, los bloques «Cliente guardado» y «Pedidos recientes» (y la UI de repetir pedido), y la tarjeta quedó solo con Direcciones. Entre la cabecera y Direcciones queda la línea de estado con «Abrir el cliente en Directorio» y «Agregar dirección» a la derecha; las filas de dirección muestran sus datos, validación y acciones Usar esta dirección/Editar."

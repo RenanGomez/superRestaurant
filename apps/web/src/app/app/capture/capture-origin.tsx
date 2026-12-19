@@ -92,7 +92,7 @@ export function CaptureHeader({ restaurantName, branchName }: {
       <h1 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 break-words font-heading text-2xl font-bold">
         <span>Nueva captura ·</span>
         {customer === undefined ? <span>{restaurantName}</span> : <>
-          <span className="break-words text-lg font-bold sm:text-xl">{customer.name}</span>
+          <span className="break-words">{customer.name}</span>
           <span className="break-all font-sans text-sm font-normal text-text sm:text-base">{customer.phone}</span>
           {customer.phoneLabel !== undefined && <span className="rounded bg-accent px-1.5 py-0.5 font-sans text-[11px] font-semibold text-white">{customer.phoneLabel}</span>}
         </>}

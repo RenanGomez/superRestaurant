@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { BrandMark } from "../../components/brand-mark";
 import { hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { useNavigationTrail } from "./navigation-trail";
 import { uiButton } from "../../lib/ui-classes";
 
 const links = [
@@ -43,8 +44,16 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
   const [pendingHref, setPendingHref] = useState<string>();
   const stayRef = useRef<HTMLButtonElement>(null);
   const buttonClass = uiButton();
+  const { markResetNavigation, collapseTrailToCurrent } = useNavigationTrail();
   const guardNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string): void => {
-    if (href === pathname || !hasUnsavedChanges()) return;
+    if (href === pathname) {
+      collapseTrailToCurrent();
+      return;
+    }
+    if (!hasUnsavedChanges()) {
+      markResetNavigation();
+      return;
+    }
     event.preventDefault();
     setMoreOpen(false);
     setPendingHref(href);
@@ -153,7 +162,10 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
               <button type="button" className={buttonClass} onClick={() => {
                 const href = pendingHref;
                 setPendingHref(undefined);
-                if (href !== undefined) router.push(href);
+                if (href !== undefined) {
+                  markResetNavigation();
+                  router.push(href);
+                }
               }}>Salir</button>
             </div>
           </div>
