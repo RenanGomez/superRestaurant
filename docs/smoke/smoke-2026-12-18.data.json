@@ -267,15 +267,26 @@
         },
         {
           "id": "x-client-new-capture-card",
-          "h": "Botón Nueva captura integrado en la tarjeta del cliente",
+          "h": "Sin tarjeta intermedia «Nueva captura» y acciones dentro de Cliente y canal",
           "s": [
-            "En `/app/capture` con cumplimiento Domicilio, buscar y seleccionar a un cliente del desplegable",
-            "Revisar la tarjeta «Cliente: {nombre}» debajo de la búsqueda",
-            "Confirmar que el botón «Nueva captura» está dentro de esa tarjeta a la derecha y que ya no existe la sección intermedia «Nueva captura» entre la tarjeta y «Borradores recuperables»",
-            "Pulsar el botón y confirmar que abre el borrador con ese cliente",
-            "Cambiar cumplimiento a Recoger: la sección de Nueva captura con nombre/teléfono debe seguir apareciendo donde corresponde"
+            "Abrir `/app/capture` desde la barra lateral y elegir un origen: entre la tarjeta de búsqueda/canal y «Borradores recuperables» no debe aparecer nunca una sección o tarjeta intermedia «Nueva captura» (ni recién abierta ni al seleccionar cliente)",
+            "En cumplimiento Domicilio, buscar y seleccionar a un cliente: revisar que el botón «Nueva captura» está dentro de la tarjeta «Cliente: {nombre}» a la derecha y que al pulsarlo abre el borrador con ese cliente",
+            "Cambiar cumplimiento a Recoger: los campos de nombre/teléfono y la acción «Nueva captura» deben aparecer dentro de la misma tarjeta «Cliente y canal de la captura», no en una sección aparte entre búsqueda y borradores",
+            "Repetir con Mostrador y Mesa sin cliente: la acción «Nueva captura» queda dentro de «Cliente y canal de la captura» y abre el borrador"
           ],
-          "e": "En Domicilio con cliente elegido, la tarjeta del cliente incluye a la derecha el botón Nueva captura, se eliminó el div intermedio duplicado y el botón crea la captura; en Recoger u otros cumplimientos el flujo de inicio sigue disponible.",
+          "e": "La sección intermedia «Nueva captura» nunca se renderiza: recién abierta la captura solo se ven la tarjeta de cliente/canal y los borradores recuperables. En Domicilio el botón vive en la tarjeta del cliente elegido; en Recoger/Mostrador/Mesa los campos y la acción viven dentro de la tarjeta «Cliente y canal de la captura».",
+          "checked": false
+        },
+        {
+          "id": "x-customer-card-layout",
+          "h": "Detalle del cliente y direcciones en Captura como la referencia",
+          "s": [
+            "En una captura con cliente (desde «Nueva orden» o seleccionado en Domicilio), ir al paso Cliente",
+            "Revisar que el encabezado diga «Cliente (N direcciones)» y tenga a la derecha el botón «Agregar dirección»",
+            "Revisar que dentro de la tarjeta estén el nombre y teléfono en una línea («Nombre : teléfono Principal:»), el subtítulo «Direcciones» y cada dirección en una fila compacta con etiqueta, calle, colonia/ciudad/CP y estado de validación; a la derecha «Usar esta dirección» y «Editar»",
+            "Pulsar «Agregar dirección», editar una dirección y usar una dirección; confirmar que formularios y avisos siguen dentro de la tarjeta"
+          ],
+          "e": "La sección Cliente muestra el contador de direcciones y Agregar dirección en la cabecera; la tarjeta presenta nombre/teléfono en una línea y direcciones en filas compactas con acciones a la derecha, sin romper edición, alta, uso de dirección ni avisos de cobertura.",
           "checked": false
         },
         {
@@ -437,6 +448,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Tarjeta de cliente y direcciones en Captura",
+      "p": "La sección Cliente muestra «Cliente (N direcciones)» y el botón Agregar dirección en la cabecera; la tarjeta presenta nombre : teléfono etiqueta: en una línea y cada dirección en una fila compacta con sus datos, validación y botones Usar esta dirección/Editar a la derecha."
+    },
     {
       "h": "Ventana de origen: título con cliente, sin formulario detrás y cabecera dinámica",
       "p": "La ventana de origen es ahora lo único visible al entrar a una captura nueva (el resto carga en segundo plano sin mostrarse) y no deja ver el formulario detrás. Si se entra desde un cliente, el título es «Inicia una nueva captura para {nombre del cliente}», y al elegir origen la captura vinculada aparece completa de una sola vez, sin mostrar la búsqueda «Buscar por»/«Consulta» ni estados intermedios; al entrar desde la barra lateral la búsqueda sí se muestra normalmente. La cabecera de Captura cambia su icono y texto a «Captura {origen}» (telefónica, mostrador o mesa) según la elección del modal o del campo Origen, conservando «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden»."

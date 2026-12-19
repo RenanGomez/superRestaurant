@@ -1343,6 +1343,25 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           <option value="pickup" disabled={capture !== undefined && fulfillmentSnapshot !== null}>Recoger</option><option value="counter" disabled={capture !== undefined && fulfillmentSnapshot !== null}>Mostrador</option>
           <option value="dine_in" disabled={capture !== undefined && fulfillmentSnapshot !== null}>Mesa</option></select></>}</Field>
       </div>
+      {capture === undefined && fulfillmentChannel !== null && fulfillmentChannel !== "delivery" && <div className="mt-4 grid gap-3 border-t border-border pt-4">
+        {fulfillmentChannel === "pickup" && <div className="grid gap-3 sm:grid-cols-2">
+          <Field className="grid gap-1 text-sm" hint="Nombre de quien recogerá el pedido; se usa para llamarle al entregarlo." id="capture-pickup-name" label="Nombre de quien recoge">{() => <input id="capture-pickup-name" required maxLength={120} autoComplete="off" className={input}
+            value={pickupName} onChange={(event) => setPickupName(event.target.value)} disabled={busy} />}</Field>
+          <Field className="grid gap-1 text-sm" hint="Teléfono para avisarle cuando el pedido esté listo. Opcional." id="capture-pickup-phone" label="Teléfono (opcional)">{() => <input id="capture-pickup-phone" type="tel" maxLength={80} autoComplete="off" className={input}
+            value={pickupPhone} onChange={(event) => setPickupPhone(event.target.value)} disabled={busy} />}</Field>
+        </div>}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-text-muted">
+            {fulfillmentChannel === "pickup" ? "Recoger: escribe el nombre de quien recoge el pedido."
+              : fulfillmentChannel === "counter" ? "Mostrador: abre la captura y agrega los productos."
+                : "Mesa: abre la captura y elige la mesa al confirmar."}
+          </p>
+          {landingCustomer === undefined && <button type="button" className={button} onClick={() => void createFromLanding()}
+            disabled={busy || !canStartCapture(fulfillmentChannel, false, pickupName)}>
+            Nueva captura
+          </button>}
+        </div>
+      </div>}
     </section>
     {capture === undefined ? <>
       {holdNotice && <div role="status" className="rounded-lg border border-border bg-surface p-3 text-sm">Captura guardada para después.</div>}
@@ -1377,25 +1396,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             href={`/app/orders?orderId=${encodeURIComponent(linkedDraft.detail.confirmedOrderId)}`}>Ver orden</a>}
           <button type="button" className={button} disabled={busy} onClick={() => setLinkedDraft(undefined)}>Ocultar borrador</button>
         </div>
-      </section>}
-      {!(fulfillmentChannel === "delivery" && landingCustomer !== undefined) && <section className={panel} aria-labelledby="capture-start-title"><h2 id="capture-start-title" className="font-heading text-lg font-semibold">Nueva captura</h2>
-        <p className="my-2 text-sm text-text-muted">
-          {fulfillmentChannel === "delivery" ? "Domicilio: busca y elige al cliente arriba; el borrador nunca se abre sin él."
-            : fulfillmentChannel === "pickup" ? "Recoger: escribe el nombre de quien recoge el pedido."
-              : fulfillmentChannel === "counter" ? "Mostrador: abre la captura y agrega los productos."
-                : fulfillmentChannel === "dine_in" ? "Mesa: abre la captura y elige la mesa al confirmar."
-                  : "Elige el cumplimiento arriba para abrir una captura."}
-        </p>
-        {fulfillmentChannel === "pickup" && <div className="my-3 grid gap-3 sm:grid-cols-2">
-          <Field className="grid gap-1 text-sm" hint="Nombre de quien recogerá el pedido; se usa para llamarle al entregarlo." id="capture-pickup-name" label="Nombre de quien recoge">{() => <input id="capture-pickup-name" required maxLength={120} autoComplete="off" className={input}
-            value={pickupName} onChange={(event) => setPickupName(event.target.value)} disabled={busy} />}</Field>
-          <Field className="grid gap-1 text-sm" hint="Teléfono para avisarle cuando el pedido esté listo. Opcional." id="capture-pickup-phone" label="Teléfono (opcional)">{() => <input id="capture-pickup-phone" type="tel" maxLength={80} autoComplete="off" className={input}
-            value={pickupPhone} onChange={(event) => setPickupPhone(event.target.value)} disabled={busy} />}</Field>
-        </div>}
-        <button type="button" className={button} onClick={() => void createFromLanding()}
-          disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
-          Nueva captura
-        </button>
       </section>}
       {tray.length > 0 && <section className={panel}><h2 className="font-heading text-lg font-semibold">Borradores recuperables</h2>
         <p className="my-2 text-sm text-text-muted">Retoma una captura de esta sucursal para seguir atendiéndola.</p>
@@ -1450,8 +1450,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       </section>}
       {printDocuments !== undefined && <PrintPreview documents={printDocuments} onClose={() => setPrintDocuments(undefined)} />}
       <div className={stepVisible("customer")}>
-      <section id="capture-customer-section" tabIndex={-1} className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}><h2 className="font-heading text-lg font-semibold">Cliente</h2>
-        {customer !== undefined && <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
+      <section id="capture-customer-section" tabIndex={-1} className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
+        {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
           selectedContact={selectedContact} selectedAddress={selectedAddress}
           customerSaved={customerSnapshot !== null && customerSnapshot.customerId === customer.customer.customerId}
           directoryAction={customerDirectoryAction} onDetail={setCustomer}

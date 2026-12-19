@@ -162,42 +162,59 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
   const noteForAddress = (item: CustomerDirectoryDetailAddressV1): RowNote | undefined => note?.key === item.addressId
     && (note.signature === undefined || note.signature === addressSignature(item)) ? note : undefined;
 
-  return <div className="mt-4 rounded-lg border border-border p-3 sm:p-4" data-testid="capture-customer-card">
-    <h3 className="font-heading text-base font-semibold">{detail.customer.displayName}</h3>
-    {phone !== undefined && customerSaved && <p className="mt-1 text-sm">{phone.label}: {phone.displayValue}</p>}
-    {!(customerSaved && phone !== undefined) && <div className="mt-2">
-      <p className="text-sm text-text-muted">{detail.customer.phones.length > 1 ? "Elige el teléfono del cliente para este pedido." : "Usa el teléfono del cliente para este pedido."}</p>
-      <div className="mt-2 grid gap-2 sm:grid-cols-2">{detail.customer.phones.map((item) => <button key={item.contactId} type="button" className={`${button} text-left`}
-        disabled={locked || working !== undefined} onClick={() => onSelectPhone(item.contactId)}>{item.label}: {item.displayValue}</button>)}</div>
-    </div>}
-    <h4 className="mt-4 text-sm font-semibold">Direcciones</h4>
-    <p className="mt-1 text-xs text-text-muted">La cobertura se confirma al cotizar la entrega.</p>
-    {!customerSaved && detail.addresses.length > 0 && <p className="mt-1 text-xs text-text-muted">Elige primero el teléfono para poder usar una dirección.</p>}
-    {detail.addresses.length === 0 && <p className="mt-2 text-sm">Este cliente no tiene direcciones. Agrega una para el domicilio.</p>}
-    <div className="mt-2 grid gap-3">{detail.addresses.map((item) => {
-      const rowNote = noteForAddress(item);
-      const blocked = rowNote !== undefined && rowNote.blocked !== false;
-      const inUse = selectedAddress === item.addressId;
-      return <article key={`${item.addressId}/${item.version}`} className="rounded-lg border border-border p-3">
-        <strong className="block">{item.address.label}</strong>
-        <span className="block break-words text-sm">{[item.address.streetLine, item.address.unit].filter(Boolean).join(" ")}</span>
-        <span className="block break-words text-sm text-text-muted">{[item.address.neighborhood, item.address.locality, item.address.postalCode].filter(Boolean).join(", ")}</span>
-        <span className="mt-1 block text-xs font-semibold">{rowNote?.blocked === "coverage" ? rowNote.text
-          : item.validatedForRequestedBranch && rowNote?.blocked !== "validation" ? "Validada para esta sucursal" : "Sin validar"}{inUse ? " · En uso en esta captura" : ""}</span>
-        {editing === item.addressId ? <div className="mt-3"><AddressForm item={item} scope={scope} disabled={disabled}
-          onSave={(fields) => void saveAddress(item, fields)} onCancel={() => setEditing(undefined)} /></div>
-          : <div className="mt-3 flex flex-wrap gap-2">
+  return <>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex flex-wrap items-baseline gap-2 font-heading text-lg font-semibold">
+        <span>Cliente</span>
+        <span className="font-sans text-xs font-normal text-text-muted">
+          ({detail.addresses.length} {detail.addresses.length === 1 ? "dirección" : "direcciones"})
+        </span>
+      </h2>
+      {editing !== "new" && <button type="button" className={button} disabled={disabled}
+        onClick={() => { setNote(undefined); setEditing("new"); }}>Agregar dirección</button>}
+    </div>
+    <div className="mt-3 rounded-lg border border-border p-3 sm:p-4" data-testid="capture-customer-card">
+      <div className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5">
+        <h3 className="font-heading text-base font-semibold">{detail.customer.displayName}</h3>
+        {phone !== undefined && customerSaved && <p className="text-sm">: {phone.displayValue} <span className="text-xs text-text-muted">{phone.label}:</span></p>}
+      </div>
+      {!(customerSaved && phone !== undefined) && <div className="mt-2">
+        <p className="text-sm text-text-muted">{detail.customer.phones.length > 1 ? "Elige el teléfono del cliente para este pedido." : "Usa el teléfono del cliente para este pedido."}</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">{detail.customer.phones.map((item) => <button key={item.contactId} type="button" className={`${button} text-left`}
+          disabled={locked || working !== undefined} onClick={() => onSelectPhone(item.contactId)}>{item.label}: {item.displayValue}</button>)}</div>
+      </div>}
+      <h4 className="mt-4 text-sm font-semibold">Direcciones</h4>
+      <p className="mt-1 text-xs text-text-muted">La cobertura se confirma al cotizar la entrega.</p>
+      {!customerSaved && detail.addresses.length > 0 && <p className="mt-1 text-xs text-text-muted">Elige primero el teléfono para poder usar una dirección.</p>}
+      {detail.addresses.length === 0 && <p className="mt-2 text-sm">Este cliente no tiene direcciones. Agrega una para el domicilio.</p>}
+      <div className="mt-2 grid gap-2">{detail.addresses.map((item) => {
+        const rowNote = noteForAddress(item);
+        const blocked = rowNote !== undefined && rowNote.blocked !== false;
+        const inUse = selectedAddress === item.addressId;
+        return <article key={`${item.addressId}/${item.version}`} className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+              <strong className="font-semibold">{item.address.label}</strong>
+              <span className="break-words">{[item.address.streetLine, item.address.unit].filter(Boolean).join(" ")}</span>
+              <span className="break-words text-text-muted">{[item.address.neighborhood, item.address.locality, item.address.postalCode].filter(Boolean).join(", ")}</span>
+              <span className="text-xs font-semibold">{rowNote?.blocked === "coverage" ? rowNote.text
+                : item.validatedForRequestedBranch && rowNote?.blocked !== "validation" ? "Validada para esta sucursal" : "Sin validar"}{inUse ? " · En uso en esta captura" : ""}</span>
+            </p>
+            {editing === item.addressId && <div className="mt-3"><AddressForm item={item} scope={scope} disabled={disabled}
+              onSave={(fields) => void saveAddress(item, fields)} onCancel={() => setEditing(undefined)} /></div>}
+            {noteBox(rowNote)}
+          </div>
+          {editing !== item.addressId && <div className="flex shrink-0 flex-wrap gap-2">
             <button type="button" className={button} disabled={!canUse || blocked} onClick={() => void chooseAddress(item)}>
               {working === item.addressId ? "Validando…" : "Usar esta dirección"}</button>
             <button type="button" className={button} disabled={disabled} onClick={() => { setNote(undefined); setEditing(item.addressId); }}>Editar</button>
           </div>}
-        {noteBox(rowNote)}
-      </article>;
-    })}</div>
-    {detail.addressesTruncated && <p role="status" className="mt-2 text-xs text-text-muted">Se muestran las primeras 20 direcciones.</p>}
-    {editing === "new" ? <div className="mt-3"><AddressForm scope={scope} disabled={disabled} onSave={(fields) => void saveAddress(undefined, fields)} onCancel={() => setEditing(undefined)} /></div>
-      : <button type="button" className={`${button} mt-3`} disabled={disabled} onClick={() => { setNote(undefined); setEditing("new"); }}>Agregar dirección</button>}
-    {noteFor("new")}{noteFor("card")}
-    <a href={`/app/customers?customerId=${encodeURIComponent(customerId)}`} className="mt-3 block text-sm text-accent underline">Abrir el cliente en Directorio</a>
-  </div>;
+        </article>;
+      })}</div>
+      {detail.addressesTruncated && <p role="status" className="mt-2 text-xs text-text-muted">Se muestran las primeras 20 direcciones.</p>}
+      {editing === "new" && <div className="mt-3"><AddressForm scope={scope} disabled={disabled} onSave={(fields) => void saveAddress(undefined, fields)} onCancel={() => setEditing(undefined)} /></div>}
+      {noteFor("new")}{noteFor("card")}
+      <a href={`/app/customers?customerId=${encodeURIComponent(customerId)}`} className="mt-3 block text-sm text-accent underline">Abrir el cliente en Directorio</a>
+    </div>
+  </>;
 }

@@ -143,7 +143,7 @@ export async function openCapture(page: Page): Promise<void> {
   await assertAppPage(page, "/app/capture");
   const originChooser = page.getByTestId("capture-origin-chooser");
   if (await originChooser.isVisible().catch(() => false)) await page.getByTestId("capture-origin-skip").click();
-  await expect(page.getByRole("heading", { name: "Nueva captura", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Cliente y canal de la captura")).toBeVisible();
   await expect(page.getByText("Crea o recupera un borrador para comenzar.")).toBeVisible();
 }
 
