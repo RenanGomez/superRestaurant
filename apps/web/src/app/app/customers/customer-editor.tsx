@@ -411,9 +411,10 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           onKeyDown={searchKeyDown} />
           {suggestionsOpen && customerOptions.length > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Clientes autorizados" className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
             <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>
-            {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation" className="flex items-stretch gap-1">
+            {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation"
+              className={`flex items-stretch gap-1 rounded-md ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}>
               <button id={`customer-option-${customer.customerId}`} type="button" role="option" aria-selected={activeSuggestion === index}
-                className={`min-h-11 min-w-0 flex-1 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}
+                className="min-h-11 min-w-0 flex-1 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
                 onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)} onClick={() => acceptCustomer(customer.customerId)}>
                 <span className="block font-semibold"><span aria-hidden="true">👤 </span>{customer.displayName}</span>
                 <span className="block break-words text-xs text-text-muted">{customer.phones.map(phone => phone.displayValue).join(" · ") || "Sin teléfono"}</span>
