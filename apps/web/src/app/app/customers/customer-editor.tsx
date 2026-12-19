@@ -795,7 +795,7 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
     setRemoval(undefined);
   }
 
-  return <section className={panelClass}><h2 className="mb-3 font-heading text-lg font-semibold">{customer === undefined ? "Ficha del cliente" : "Ficha del cliente"}</h2>
+  return <section className={panelClass}><h2 className="mb-4 font-heading text-lg font-semibold">Ficha del cliente</h2>
     <form ref={formRef} onChange={markDirty} onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
@@ -803,25 +803,29 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
       setPhones(normalized);
       onSave(String(data.get("displayName") ?? "").trim(), normalized);
     }}>
-      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
+      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-4">
         <Field className="flex flex-col gap-1 text-sm" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
-        {phones.map((phone, index) => <div key={phone.contactId} className="flex min-w-0 flex-wrap items-end gap-2">
-          <div className="flex min-w-0 flex-1 basis-28 flex-col gap-2">
-            <Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={`Etiqueta de teléfono ${index + 1}`}>{(id) => <select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => {
+        <div className="flex min-w-0 flex-col gap-3">
+          {phones.map((phone, index) => <div key={phone.contactId} className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-[200px]">
+              <Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={`Etiqueta de teléfono ${index + 1}`}>{(id) => <select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => {
+                  markDirty();
+                  const next = changePhoneLabel(phones, phone.contactId, event.target.value);
+                  setPhones(ensureOnePrimary(next));
+                }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>}</Field>
+              {!phoneLabels.includes(phone.label as typeof phoneLabels[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} /></>}</Field>}
+            </div>
+            <Field className="flex w-full min-w-0 shrink-0 flex-col gap-1 text-sm sm:w-[335px]" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={`Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }} /></>}</Field>
+            {index === phones.length - 1 && <button type="button" className={buttonClass} disabled={phones.length >= 20} onClick={() => {
                 markDirty();
-                const next = changePhoneLabel(phones, phone.contactId, event.target.value);
-                setPhones(ensureOnePrimary(next));
-              }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>}</Field>
-            {!phoneLabels.includes(phone.label as typeof phoneLabels[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} /></>}</Field>}
-          </div>
-          <Field className="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-sm" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={`Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }} /></>}</Field>
-          <button type="button" className={buttonClass} aria-label={`Quitar teléfono ${index + 1} de la ficha`} onClick={() => requestRemoval(phone)}>Quitar</button>
-        </div>)}
-        <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={phones.length >= 20} onClick={() => {
-            markDirty();
-            setPhones([...phones, { contactId: crypto.randomUUID(), label: "Secundario", displayValue: "" }]);
-          }}>Añadir teléfono</button>
-          <button className={buttonClass}>{submitLabel ?? "Guardar ficha"}</button></div>
+                setPhones([...phones, { contactId: crypto.randomUUID(), label: "Secundario", displayValue: "" }]);
+              }}>Añadir teléfono</button>}
+            {phones.length > 1 && <button type="button" className={buttonClass} aria-label={`Quitar teléfono ${index + 1} de la ficha`} onClick={() => requestRemoval(phone)}>Quitar</button>}
+          </div>)}
+        </div>
+        <div className="flex pt-1">
+          <button className={`${buttonClass} ml-auto`}>{submitLabel ?? "Guardar ficha"}</button>
+        </div>
       </fieldset>
     </form>
     {removal === undefined && removalProblem !== undefined && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">{removalProblem}</p>}

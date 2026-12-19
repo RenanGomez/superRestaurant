@@ -242,13 +242,15 @@
           "id": "c-phones-primary",
           "h": "Teléfonos: único Principal, nuevo Secundario, numeración y persistencia",
           "s": [
+            "Abrir una ficha de cliente: revisar que el panel «Ficha del cliente» tenga el nombre a todo lo ancho, la fila de teléfono compacta (etiqueta, teléfono y botón «Añadir teléfono» al lado) y «Guardar ficha» alineado a la derecha abajo; con un solo teléfono no aparece «Quitar»",
+            "Añadir un segundo teléfono y confirmar que aparece el botón «Quitar» por fila manteniendo «Añadir teléfono» junto al último teléfono",
             "Abrir la ficha de un cliente que tenga al menos un teléfono Primario",
             "Pulsar «Añadir teléfono»: revisar que el nuevo teléfono nace con etiqueta «Secundario» y aparece al final",
             "Escribir el número nuevo y cambiar su etiqueta a «Principal»; guardar la ficha y recargar con F5",
             "Volver a la ficha: el nuevo debe ser «Teléfono 1 / Etiqueta de teléfono 1 · Principal» y el anterior «Principal» debe haber pasado a «Secundario»",
             "Probar también quitar el teléfono Principal con «Quitar» y confirmar en el diálogo in-app; revisar que el primer teléfono restante pase a Principal al guardar"
           ],
-          "e": "Solo puede haber un Principal a la vez; todo teléfono nuevo inicia como Secundario; al elegir Principal el anterior baja a Secundario y el primario se muestra primero/numerado como 1; si se quita el primario, el primer restante se promueve; todo persiste tras F5.",
+          "e": "Solo puede haber un Principal a la vez; todo teléfono nuevo inicia como Secundario; al elegir Principal el anterior baja a Secundario y el primario se muestra primero/numerado como 1; si se quita el primario, el primer restante se promueve; todo persiste tras F5. El formulario conserva la forma de la referencia: Nombre o alias ancho, fila de teléfono compacta con Añadir teléfono al lado y Guardar ficha abajo a la derecha; Quitar aparece cuando hay más de un teléfono.",
           "checked": false
         }
       ]
@@ -490,6 +492,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Ficha del cliente con layout de referencia",
+      "p": "El panel Ficha del cliente en Clientes organiza Nombre o alias a todo lo ancho, la fila de teléfono compacta (Etiqueta de teléfono, Teléfono y botón Añadir teléfono a la izquierda) y Guardar ficha abajo a la derecha; con un solo teléfono se oculta Quitar y con dos o más se muestra por fila."
+    },
     {
       "h": "Clientes: tabla compacta, fila clicable y limpieza de clientes E2E",
       "p": "La tabla de Clientes quedó como la imagen: encabezado sin rótulo Segmentación, filtros con contadores integrados (sin chips separados), solo columnas Cliente/Pedidos/Gasto/Última compra y fila completa clicable para abrir la ficha (ratón y teclado). Además se soft-deletearon los 26 clientes de prueba E2E journey-* con respaldo previo verificado, dejando solo los 5 clientes activos reales."
