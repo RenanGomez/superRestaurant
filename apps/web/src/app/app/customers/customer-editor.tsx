@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import type {
   BranchScope, CaptureWorkTrayResultV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1,
@@ -380,7 +380,10 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           void run("profile", { ...base(currentDetail.customer.customerId, currentDetail.customer.version), displayName: name, phones });
         }} />
         <section className="flex min-w-0 flex-col gap-3" aria-labelledby="customer-address-title">
-          <h2 id="customer-address-title" className="font-heading text-xl font-bold">Direcciones ({currentDetail.addresses.length})</h2>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <h2 id="customer-address-title" className="font-heading text-xl font-bold">Direcciones ({currentDetail.addresses.length})</h2>
+            {!addingAddress && <button type="button" className={buttonClass} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
+          </div>
           {currentDetail.addressesTruncated && <p role="status" className="text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
           <div className="flex flex-col gap-3">
             {currentDetail.addresses.map((address) => <AddressForm key={`${address.addressId}/${address.version}`}
@@ -393,7 +396,6 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
               scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
               onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
           </div>
-          {!addingAddress && <button type="button" className={`${buttonClass} self-start`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
         </section>
         <CustomerHistory key={currentDetail.customer.customerId} customerId={currentDetail.customer.customerId} scope={scope} action={historyAction} />
         <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />
@@ -821,27 +823,25 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
       onSave(String(data.get("displayName") ?? "").trim(), normalized);
     }}>
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-4">
-        <Field className="flex flex-col gap-1 text-sm" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
-        <div className="flex min-w-0 flex-col gap-3">
-          {phones.map((phone, index) => <div key={phone.contactId} className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
-            <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-[200px]">
-              <Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={`Etiqueta de teléfono ${index + 1}`}>{(id) => <select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => {
+        <div className="flex min-w-0 flex-wrap items-end gap-3">
+          <Field className="flex min-w-[210px] flex-1 basis-56 flex-col gap-1 text-sm sm:max-w-[460px]" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
+          {phones.map((phone, index) => <Fragment key={phone.contactId}>
+            <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-[180px]">
+              <Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={phones.length === 1 ? "Etiqueta" : `Etiqueta de teléfono ${index + 1}`}>{(id) => <select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => {
                   markDirty();
                   const next = changePhoneLabel(phones, phone.contactId, event.target.value);
                   setPhones(ensureOnePrimary(next));
                 }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>}</Field>
               {!phoneLabels.includes(phone.label as typeof phoneLabels[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} /></>}</Field>}
             </div>
-            <Field className="flex w-full min-w-0 shrink-0 flex-col gap-1 text-sm sm:w-[335px]" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={`Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }} /></>}</Field>
-            {index === phones.length - 1 && <button type="button" className={buttonClass} disabled={phones.length >= 20} onClick={() => {
+            <Field className="flex w-full min-w-0 shrink-0 flex-col gap-1 text-sm sm:w-[240px]" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={phones.length === 1 ? "Teléfono" : `Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }} /></>}</Field>
+            {phones.length > 1 && <button type="button" className={buttonClass} aria-label={`Quitar teléfono ${index + 1} de la ficha`} onClick={() => requestRemoval(phone)}>Quitar</button>}
+            {index === phones.length - 1 && <button type="button" className={`${buttonClass} shrink-0`} disabled={phones.length >= 20} onClick={() => {
                 markDirty();
                 setPhones([...phones, { contactId: crypto.randomUUID(), label: "Secundario", displayValue: "" }]);
-              }}>Añadir teléfono</button>}
-            {phones.length > 1 && <button type="button" className={buttonClass} aria-label={`Quitar teléfono ${index + 1} de la ficha`} onClick={() => requestRemoval(phone)}>Quitar</button>}
-          </div>)}
-        </div>
-        <div className="flex pt-1">
-          <button className={`${buttonClass} ml-auto`}>{submitLabel ?? "Guardar ficha"}</button>
+              }}>+ Añadir teléfono</button>}
+          </Fragment>)}
+          <button className={`${buttonClass} ml-auto shrink-0`}>{submitLabel ?? "Guardar ficha"}</button>
         </div>
       </fieldset>
     </form>

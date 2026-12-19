@@ -493,6 +493,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Ficha del cliente en una fila y botón Nueva dirección en cabecera",
+      "p": "La Ficha del cliente coloca en una sola fila Nombre o alias, Etiqueta, Teléfono, + Añadir teléfono y Guardar ficha a la derecha; el botón + Nueva dirección se movió a la cabecera de Direcciones (N) a la derecha."
+    },
+    {
       "h": "Direcciones colapsables por tarjeta en Clientes",
       "p": "La sección Direcciones de la ficha del cliente muestra el contador (N) y cada dirección como tarjeta colapsable: cabecera con icono de casa, Etiqueta · Calle, colonia · C.P. · localidad/estado, badge pastel Revisada · sucursal y chevron; la primera se abre por defecto y las demás inician colapsadas. Al expandir se muestran los campos en el layout compacto, la nota Editar invalida la revisión y los botones Validar dirección/Guardar dirección; el encabezado tintado usa colores pastel."
     },
