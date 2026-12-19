@@ -493,6 +493,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Sección Direcciones en Clientes con layout de referencia",
+      "p": "En la ficha del cliente, la sección Direcciones muestra el encabezado con estado pastel verde (Revisada · sucursal) a la derecha, campos en filas compactas (Etiqueta/Calle y número/Interior; Colonia con enlace ¿No está en la lista?/C. postal/Localidad, estado y país; Referencias), nota al pie y botones Validar dirección y Guardar dirección alineados a la derecha. Se conservan los colores pastel y la funcionalidad de colonias/validación."
+    },
+    {
       "h": "Ficha del cliente con layout de referencia",
       "p": "El panel Ficha del cliente en Clientes organiza Nombre o alias a todo lo ancho, la fila de teléfono compacta (Etiqueta de teléfono, Teléfono y botón Añadir teléfono a la izquierda) y Guardar ficha abajo a la derecha; con un solo teléfono se oculta Quitar y con dos o más se muestra por fila."
     },

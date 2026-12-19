@@ -369,14 +369,21 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           void run("profile", { ...base(currentDetail.customer.customerId, currentDetail.customer.version), displayName: name, phones });
         }} />
         <section className={panelClass} aria-labelledby="customer-address-title">
-          <h2 id="customer-address-title" className="font-heading text-lg font-semibold">Direcciones · {currentDetail.customer.displayName}</h2>
-          <p className="mt-1 text-sm text-text-muted">Guarda datos incompletos durante la llamada. Validar registra que la sucursal revisó esta dirección; no geocodifica ni garantiza por sí solo la zona de reparto. Cada edición elimina la validación anterior.</p>
-          {currentDetail.addressesTruncated && <p role="status" className="mt-2 text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
-          <div className="mt-4 flex flex-col gap-4">{currentDetail.addresses.map(address => <AddressForm key={`${address.addressId}/${address.version}`} item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
-            onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
-            onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
-            onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />)}
-            {addingAddress && <AddressForm key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`} scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
+          {currentDetail.addresses.length === 0 && !addingAddress && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+            <h2 id="customer-address-title" className="font-heading text-xl font-bold">Direcciones</h2>
+          </div>}
+          {currentDetail.addressesTruncated && <p role="status" className="mb-3 text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
+          <div className={`flex flex-col ${currentDetail.addresses.length > 0 || addingAddress ? "gap-6" : "mt-4"}`}>
+            {currentDetail.addresses.map((address, index) => <AddressForm key={`${address.addressId}/${address.version}`} embedded
+              sectionHeading={index === 0 ? "Direcciones" : undefined} sectionHeadingId={index === 0 ? "customer-address-title" : undefined}
+              item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
+              onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
+              onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
+              onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />)}
+            {addingAddress && <AddressForm key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`} embedded
+              sectionHeading={currentDetail.addresses.length === 0 ? "Direcciones" : undefined}
+              sectionHeadingId={currentDetail.addresses.length === 0 ? "customer-address-title" : undefined}
+              scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
               onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
           </div>
           {!addingAddress && <button type="button" className={`${buttonClass} mt-4`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
@@ -840,13 +847,17 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
 function sameSettlementName(left: string, right: string): boolean {
   return left.localeCompare(right, "es", { sensitivity: "base" }) === 0;
 }
-export function AddressForm({ item, scope, branchName, feedback, validating = false, disabled, onSave, onValidate, onCancel, onEdit, onDirtyChange }: {
+export function AddressForm({ item, scope, branchName, feedback, validating = false, disabled, onSave, onValidate, onCancel, onEdit, onDirtyChange, embedded = false, sectionHeading, sectionHeadingId }: {
   readonly item?: CustomerDirectoryDetailAddressV1; readonly scope: BranchScope; readonly disabled: boolean;
   readonly branchName?: string; readonly feedback?: { message: string; error: boolean } | undefined; readonly validating?: boolean;
   readonly onSave: (fields: CustomerAddressFieldsV1) => void; readonly onValidate?: () => void; readonly onCancel?: () => void;
   readonly onEdit?: () => void; readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
+  readonly embedded?: boolean;
+  readonly sectionHeading?: string | undefined;
+  readonly sectionHeadingId?: string | undefined;
 }): ReactNode {
   const listId = useId();
+  const colonyInputId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const legacyLookup = useRef(false);
   const [dirty, setDirty] = useState(false);
@@ -924,10 +935,6 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     setSelected(settlement); setQuery(settlement.name); setOptions([]); setOpen(false); setActive(-1);
     setFormError(undefined); markDirty();
   }
-  function clearSelection(): void {
-    setSelected(undefined); setQuery(""); setOptions([]); setOpen(true); setFormError(undefined);
-    setOutsideMode(false); setOutsideConfirmed(false); markDirty(); searchInputRef.current?.focus();
-  }
   function startOutside(): void {
     setSelected(undefined); setOutsideMode(true); setOutsideConfirmed(false);
     setOutsideName(query.trim() || item?.address.neighborhood || "");
@@ -954,8 +961,21 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
   const derivedCountry = selected?.countryCode ?? branch?.countryCode ?? item?.address.countryCode ?? null;
   const derivedText = outsideMode ? "La ciudad, el estado y el país se toman de la sucursal."
     : [derivedLocality, derivedRegion, derivedCountry].filter(Boolean).join(", ") || "Se completan al elegir la colonia.";
+  const labelClass = "flex min-w-0 flex-col gap-1 text-sm font-semibold";
+  const badgeTone = validating ? "border-accent bg-accent-soft text-text"
+    : dirty ? "border-border bg-bg text-text-muted"
+      : item?.validatedForRequestedBranch ? "border-success bg-success-bg text-text"
+        : "border-border bg-bg text-text-muted";
+  const statusBadge = item === undefined ? null : (
+    <span className={"inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold " + badgeTone}
+      role={validating ? "status" : undefined}>
+      {validating ? "Validando…" : dirty ? "Cambios sin guardar · revalidar al guardar"
+        : item.validatedForRequestedBranch ? <><span aria-hidden="true">✓</span> Revisada · {branchName ?? "Sucursal"}</>
+          : "Sin revisar en esta sucursal"}
+    </span>
+  );
 
-  return <form className="rounded-lg border border-border p-3" onChange={markDirty} onSubmit={event => {
+  return <form className={embedded ? "flex min-w-0 flex-col gap-4" : "flex min-w-0 flex-col gap-3 rounded-lg border border-border p-3"} onChange={markDirty} onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value = (key: string): string | null => {
@@ -985,58 +1005,75 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
       settlementId: selected?.settlementId ?? null, settlementOutsideCatalog: outsideMode,
     });
   }}>
-    <h3 className="mb-2 font-semibold">{item?.address.label ?? "Nueva dirección"}</h3>
-    {item !== undefined && <div className="mb-3"><span className={`inline-flex min-h-11 items-center rounded-full border px-3 text-sm font-semibold ${!dirty && item.validatedForRequestedBranch ? "border-success text-text" : "border-border text-text-muted"}`}>{dirty ? "Cambios sin guardar · revalidar al guardar" : item.validatedForRequestedBranch ? `Dirección revisada para ${branchName}` : "Sin revisar en esta sucursal"}</span>{!dirty && item.validatedForRequestedBranch && <p className="mt-2 break-words text-xs text-text-muted">Datos revisados: {[item.address.streetLine, item.address.locality, item.address.postalCode].filter(Boolean).join(", ")}. Cotiza en captura antes de confirmar.</p>}</div>}
-    {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"} className={`mb-3 rounded-lg border p-3 text-sm ${feedback.error ? "border-error bg-error-bg" : "border-success"}`}>{feedback.message}</p>}
-    {validating && <p role="status" className="mb-3 text-sm text-text-muted">Validando esta dirección…</p>}
-    <fieldset disabled={disabled} className="grid min-w-0 gap-3 sm:grid-cols-2">
-      <div className="flex min-w-0 flex-col gap-2"><Field className="flex flex-col gap-1 text-sm" hint="Nombre corto para reconocer la dirección: Casa, Oficina, etc." label="Etiqueta de dirección">{(id) => <><select id={id} className={inputClass} value={addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) ? addressLabel : "Otro"} onChange={event => setAddressLabel(event.target.value === "Otro" ? "" : event.target.value)}>{addressLabelOptions.map(label => <option key={label}>{label}</option>)}<option>Otro</option></select></>}</Field>{!addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a esta dirección." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={addressLabel} onChange={event => setAddressLabel(event.target.value)} /></>}</Field>}<span className="text-xs text-text-muted">Nombre corto para reconocer la dirección.</span></div>
-      <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Calle y número exterior donde se entrega." label="Calle y número">{(id) => <input id={id} name="streetLine" maxLength={200} defaultValue={item?.address.streetLine ?? ""} autoComplete="off" className={inputClass} />}</Field>
-      <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Número de departamento, piso o interior, si aplica." label="Interior">{(id) => <input id={id} name="unit" maxLength={200} defaultValue={item?.address.unit ?? ""} autoComplete="off" className={inputClass} />}</Field>
-      <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
-        {!outsideMode && <>
-          <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Busca la colonia por cualquier parte de su nombre en el catálogo de la sucursal; el código postal se completa solo." label="Colonia">{(id) => <div className="relative">
-            <input id={id} ref={searchInputRef} type="text" role="combobox" aria-autocomplete="list" aria-expanded={open && (searching || options.length > 0 || searchError !== undefined)} aria-controls={listId}
-              aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} className={inputClass} value={query} autoComplete="off" placeholder="Escribe parte del nombre de la colonia"
-              onChange={event => { setSelected(undefined); setQuery(event.target.value); setOpen(true); setActive(-1); setFormError(undefined); }}
-              onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setOpen(false); }, 0)}
-              onKeyDown={onSearchKeyDown} />
-            {open && (searching || options.length > 0 || searchError !== undefined) && <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
-              {searching && <p role="status" className="px-3 py-2 text-sm text-text-muted">Buscando colonias…</p>}
-              {searchError !== undefined && <p role="alert" className="px-3 py-2 text-sm">{searchError}</p>}
-              {!searching && searchError === undefined && options.length === 0 && query.trim().length >= 2 && <p className="px-3 py-2 text-sm text-text-muted">Sin coincidencias en el catálogo.</p>}
-              {options.length > 0 && <ul id={listId} role="listbox" aria-label="Colonias del catálogo">{options.map((option, index) => <li key={option.settlementId} role="presentation">
-                <button id={`${listId}-${index}`} type="button" role="option" aria-selected={active === index}
-                  className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${active === index ? "bg-bg" : "hover:bg-bg"}`}
-                  onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)} onClick={() => choose(option)}>
-                  <span className="block font-semibold">{option.name}</span>
-                  <span className="block break-words text-xs text-text-muted">CP {option.postalCode} · {option.settlementType} · {option.municipality}, {option.state}</span>
-                </button>
-              </li>)}</ul>}
-            </div>}
-          </div>}</Field>
-          {selected !== undefined && <div className="flex flex-wrap items-center gap-2 rounded-lg border border-success p-3 text-sm">
-            <span className="min-w-0 break-words"><strong>{selected.name}</strong> · CP {selected.postalCode} · {selected.municipality}, {selected.state}</span>
-            <button type="button" className={buttonClass} onClick={clearSelection}>Cambiar colonia</button>
-          </div>}
-          {selected === undefined && <button type="button" className={buttonClass} onClick={startOutside}>Mi colonia no está en la lista</button>}
-        </>}
-        {outsideMode && <>
-          <p role="note" className="rounded-lg border border-border bg-bg p-3 text-sm">Colonia fuera del catálogo. El domicilio queda sin zona y el envío requiere cuota manual de un supervisor.</p>
-          <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Escribe el nombre tal como lo conoce el cliente." label="Colonia fuera del catálogo">{(id) => <input id={id} name="outsideNeighborhood" maxLength={200} className={inputClass} value={outsideName} autoComplete="off"
-            onChange={event => { setOutsideName(event.target.value); setFormError(undefined); }} />}</Field>
-          <label className="flex min-h-11 items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-5" checked={outsideConfirmed}
-            onChange={event => { setOutsideConfirmed(event.target.checked); setFormError(undefined); }} /><span>Confirmo que esta colonia no aparece en el catálogo de la sucursal.</span></label>
-          <button type="button" className={buttonClass} onClick={backToCatalog}>Volver a buscar en el catálogo</button>
-        </>}
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
+      {sectionHeading !== undefined
+        ? <h2 id={sectionHeadingId} className="font-heading text-xl font-bold">{sectionHeading}</h2>
+        : <h3 className="font-heading text-base font-semibold">{item?.address.label ?? "Nueva dirección"}</h3>}
+      {statusBadge}
+    </div>
+    {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"}
+      className={"rounded-lg border p-3 text-sm " + (feedback.error ? "border-error bg-error-bg" : "border-success bg-success-bg")}>{feedback.message}</p>}
+    <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[200px_minmax(0,1fr)_160px]">
+        <div className="flex min-w-0 flex-col gap-2">
+          <Field className={labelClass} label="Etiqueta">{(id) => <><select id={id} className={inputClass} value={addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) ? addressLabel : "Otro"} onChange={event => setAddressLabel(event.target.value === "Otro" ? "" : event.target.value)}>{addressLabelOptions.map(label => <option key={label}>{label}</option>)}<option>Otro</option></select></>}</Field>
+          {!addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) && <Field className={labelClass} label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={addressLabel} onChange={event => setAddressLabel(event.target.value)} /></>}</Field>}
+        </div>
+        <Field className={labelClass} label="Calle y número">{(id) => <input id={id} name="streetLine" maxLength={200} defaultValue={item?.address.streetLine ?? ""} autoComplete="off" className={inputClass} />}</Field>
+        <Field className={labelClass} label="Interior">{(id) => <input id={id} name="unit" maxLength={200} defaultValue={item?.address.unit ?? ""} autoComplete="off" placeholder="Opcional" className={inputClass} />}</Field>
       </div>
-      <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Se completa desde la colonia elegida; no se edita." label="Código postal">{(id) => <input id={id} className={inputClass} value={postalCode ?? ""} readOnly aria-readonly="true" />}</Field>
-      <div className="flex min-w-0 flex-col gap-1 text-sm"><span className="font-semibold">Localidad, estado y país</span><p className="break-words text-text-muted">{derivedText}</p></div>
-      <Field className="flex min-w-0 flex-col gap-1 text-sm sm:col-span-2" hint="Indicaciones para el repartidor: entre qué calles, color de la casa, portón, etc." label="Referencias">{(id) => <textarea id={id} name="references" maxLength={500} rows={3} defaultValue={item?.address.references ?? ""} className={`${inputClass} min-h-24 resize-y`} />}</Field>
-      {formError !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm sm:col-span-2">{formError}</p>}
-      <div className="flex flex-wrap gap-2 sm:col-span-2"><button className={buttonClass}>Guardar dirección</button>
-        {onCancel !== undefined && <button type="button" className={buttonClass} onClick={onCancel}>Cancelar</button>}
-        {onValidate !== undefined && <button type="button" className={buttonClass} disabled={disabled || dirty || item?.validatedForRequestedBranch === true} onClick={onValidate}>{dirty ? "Validar para esta sucursal" : item?.validatedForRequestedBranch ? `Revisada para ${branchName}` : validating ? "Validando…" : "Validar para esta sucursal"}</button>}</div>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1.15fr)_150px_minmax(11rem,1fr)]">
+        <div className="flex min-w-0 flex-col gap-1 text-sm font-semibold">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <label htmlFor={colonyInputId}>Colonia</label>
+            {!outsideMode
+              ? <button type="button" onClick={startOutside} className="text-sm font-medium text-success underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">¿No está en la lista?</button>
+              : <button type="button" onClick={backToCatalog} className="text-sm font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Volver a buscar en el catálogo</button>}
+          </div>
+          {outsideMode ? (
+            <input id={colonyInputId} name="outsideNeighborhood" maxLength={200} className={inputClass + " font-normal"} value={outsideName} autoComplete="off" placeholder="Nombre de la colonia"
+              onChange={event => { setOutsideName(event.target.value); setFormError(undefined); }} />
+          ) : (
+            <div className="relative">
+              <input id={colonyInputId} ref={searchInputRef} type="text" role="combobox" aria-autocomplete="list" aria-expanded={open && (searching || options.length > 0 || searchError !== undefined)} aria-controls={listId}
+                aria-activedescendant={active >= 0 ? listId + "-" + active : undefined} className={inputClass + " font-normal"} value={query} autoComplete="off" placeholder="Escribe parte del nombre de la colonia"
+                onChange={event => { setSelected(undefined); setQuery(event.target.value); setOpen(true); setActive(-1); setFormError(undefined); }}
+                onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setOpen(false); }, 0)}
+                onKeyDown={onSearchKeyDown} />
+              {open && (searching || options.length > 0 || searchError !== undefined) && <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
+                {searching && <p role="status" className="px-3 py-2 text-sm font-normal text-text-muted">Buscando colonias…</p>}
+                {searchError !== undefined && <p role="alert" className="px-3 py-2 text-sm font-normal">{searchError}</p>}
+                {!searching && searchError === undefined && options.length === 0 && query.trim().length >= 2 && <p className="px-3 py-2 text-sm font-normal text-text-muted">Sin coincidencias en el catálogo.</p>}
+                {options.length > 0 && <ul id={listId} role="listbox" aria-label="Colonias del catálogo">{options.map((option, index) => <li key={option.settlementId} role="presentation">
+                  <button id={listId + "-" + index} type="button" role="option" aria-selected={active === index}
+                    className={"min-h-11 w-full rounded-md px-3 py-2 text-left font-normal focus-visible:outline-2 focus-visible:outline-accent " + (active === index ? "bg-bg" : "hover:bg-bg")}
+                    onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)} onClick={() => choose(option)}>
+                    <span className="block font-semibold">{option.name}</span>
+                    <span className="block break-words text-xs text-text-muted">CP {option.postalCode} · {option.settlementType} · {option.municipality}, {option.state}</span>
+                  </button>
+                </li>)}</ul>}
+              </div>}
+            </div>
+          )}
+        </div>
+        <Field className={labelClass} label="C. postal">{(id) => <input id={id} className={inputClass + " font-normal"} value={postalCode ?? ""} readOnly aria-readonly="true" />}</Field>
+        <Field className={labelClass} label="Localidad, estado y país">{(id) => <input id={id} className={inputClass + " min-w-0 border-border bg-border/40 font-normal text-text-muted"} value={derivedText} readOnly aria-readonly="true" />}</Field>
+      </div>
+      {outsideMode && <div className="grid min-w-0 gap-2 rounded-lg border border-border bg-bg p-3 text-sm font-normal">
+        <p role="note">Colonia fuera del catálogo. El domicilio queda sin zona y el envío requiere cuota manual de un supervisor.</p>
+        <label className="flex min-h-11 items-start gap-2"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={outsideConfirmed}
+          onChange={event => { setOutsideConfirmed(event.target.checked); setFormError(undefined); }} /><span>Confirmo que esta colonia no aparece en el catálogo de la sucursal.</span></label>
+      </div>}
+      <Field className={labelClass} label="Referencias (opcional)">{(id) => <input id={id} name="references" maxLength={500} defaultValue={item?.address.references ?? ""} autoComplete="off" className={inputClass + " font-normal"} />}</Field>
+      {formError !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm font-normal">{formError}</p>}
+      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="max-w-2xl text-xs leading-relaxed text-text-muted">Guarda datos incompletos. Editar invalida la revisión; validar no confirma cobertura. Cotiza antes de confirmar.</p>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          {onCancel !== undefined && <button type="button" className={uiButton("secondary")} onClick={onCancel}>Cancelar</button>}
+          {onValidate !== undefined && <button type="button" className={uiButton("secondary")} disabled={disabled || dirty || item?.validatedForRequestedBranch === true} onClick={onValidate}>{validating ? "Validando…" : "Validar dirección"}</button>}
+          <button className={uiButton("primary")}>Guardar dirección</button>
+        </div>
+      </div>
     </fieldset>
   </form>;
 }
