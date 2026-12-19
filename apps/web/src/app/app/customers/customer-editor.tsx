@@ -18,7 +18,7 @@ import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
 import { hasUnsavedChanges, setCaptureTargetHref, setUnsavedChanges } from "../../../lib/unsaved-changes";
 import { rememberPendingCaptureCustomer } from "../../../lib/pending-capture";
-import { useNavigationTrail, useTrailChild } from "../navigation-trail";
+import { AppBreadcrumb, useNavigationTrail, useTrailChild } from "../navigation-trail";
 import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerSegmentSummary } from "./customer-segment-summary";
 import { CustomerSegmentsPanel } from "./customer-segments-panel";
@@ -343,7 +343,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     <button type="button" onClick={() => guardedNavigate("/app?change=1")} className="min-h-11 rounded-lg border border-border px-3 py-3 text-sm focus-visible:outline-2">Cambiar sucursal</button>
   </header>;
 
-  const statusBanner = <div aria-live="polite" role={error === undefined ? "status" : "alert"} className={error === undefined ? "min-h-5 text-sm text-text-muted" : "rounded-lg border border-border bg-error-bg p-4 text-sm"}>
+  const statusVisible = busy || error !== undefined || pending !== undefined || notice !== "";
+  const statusBanner = <div aria-live="polite" role={error === undefined ? "status" : "alert"} className={error === undefined ? "text-sm text-text-muted" : "rounded-lg border border-border bg-error-bg p-4 text-sm"}>
     {busy ? busyOperation === "validate" ? "Validando la dirección para esta sucursal…" : busyOperation === "address" ? "Guardando la dirección…" : "Consultando el directorio…" : error === undefined ? notice : messages[error]}
     {pending !== undefined && <button className={`${buttonClass} mt-3 block`} disabled={busy} onClick={() => void run(pending.operation, pending.command)}>Reintentar la misma operación</button>}
     {error === "conflict" && detail !== undefined && <button className={`${buttonClass} mt-3 block`} disabled={busy} onClick={() => read(detail.customer.customerId)}>Recargar ficha</button>}
@@ -352,14 +353,15 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   if (clientId !== undefined) {
     const currentDetail = detail !== undefined && detail.customer.customerId === clientId ? detail : undefined;
     return <div className="flex min-w-0 flex-col gap-4" aria-busy={busy}>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <AppBreadcrumb embedded />
         <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail)}
           disabled={currentDetail === undefined}
           className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
           Nueva orden
         </button>
       </div>
-      {statusBanner}
+      {statusVisible && statusBanner}
       {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
       {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
       {currentDetail !== undefined && <>
@@ -389,8 +391,9 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   }
 
   return <div className="flex min-w-0 flex-col gap-5" aria-busy={busy}>
+    <AppBreadcrumb embedded />
     {header}
-    {statusBanner}
+    {statusVisible && statusBanner}
     <section className={panelClass} aria-labelledby="customer-search-title">
       <h2 id="customer-search-title" className="mb-3 font-heading text-lg font-semibold">Buscar cliente</h2>
       <form onSubmit={searchSubmit} className="flex flex-wrap items-end gap-3">

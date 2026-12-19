@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
+
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export interface TrailEntry {
@@ -245,10 +246,15 @@ export function useTrailChild(label: string | undefined, href?: string): void {
   }, [clearTrailChild, href, label, setTrailChild]);
 }
 
-export function AppBreadcrumb(): ReactNode {
+export function AppBreadcrumb({ global = false, embedded = false }: {
+  readonly global?: boolean;
+  readonly embedded?: boolean;
+} = {}): ReactNode {
+  const pathname = normalizePath(usePathname());
   const { trail, navigateToTrailEntry } = useNavigationTrail();
+  if (global && (pathname === "/app/customers" || pathname.startsWith("/app/customers/"))) return null;
   if (trail.length === 0) return null;
-  return <nav aria-label="Ruta de navegación" className="min-w-0 px-4 pt-4 sm:px-5 lg:px-8">
+  return <nav aria-label="Ruta de navegación" className={embedded ? "min-w-0" : "min-w-0 px-4 pt-4 sm:px-5 lg:px-8"}>
     <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0 text-sm">
       {trail.map((entry, index) => {
         const current = index === trail.length - 1;

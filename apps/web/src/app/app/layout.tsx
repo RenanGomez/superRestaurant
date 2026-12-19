@@ -91,7 +91,7 @@ export default async function AppLayout({ children }: { readonly children: React
             initialConfirmedAt={null}
           />
           <main className="flex min-w-0 flex-1 flex-col">
-            <AppBreadcrumb />
+            <AppBreadcrumb global />
             <div className="flex min-w-0 flex-1">{children}</div>
           </main>
         </div>
