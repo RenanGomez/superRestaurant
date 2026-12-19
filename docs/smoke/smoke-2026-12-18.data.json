@@ -249,9 +249,9 @@
             "Revisar que antes de la ventana de captura aparezca una ventana limpia que solo dice «Inicia una nueva captura» y muestra 4 botones grandes y cuadrados con iconos: Telefónica, Mostrador, Mesa y Saltar",
             "Probar cada botón en una entrada nueva: Telefónica, Mostrador y Mesa deben abrir la ventana actual de Captura con el campo Origen ajustado a ese valor; Saltar debe abrir la ventana de Captura sin elegir origen (origen Teléfono por defecto)",
             "Repetir desde «Nueva orden» en la vista de un cliente: primero aparece esta ventana y al elegir un botón se abre directo el borrador de captura con ese cliente vinculado y el origen elegido",
-            "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; probar en escritorio y 390×844"
+            "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; que la barra de navegación izquierda siga visible y clicable detrás de la ventana; probar en escritorio y 390×844"
           ],
-          "e": "Toda captura nueva pasa por la ventana con solo el título «Inicia una nueva captura» y los 4 botones cuadrados (Telefónica, Mostrador, Mesa, Saltar); al elegir se entra a la ventana actual de Captura con el Origen correcto (o Teléfono por defecto con Saltar) y, si venía de una vista de cliente, el borrador abre directo con ese cliente vinculado.",
+          "e": "Toda captura nueva pasa por la ventana con solo el título «Inicia una nueva captura» y los 4 botones cuadrados (Telefónica, Mostrador, Mesa, Saltar); la ventana no tapa la barra de navegación izquierda ni la barra inferior móvil; al elegir se entra a la ventana actual de Captura con el Origen correcto (o Teléfono por defecto con Saltar) y, si venía de una vista de cliente, el borrador abre directo con ese cliente vinculado.",
           "checked": false
         },
         {

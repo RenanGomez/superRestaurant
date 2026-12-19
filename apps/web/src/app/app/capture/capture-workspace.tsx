@@ -1755,10 +1755,10 @@ function CaptureOriginChooser({ focusRef, onChoose }: {
   readonly onChoose: (origin: CaptureSourceChannelV1 | null) => void;
 }): ReactNode {
   useEffect(() => { focusRef.current?.focus(); }, [focusRef]);
-  const optionClass = "flex aspect-square min-h-32 w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-border bg-bg p-4 text-center font-heading text-lg font-semibold transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-44 sm:text-xl";
-  return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-bg p-4 sm:p-8"
+  const optionClass = "flex aspect-square min-h-32 w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-border bg-bg p-4 text-center font-heading text-lg font-semibold transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-36 sm:text-xl";
+  return <div className="fixed inset-y-0 right-0 left-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-center bg-[oklch(10%_0.02_250_/_.35)] p-4 sm:bottom-0 sm:left-[76px] sm:p-8 lg:left-56"
     role="dialog" aria-modal="true" aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser">
-    <div className="w-full max-w-5xl rounded-3xl border border-border bg-surface p-5 shadow-2xl sm:p-8">
+    <div className="w-full max-w-4xl rounded-3xl border border-border bg-surface p-5 shadow-2xl sm:p-8">
       <h2 id="capture-origin-title" className="text-center font-heading text-2xl font-bold sm:text-3xl">Inicia una nueva captura</h2>
       <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:grid-cols-4 sm:gap-5">
         <button ref={focusRef} type="button" className={optionClass} onClick={() => onChoose("phone")} data-testid="capture-origin-phone">
