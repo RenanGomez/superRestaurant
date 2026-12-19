@@ -5,6 +5,8 @@ import {
   MENU_CATEGORY_COLORS,
   parseMenuCatalogStateV1,
   parseMenuCatalogV1,
+  parseMenuProductsOrderUsageQueryV1,
+  parseMenuProductsOrderUsageResultV1,
   parseMenuSizePresetV1,
   parseSaveMenuCatalogCommandV1,
   parseUploadMenuImageCommandV1,
@@ -512,3 +514,18 @@ const catalogWithPresets = parseMenuCatalogV1({
 });
 expectDefined(catalogWithPresets, "catalog with sizePresets parses");
 expect(catalogWithPresets.sizePresets?.length === 3, "catalog sizePresets preserved");
+
+// --- Product order usage ---
+const usageQuery = parseMenuProductsOrderUsageQueryV1({
+  schemaVersion: MENU_CATALOG_SCHEMA_VERSION,
+  scope: { restaurantId, branchId },
+  productIds: [productId],
+});
+expectDefined(usageQuery, "menu product usage query parses");
+expect(parseMenuProductsOrderUsageQueryV1({
+  schemaVersion: MENU_CATALOG_SCHEMA_VERSION, scope: { restaurantId, branchId }, productIds: [productId, productId],
+}) === undefined, "usage query rejects duplicate ids");
+const usageResult = parseMenuProductsOrderUsageResultV1({ schemaVersion: MENU_CATALOG_SCHEMA_VERSION, usedProductIds: [productId] });
+expectDefined(usageResult, "menu product usage result parses");
+expect(parseMenuProductsOrderUsageResultV1({ schemaVersion: MENU_CATALOG_SCHEMA_VERSION, usedProductIds: [] })?.usedProductIds.length === 0,
+  "usage result accepts empty list");

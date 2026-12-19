@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import {
   MENU_IMAGE_PATH_PATTERN,
   parseCopyMenuImageCommandV1,
+  parseMenuProductsOrderUsageQueryV1,
+  parseMenuProductsOrderUsageResultV1,
   parseUploadMenuImageCommandV1,
   type MenuImageUploadResultV1,
 } from "@super-restaurant/shared-types";
@@ -146,6 +148,36 @@ async function uploadMenuImage(
     return { error: "El servidor devolvió una ruta de foto inválida." };
   }
   return { imagePath: upload.imagePath };
+}
+
+export async function menuProductUsageAction(
+  input: unknown,
+): Promise<{ readonly ok: true; readonly usedProductIds: readonly string[] } | { readonly ok: false }> {
+  const query = parseMenuProductsOrderUsageQueryV1(input);
+  if (query === undefined) return { ok: false };
+  const context = await getAuthorizedContext();
+  if (context.scope.restaurantId !== query.scope.restaurantId || context.scope.branchId !== query.scope.branchId) {
+    return { ok: false };
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${context.apiBaseUrl}/api/v1/catalog/menu/order-usage`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { authorization: `Bearer ${context.accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ ...query, scope: context.scope }),
+    });
+  } catch {
+    return { ok: false };
+  }
+  if (!response.ok) return { ok: false };
+  try {
+    const parsed = parseMenuProductsOrderUsageResultV1(await response.json());
+    if (parsed === undefined) return { ok: false };
+    return { ok: true, usedProductIds: parsed.usedProductIds };
+  } catch {
+    return { ok: false };
+  }
 }
 
 export async function saveMenuCatalogAction(formData: FormData): Promise<void> {

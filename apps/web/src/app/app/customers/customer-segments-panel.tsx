@@ -1,26 +1,24 @@
 "use client";
 
-import type { BranchScope, CustomerSegmentCodeV1, CustomerSegmentItemV1, CustomerSegmentsV1 } from "@super-restaurant/shared-types";
+import {
+  CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES,
+  type BranchScope,
+  type CustomerDirectorySegmentPageSizeV1,
+  type CustomerDirectorySegmentPageV1,
+  type CustomerSegmentCodeV1,
+} from "@super-restaurant/shared-types";
 import { useRef, useState, type ReactNode } from "react";
 
-import { buildSegmentsView } from "../../../lib/customer-segments";
-import { loadCustomerSegmentsAction } from "./segments-action";
+import { buildDirectoryPageView } from "../../../lib/customer-segments";
+import { loadCustomerDirectoryPageAction } from "./segments-action";
 
 export interface CustomerSegmentsPanelProps {
   readonly scope: BranchScope;
-  readonly apiFrom: string;
-  readonly apiTo: string;
-  readonly initial: CustomerSegmentsV1 | null;
-  readonly timeZone: string;
+  readonly initial: CustomerDirectorySegmentPageV1 | null;
+  readonly onOpenCustomer?: (customerId: string) => void;
 }
 
 type SegmentFilter = CustomerSegmentCodeV1 | null;
-
-interface FailedRequest {
-  readonly segment: SegmentFilter;
-  readonly cursor: string | null;
-  readonly append: boolean;
-}
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -31,149 +29,109 @@ const FILTER_OPTIONS: readonly { readonly value: SegmentFilter; readonly label: 
   { label: "Inactivos", value: "inactive" },
 ];
 
-function appendUniqueItems(
-  existing: readonly CustomerSegmentItemV1[],
-  incoming: readonly CustomerSegmentItemV1[],
-): readonly CustomerSegmentItemV1[] {
-  const seen = new Set(existing.map((item) => item.customerId));
-  const merged = [...existing];
-  for (const item of incoming) {
-    if (!seen.has(item.customerId)) {
-      seen.add(item.customerId);
-      merged.push(item);
-    }
-  }
-  return merged;
-}
-
-export function CustomerSegmentsPanel({
-  scope,
-  apiFrom,
-  apiTo,
-  initial,
-  timeZone,
-}: CustomerSegmentsPanelProps): ReactNode {
-  const [page, setPage] = useState<CustomerSegmentsV1 | null>(initial);
+export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: CustomerSegmentsPanelProps): ReactNode {
+  const [page, setPage] = useState<CustomerDirectorySegmentPageV1 | null>(initial);
   const [activeSegment, setActiveSegment] = useState<SegmentFilter>(null);
+  const [pageSize, setPageSize] = useState<CustomerDirectorySegmentPageSizeV1>(initial?.pageSize ?? 10);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(
     initial === null ? "No se pudieron cargar los segmentos de clientes." : null,
   );
-  const [lastFailed, setLastFailed] = useState<FailedRequest | null>(
-    initial === null ? { append: false, cursor: null, segment: null } : null,
-  );
   const requestSeqRef = useRef(0);
 
-  const fetchPage = async (segment: SegmentFilter, cursor: string | null, append: boolean): Promise<void> => {
+  const fetchPage = async (segment: SegmentFilter, nextPage: number, size: CustomerDirectorySegmentPageSizeV1): Promise<void> => {
     const seq = requestSeqRef.current + 1;
     requestSeqRef.current = seq;
     setError(null);
-    setLastFailed(null);
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
-
+    setLoading(true);
     try {
-      const result = await loadCustomerSegmentsAction({
-        cursor,
-        from: apiFrom,
-        scope,
-        segment,
-        to: apiTo,
-      });
+      const result = await loadCustomerDirectoryPageAction({ scope, segment, page: nextPage, pageSize: size });
       if (requestSeqRef.current !== seq) return;
       if (!result.ok) {
         setError("No se pudieron cargar los segmentos de clientes. Intenta de nuevo.");
-        setLastFailed({ append, cursor, segment });
         return;
       }
-      setPage((previous) => {
-        if (!append || previous === null) return result.value;
-        return {
-          ...result.value,
-          items: appendUniqueItems(previous.items, result.value.items),
-        };
-      });
+      setPage(result.value);
     } catch {
       if (requestSeqRef.current !== seq) return;
       setError("No se pudieron cargar los segmentos de clientes. Intenta de nuevo.");
-      setLastFailed({ append, cursor, segment });
     } finally {
-      if (requestSeqRef.current === seq) {
-        setLoading(false);
-        setLoadingMore(false);
-      }
+      if (requestSeqRef.current === seq) setLoading(false);
     }
   };
 
   const handleSelectSegment = (nextSegment: SegmentFilter): void => {
     setActiveSegment(nextSegment);
-    void fetchPage(nextSegment, null, false);
+    void fetchPage(nextSegment, 1, pageSize);
+  };
+  const handlePageSize = (nextSize: CustomerDirectorySegmentPageSizeV1): void => {
+    setPageSize(nextSize);
+    void fetchPage(activeSegment, 1, nextSize);
+  };
+  const handlePage = (nextPage: number): void => {
+    if (page === null || nextPage < 1 || nextPage > page.totalPages || loading) return;
+    void fetchPage(activeSegment, nextPage, pageSize);
   };
 
-  const handleLoadMore = (): void => {
-    if (page === null || page.nextCursor === null || loading || loadingMore) return;
-    void fetchPage(activeSegment, page.nextCursor, true);
-  };
-
-  const handleRetry = (): void => {
-    const target = lastFailed ?? { append: false, cursor: null, segment: activeSegment };
-    void fetchPage(target.segment, target.cursor, target.append);
-  };
-
-  const view = page === null ? null : buildSegmentsView(page);
-  const isBusy = loading || loadingMore;
+  const view = page === null ? null : buildDirectoryPageView(page);
 
   return (
     <section
       aria-labelledby="customer-segments-heading"
-      aria-busy={isBusy}
+      aria-busy={loading}
       className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-widest text-accent">Segmentación</p>
           <h2 id="customer-segments-heading" className="font-heading text-lg font-bold">
-            Segmentos de clientes
+            Clientes
           </h2>
           <p className="mt-1 text-sm text-text-muted">
-            Periodo: {apiFrom} a {apiTo} · Zona: {timeZone}
+            Todo el historial · Zona: {page?.timeZone ?? "—"}
           </p>
         </div>
-
-        <div role="group" aria-label="Filtrar por segmento" className="flex flex-wrap gap-2">
-          {FILTER_OPTIONS.map((option) => {
-            const selected = activeSegment === option.value;
-            return (
-              <button
-                key={option.value ?? "all"}
-                type="button"
-                aria-pressed={selected}
-                disabled={loading}
-                onClick={() => handleSelectSegment(option.value)}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-medium ${FOCUS} ${
-                  selected
-                    ? "border-accent bg-accent text-white"
-                    : "border-border bg-transparent hover:border-accent"
-                }`}
-              >
-                {option.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-3">
+          <div role="group" aria-label="Filtrar por segmento" className="flex flex-wrap gap-2">
+            {FILTER_OPTIONS.map((option) => {
+              const selected = activeSegment === option.value;
+              return (
+                <button
+                  key={option.value ?? "all"}
+                  type="button"
+                  aria-pressed={selected}
+                  disabled={loading}
+                  onClick={() => handleSelectSegment(option.value)}
+                  className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-medium ${FOCUS} ${
+                    selected ? "border-accent bg-accent text-white" : "border-border bg-transparent hover:border-accent"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <span className="text-text-muted">Por página</span>
+            <select
+              aria-label="Clientes por página"
+              className="min-h-11 rounded-lg border border-border bg-bg px-2 text-sm focus-visible:outline-2 focus-visible:outline-accent"
+              value={pageSize}
+              disabled={loading}
+              onChange={(event) => handlePageSize(Number(event.target.value) as CustomerDirectorySegmentPageSizeV1)}
+            >
+              {CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </label>
         </div>
       </div>
 
       {view !== null ? (
         <ul aria-label="Resumen de clientes por segmento" className="flex flex-wrap gap-2">
           {view.totals.map((total) => (
-            <li
-              key={total.segment}
-              className="rounded-lg border border-border px-3 py-2 text-sm"
-            >
+            <li key={total.segment} className="rounded-lg border border-border px-3 py-2 text-sm">
               <span className="text-text-muted">{total.label}: </span>
               <span className="font-semibold">{total.customers}</span>
             </li>
@@ -186,15 +144,12 @@ export function CustomerSegmentsPanel({
       ) : null}
 
       {error !== null ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm"
-        >
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm">
           <p>{error}</p>
           <button
             type="button"
-            disabled={isBusy}
-            onClick={handleRetry}
+            disabled={loading}
+            onClick={() => void fetchPage(activeSegment, page?.page ?? 1, pageSize)}
             className={`min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium ${FOCUS}`}
           >
             Reintentar
@@ -203,12 +158,10 @@ export function CustomerSegmentsPanel({
       ) : null}
 
       {loading ? (
-        <p className="py-4 text-sm text-text-muted" aria-live="polite">
-          Cargando segmentos…
-        </p>
+        <p className="py-4 text-sm text-text-muted" aria-live="polite">Cargando clientes…</p>
       ) : view === null ? null : view.empty ? (
         <p className="rounded-lg border border-border p-4 text-sm text-text-muted">
-          No hay clientes en este segmento para el periodo
+          No hay clientes para mostrar en este filtro.
         </p>
       ) : (
         <div className="overflow-x-auto">
@@ -226,7 +179,14 @@ export function CustomerSegmentsPanel({
             <tbody>
               {view.rows.map((row) => (
                 <tr key={row.customerId} className="border-b border-border/60 last:border-b-0">
-                  <td className="py-3 pr-3 font-medium">{row.name}</td>
+                  <td className="py-3 pr-3 font-medium">
+                    {onOpenCustomer === undefined ? row.name : (
+                      <button type="button" onClick={() => onOpenCustomer(row.customerId)}
+                        className="text-left underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-accent">
+                        {row.name}
+                      </button>
+                    )}
+                  </td>
                   <td className="py-3 pr-3">{row.segment}</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{row.orders}</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{row.spent}</td>
@@ -239,16 +199,21 @@ export function CustomerSegmentsPanel({
         </div>
       )}
 
-      {page !== null && page.nextCursor !== null ? (
-        <div className="flex justify-start pt-1">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleLoadMore}
-            className={`min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium ${FOCUS}`}
-          >
-            {loadingMore ? "Cargando más…" : "Cargar más"}
-          </button>
+      {page !== null ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-text-muted" aria-live="polite">
+            Página {page.page} de {page.totalPages} · {page.totalItems} cliente{page.totalItems === 1 ? "" : "s"}
+          </p>
+          <div className="flex gap-2">
+            <button type="button" disabled={loading || page.page <= 1} onClick={() => handlePage(page.page - 1)}
+              className={`min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium disabled:opacity-50 ${FOCUS}`}>
+              Anterior
+            </button>
+            <button type="button" disabled={loading || page.page >= page.totalPages} onClick={() => handlePage(page.page + 1)}
+              className={`min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium disabled:opacity-50 ${FOCUS}`}>
+              Siguiente
+            </button>
+          </div>
         </div>
       ) : null}
     </section>

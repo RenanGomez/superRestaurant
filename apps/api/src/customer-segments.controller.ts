@@ -9,7 +9,7 @@ import {
   Req,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { CUSTOMER_SEGMENTS_MAX_DAYS, type CustomerSegmentsV1 } from "@super-restaurant/shared-types";
+import { CUSTOMER_SEGMENTS_MAX_DAYS, type CustomerDirectorySegmentPageV1, type CustomerSegmentsV1 } from "@super-restaurant/shared-types";
 
 import { getAuthenticatedPrincipal } from "./auth/authentication.js";
 import { CustomerSegmentsError, CustomerSegmentsService } from "./customer-segments.js";
@@ -19,6 +19,30 @@ export class CustomerSegmentsController {
   public constructor(
     @Inject(CustomerSegmentsService) private readonly customerSegments: CustomerSegmentsService,
   ) {}
+
+  @Get("segments-page")
+  @Header("Cache-Control", "private, no-store")
+  public async segmentPage(
+    @Req() request: unknown,
+    @Query() query: Record<string, string | undefined>,
+  ): Promise<CustomerDirectorySegmentPageV1> {
+    try {
+      return await this.customerSegments.segmentPage(getAuthenticatedPrincipal(request), {
+        restaurantId: query.restaurantId,
+        branchId: query.branchId,
+        segment: query.segment,
+        page: query.page,
+        pageSize: query.pageSize,
+      });
+    } catch (error: unknown) {
+      if (!(error instanceof CustomerSegmentsError)) {
+        throw new ServiceUnavailableException({ code: "REPORTS_UNAVAILABLE" });
+      }
+      if (error.code === "request") throw new BadRequestException({ code: "REPORTS_REQUEST_REJECTED" });
+      if (error.code === "authorization") throw new ForbiddenException({ code: "ACTION_NOT_AUTHORIZED" });
+      throw new ServiceUnavailableException({ code: "REPORTS_UNAVAILABLE" });
+    }
+  }
 
   @Get("segments")
   @Header("Cache-Control", "private, no-store")

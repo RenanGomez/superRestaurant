@@ -34,9 +34,10 @@ import { collectUsedImagePaths, imagePathsOfEntity, retainImagePaths } from "../
 import { DragReorderList, ReorderButtons, ReorderHandle, reorderRowProps } from "./reorder-controls";
 import { PhotoCropDialog, type CroppedMenuPhoto } from "./photo-crop-dialog";
 import { PizzaV2Editor } from "./pizza-v2-editor";
-import { pizzaProductIssue, setPizzaMode } from "../../../lib/menu-pizza";
+import { ProductActionsMenu } from "./product-actions-menu";
+import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig } from "../../../lib/menu-pizza";
 
-import { copyMenuImageAction, saveMenuCatalogAction, uploadMenuImageAction } from "./actions";
+import { copyMenuImageAction, menuProductUsageAction, saveMenuCatalogAction, uploadMenuImageAction } from "./actions";
 
 interface Draft {
   readonly categories: readonly MenuCategoryV1[];
@@ -75,7 +76,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const publishedSizePresets = state.catalog?.sizePresets;
   const [removal, setRemoval] = useState<Removal | null>(null);
   // Legacy per-size halves move to the product on save (the server rejects both at once); validate and send that shape.
-  const savedProducts = useMemo(() => withoutSizePresetIds(products.map((product) => migrateLegacyFraction(product, groups))), [products, groups]);
+  const savedProducts = useMemo(() => withoutSizePresetIds(products.map((product) => withImplicitPizzaConfig(migrateLegacyFraction(product, groups), groups))), [products, groups]);
   // Older clients read the legacy single owner: send it only while exactly one product offers the group.
   const savedGroups = useMemo(() => withLegacyOwners(savedProducts, groups), [savedProducts, groups]);
   const variantIssue = savedProducts.map((product) => variantValidationError(product.productId, product.variants ?? [], new Set(product.modifierGroupIds ?? []), product.fraction)).find((issue) => issue !== null) ?? null;
@@ -149,17 +150,6 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
 
   const normalizedGroupFilter = groupFilter.trim().toLocaleLowerCase("es-MX");
   const filteredGroups = useMemo(() => normalizedGroupFilter === "" ? groups : groups.filter((group) => group.name.toLocaleLowerCase("es-MX").includes(normalizedGroupFilter)), [groups, normalizedGroupFilter]);
-  const productsWithSizes = useMemo(() => products.filter((product) => (product.variants?.length ?? 0) > 0), [products]);
-  const sizeSummary = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const product of products) {
-      for (const variant of product.variants ?? []) {
-        const name = variant.name.trim() === "" ? "Tamaño sin nombre" : variant.name.trim();
-        counts.set(name, (counts.get(name) ?? 0) + 1);
-      }
-    }
-    return [...counts.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count);
-  }, [products]);
 
   // Local draft: edits are kept in this browser (never published automatically) and offered back after a reload.
   const storageKey = menuDraftKey(restaurantId, branchId, expectedVersion);
@@ -216,6 +206,8 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const { active: activeProducts, archived: archivedProducts } = useMemo(() => splitArchivedProducts(products), [products]);
 
   const [copiedProductIds, setCopiedProductIds] = useState<readonly string[]>([]);
+  const [pizzaSnapshots, setPizzaSnapshots] = useState<Readonly<Record<string, MenuProductV1>>>({});
+  const [removalNotice, setRemovalNotice] = useState("");
   const focusAfterCopy = useRef<string | null>(null);
   // Archiving lowers the product into the folded «Archivados» section: focus its summary after the move.
   const archivedSummaryRef = useRef<HTMLElement>(null);
@@ -344,6 +336,37 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
     performRemoval(removal);
     setRemoval(null);
   };
+  const requestProductRemoval = async (product: MenuProductV1): Promise<void> => {
+    setRemovalNotice("");
+    const usage = await menuProductUsageAction({
+      schemaVersion: 1, scope: { restaurantId, branchId }, productIds: [product.productId],
+    }).catch(() => undefined);
+    if (usage?.ok === true && usage.usedProductIds.includes(product.productId)) {
+      setRemovalNotice(`«${product.name.trim() || "Producto"}» ya aparece en pedidos y no se puede remover. Archívalo para ocultarlo sin borrar su historial.`);
+      return;
+    }
+    if (usage?.ok !== true) {
+      setRemovalNotice("No se pudo verificar si el producto tiene pedidos. Reintenta antes de removerlo.");
+      return;
+    }
+    requestRemoval({ id: product.productId, kind: "product", label: product.name });
+  };
+  const startPizzaConfig = (product: MenuProductV1): void => {
+    const fraction = editorProductFraction(product);
+    setPizzaSnapshots((current) => ({ ...current, [product.productId]: product }));
+    setProducts((current) => current.map((entry) => entry.productId === product.productId
+      ? { ...setPizzaMode(entry, "specialty"), fraction: { ...fraction, enabled: false } } : entry));
+  };
+  const cancelPizzaConfig = (productId: string): void => {
+    const snapshot = pizzaSnapshots[productId];
+    if (snapshot === undefined) return;
+    setProducts((current) => current.map((entry) => entry.productId === productId ? snapshot : entry));
+    setPizzaSnapshots((current) => {
+      const next = { ...current };
+      delete next[productId];
+      return next;
+    });
+  };
 
   const productEditor = (product: MenuProductV1, handle: ReactNode): ReactNode => (
     <ProductEditor canManage={canManage} categories={categories} catalogGroups={groups}
@@ -351,11 +374,14 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       product={product} supabaseUrl={supabaseUrl} usedImagePaths={usedImagePaths} usedStations={products.map((entry) => entry.stationId)}
       variantInvalid={variantIssue?.productId === product.productId}
       onArchive={() => archiveProduct(product.productId)}
+      onCancelPizzaConfig={pizzaSnapshots[product.productId] === undefined ? undefined : () => cancelPizzaConfig(product.productId)}
       onDuplicate={() => { void copyProduct(product.productId); }}
       onManageGroups={() => selectTab("modificadores")}
       onProductChange={(changed) => setProducts((current) => current.map((entry) => entry.productId === changed.productId ? changed : entry))}
       onProductImageChange={(imagePath) => setProducts((current) => current.map((entry) => entry.productId === product.productId ? { ...entry, imagePath } : entry))}
       onRemove={requestRemoval}
+      onRemoveProduct={() => { void requestProductRemoval(product); }}
+      onStartPizzaConfig={() => startPizzaConfig(product)}
       onUnarchive={() => unarchiveProduct(product.productId)}
       onUploadPendingChange={onUploadPendingChange}
     />
@@ -386,6 +412,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
         )}
       </section>
       {publishBlocker !== null && <p role="alert" className="text-sm text-error">{publishBlocker}</p>}
+      {removalNotice !== "" && <p role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm text-error">{removalNotice}</p>}
       {recovery !== null && canManage && (
         <section role="status" aria-label="Cambios sin publicar" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent bg-accent-soft p-4">
           <p className="min-w-0 text-[13px]">Hay cambios sin publicar de una sesión anterior guardados en este navegador. Aún no se han publicado.</p>
@@ -579,101 +606,6 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
         )}
       </div>
 
-      <div
-        role="tabpanel"
-        id="menu-panel-tamanos"
-        aria-labelledby="menu-tab-tamanos"
-        tabIndex={0}
-        hidden={!tabResolved || activeTab !== "tamanos"}
-        className={tabResolved && activeTab === "tamanos" ? "flex flex-col gap-5 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" : "hidden"}
-      >
-        {tabResolved && (
-          <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-            <SectionHeader title="Tamaños" description="Presentaciones configuradas en los productos de este borrador. Cada producto define sus propios tamaños y precios.">
-              <button
-                type="button"
-                onClick={() => selectTab("productos")}
-                className={uiButton("secondary")}
-              >
-                Configurar en Productos →
-              </button>
-            </SectionHeader>
-
-            <div role="status" className="mt-4 rounded-xl border border-accent/40 bg-accent-soft p-4 text-[13px] text-text">
-              <p className="font-semibold text-accent-hover">Cada producto administra sus propios tamaños y precios.</p>
-              <p className="mt-1 text-text-muted">Aquí puedes consultar las presentaciones activas en tu borrador sin perder cambios al cambiar de pestaña.</p>
-            </div>
-
-            {sizeSummary.length > 0 && (
-              <div className="mt-4 flex flex-wrap items-center gap-2">
-                <span className="text-[12px] font-semibold text-text-muted">Presentaciones en uso:</span>
-                {sizeSummary.map((item) => (
-                  <span key={item.name} className="inline-flex min-h-8 items-center rounded-full border border-border bg-surface px-3 py-1 text-[12px] text-text">
-                    <span className="font-medium">{item.name}</span>
-                    <span className="ml-1.5 text-text-muted">({item.count} {item.count === 1 ? "producto" : "productos"})</span>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {productsWithSizes.length === 0 ? (
-              <div className="mt-4 rounded-xl border border-dashed border-border p-6 text-center">
-                <p className="text-[13px] text-text-muted">No hay productos con tamaños configurados en este borrador.</p>
-                <p className="mt-1 text-[12px] text-text-muted">Agrega tamaños (chica, mediana, grande…) desde la tarjeta de cada producto en la pestaña Productos.</p>
-                <button
-                  type="button"
-                  onClick={() => selectTab("productos")}
-                  className={uiButton("secondary", "mt-3")}
-                >
-                  Ir a Productos →
-                </button>
-              </div>
-            ) : (
-              <div className="mt-4 grid gap-3">
-                {productsWithSizes.map((prod) => {
-                  const category = categories.find((entry) => entry.categoryId === prod.categoryId);
-                  const variants = prod.variants ?? [];
-                  return (
-                    <article key={prod.productId} className="flex flex-col gap-3 rounded-xl border border-border bg-bg/50 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
-                        <div className="min-w-0">
-                          <h3 className="break-words font-heading text-[14px] font-bold text-text">{prod.name.trim() === "" ? "Producto sin nombre" : prod.name}</h3>
-                          <p className="text-[12px] text-text-muted">{category?.name ?? "Sin categoría"} · {variants.length} {variants.length === 1 ? "tamaño" : "tamaños"}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            focusAfterCopy.current = prod.productId;
-                            selectTab("productos");
-                          }}
-                          className={uiButton("secondary", "px-3 text-[12px]")}
-                        >
-                          Editar en Productos →
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                        {variants.map((variant) => (
-                          <div key={variant.variantId} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface p-2.5 text-[13px]">
-                            <div className="min-w-0 flex-1 truncate">
-                              <span className="font-semibold text-text">{variant.name.trim() === "" ? "Tamaño sin nombre" : variant.name}</span>
-                              {variant.sku !== null && variant.sku.trim() !== "" && <span className="ml-1.5 text-[11px] text-text-muted">({variant.sku})</span>}
-                            </div>
-                            <span className="shrink-0 font-bold text-text">{formatMinorUnits(variant.unitPriceMinor, currency)}</span>
-                            <span className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${variant.active ? "bg-accent-soft text-accent-hover" : "bg-bg text-text-muted"}`}>
-                              {variant.active ? "Activo" : "Inactivo"}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        )}
-      </div>
-
     </form>
   );
 }
@@ -727,7 +659,7 @@ function taxNote(tax: MenuProductV1["tax"], formattedPrice: string): string | un
  * (3) switches for modifier groups, halves and tax plus «+ Añadir tamaño». Each section shows only while its
  * switch is on (or it already has data), so a plain product takes three rows.
  */
-function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, variantInvalid, canManage, categories, currency, catalogGroups, groups, product, supabaseUrl, onArchive, onDuplicate, onManageGroups, onProductChange, onProductImageChange, onRemove, onUnarchive, onUploadPendingChange }: {
+function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, variantInvalid, canManage, categories, currency, catalogGroups, groups, product, supabaseUrl, onArchive, onCancelPizzaConfig, onDuplicate, onManageGroups, onProductChange, onProductImageChange, onRemove, onRemoveProduct, onStartPizzaConfig, onUnarchive, onUploadPendingChange }: {
   readonly copyNotice: boolean;
   readonly handle: ReactNode;
   readonly usedStations: readonly string[];
@@ -743,11 +675,14 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
   readonly product: MenuProductV1;
   readonly supabaseUrl: string;
   readonly onArchive: () => void;
+  readonly onCancelPizzaConfig?: (() => void) | undefined;
   readonly onDuplicate: () => void;
   readonly onManageGroups?: (() => void) | undefined;
   readonly onProductChange: (product: MenuProductV1) => void;
   readonly onProductImageChange: (imagePath: string | null) => void;
   readonly onRemove: (removal: Removal) => void;
+  readonly onRemoveProduct: () => void;
+  readonly onStartPizzaConfig: () => void;
   readonly onUnarchive: () => void;
   readonly onUploadPendingChange: (pending: boolean) => void;
 }): ReactNode {
@@ -784,32 +719,15 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
             )}
           </EditorField>
           <EditorRowActions className="sm:col-span-full lg:col-span-1">
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              {canManage && (
-                <button
-                  type="button"
-                  onClick={onDuplicate}
-                  title={`Crear una copia de ${product.name}`}
-                  aria-label={`Duplicar ${product.name}`}
-                  className="min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-[12px] font-semibold hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
-                >
-                  Duplicar
-                </button>
-              )}
-              <ActiveInput
-                disabled={!canManage}
-                checked={product.active}
-                onChange={(active) => {
-                  if (active) onUnarchive();
-                  else onArchive();
-                }}
-              />
-              {canManage && <RemoveButton label={`Quitar ${product.name}`} onClick={() => onRemove({ id: product.productId, kind: "product", label: product.name })} />}
-            </div>
+            {canManage && <ProductActionsMenu label={`Opciones de ${product.name.trim() || "este producto"}`} actions={[
+              { label: product.active ? "Archivar" : "Desarchivar", onSelect: product.active ? onArchive : onUnarchive },
+              { danger: true, label: "Remover", onSelect: onRemoveProduct },
+              { label: "Duplicar", onSelect: onDuplicate },
+            ]} />}
           </EditorRowActions>
         </div>
 
-        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_12rem]">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
           <EditorField hint="Sección de la carta donde aparece este producto; el operador navega por categorías." label="Categoría">
             {(id) => (
               <select id={id} disabled={!canManage} value={product.categoryId} onChange={(event) => change({ categoryId: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
@@ -817,7 +735,6 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
               </select>
             )}
           </EditorField>
-          <TextInput disabled={!canManage} hint="Código corto propio (SKU) para inventario o reportes. Puedes dejarlo vacío." label="Clave interna (opcional)" help="Código que usas en inventario o en tu impresora; puedes dejarlo vacío" required={false} maxLength={64} value={product.sku ?? ""} onChange={(sku) => change({ sku: sku.trim() === "" ? null : sku })} />
           <StationSelect disabled={!canManage} usedStations={usedStations} value={product.stationId} onChange={(stationId) => change({ stationId })} />
         </div>
 
@@ -827,22 +744,13 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
               ? toggleGroupAssignment(product, groupId, true, catalogGroups)
               // Unassigning a group that the halves setup points at must not leave a dangling reference.
               : unassignGroup(product, groupId))} />
-          {onManageGroups !== undefined && (
-            <button
-              type="button"
-              onClick={onManageGroups}
-              className={uiButton("secondary", "inline-flex items-center gap-2")}
-            >
-              Gestionar grupos
-            </button>
-          )}
           {fraction.enabled && <div className="flex flex-wrap items-center gap-2 text-[12px] text-text-muted">
             <span>Mitades por sabores (modelo anterior)</span>
             {canManage && <button type="button" className={uiButton("secondary")}
               onClick={() => change({ fraction: { ...fraction, enabled: false } })}>Desactivar</button>}
           </div>}
           {canManage && product.pizzaMode === undefined && <button type="button" className={uiButton("secondary")}
-            onClick={() => onProductChange({ ...setPizzaMode(product, "specialty"), fraction: { ...fraction, enabled: false } })}>Configurar especialidades</button>}
+            onClick={onStartPizzaConfig}>Configurar especialidades</button>}
           <CheckField labelClassName="flex min-h-11 items-center" className={switchClass} hint="Marca si este producto causa IVA u otro impuesto. El impuesto se calcula siempre en el servidor con la regla indicada aquí." label="Aplicar impuesto">{(id) =>
             <input id={id} disabled={!canManage} type="checkbox" className="size-5" checked={tax !== null} onChange={(event) => change({ tax: event.target.checked ? { inclusion: "included", name: "IVA", rateDenominator: 100, rateNumerator: 16, taxId: "iva", taxRuleVersion: "1" } : null })} />}</CheckField>
           {canManage && <AddButton label="Añadir tamaño" disabled={variants.length >= MENU_PRODUCT_MAX_VARIANTS} onClick={() => change({ variants: [...variants, {
@@ -892,7 +800,8 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
 
         {product.pizzaMode !== undefined && <section className="rounded-xl border border-border bg-surface p-3">
           <h3 className="mb-2 font-heading text-[13px] font-semibold">Especialidades de pizza</h3>
-          <PizzaV2Editor canManage={canManage} currency={currency} groups={groups} product={product} supabaseUrl={supabaseUrl}
+          <PizzaV2Editor canManage={canManage} groups={groups} product={product} supabaseUrl={supabaseUrl}
+            onCancel={onCancelPizzaConfig}
             onChange={(next) => onProductChange(next.pizzaMode !== undefined && fraction.enabled ? { ...next, fraction: { ...fraction, enabled: false } } : next)} />
         </section>}
 

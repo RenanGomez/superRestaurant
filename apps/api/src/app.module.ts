@@ -129,6 +129,7 @@ import {
 } from "./branch-order-work-tray.js";
 import { DeliveryZonesController } from "./delivery-zones.controller.js";
 import {
+  DELIVERY_ZONE_COVERAGE_SETTING_PORT,
   DELIVERY_ZONE_LIST_PORT,
   DELIVERY_ZONE_MANUAL_FEE_PORT,
   DELIVERY_ZONE_QUOTE_FACTS_PORT,
@@ -389,6 +390,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     { provide: SERVER_CLOCK_PORT, useClass: SystemClock },
     PostgresDeliveryZoneStore,
     { provide: DELIVERY_ZONE_LIST_PORT, useExisting: PostgresDeliveryZoneStore },
+    { provide: DELIVERY_ZONE_COVERAGE_SETTING_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_UPSERT_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_QUOTE_FACTS_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_SETTLEMENT_SEARCH_PORT, useExisting: PostgresDeliveryZoneStore },

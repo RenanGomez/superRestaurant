@@ -99,6 +99,7 @@ const issueLabels: Record<CustomerRepeatOrderPreviewIssueV1["code"], string> = {
 
 interface CaptureWorkspaceParameters {
   readonly initialDraftId?: string;
+  readonly initialCustomerId?: string;
   readonly scope: BranchScope;
   readonly action: (operation: CaptureWorkspaceOperation, input: unknown) => Promise<CaptureWorkspaceResult>;
   readonly quoteLine: (input: unknown) => Promise<CaptureRequestResult<CaptureLineQuoteResultV1>>;
@@ -114,7 +115,7 @@ type ActionReply = Awaited<ReturnType<CaptureWorkspaceParameters["action"]>>;
 type CaptureStep = "order" | "customer" | "delivery";
 
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
-  reloadCatalog, orderDetail, sendToKitchen, initialDraftId }: CaptureWorkspaceParameters): ReactNode {
+  reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId }: CaptureWorkspaceParameters): ReactNode {
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -443,6 +444,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     }
     await run("tray", { schemaVersion: 2, scope, limit: 20 });
     if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
+    if (initialCustomerId !== undefined && pendingAutosave === undefined) selectLandingCustomer(initialCustomerId);
     if (initialDraftId !== undefined && pendingAutosave === undefined) {
       const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
         .catch(() => ({ ok: false as const, error: "unavailable" as const }));
@@ -1208,17 +1210,25 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
         onSelect={capture === undefined ? selectLandingCustomer : read} />
       {capture === undefined && landingCustomer !== undefined && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
-        <p className="text-sm">Cliente: <strong>{landingCustomer.customer.displayName}</strong></p>
-        {landingCustomer.customer.phones.length > 1
-          ? <Field className="mt-2 grid gap-1 text-sm" hint="Teléfono con el que se contactará a este cliente en la captura." label="Teléfono de contacto">{(id) => <select id={id} className={input} value={landingContactId}
-              disabled={busy} onChange={(event) => setLandingContactId(event.target.value)}>
-              {landingCustomer.customer.phones.map((phone) => <option key={phone.contactId} value={phone.contactId}>
-                {phone.label} · {phone.displayValue}
-              </option>)}
-            </select>}</Field>
-          : landingCustomer.customer.phones.length === 1
-            ? <p className="mt-1 text-xs text-text-muted">{landingCustomer.customer.phones[0]?.label} · {landingCustomer.customer.phones[0]?.displayValue}</p>
-            : <p role="alert" className="mt-1 text-sm">Este cliente no tiene teléfono; agrégalo en el directorio antes de capturar un domicilio.</p>}
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm">Cliente: <strong>{landingCustomer.customer.displayName}</strong></p>
+            {landingCustomer.customer.phones.length > 1
+              ? <Field className="mt-2 grid gap-1 text-sm" hint="Teléfono con el que se contactará a este cliente en la captura." label="Teléfono de contacto">{(id) => <select id={id} className={input} value={landingContactId}
+                  disabled={busy} onChange={(event) => setLandingContactId(event.target.value)}>
+                  {landingCustomer.customer.phones.map((phone) => <option key={phone.contactId} value={phone.contactId}>
+                    {phone.label} · {phone.displayValue}
+                  </option>)}
+                </select>}</Field>
+              : landingCustomer.customer.phones.length === 1
+                ? <p className="mt-1 text-xs text-text-muted">{landingCustomer.customer.phones[0]?.label} · {landingCustomer.customer.phones[0]?.displayValue}</p>
+                : <p role="alert" className="mt-1 text-sm">Este cliente no tiene teléfono; agrégalo en el directorio antes de capturar un domicilio.</p>}
+          </div>
+          <button type="button" className={button} onClick={() => void createFromLanding()}
+            disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
+            Nueva captura
+          </button>
+        </div>
       </div>}
       {capture === undefined && landingCustomerError && <p role="alert" className="mt-2 text-sm">No se pudo cargar el cliente. Reintenta la búsqueda.</p>}
       <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-4">
@@ -1265,7 +1275,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           <button type="button" className={button} disabled={busy} onClick={() => setLinkedDraft(undefined)}>Ocultar borrador</button>
         </div>
       </section>}
-      <section className={panel} aria-labelledby="capture-start-title"><h2 id="capture-start-title" className="font-heading text-lg font-semibold">Nueva captura</h2>
+      {!(fulfillmentChannel === "delivery" && landingCustomer !== undefined) && <section className={panel} aria-labelledby="capture-start-title"><h2 id="capture-start-title" className="font-heading text-lg font-semibold">Nueva captura</h2>
         <p className="my-2 text-sm text-text-muted">
           {fulfillmentChannel === "delivery" ? "Domicilio: busca y elige al cliente arriba; el borrador nunca se abre sin él."
             : fulfillmentChannel === "pickup" ? "Recoger: escribe el nombre de quien recoge el pedido."
@@ -1281,10 +1291,9 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         </div>}
         <button type="button" className={button} onClick={() => void createFromLanding()}
           disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
-          {fulfillmentChannel === "delivery" && landingCustomer !== undefined
-            ? `Nueva captura para ${landingCustomer.customer.displayName}` : "Nueva captura"}
+          Nueva captura
         </button>
-      </section>
+      </section>}
       {tray.length > 0 && <section className={panel}><h2 className="font-heading text-lg font-semibold">Borradores recuperables</h2>
         <p className="my-2 text-sm text-text-muted">Retoma una captura de esta sucursal para seguir atendiéndola.</p>
         <div className="grid gap-2">{tray.filter(isRecoverableCaptureDraft).map((item) => <button key={item.captureDraftId} className={`${button} min-w-0 text-left`}

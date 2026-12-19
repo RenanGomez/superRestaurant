@@ -11,6 +11,10 @@ import {
   type DeliveryMatchedSettlementV1,
   parseListDeliveryZonesQueryV1,
   parseRequestDeliveryQuoteCommandV1,
+  parseReadDeliveryCoverageSettingQueryV1,
+  parseDeliveryCoverageSettingV1,
+  parseSetDeliveryCoverageSettingCommandV1,
+  parseSetDeliveryCoverageSettingResultV1,
   parseSetCaptureDeliveryManualFeeCommandV1,
   parseSetCaptureDeliveryManualFeeResultV1,
   parseSettlementSearchRequestV1,
@@ -28,8 +32,12 @@ import {
   type DeliveryZoneV1,
   type DeliveryQuoteOverrideV1,
   type DeliveryQuoteV1,
+  type DeliveryCoverageSettingV1,
   type ListDeliveryZonesQueryV1,
+  type ReadDeliveryCoverageSettingQueryV1,
   type RequestDeliveryQuoteCommandV1,
+  type SetDeliveryCoverageSettingCommandV1,
+  type SetDeliveryCoverageSettingResultV1,
   type SetCaptureDeliveryManualFeeCommandV1,
   type SetCaptureDeliveryManualFeeResultV1,
   type SettlementSearchRequestV1,
@@ -115,6 +123,13 @@ export interface ReadManualFeeRequest {
   readonly addressSnapshotRef: string;
 }
 
+export interface DeliveryZoneCoverageSettingPort {
+  readCoverageSetting(actorId: string, query: ReadDeliveryCoverageSettingQueryV1): Promise<unknown>;
+  setCoverageSetting(actorId: string, command: SetDeliveryCoverageSettingCommandV1): Promise<unknown>;
+  isCoverageEnabled(restaurantId: string, branchId: string): Promise<boolean>;
+}
+export const DELIVERY_ZONE_COVERAGE_SETTING_PORT = Symbol("DELIVERY_ZONE_COVERAGE_SETTING_PORT");
+
 @Injectable()
 export class PostgresDeliveryZoneStore
   implements
@@ -122,7 +137,8 @@ export class PostgresDeliveryZoneStore
     DeliveryZoneUpsertPort,
     DeliveryZoneQuoteFactsPort,
     DeliveryZoneSettlementSearchPort,
-    DeliveryZoneManualFeePort
+    DeliveryZoneManualFeePort,
+    DeliveryZoneCoverageSettingPort
 {
   public constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClientPort) {}
 
@@ -198,6 +214,49 @@ export class PostgresDeliveryZoneStore
     if (row === undefined) throw unavailable();
     return row.result;
   }
+
+  public async readCoverageSetting(actorId: string, query: ReadDeliveryCoverageSettingQueryV1): Promise<unknown> {
+    if (!canonicalUuid.test(actorId)) throw new DeliveryZoneApplicationError("request");
+    const response = await this.database.query(
+      "select app_private.read_delivery_coverage_setting($1::uuid, $2::jsonb) as result",
+      [actorId, JSON.stringify(query)],
+    );
+    if (response.rows.length !== 1) throw unavailable();
+    const row = exactRecord(response.rows[0], ["result"]);
+    if (row === undefined) throw unavailable();
+    return row.result;
+  }
+
+  public async setCoverageSetting(actorId: string, command: SetDeliveryCoverageSettingCommandV1): Promise<unknown> {
+    if (!canonicalUuid.test(actorId)) throw new DeliveryZoneApplicationError("request");
+    const response = await this.database.query(
+      "select app_private.set_delivery_coverage_setting($1::uuid, $2::jsonb) as result",
+      [actorId, JSON.stringify(command)],
+    );
+    if (response.rows.length !== 1) throw unavailable();
+    const row = exactRecord(response.rows[0], ["result"]);
+    if (row === undefined) throw unavailable();
+    return row.result;
+  }
+
+  public async isCoverageEnabled(restaurantId: string, branchId: string): Promise<boolean> {
+    if (!canonicalUuid.test(restaurantId) || !canonicalUuid.test(branchId)) throw new DeliveryZoneApplicationError("request");
+    const response = await this.database.query(
+      "select app_private.get_branch_delivery_coverage_enabled($1::uuid, $2::uuid) as result",
+      [restaurantId, branchId],
+    );
+    if (response.rows.length !== 1) throw unavailable();
+    const row = exactRecord(response.rows[0], ["result"]);
+    if (row === undefined) throw unavailable();
+    const result = row.result;
+    if (result !== null && typeof result === "object" && !Array.isArray(result)) {
+      const status = (result as Record<string, unknown>).status;
+      if (status === "missing" || status === "rejected") throw unavailable();
+      const enabled = (result as Record<string, unknown>).enabled;
+      if (typeof enabled === "boolean") return enabled;
+    }
+    throw unavailable();
+  }
 }
 
 interface AddressResolution {
@@ -223,6 +282,7 @@ export class DeliveryZoneService {
     @Inject(DELIVERY_ZONE_QUOTE_FACTS_PORT) private readonly quoteFactsPort: DeliveryZoneQuoteFactsPort,
     @Inject(DELIVERY_ZONE_SETTLEMENT_SEARCH_PORT) private readonly searchPort: DeliveryZoneSettlementSearchPort,
     @Inject(DELIVERY_ZONE_MANUAL_FEE_PORT) private readonly manualFeePort: DeliveryZoneManualFeePort,
+    @Inject(DELIVERY_ZONE_COVERAGE_SETTING_PORT) private readonly coverageSettingPort: DeliveryZoneCoverageSettingPort,
     @Inject(CAPTURE_CREATION_PORT) private readonly captures: CaptureCreationPort,
     @Inject(MENU_CATALOG_PORT) private readonly catalogs: MenuCatalogPort,
     @Inject(BRANCH_OPERATIONAL_CONTEXT_PORT) private readonly branchContext: BranchOperationalContextPort,
@@ -276,6 +336,47 @@ export class DeliveryZoneService {
       || result.manualFee.captureDraftId !== command.captureDraftId
       || result.manualFee.addressSnapshotRef !== command.addressSnapshotRef) throw unavailable();
     return result;
+  }
+
+  public async readCoverageSetting(principal: AuthenticatedPrincipal, input: unknown): Promise<DeliveryCoverageSettingV1> {
+    const query = parseReadDeliveryCoverageSettingQueryV1(input);
+    if (query === undefined) throw new DeliveryZoneApplicationError("request");
+    let actorId: string;
+    try {
+      actorId = (await this.authorization.authorizeBranch(principal, query.scope, "delivery_zones.manage")).principal.actorId;
+    } catch { throw new DeliveryZoneApplicationError("authorization"); }
+    let raw: unknown;
+    try { raw = await this.coverageSettingPort.readCoverageSetting(actorId, query); } catch { throw unavailable(); }
+    const statusOnly = exactRecord(raw, ["status"]);
+    if (statusOnly?.status === "denied") throw new DeliveryZoneApplicationError("authorization");
+    if (statusOnly?.status === "rejected") throw new DeliveryZoneApplicationError("request");
+    if (statusOnly?.status === "missing") throw new DeliveryZoneApplicationError("missing");
+    if (statusOnly !== undefined) throw unavailable();
+    const parsed = parseDeliveryCoverageSettingV1(raw);
+    if (parsed === undefined || parsed.scope.restaurantId !== query.scope.restaurantId
+      || parsed.scope.branchId !== query.scope.branchId) throw unavailable();
+    return parsed;
+  }
+
+  public async setCoverageSetting(principal: AuthenticatedPrincipal, input: unknown): Promise<SetDeliveryCoverageSettingResultV1> {
+    const command = parseSetDeliveryCoverageSettingCommandV1(input);
+    if (command === undefined) throw new DeliveryZoneApplicationError("request");
+    let actorId: string;
+    try {
+      actorId = (await this.authorization.authorizeBranch(principal, command.scope, "delivery_zones.manage")).principal.actorId;
+    } catch { throw new DeliveryZoneApplicationError("authorization"); }
+    let raw: unknown;
+    try { raw = await this.coverageSettingPort.setCoverageSetting(actorId, command); } catch { throw unavailable(); }
+    const statusOnly = exactRecord(raw, ["status"]);
+    if (statusOnly?.status === "denied") throw new DeliveryZoneApplicationError("authorization");
+    if (statusOnly?.status === "conflict") throw new DeliveryZoneApplicationError("conflict");
+    if (statusOnly?.status === "rejected") throw new DeliveryZoneApplicationError("request");
+    if (statusOnly?.status === "missing") throw new DeliveryZoneApplicationError("missing");
+    if (statusOnly !== undefined) throw unavailable();
+    const parsed = parseSetDeliveryCoverageSettingResultV1(raw);
+    if (parsed === undefined || parsed.scope.restaurantId !== command.scope.restaurantId
+      || parsed.scope.branchId !== command.scope.branchId || parsed.enabled !== command.enabled) throw unavailable();
+    return parsed;
   }
 
   public async listZones(principal: AuthenticatedPrincipal, input: unknown): Promise<DeliveryZoneListV1> {
@@ -405,7 +506,8 @@ export class DeliveryZoneService {
     const timeZone = context.timeZone;
 
     const resolution = await this.resolveAddress(actorId, authorizedScope, facts);
-    const zones = await this.fetchZoneFacts(actorId, authorizedScope);
+    const coverageEnabled = await this.isCoverageEnabled(authorizedScope);
+    const zones = coverageEnabled ? await this.fetchZoneFacts(actorId, authorizedScope) : [];
     const quotedAt = this.clock.now();
 
     let quote;
@@ -430,13 +532,14 @@ export class DeliveryZoneService {
         quotedAt,
         scheduledFor: command.scheduledFor,
         version: 1,
+        coverageDisabled: !coverageEnabled,
       });
     } catch { throw new DeliveryZoneApplicationError("request"); }
 
     // A live manual-fee authorization overrides the (zero) not-covered zone fee; the binding
     // check happens again in SQL at confirmation.
     let override: DeliveryQuoteOverrideV1 | null = null;
-    if (quote.coverageStatus === "not_covered") {
+    if (coverageEnabled && quote.coverageStatus === "not_covered") {
       const manualFee = await this.readManualFee(actorId, command.scope, command.captureDraftId, snapshot.snapshotRef);
       if (manualFee !== null) {
         if (manualFee.currency !== quote.currency) throw unavailable();
@@ -549,7 +652,8 @@ export class DeliveryZoneService {
       locality: context.locality ?? null,
     };
 
-    const zones = await this.fetchZoneFacts(actorId, authorizedScope);
+    const coverageEnabled = await this.isCoverageEnabled(authorizedScope);
+    const zones = coverageEnabled ? await this.fetchZoneFacts(actorId, authorizedScope) : [];
     const facts = request.address;
     const resolution = await this.resolveAddress(actorId, authorizedScope, facts);
     const evaluatedAt = this.clock.now();
@@ -567,6 +671,7 @@ export class DeliveryZoneService {
         },
         zones,
         currency, timeZone: context.timeZone, quotedAt: evaluatedAt, scheduledFor: null, version: 1,
+        coverageDisabled: !coverageEnabled,
       });
     } catch { throw unavailable(); }
     const matched = quote.zoneId === null ? undefined : zones.find((zone) => zone.zoneId === quote.zoneId);
@@ -574,7 +679,11 @@ export class DeliveryZoneService {
     let reason: DeliveryMatchReasonV1 | null = null;
     let matchedBy: DeliveryMatchMethodV1 | null = resolution.matchedBy;
     let settlement: DeliveryMatchedSettlementV1 | null = resolution.settlement;
-    if (quote.coverageStatus === "covered") {
+    if (!coverageEnabled) {
+      matchedBy = "postal_code";
+      settlement = null;
+      reason = null;
+    } else if (quote.coverageStatus === "covered") {
       if (resolution.matchedBy === "postal_code") {
         reason = matchReason("legacy_postal_code_match", null, geography);
       }
@@ -592,7 +701,7 @@ export class DeliveryZoneService {
       schemaVersion: 1,
       coverageStatus: quote.coverageStatus,
       zoneId: quote.zoneId,
-      zoneName: matched?.name ?? null,
+      zoneName: coverageEnabled ? (matched?.name ?? null) : "Cobertura desactivada",
       feeMinor: quote.feeMinor.amountMinor,
       currency: quote.currency,
       promiseMinutes: (new Date(quote.promiseEnd).getTime() - new Date(quote.promiseStart).getTime()) / 60_000,
@@ -752,6 +861,14 @@ export class DeliveryZoneService {
     if (parsed === undefined || parsed.manualFee.captureDraftId !== captureDraftId
       || parsed.manualFee.addressSnapshotRef !== addressSnapshotRef) throw unavailable();
     return parsed.manualFee;
+  }
+
+  private async isCoverageEnabled(scope: BranchScope): Promise<boolean> {
+    try {
+      return await this.coverageSettingPort.isCoverageEnabled(scope.restaurantId, scope.branchId);
+    } catch {
+      throw unavailable();
+    }
   }
 
   private async fetchZoneFacts(actorId: string, scope: BranchScope): Promise<readonly DeliveryZone[]> {

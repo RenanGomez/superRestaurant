@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
-import Link from "next/link";
-import { CUSTOMER_SEGMENTS_MAX_DAYS } from "@super-restaurant/shared-types";
-import type { BranchScope, CaptureWorkTrayResultV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1, CustomerDirectorySearchResultV1, CustomerRecentOrderListV1, CustomerPhoneInputV1, CustomerAddressFieldsV1, CustomerSearchModeV1, SettlementSearchBranchV1, SettlementSummaryV1 } from "@super-restaurant/shared-types";
+import { useRouter } from "next/navigation";
+import type {
+  BranchScope, CaptureWorkTrayResultV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1,
+  CustomerDirectorySearchResultV1, CustomerDirectorySegmentPageV1, CustomerRecentOrderListV1,
+  CustomerPhoneInputV1, CustomerAddressFieldsV1, CustomerSearchModeV1, SettlementSearchBranchV1, SettlementSummaryV1,
+} from "@super-restaurant/shared-types";
 import { Field } from "../../../components/field-hint";
 import { lastDaysRange } from "../../../lib/customer-segments";
 import { getCustomerAutocompleteRequest, getCustomerDirectorySuggestions, getCustomerPhoneRemoval, insertCustomerDirectorySuggestion, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerDirectorySuggestion, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
@@ -13,9 +16,10 @@ import { formatDeliveryMatch } from "../../../lib/delivery-zones";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
-import { setUnsavedChanges } from "../../../lib/unsaved-changes";
+import { hasUnsavedChanges, setCaptureTargetHref, setUnsavedChanges } from "../../../lib/unsaved-changes";
 import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerSegmentSummary } from "./customer-segment-summary";
+import { CustomerSegmentsPanel } from "./customer-segments-panel";
 import type { CustomerConsentReadResult, CustomerConsentSaveResult } from "../../../lib/customer-consents";
 
 export type CustomerAction = "search" | "detail" | "profile" | "address" | "validate";
@@ -23,21 +27,23 @@ export type CustomerActionResult = CustomerRequestResult<CustomerDirectorySearch
 export interface CustomerEditorProps {
   readonly scope: BranchScope;
   readonly branchName: string;
+  readonly restaurantName: string;
   readonly action: (operation: CustomerAction, input: unknown) => Promise<CustomerActionResult>;
   readonly historyAction: (input: unknown) => Promise<{ ok: true; value: CustomerRecentOrderListV1 } | { ok: false }>;
   readonly openCapturesAction: (input: unknown) => Promise<{ ok: true; value: CaptureWorkTrayResultV1 } | { ok: false }>;
   readonly consentsReadAction: (input: unknown) => Promise<CustomerConsentReadResult>;
   readonly consentsSaveAction: (input: unknown) => Promise<CustomerConsentSaveResult>;
-  /** Customer opened from a capture or directory deep link. */
   readonly initialCustomerId?: string | undefined;
-  /** Branch time zone when the role may read segments; enables the per-customer period summary. */
   readonly timeZone?: string | undefined;
+  readonly canReadSegments: boolean;
+  readonly initialDirectoryPage: CustomerDirectorySegmentPageV1 | null;
 }
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 const buttonClass = uiButton();
 const panelClass = "min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5";
 const phoneLabels = ["Principal", "Secundario", "Trabajo"] as const;
 const addressLabelOptions = ["Casa", "Trabajo"] as const;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const messages = {
   invalid: "Revisa nombre y teléfonos. Para validar una dirección completa calle, localidad y país.",
   denied: "Tu sesión o permisos ya no permiten esta operación. Vuelve a iniciar sesión o consulta al responsable.",
@@ -45,6 +51,52 @@ const messages = {
   missing: "No se encontró la ficha en la sucursal autorizada. Busca y selecciona otro cliente.",
   unavailable: "No se pudo confirmar el resultado. Mantén esta página abierta y reintenta la operación para confirmar su resultado.",
 };
+
+function detectSearchMode(value: string): CustomerSearchModeV1 {
+  const text = value.trim();
+  if (text !== "" && /^[+0-9 ().-]+$/u.test(text) && /[0-9]/u.test(text)) return "phone";
+  return "name";
+}
+
+function normalizePhoneOrder(phones: readonly CustomerPhoneInputV1[]): readonly CustomerPhoneInputV1[] {
+  const index = phones.findIndex((phone) => phone.label === "Principal");
+  if (index <= 0) return phones;
+  const primary = phones[index] as CustomerPhoneInputV1;
+  return [primary, ...phones.slice(0, index), ...phones.slice(index + 1)];
+}
+
+function ensureOnePrimary(phones: readonly CustomerPhoneInputV1[]): readonly CustomerPhoneInputV1[] {
+  let seen = false;
+  let normalized = phones.map((phone) => {
+    if (phone.label !== "Principal") return phone;
+    if (!seen) { seen = true; return phone; }
+    return { ...phone, label: "Secundario" };
+  });
+  if (!seen && normalized.length > 0) {
+    normalized = normalized.map((phone, index) => index === 0 ? { ...phone, label: "Principal" } : phone);
+  }
+  return normalizePhoneOrder(normalized);
+}
+
+function changePhoneLabel(phones: readonly CustomerPhoneInputV1[], contactId: string, raw: string): readonly CustomerPhoneInputV1[] {
+  const target = phones.find((phone) => phone.contactId === contactId);
+  if (target === undefined) return phones;
+  if (raw === "Principal") {
+    const others = phones.filter((phone) => phone.contactId !== contactId)
+      .map((phone) => phone.label === "Principal" ? { ...phone, label: "Secundario" } : phone);
+    return [{ ...target, label: "Principal" }, ...others];
+  }
+  const nextLabel = raw === "Otro" ? "" : raw;
+  if (target.label === "Principal") {
+    // Demote the old primary and promote the first remaining phone (if any); a sole phone stays primary.
+    const others = phones.filter((phone) => phone.contactId !== contactId);
+    const changed = { ...target, label: nextLabel };
+    if (others.length === 0) return [changed];
+    return ensureOnePrimary([...others, changed]);
+  }
+  const changedPhones = phones.map((phone) => phone.contactId === contactId ? { ...phone, label: nextLabel } : phone);
+  return normalizePhoneOrder(ensureOnePrimary(changedPhones));
+}
 
 function searchTarget(command: unknown): CustomerAutocompleteRequest | undefined {
   if (typeof command !== "object" || command === null) return undefined;
@@ -54,7 +106,8 @@ function searchTarget(command: unknown): CustomerAutocompleteRequest | undefined
   return { mode, query: query.trim() };
 }
 
-export function CustomerEditor({ scope, branchName, action, historyAction, openCapturesAction, consentsReadAction, consentsSaveAction, initialCustomerId, timeZone }: CustomerEditorProps): ReactNode {
+export function CustomerEditor({ scope, branchName, restaurantName, action, historyAction, openCapturesAction, consentsReadAction, consentsSaveAction, initialCustomerId, timeZone, canReadSegments, initialDirectoryPage }: CustomerEditorProps): ReactNode {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [busyOperation, setBusyOperation] = useState<CustomerAction>();
   const [validatingAddressId, setValidatingAddressId] = useState<string>();
@@ -63,9 +116,9 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
   const [notice, setNotice] = useState("");
   const [searchSnapshot, setSearchSnapshot] = useState<CustomerSearchSnapshot<CustomerDirectorySearchResultV1>>();
   const [detail, setDetail] = useState<CustomerDirectoryDetailV1>();
-  const [creating, setCreating] = useState(false);
+  const [clientId, setClientId] = useState<string | undefined>(initialCustomerId);
+  const [detailLoading, setDetailLoading] = useState(initialCustomerId !== undefined);
   const [addingAddress, setAddingAddress] = useState(false);
-  const [createdCustomerId, setCreatedCustomerId] = useState<string>();
   const [addressFeedback, setAddressFeedback] = useState<{ addressId: string; message: string; error: boolean }>();
   const feedbackSequence = useRef(0);
   const [pending, setPending] = useState<{ operation: CustomerAction; command: unknown }>();
@@ -76,10 +129,11 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
   const [autocompleteResult, setAutocompleteResult] = useState<{ readonly request: CustomerAutocompleteRequest; readonly value: CustomerDirectorySearchResultV1 }>();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{ readonly run: () => void }>();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const autocompleteSequence = useRef(0);
   const searchRequestSequence = useRef(0);
-  const openedInitialCustomer = useRef(false);
   const currentSearch = useRef({ mode: searchMode, input: searchQuery });
   currentSearch.current = { mode: searchMode, input: searchQuery };
   const autocompleteRequest = useMemo(() => getCustomerAutocompleteRequest(searchMode, searchQuery), [searchMode, searchQuery]);
@@ -91,7 +145,7 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
   const optionCount = suggestions.length + customerOptions.length;
   const locked = busy || pending !== undefined || error === "denied";
   const segmentsRange = useMemo(
-    () => timeZone === undefined ? undefined : lastDaysRange(new Date(), timeZone, CUSTOMER_SEGMENTS_MAX_DAYS),
+    () => timeZone === undefined ? undefined : lastDaysRange(new Date(), timeZone, 30),
     [timeZone],
   );
 
@@ -118,10 +172,70 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
   }, [action, autocompleteRequest, locked, scope]);
 
   useEffect(() => {
-    if (initialCustomerId === undefined || openedInitialCustomer.current) return;
-    openedInitialCustomer.current = true;
-    void run("detail", { schemaVersion: 1, scope, customerId: initialCustomerId });
-  }, [action, initialCustomerId, scope]);
+    if (initialCustomerId === undefined || !UUID_PATTERN.test(initialCustomerId)) return;
+    setClientId(initialCustomerId);
+    void loadDetail(initialCustomerId);
+  }, []);
+
+  useEffect(() => {
+    function onPopState(): void {
+      const id = new URLSearchParams(window.location.search).get("customerId");
+      if (id !== null && UUID_PATTERN.test(id)) {
+        setClientId(id);
+        void loadDetail(id);
+      } else {
+        setClientId(undefined);
+        setDetail(undefined);
+        setDetailLoading(false);
+      }
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (clientId === undefined) { setCaptureTargetHref(null); return undefined; }
+    setCaptureTargetHref(`/app/capture?customerId=${encodeURIComponent(clientId)}&focus=customer`);
+    return () => setCaptureTargetHref(null);
+  }, [clientId]);
+
+  async function loadDetail(customerId: string): Promise<void> {
+    setDetailLoading(true);
+    setError(undefined);
+    setNotice("");
+    setSuggestionsOpen(false);
+    const reply = await action("detail", { schemaVersion: 1, scope, customerId }).catch(() => ({ ok: false as const, error: "unavailable" as const }));
+    setDetailLoading(false);
+    if (!reply.ok) { setError(reply.error); return; }
+    if ("customer" in reply.value) setDetail(reply.value);
+  }
+
+  function openCustomer(customerId: string, options?: { readonly replace?: boolean }): void {
+    setSuggestionsOpen(false);
+    setActiveSuggestion(-1);
+    setClientId(customerId);
+    setDetail(undefined);
+    setAddingAddress(false);
+    setAddressFeedback(undefined);
+    const href = `/app/customers?customerId=${encodeURIComponent(customerId)}`;
+    if (options?.replace === true) window.history.replaceState({}, "", href);
+    else window.history.pushState({}, "", href);
+    void loadDetail(customerId);
+  }
+
+  function backToList(): void {
+    const run = (): void => {
+      window.history.pushState({}, "", "/app/customers");
+      setClientId(undefined);
+      setDetail(undefined);
+      setDetailLoading(false);
+      setError(undefined);
+      setNotice("");
+      setAddingAddress(false);
+    };
+    if (hasUnsavedChanges()) { setPendingNav({ run }); return; }
+    run();
+  }
 
   async function run(operation: CustomerAction, command: unknown): Promise<void> {
     if (busy) return;
@@ -150,12 +264,10 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
       if (searchSequence === undefined || searchSequence !== searchRequestSequence.current
         || target === undefined || !isCurrentCustomerSearch(target, current.mode, current.input)) return;
       setSearchSnapshot({ ...target, value: reply.value });
-      setDetail(undefined); setCreating(false); setCreatedCustomerId(undefined); setAddingAddress(false); setActiveSuggestion(-1); setSuggestionsOpen(document.activeElement === searchInputRef.current);
-    }
-    else {
+      setActiveSuggestion(-1);
+      setSuggestionsOpen(document.activeElement === searchInputRef.current);
+    } else {
       setDetail(reply.value);
-      if (operation === "profile" && creating) setCreatedCustomerId(reply.value.customer.customerId);
-      setCreating(false);
       if (operation === "detail" || operation === "address") setAddingAddress(false);
       if (operation === "validate" && typeof command === "object" && command !== null && "addressId" in command && typeof command.addressId === "string") {
         const addressId = command.addressId;
@@ -173,16 +285,19 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
       if (operation !== "detail") setNotice(operation === "validate" ? `Revisión registrada para ${branchName}.` : "Ficha guardada. Las direcciones editadas requieren validación nuevamente.");
     }
   }
+
   function base(customerId: string, expectedVersion: number) {
     return { schemaVersion: 1, scope, customerId, expectedVersion, deviceId,
       eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), occurredAt: new Date().toISOString() };
   }
-  function read(customerId: string) { void run("detail", { schemaVersion: 1, scope, customerId }); }
-  function searchSubmit(event: FormEvent<HTMLFormElement>) {
+  function read(customerId: string) { void loadDetail(customerId); }
+  function searchSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     const query = searchQuery.trim();
-    setSearch({ query, mode: searchMode });
-    void run("search", { schemaVersion: 1, scope, mode: searchMode, query, limit: 20, cursor: null });
+    const effectiveMode = searchMode === "address" ? "address" : detectSearchMode(query);
+    if (effectiveMode !== searchMode) setSearchMode(effectiveMode);
+    setSearch({ query, mode: effectiveMode });
+    void run("search", { schemaVersion: 1, scope, mode: effectiveMode, query, limit: 20, cursor: null });
   }
   function acceptSuggestion(suggestion: CustomerDirectorySuggestion): void {
     setSearchQuery(insertCustomerDirectorySuggestion(searchQuery, suggestion.value, searchMode));
@@ -195,7 +310,7 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
   function acceptCustomer(customerId: string): void {
     setActiveSuggestion(-1);
     setSuggestionsOpen(false);
-    read(customerId);
+    openCustomer(customerId);
   }
   function searchKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === "Escape") { setSuggestionsOpen(false); setActiveSuggestion(-1); return; }
@@ -217,24 +332,90 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
       }
     }
   }
-  return <div className="flex min-w-0 flex-col gap-4" aria-busy={busy}>
-    <div aria-live="polite" role={error === undefined ? "status" : "alert"} className={error === undefined ? "text-sm text-text-muted" : "rounded-lg border border-border bg-error-bg p-4 text-sm"}>
-      {busy ? busyOperation === "validate" ? "Validando la dirección para esta sucursal…" : busyOperation === "address" ? "Guardando la dirección…" : "Consultando el directorio…" : error === undefined ? notice : messages[error]}
-      {pending !== undefined && <button className={`${buttonClass} mt-3 block`} disabled={busy} onClick={() => void run(pending.operation, pending.command)}>Reintentar la misma operación</button>}
-      {error === "conflict" && detail !== undefined && <button className={`${buttonClass} mt-3 block`} disabled={busy} onClick={() => read(detail.customer.customerId)}>Recargar ficha</button>}
-    </div>
-    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+  function guardedNavigate(href: string): void {
+    const go = (): void => router.push(href);
+    if (hasUnsavedChanges()) { setPendingNav({ run: go }); return; }
+    go();
+  }
+
+  const header = <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+    <div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-widest text-accent">Directorio operativo</p>
+      <h1 className="break-words font-heading text-2xl font-bold">Clientes · {restaurantName}</h1>
+      <p className="mt-1 break-words text-sm text-text-muted">Sucursal: {branchName} · Conexión requerida</p></div>
+    <button type="button" onClick={() => guardedNavigate("/app?change=1")} className="min-h-11 rounded-lg border border-border px-3 py-3 text-sm focus-visible:outline-2">Cambiar sucursal</button>
+  </header>;
+
+  const statusBanner = <div aria-live="polite" role={error === undefined ? "status" : "alert"} className={error === undefined ? "min-h-5 text-sm text-text-muted" : "rounded-lg border border-border bg-error-bg p-4 text-sm"}>
+    {busy ? busyOperation === "validate" ? "Validando la dirección para esta sucursal…" : busyOperation === "address" ? "Guardando la dirección…" : "Consultando el directorio…" : error === undefined ? notice : messages[error]}
+    {pending !== undefined && <button className={`${buttonClass} mt-3 block`} disabled={busy} onClick={() => void run(pending.operation, pending.command)}>Reintentar la misma operación</button>}
+    {error === "conflict" && detail !== undefined && <button className={`${buttonClass} mt-3 block`} disabled={busy} onClick={() => read(detail.customer.customerId)}>Recargar ficha</button>}
+  </div>;
+
+  if (clientId !== undefined) {
+    const currentDetail = detail !== undefined && detail.customer.customerId === clientId ? detail : undefined;
+    return <div className="flex min-w-0 flex-col gap-4" aria-busy={busy}>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Breadcrumb" className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+          <button type="button" onClick={backToList} className="min-h-11 rounded-lg border border-border px-3 py-2 font-medium hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">&lt; Clientes</button>
+          <span aria-hidden="true" className="text-text-muted">&gt;</span>
+          <span className="min-w-0 break-words font-semibold">{currentDetail?.customer.displayName ?? "Cliente"}</span>
+        </nav>
+        <button type="button" onClick={() => guardedNavigate(`/app/capture?customerId=${encodeURIComponent(clientId)}&focus=customer`)}
+          disabled={currentDetail === undefined}
+          className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
+          Nueva orden
+        </button>
+      </div>
+      {statusBanner}
+      {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
+      {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
+      {currentDetail !== undefined && <>
+        <ProfileForm key={`${currentDetail.customer.customerId}/${currentDetail.customer.version}`} customer={currentDetail.customer} disabled={locked} onSave={(name, phones) => {
+          void run("profile", { ...base(currentDetail.customer.customerId, currentDetail.customer.version), displayName: name, phones });
+        }} />
+        <section className={panelClass} aria-labelledby="customer-address-title">
+          <h2 id="customer-address-title" className="font-heading text-lg font-semibold">Direcciones · {currentDetail.customer.displayName}</h2>
+          <p className="mt-1 text-sm text-text-muted">Guarda datos incompletos durante la llamada. Validar registra que la sucursal revisó esta dirección; no geocodifica ni garantiza por sí solo la zona de reparto. Cada edición elimina la validación anterior.</p>
+          {currentDetail.addressesTruncated && <p role="status" className="mt-2 text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
+          <div className="mt-4 flex flex-col gap-4">{currentDetail.addresses.map(address => <AddressForm key={`${address.addressId}/${address.version}`} item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
+            onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
+            onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
+            onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />)}
+            {addingAddress && <AddressForm key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`} scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
+              onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
+          </div>
+          {!addingAddress && <button type="button" className={`${buttonClass} mt-4`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
+        </section>
+        <CustomerHistory key={currentDetail.customer.customerId} customerId={currentDetail.customer.customerId} scope={scope} action={historyAction} />
+        <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />
+        {timeZone !== undefined && segmentsRange !== undefined && <CustomerSegmentSummary key={`segments/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} scope={scope} from={segmentsRange.from} to={segmentsRange.to} timeZone={timeZone} />}
+        <CustomerOpenCaptures key={`captures/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} scope={scope} action={openCapturesAction} />
+      </>}
+      {pendingNav !== undefined && <DiscardDialog onStay={() => setPendingNav(undefined)} onLeave={() => { const next = pendingNav.run; setPendingNav(undefined); next(); }} />}
+    </div>;
+  }
+
+  return <div className="flex min-w-0 flex-col gap-5" aria-busy={busy}>
+    {header}
+    {statusBanner}
     <section className={panelClass} aria-labelledby="customer-search-title">
       <h2 id="customer-search-title" className="mb-3 font-heading text-lg font-semibold">Buscar cliente</h2>
       <form onSubmit={searchSubmit} className="flex flex-wrap items-end gap-3">
-        <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Elige con qué dato quieres encontrar al cliente: teléfono, nombre o alias, o dirección." label="Buscar por">{(id) => <><select id={id} name="mode" className={inputClass} disabled={locked} value={searchMode} onChange={event => { setSearchMode(event.target.value as CustomerSearchModeV1); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(false); }}><option value="phone">Teléfono</option><option value="name">Nombre o alias</option><option value="address">Dirección o referencia</option></select></>}</Field>
-        <Field className="relative flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm" hint="Escribe parte del teléfono, nombre o dirección; aparecen sugerencias mientras escribes." label="Dato de búsqueda">{(id) => <><input id={id} ref={searchInputRef} name="query" required maxLength={200} className={inputClass} disabled={locked} autoComplete="off"
-            role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOpen && optionCount > 0} aria-controls="customer-search-suggestions"
-            aria-activedescendant={suggestionsOpen && activeSuggestion >= 0 ? activeSuggestion < suggestions.length
-              ? `customer-suggestion-${suggestions[activeSuggestion]?.id}` : `customer-option-${customerOptions[activeSuggestion - suggestions.length]?.customerId}` : undefined}
-            value={searchQuery} onChange={event => { setSearchQuery(event.target.value); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(true); }}
-            onFocus={() => setSuggestionsOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setSuggestionsOpen(false); }, 0)}
-            onKeyDown={searchKeyDown} />
+        <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Elige con qué dato quieres encontrar al cliente: teléfono o nombre se detectan automáticamente; dirección es manual." label="Buscar por">{(id) => <><select id={id} name="mode" className={inputClass} disabled={locked} value={searchMode} onChange={event => { setSearchMode(event.target.value as CustomerSearchModeV1); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(false); }}><option value="phone">Teléfono</option><option value="name">Nombre o alias</option><option value="address">Dirección o referencia</option></select></>}</Field>
+        <Field className="relative flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm" hint="Escribe parte del teléfono, nombre o dirección; el modo se ajusta solo entre teléfono y nombre salvo que elijas Dirección." label="Dato de búsqueda">{(id) => <><input id={id} ref={searchInputRef} name="query" required maxLength={200} className={inputClass} disabled={locked} autoComplete="off"
+          role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOpen && optionCount > 0} aria-controls="customer-search-suggestions"
+          aria-activedescendant={suggestionsOpen && activeSuggestion >= 0 ? activeSuggestion < suggestions.length
+            ? `customer-suggestion-${suggestions[activeSuggestion]?.id}` : `customer-option-${customerOptions[activeSuggestion - suggestions.length]?.customerId}` : undefined}
+          value={searchQuery} onChange={event => {
+            const value = event.target.value;
+            setSearchQuery(value); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(true);
+            if (searchMode !== "address") {
+              const nextMode = value.trim() === "" ? searchMode : detectSearchMode(value);
+              if (nextMode !== searchMode) setSearchMode(nextMode);
+            }
+          }}
+          onFocus={() => setSuggestionsOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setSuggestionsOpen(false); }, 0)}
+          onKeyDown={searchKeyDown} />
           {suggestionsOpen && optionCount > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Sugerencias y clientes autorizados" className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
             {suggestions.length > 0 && <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Completar búsqueda</li>}
             {suggestions.map((suggestion, index) => <li key={suggestion.id} role="presentation">
@@ -255,15 +436,15 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
               </button>
             </li>)}
           </ul>}
-          <span aria-live="polite" className="text-xs text-text-muted">{autocompleteLoading ? "Buscando sugerencias autorizadas…" : ""}</span>
+          <span aria-live="polite" className="block h-5 text-xs leading-5 text-text-muted">{autocompleteLoading ? "Buscando sugerencias autorizadas…" : ""}</span>
         </>}</Field>
         <button className={buttonClass} disabled={locked}>Buscar</button>
-        <button type="button" className={buttonClass} disabled={locked} onClick={() => { setDetail(undefined); setCreating(true); setCreatedCustomerId(undefined); setNotice(""); setError(undefined); }}>Alta rápida</button>
+        <button type="button" className={buttonClass} disabled={locked} onClick={() => { setCreateOpen(true); setNotice(""); setError(undefined); }}>Alta rápida</button>
       </form>
       <p className="mt-3 text-xs text-text-muted">Un teléfono puede pertenecer a varias personas. Revisa nombre y dirección y elige una ficha explícitamente.</p>
       {visibleSearchResult !== undefined && <div className="mt-4 flex flex-col gap-2">
         {visibleSearchResult.candidates.length === 0 && <p className="text-sm">No hay coincidencias. Puedes registrar un cliente nuevo.</p>}
-        {visibleSearchResult.candidates.map(candidate => <button key={candidate.customerId} type="button" className={`${buttonClass} text-left`} disabled={locked} onClick={() => read(candidate.customerId)}>
+        {visibleSearchResult.candidates.map(candidate => <button key={candidate.customerId} type="button" className={`${buttonClass} text-left`} disabled={locked} onClick={() => acceptCustomer(candidate.customerId)}>
           <span className="block break-words font-semibold">{candidate.displayName}</span>
           <span className="block break-words text-xs text-text-muted">{candidate.phones.map(phone => `${phone.label}: ${phone.displayValue}`).join(" · ") || "Sin teléfono"}</span>
           <span className="block break-words text-xs text-text-muted">{candidate.addresses.map(address => [address.label, address.streetLine, address.neighborhood, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
@@ -272,30 +453,175 @@ export function CustomerEditor({ scope, branchName, action, historyAction, openC
         {visibleSearchResult.nextCursor !== null && search !== undefined && <button className={buttonClass} disabled={locked} onClick={() => void run("search", { schemaVersion: 1, scope, ...search, limit: 20, cursor: visibleSearchResult.nextCursor })}>Siguiente página de coincidencias</button>}
       </div>}
     </section>
-    <div className="flex min-w-0 flex-col gap-4">
-    {createdCustomerId !== undefined && detail?.customer.customerId === createdCustomerId && <Link href="/app/capture" className={`${buttonClass} inline-flex items-center justify-center`}>Ir a captura telefónica</Link>}
-    {(creating || detail !== undefined) && <ProfileForm key={detail === undefined ? "new" : `${detail.customer.customerId}/${detail.customer.version}`} customer={detail?.customer} disabled={locked} onSave={(name, phones) => {
-      const customerId = detail?.customer.customerId ?? crypto.randomUUID();
-      void run("profile", { ...base(customerId, detail?.customer.version ?? 0), displayName: name, phones });
-    }} />}
-    {detail !== undefined && <section className={panelClass} aria-labelledby="customer-address-title">
-      <h2 id="customer-address-title" className="font-heading text-lg font-semibold">Direcciones · {detail.customer.displayName}</h2>
-      <p className="mt-1 text-sm text-text-muted">Guarda datos incompletos durante la llamada. Validar registra que la sucursal revisó esta dirección; no geocodifica ni garantiza por sí solo la zona de reparto. Cada edición elimina la validación anterior.</p>
-      {detail.addressesTruncated && <p role="status" className="mt-2 text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
-      <div className="mt-4 flex flex-col gap-4">{detail.addresses.map(address => <AddressForm key={`${address.addressId}/${address.version}`} item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
-        onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
-        onSave={fields => void run("address", { ...base(detail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
-        onValidate={() => void run("validate", { ...base(detail.customer.customerId, address.version), addressId: address.addressId })} />)}
-        {addingAddress && <AddressForm key={`new/${detail.customer.customerId}/${detail.addresses.length}`} scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
-          onSave={fields => void run("address", { ...base(detail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
+    {searchSnapshot !== undefined && <p className="text-sm text-text-muted">Resultados de búsqueda sobre la lista de clientes de abajo.</p>}
+    {canReadSegments && <CustomerSegmentsPanel scope={scope} initial={initialDirectoryPage} onOpenCustomer={openCustomer} />}
+    {createOpen && <CustomerCreateModal scope={scope} deviceId={deviceId} action={action}
+      onClose={() => setCreateOpen(false)}
+      onSaved={(created) => { setCreateOpen(false); openCustomer(created.customerId); }} />}
+    {pendingNav !== undefined && <DiscardDialog onStay={() => setPendingNav(undefined)} onLeave={() => { const next = pendingNav.run; setPendingNav(undefined); next(); }} />}
+  </div>;
+}
+
+function DiscardDialog({ onStay, onLeave }: { readonly onStay: () => void; readonly onLeave: () => void }): ReactNode {
+  const titleId = useId();
+  const stayRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { stayRef.current?.focus(); }, []);
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.key === "Escape") { event.preventDefault(); onStay(); }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onStay]);
+  return <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
+    role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="w-full max-w-md rounded-xl border border-border bg-surface p-4 sm:p-5">
+      <h2 id={titleId} className="font-heading text-lg font-semibold">Hay cambios sin guardar</h2>
+      <p className="mt-2 text-sm text-text-muted">Si sales ahora, se perderán los cambios que no has guardado.</p>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <button ref={stayRef} type="button" className={buttonClass} onClick={onStay}>Quedarme</button>
+        <button type="button" className={uiButton("danger")} onClick={onLeave}>Salir sin guardar</button>
       </div>
-      {!addingAddress && <button type="button" className={`${buttonClass} mt-4`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
-    </section>}
-    {detail !== undefined && <CustomerHistory key={detail.customer.customerId} customerId={detail.customer.customerId} scope={scope} action={historyAction} />}
-    {detail !== undefined && <CustomerConsentPanel key={`consent/${detail.customer.customerId}`} customerId={detail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />}
-    {detail !== undefined && timeZone !== undefined && segmentsRange !== undefined && <CustomerSegmentSummary key={`segments/${detail.customer.customerId}`} customerId={detail.customer.customerId} scope={scope} from={segmentsRange.from} to={segmentsRange.to} timeZone={timeZone} />}
-    {detail !== undefined && <CustomerOpenCaptures key={`captures/${detail.customer.customerId}`} customerId={detail.customer.customerId} scope={scope} action={openCapturesAction} />}
-    </div></div>
+    </div>
+  </div>;
+}
+
+function CustomerCreateModal({ scope, deviceId, action, onClose, onSaved }: {
+  readonly scope: BranchScope;
+  readonly deviceId: string;
+  readonly action: (operation: CustomerAction, input: unknown) => Promise<CustomerActionResult>;
+  readonly onClose: () => void;
+  readonly onSaved: (customer: CustomerDirectoryDetailV1["customer"]) => void;
+}): ReactNode {
+  const [saved, setSaved] = useState<CustomerDirectoryDetailV1>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState("");
+  const [addingAddress, setAddingAddress] = useState(false);
+  const [addressFeedback, setAddressFeedback] = useState<{ addressId: string; message: string; error: boolean }>();
+  const [dirtyParts, setDirtyParts] = useState<Record<string, boolean>>({});
+  const [confirmClose, setConfirmClose] = useState(false);
+  const dirty = Object.values(dirtyParts).some(Boolean);
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setUnsavedChanges("customer-create-modal", dirty);
+    return () => setUnsavedChanges("customer-create-modal", false);
+  }, [dirty]);
+
+  const requestClose = (): void => {
+    if (busy) return;
+    if (hasUnsavedChanges() || dirty) { setConfirmClose(true); return; }
+    finishClose();
+  };
+  const finishClose = (): void => {
+    if (saved !== undefined) onSaved(saved.customer);
+    else onClose();
+  };
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (confirmClose) setConfirmClose(false);
+        else requestClose();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      dialogRef.current?.querySelector<HTMLInputElement>("input[name=displayName]")?.focus();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  function base(customerId: string, expectedVersion: number): Record<string, unknown> {
+    return { schemaVersion: 1, scope, customerId, expectedVersion, deviceId,
+      eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), occurredAt: new Date().toISOString() };
+  }
+  async function saveProfile(name: string, phones: readonly CustomerPhoneInputV1[]): Promise<void> {
+    if (busy) return;
+    const customerId = saved?.customer.customerId ?? crypto.randomUUID();
+    setBusy(true); setError(undefined); setNotice("");
+    try {
+      const reply = await action("profile", { ...base(customerId, saved?.customer.version ?? 0), displayName: name, phones })
+        .catch(() => ({ ok: false as const, error: "unavailable" as const }));
+      if (!reply.ok) { setError(reply.error); return; }
+      if (!("customer" in reply.value)) { setError("unavailable"); return; }
+      setSaved(reply.value);
+      setNotice("Ficha guardada. Puedes agregar una dirección o cerrar para ver al cliente.");
+    } finally { setBusy(false); }
+  }
+  async function saveAddress(fields: CustomerAddressFieldsV1): Promise<void> {
+    if (saved === undefined || busy) return;
+    const addressId = crypto.randomUUID();
+    setBusy(true); setError(undefined); setNotice("");
+    try {
+      const reply = await action("address", { ...base(saved.customer.customerId, 0), addressId, address: fields })
+        .catch(() => ({ ok: false as const, error: "unavailable" as const }));
+      if (!reply.ok) { setError(reply.error); return; }
+      if (!("customer" in reply.value)) { setError("unavailable"); return; }
+      setSaved(reply.value);
+      setAddingAddress(false);
+      setAddressFeedback(undefined);
+      setNotice("Dirección guardada.");
+    } finally { setBusy(false); }
+  }
+
+  return <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[oklch(35%_0.05_250_/_.55)] p-3 sm:items-center"
+    onClick={(event) => { if (event.target === event.currentTarget) requestClose(); }}>
+    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId}
+      className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border bg-surface p-4 shadow-2xl sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="text-xs font-semibold uppercase tracking-widest text-accent">Clientes</p>
+          <h2 id={titleId} className="font-heading text-lg font-semibold">Alta rápida</h2></div>
+        <button type="button" onClick={requestClose} aria-label="Cerrar alta rápida"
+          className="inline-flex size-11 items-center justify-center rounded-lg border border-border text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">×</button>
+      </div>
+      {error !== undefined && <p role="alert" className="mt-3 rounded-lg border border-border bg-error-bg p-3 text-sm">{messages[error as keyof typeof messages] ?? "No se pudo guardar. Reintenta."}</p>}
+      {notice !== "" && <p role="status" className="mt-3 rounded-lg border border-border bg-bg p-3 text-sm">{notice}</p>}
+      <div className="mt-4 grid gap-4">
+        <ProfileForm key={`modal/${saved?.customer.version ?? "new"}`} customer={saved?.customer} disabled={busy}
+          submitLabel={saved === undefined ? "Guardar cliente" : "Guardar cambios de ficha"}
+          onDirtyChange={(value) => setDirtyParts((current) => ({ ...current, profile: value }))}
+          onSave={(name, phones) => void saveProfile(name, phones)} />
+        <section className={panelClass} aria-labelledby="create-address-title">
+          <h2 id="create-address-title" className="font-heading text-lg font-semibold">Direcciones</h2>
+          {saved === undefined
+            ? <p className="mt-2 text-sm text-text-muted">Guarda primero la ficha del cliente para agregar sus direcciones.</p>
+            : <>
+              {saved.addresses.length === 0 && <p className="mt-2 text-sm text-text-muted">Sin direcciones todavía.</p>}
+              <div className="mt-3 grid gap-3">{saved.addresses.map((address) => <div key={`${address.addressId}/${address.version}`} className="rounded-lg border border-border p-3 text-sm">
+                <strong className="block">{address.address.label}</strong>
+                <span className="block break-words">{[address.address.streetLine, address.address.unit].filter(Boolean).join(" ")}</span>
+                <span className="block break-words text-text-muted">{[address.address.neighborhood, address.address.locality, address.address.postalCode].filter(Boolean).join(", ")}</span>
+              </div>)}</div>
+              {addingAddress && <div className="mt-3"><AddressForm scope={scope} disabled={busy}
+                onDirtyChange={(value) => setDirtyParts((current) => ({ ...current, address: value }))}
+                onSave={(fields) => void saveAddress(fields)} onCancel={() => setAddingAddress(false)} /></div>}
+              {addressFeedback !== undefined && <p role="alert" className="mt-2 text-sm text-error">{addressFeedback.message}</p>}
+              {!addingAddress && <button type="button" className={`${buttonClass} mt-3`} disabled={busy} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
+            </>}
+        </section>
+      </div>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {saved !== undefined && <button type="button" className={buttonClass} disabled={busy} onClick={finishClose}>Ver cliente</button>}
+        <button type="button" className={buttonClass} disabled={busy} onClick={requestClose}>{saved === undefined ? "Cancelar" : "Cerrar"}</button>
+      </div>
+      {confirmClose && <div className="fixed inset-0 z-[71] flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
+        role="dialog" aria-modal="true" aria-labelledby={`${titleId}-discard`}>
+        <div className="w-full max-w-md rounded-xl border border-border bg-surface p-4 sm:p-5">
+          <h2 id={`${titleId}-discard`} className="font-heading text-lg font-semibold">Hay cambios sin guardar</h2>
+          <p className="mt-2 text-sm text-text-muted">Si cierras ahora, se perderán los datos que no has guardado.</p>
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" className={buttonClass} onClick={() => setConfirmClose(false)}>Seguir capturando</button>
+            <button type="button" className={uiButton("danger")} onClick={() => { setConfirmClose(false); finishClose(); }}>Descartar y salir</button>
+          </div>
+        </div>
+      </div>}
+    </div>
   </div>;
 }
 
@@ -379,7 +705,7 @@ function CustomerOpenCaptures({ customerId, scope, action }: {
         <p className="break-words font-semibold">{item.folio}</p>
         <p className="break-words text-text-muted">{captureSourceChannelLabel(item.sourceChannel)} · {item.fulfillmentChannel === null ? "Sin entrega" : captureFulfillmentChannelLabel(item.fulfillmentChannel)} · {formatCaptureUpdatedAt(item.updatedAt)}</p>
       </div>
-      <Link href={`/app/capture?draftId=${encodeURIComponent(item.captureDraftId)}`} className={`${buttonClass} inline-flex shrink-0 items-center justify-center`}>Retomar</Link>
+      <a href={`/app/capture?draftId=${encodeURIComponent(item.captureDraftId)}`} className={`${buttonClass} inline-flex shrink-0 items-center justify-center`}>Retomar</a>
     </div>)}
   </section>;
 }
@@ -427,14 +753,26 @@ function PhoneRemovalDialog({ phone, customerName, alsoSavesOtherChanges, proble
   </div>;
 }
 
-function ProfileForm({ customer, disabled, onSave }: {
+function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }: {
   readonly customer?: CustomerDirectoryDetailV1["customer"] | undefined; readonly disabled: boolean;
+  readonly submitLabel?: string | undefined;
   readonly onSave: (name: string, phones: readonly CustomerPhoneInputV1[]) => void;
+  readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }): ReactNode {
-  const [phones, setPhones] = useState<readonly CustomerPhoneInputV1[]>(customer?.phones ?? []);
+  const [phones, setPhones] = useState<readonly CustomerPhoneInputV1[]>(() => ensureOnePrimary(customer?.phones ?? []));
+  const [dirty, setDirty] = useState(false);
   const [removal, setRemoval] = useState<{ readonly phone: CustomerPhoneInputV1; readonly phones: readonly CustomerPhoneInputV1[]; readonly alsoSavesOtherChanges: boolean }>();
   const [removalProblem, setRemovalProblem] = useState<string>();
   const formRef = useRef<HTMLFormElement>(null);
+  const dirtyCallback = useRef(onDirtyChange);
+  dirtyCallback.current = onDirtyChange;
+  const markDirty = (): void => { setDirty(true); dirtyCallback.current?.(true); };
+
+  useEffect(() => {
+    setUnsavedChanges("customer-profile", dirty);
+    dirtyCallback.current?.(dirty);
+    return () => { setUnsavedChanges("customer-profile", false); };
+  }, [dirty]);
 
   function requestRemoval(phone: CustomerPhoneInputV1): void {
     const displayName = formRef.current === null ? "" : String(new FormData(formRef.current).get("displayName") ?? "");
@@ -452,21 +790,39 @@ function ProfileForm({ customer, disabled, onSave }: {
       setRemovalProblem("Completa la etiqueta y el número de los demás teléfonos antes de guardar.");
       return;
     }
-    onSave(displayName, removal.phones.map(phone => ({ ...phone, label: phone.label.trim(), displayValue: phone.displayValue.trim() })));
+    const normalized = ensureOnePrimary(removal.phones).map(phone => ({ ...phone, label: phone.label.trim(), displayValue: phone.displayValue.trim() }));
+    setPhones(normalized);
+    onSave(displayName, normalized);
     setRemoval(undefined);
   }
 
-  return <section className={panelClass}><h2 className="mb-3 font-heading text-lg font-semibold">{customer === undefined ? "Alta rápida" : "Ficha del cliente"}</h2>
-    <form ref={formRef} onSubmit={event => { event.preventDefault(); const data = new FormData(event.currentTarget); onSave(String(data.get("displayName") ?? "").trim(), phones.map(phone => ({ ...phone, label: phone.label.trim(), displayValue: phone.displayValue.trim() }))); }}>
+  return <section className={panelClass}><h2 className="mb-3 font-heading text-lg font-semibold">{customer === undefined ? "Ficha del cliente" : "Ficha del cliente"}</h2>
+    <form ref={formRef} onChange={markDirty} onSubmit={event => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      const normalized = ensureOnePrimary(phones).map(phone => ({ ...phone, label: phone.label.trim(), displayValue: phone.displayValue.trim() }));
+      setPhones(normalized);
+      onSave(String(data.get("displayName") ?? "").trim(), normalized);
+    }}>
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
         <Field className="flex flex-col gap-1 text-sm" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
         {phones.map((phone, index) => <div key={phone.contactId} className="flex min-w-0 flex-wrap items-end gap-2">
-          <div className="flex min-w-0 flex-1 basis-28 flex-col gap-2"><Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={`Etiqueta de teléfono ${index + 1}`}>{(id) => <><select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value === "Otro" ? "" : event.target.value } : item))}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option>Otro</option></select></>}</Field>{!phoneLabels.includes(phone.label as typeof phoneLabels[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={phone.label} onChange={event => setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item))} /></>}</Field>}</div>
-          <Field className="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-sm" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={`Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item))} /></>}</Field>
+          <div className="flex min-w-0 flex-1 basis-28 flex-col gap-2">
+            <Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={`Etiqueta de teléfono ${index + 1}`}>{(id) => <select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => {
+                markDirty();
+                const next = changePhoneLabel(phones, phone.contactId, event.target.value);
+                setPhones(ensureOnePrimary(next));
+              }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>}</Field>
+            {!phoneLabels.includes(phone.label as typeof phoneLabels[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} /></>}</Field>}
+          </div>
+          <Field className="flex min-w-0 flex-1 basis-40 flex-col gap-1 text-sm" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={`Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }} /></>}</Field>
           <button type="button" className={buttonClass} aria-label={`Quitar teléfono ${index + 1} de la ficha`} onClick={() => requestRemoval(phone)}>Quitar</button>
         </div>)}
-        <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={phones.length >= 20} onClick={() => setPhones([...phones, { contactId: crypto.randomUUID(), label: "Principal", displayValue: "" }])}>Añadir teléfono</button>
-          <button className={buttonClass}>Guardar ficha</button></div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={phones.length >= 20} onClick={() => {
+            markDirty();
+            setPhones([...phones, { contactId: crypto.randomUUID(), label: "Secundario", displayValue: "" }]);
+          }}>Añadir teléfono</button>
+          <button className={buttonClass}>{submitLabel ?? "Guardar ficha"}</button></div>
       </fieldset>
     </form>
     {removal === undefined && removalProblem !== undefined && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">{removalProblem}</p>}
@@ -478,11 +834,11 @@ function ProfileForm({ customer, disabled, onSave }: {
 function sameSettlementName(left: string, right: string): boolean {
   return left.localeCompare(right, "es", { sensitivity: "base" }) === 0;
 }
-export function AddressForm({ item, scope, branchName, feedback, validating = false, disabled, onSave, onValidate, onCancel, onEdit }: {
+export function AddressForm({ item, scope, branchName, feedback, validating = false, disabled, onSave, onValidate, onCancel, onEdit, onDirtyChange }: {
   readonly item?: CustomerDirectoryDetailAddressV1; readonly scope: BranchScope; readonly disabled: boolean;
   readonly branchName?: string; readonly feedback?: { message: string; error: boolean } | undefined; readonly validating?: boolean;
   readonly onSave: (fields: CustomerAddressFieldsV1) => void; readonly onValidate?: () => void; readonly onCancel?: () => void;
-  readonly onEdit?: () => void;
+  readonly onEdit?: () => void; readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }): ReactNode {
   const listId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -501,15 +857,17 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
   const [outsideName, setOutsideName] = useState(item?.address.settlementOutsideCatalog === true ? item.address.neighborhood ?? "" : "");
   const [outsideConfirmed, setOutsideConfirmed] = useState(false);
   const [formError, setFormError] = useState<string>();
+  const dirtyCallback = useRef(onDirtyChange);
+  dirtyCallback.current = onDirtyChange;
   const deliveryScope = useMemo(() => ({ restaurantId: scope.restaurantId, branchId: scope.branchId }),
     [scope.restaurantId, scope.branchId]);
 
   useEffect(() => {
     setUnsavedChanges("customer-address", dirty);
-    return () => setUnsavedChanges("customer-address", false);
+    dirtyCallback.current?.(dirty);
+    return () => { setUnsavedChanges("customer-address", false); };
   }, [dirty]);
 
-  /** Legacy rows keep only the readable neighborhood/CP; resolve their settlement once without changing the form. */
   useEffect(() => {
     if (legacyLookup.current || outsideMode || selected !== undefined || item === undefined) return;
     const { neighborhood, postalCode } = item.address;
@@ -555,7 +913,7 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     return () => { cancelled = true; window.clearTimeout(timeout); };
   }, [deliveryScope.branchId, deliveryScope.restaurantId, outsideMode, query, selected]);
 
-  function markDirty(): void { setDirty(true); onEdit?.(); }
+  function markDirty(): void { setDirty(true); dirtyCallback.current?.(true); onEdit?.(); }
   function choose(settlement: SettlementSummaryV1): void {
     setSelected(settlement); setQuery(settlement.name); setOptions([]); setOpen(false); setActive(-1);
     setFormError(undefined); markDirty();
@@ -631,9 +989,9 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
       <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Número de departamento, piso o interior, si aplica." label="Interior">{(id) => <input id={id} name="unit" maxLength={200} defaultValue={item?.address.unit ?? ""} autoComplete="off" className={inputClass} />}</Field>
       <div className="flex min-w-0 flex-col gap-2 sm:col-span-2">
         {!outsideMode && <>
-          <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Busca la colonia del catálogo de la sucursal; el código postal se completa solo." label="Colonia">{(id) => <div className="relative">
+          <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Busca la colonia por cualquier parte de su nombre en el catálogo de la sucursal; el código postal se completa solo." label="Colonia">{(id) => <div className="relative">
             <input id={id} ref={searchInputRef} type="text" role="combobox" aria-autocomplete="list" aria-expanded={open && (searching || options.length > 0 || searchError !== undefined)} aria-controls={listId}
-              aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} className={inputClass} value={query} autoComplete="off" placeholder="Escribe el nombre de la colonia"
+              aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined} className={inputClass} value={query} autoComplete="off" placeholder="Escribe parte del nombre de la colonia"
               onChange={event => { setSelected(undefined); setQuery(event.target.value); setOpen(true); setActive(-1); setFormError(undefined); }}
               onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setOpen(false); }, 0)}
               onKeyDown={onSearchKeyDown} />

@@ -716,6 +716,46 @@ export function parseMenuCatalogStateV1(value: unknown): MenuCatalogStateV1 | un
   return Object.freeze({ catalog, schemaVersion: MENU_CATALOG_SCHEMA_VERSION, scope });
 }
 
+export interface MenuProductsOrderUsageQueryV1 {
+  readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
+  readonly scope: BranchScope;
+  readonly productIds: readonly string[];
+}
+
+export interface MenuProductsOrderUsageResultV1 {
+  readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
+  readonly usedProductIds: readonly string[];
+}
+
+function parseUuidList(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 200) return undefined;
+  const ids: string[] = [];
+  for (const entry of value) {
+    const id = parseUuid(entry);
+    if (id === undefined || ids.includes(id)) return undefined;
+    ids.push(id);
+  }
+  return Object.freeze(ids);
+}
+
+export function parseMenuProductsOrderUsageQueryV1(value: unknown): MenuProductsOrderUsageQueryV1 | undefined {
+  const record = parseExactPlainRecord(value, ["schemaVersion", "scope", "productIds"]);
+  if (record === undefined || ownValue(record, "schemaVersion") !== MENU_CATALOG_SCHEMA_VERSION) return undefined;
+  const scope = parseUuidBranchScope(ownValue(record, "scope"));
+  const productIds = parseUuidList(ownValue(record, "productIds"));
+  if (scope === undefined || productIds === undefined) return undefined;
+  return Object.freeze({ productIds, schemaVersion: MENU_CATALOG_SCHEMA_VERSION, scope });
+}
+
+export function parseMenuProductsOrderUsageResultV1(value: unknown): MenuProductsOrderUsageResultV1 | undefined {
+  const record = parseExactPlainRecord(value, ["schemaVersion", "usedProductIds"]);
+  if (record === undefined || ownValue(record, "schemaVersion") !== MENU_CATALOG_SCHEMA_VERSION) return undefined;
+  const raw = ownValue(record, "usedProductIds");
+  const usedProductIds = raw instanceof Array && raw.length === 0 ? Object.freeze([] as string[]) : parseUuidList(raw);
+  if (usedProductIds === undefined) return undefined;
+  return Object.freeze({ schemaVersion: MENU_CATALOG_SCHEMA_VERSION, usedProductIds });
+}
+
 export function parseCreateDiningZoneCommandV1(value: unknown): CreateDiningZoneCommandV1 | undefined {
   const record = parseExactPlainRecord(value, [
     "schemaVersion",

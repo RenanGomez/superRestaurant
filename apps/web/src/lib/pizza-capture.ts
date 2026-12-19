@@ -142,7 +142,7 @@ export function pizzaHalfSetup(product: MenuProductV1, catalogGroups: readonly M
   const extraOptions = looseExtras(product, catalogGroups);
   return {
     baseGroups,
-    canAddExtras: (custom || customize) && extraOptions.length > 0,
+    canAddExtras: extraOptions.length > 0,
     canChooseIngredients: custom && baseGroups.length > 0,
     canRemove: product.pizzaMode === "specialty" && customize,
     extraOptions,
@@ -209,7 +209,9 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
     const offered = setup.extraOptions.filter(({ group: owner }) => owner.groupId === group.groupId).map(({ option }) => option.optionId);
     const chosen = half.extraOptionIds.filter((id) => offered.includes(id)).length;
     if (chosen > group.maximumQuantity) return `${group.name || "Extras"}: máximo ${group.maximumQuantity}.`;
-    if (setup.canAddExtras && chosen < group.minimumQuantity) return `${group.name || "Extras"}: elige al menos ${group.minimumQuantity}.`;
+    if ((product.pizzaMode === "custom" || product.customizeAtOrder) && chosen < group.minimumQuantity) {
+      return `${group.name || "Extras"}: elige al menos ${group.minimumQuantity}.`;
+    }
   }
   return null;
 }

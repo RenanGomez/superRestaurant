@@ -1,9 +1,13 @@
 import {
   parseBranchScope,
   parseMenuCatalogStateV1,
+  parseMenuProductsOrderUsageQueryV1,
+  parseMenuProductsOrderUsageResultV1,
   parseSaveMenuCatalogCommandV1,
   type BranchScope,
   type MenuCatalogStateV1,
+  type MenuProductsOrderUsageQueryV1,
+  type MenuProductsOrderUsageResultV1,
   type SaveMenuCatalogCommandV1,
 } from "@super-restaurant/shared-types";
 import { Money, validateMenuCatalog } from "@super-restaurant/domain";
@@ -40,6 +44,7 @@ export type SaveMenuCatalogResult =
 export interface MenuCatalogPort {
   read(actorId: string, scope: BranchScope): Promise<MenuCatalogStateV1 | "forbidden">;
   save(actorId: string, command: SaveMenuCatalogCommandV1): Promise<SaveMenuCatalogResult>;
+  productsInOrders?(restaurantId: string, productIds: readonly string[]): Promise<readonly string[]>;
 }
 
 export const MENU_CATALOG_PORT = Symbol("MENU_CATALOG_PORT");
@@ -58,6 +63,28 @@ export class PostgresMenuCatalogAdapter implements MenuCatalogPort {
     const state = parseMenuCatalogStateV1(rawState);
     if (state === undefined || !sameScope(state.scope, scope)) throw unavailable();
     return state;
+  }
+
+  public async productsInOrders(restaurantId: string, productIds: readonly string[]): Promise<readonly string[]> {
+    if (!UUID_PATTERN.test(restaurantId) || productIds.length === 0) return Object.freeze([]);
+    const result = await this.database.query(
+      "select app_private.menu_products_in_orders($1::uuid, $2::uuid[]) as result",
+      [restaurantId, [...productIds]],
+    );
+    if (result.rows.length !== 1) throw unavailable();
+    const row = exactRecord(result.rows[0], ["result"]);
+    if (row === undefined) throw unavailable();
+    const raw = dataProperty(row, "result");
+    if (!Array.isArray(raw)) {
+      if (raw !== null && typeof raw === "object" && (raw as Record<string, unknown>).status !== undefined) throw unavailable();
+      throw unavailable();
+    }
+    const ids: string[] = [];
+    for (const entry of raw) {
+      if (typeof entry !== "string" || !UUID_PATTERN.test(entry)) throw unavailable();
+      ids.push(entry.toLowerCase());
+    }
+    return Object.freeze(ids);
   }
 
   public async save(actorId: string, command: SaveMenuCatalogCommandV1): Promise<SaveMenuCatalogResult> {
@@ -127,6 +154,19 @@ export class MenuCatalogService {
     const command = parseSaveMenuCatalogCommandV1(input);
     if (command === undefined || !validDomainCatalog(command)) throw applicationError("request");
     const actorId = await this.authorize(principal, command.scope, "catalog.manage");
+    // Definitive removal: a product that appears in any order blocks publishing and must be archived.
+    if (this.catalogs.productsInOrders !== undefined) {
+      let current: MenuCatalogStateV1 | "forbidden";
+      try { current = await this.catalogs.read(actorId, command.scope); } catch { throw unavailable(); }
+      if (current === "forbidden") throw applicationError("authorization");
+      const kept = new Set(command.products.map((product) => product.productId));
+      const removed = (current.catalog?.products ?? []).map((product) => product.productId).filter((id) => !kept.has(id));
+      if (removed.length > 0) {
+        let used: readonly string[];
+        try { used = await this.catalogs.productsInOrders(command.scope.restaurantId, removed); } catch { throw unavailable(); }
+        if (used.some((id) => removed.includes(id))) throw applicationError("conflict");
+      }
+    }
     let result: SaveMenuCatalogResult;
     try {
       result = await this.catalogs.save(actorId, command);
@@ -142,6 +182,21 @@ export class MenuCatalogService {
       case "saved":
         return result.state;
     }
+  }
+
+  public async orderUsage(principal: AuthenticatedPrincipal, input: unknown): Promise<MenuProductsOrderUsageResultV1> {
+    const query: MenuProductsOrderUsageQueryV1 | undefined = parseMenuProductsOrderUsageQueryV1(input);
+    if (query === undefined) throw applicationError("request");
+    await this.authorize(principal, query.scope, "catalog.manage");
+    if (this.catalogs.productsInOrders === undefined) throw unavailable();
+    let used: readonly string[];
+    try { used = await this.catalogs.productsInOrders(query.scope.restaurantId, query.productIds); } catch { throw unavailable(); }
+    const result = parseMenuProductsOrderUsageResultV1({
+      schemaVersion: 1,
+      usedProductIds: used.filter((id) => query.productIds.includes(id)),
+    });
+    if (result === undefined) throw unavailable();
+    return result;
   }
 
   private async authorize(

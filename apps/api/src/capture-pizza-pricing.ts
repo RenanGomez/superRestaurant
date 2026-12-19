@@ -66,7 +66,7 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
 
   const customizeAtOrder = product.customizeAtOrder === true;
   if (product.pizzaMode === "specialty" && !customizeAtOrder
-    && (half.extraOptionIds.length > 0 || half.removedIngredientOptionIds.length > 0)) return fail("customization_not_allowed");
+    && half.removedIngredientOptionIds.length > 0) return fail("customization_not_allowed");
   const defaults = product.defaultIngredientOptionIds ?? [];
   if (half.removedIngredientOptionIds.some((id) => !defaults.includes(id))) return fail("removal_not_in_recipe");
 

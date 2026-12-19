@@ -6,13 +6,15 @@ import {
   ForbiddenException,
   Get,
   Header,
+  HttpCode,
   Inject,
+  Post,
   Put,
   Query,
   Req,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import type { MenuCatalogStateV1 } from "@super-restaurant/shared-types";
+import type { MenuCatalogStateV1, MenuProductsOrderUsageResultV1 } from "@super-restaurant/shared-types";
 
 import { getAuthenticatedPrincipal, RateLimited } from "./auth/authentication.js";
 import { MenuCatalogApplicationError, MenuCatalogService } from "./menu-catalog.js";
@@ -35,6 +37,13 @@ export class MenuCatalogController {
   @Header("Cache-Control", "private, no-store")
   public save(@Req() request: unknown, @Body() body: unknown): Promise<MenuCatalogStateV1> {
     return this.map(() => this.catalogs.save(getAuthenticatedPrincipal(request), body));
+  }
+
+  @Post("order-usage")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  public orderUsage(@Req() request: unknown, @Body() body: unknown): Promise<MenuProductsOrderUsageResultV1> {
+    return this.map(() => this.catalogs.orderUsage(getAuthenticatedPrincipal(request), body));
   }
 
   private async map<T>(operation: () => Promise<T>): Promise<T> {

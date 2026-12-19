@@ -79,6 +79,35 @@ export function togglePizzaExtraOption(product: MenuProductV1, optionId: string)
   };
 }
 
+/**
+ * Derives the implicit pizza setup from the modifier groups assigned to the product:
+ * all assigned groups are base groups; for a specialty, every active option of those groups
+ * that is not part of the recipe becomes a charged extra; a custom pizza keeps no recipe and
+ * no separate extras (its ingredients count against N). Run before validating/publishing.
+ */
+export function withImplicitPizzaConfig(
+  product: MenuProductV1,
+  catalogGroups: readonly MenuModifierGroupV1[],
+): MenuProductV1 {
+  if (product.pizzaMode === undefined) return product;
+  const assigned = product.modifierGroupIds ?? catalogGroups
+    .filter((group) => group.productId === product.productId)
+    .map((group) => group.groupId);
+  const assignedSet = new Set(assigned);
+  const baseGroupIds = [...assignedSet];
+  if (product.pizzaMode === "custom") {
+    return { ...product, baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] };
+  }
+  const groups = catalogGroups.filter((group) => assignedSet.has(group.groupId));
+  const optionIds = new Set(groups.flatMap((group) => group.options.map((option) => option.optionId)));
+  const recipe = [...new Set(product.defaultIngredientOptionIds ?? [])].filter((id) => optionIds.has(id));
+  const recipeSet = new Set(recipe);
+  const extras = [...new Set(groups.flatMap((group) => group.options
+    .filter((option) => option.active && !recipeSet.has(option.optionId))
+    .map((option) => option.optionId)))];
+  return { ...product, baseGroupIds, defaultIngredientOptionIds: recipe, extraOptionIds: extras };
+}
+
 /** Clamps a typed free-ingredient count into the contract range (integers only, never NaN). */
 export function clampFreeIngredientCount(value: number): number {
   if (!Number.isFinite(value)) return 0;

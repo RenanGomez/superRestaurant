@@ -4,8 +4,7 @@ import { useId, useEffect, useMemo, useRef, useState, type KeyboardEvent, type R
 import type { BranchScope, CustomerDirectorySearchResultV1, CustomerSearchModeV1, SaveCustomerProfileCommandV1 } from "@super-restaurant/shared-types";
 import { Field } from "../../../components/field-hint";
 import {
-  getCustomerAutocompleteRequest, getCustomerDirectorySuggestions, insertCustomerDirectorySuggestion,
-  isCurrentCustomerAutocompleteRequest, type CustomerAutocompleteRequest,
+  getCustomerAutocompleteRequest, isCurrentCustomerAutocompleteRequest, type CustomerAutocompleteRequest,
 } from "../../../lib/customer-directory";
 import { buildCustomerQuickCreateCommand, normalizeCustomerSearchQuery, shouldOfferCustomerQuickCreate } from "../../../lib/customer-quick-create";
 import { ariaKeyShortcut } from "../../../lib/shortcut-dispatch";
@@ -66,11 +65,10 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
 
   const currentResult = result !== undefined && isCurrentCustomerAutocompleteRequest(result.request, mode, query)
     ? result.value : undefined;
-  const suggestions = useMemo(() => getCustomerDirectorySuggestions(currentResult, mode, query), [currentResult, mode, query]);
   const candidates = currentResult?.candidates ?? [];
-  const offerQuick = currentResult !== undefined && candidates.length === 0 && suggestions.length === 0
+  const offerQuick = currentResult !== undefined && candidates.length === 0
     && shouldOfferCustomerQuickCreate(mode, query);
-  const optionCount = suggestions.length + candidates.length + (offerQuick ? 1 : 0);
+  const optionCount = candidates.length + (offerQuick ? 1 : 0);
   const listVisible = open && !disabled && quick === undefined && optionCount > 0;
 
   function close(): void {
@@ -83,15 +81,6 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
     setResult(undefined);
     setError(false);
     onSelect(customerId);
-  }
-  function chooseSuggestion(index: number): void {
-    const suggestion = suggestions[index];
-    if (suggestion === undefined) return;
-    setQuery(insertCustomerDirectorySuggestion(query, suggestion.value, mode));
-    setResult(undefined);
-    setError(false);
-    close();
-    field.current?.focus();
   }
   function openQuickCreate(): void {
     close();
@@ -106,9 +95,8 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
     }
     if (event.key === "Enter" && listVisible && active >= 0) {
       event.preventDefault();
-      if (active < suggestions.length) chooseSuggestion(active);
-      else if (active < suggestions.length + candidates.length) {
-        const candidate = candidates[active - suggestions.length];
+      if (active < candidates.length) {
+        const candidate = candidates[active];
         if (candidate !== undefined) chooseCustomer(candidate.customerId);
       } else openQuickCreate();
       return;
@@ -123,54 +111,52 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
 
   return <div className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-end gap-3">
-      <Field className="grid gap-1 text-sm" hint="Dato con el que buscas al cliente: teléfono, nombre o dirección." id={`${baseId}-mode`} label="Buscar por">
+      <Field className="grid gap-1 text-sm" hint="Dato con el que buscas al cliente: el teléfono y el nombre se detectan automáticamente; dirección es manual." id={`${baseId}-mode`} label="Buscar por">
         {(id) => <select id={id} value={mode} className={inputClass} disabled={disabled} onChange={event => {
           setMode(event.target.value as CustomerSearchModeV1); setResult(undefined); setQuery(""); close(); setQuick(undefined); setError(false);
         }}><option value="phone">Teléfono</option><option value="name">Nombre</option><option value="address">Dirección</option></select>}
       </Field>
-      <Field className="relative grid min-w-0 flex-1 gap-1 text-sm" hint="Escribe el teléfono, nombre o dirección; las sugerencias aparecen mientras escribes." id={`${baseId}-query`} label="Consulta">
+      <Field className="relative grid min-w-0 flex-1 gap-1 text-sm" hint="Escribe el teléfono, nombre o dirección; las coincidencias aparecen mientras escribes." id={`${baseId}-query`} label="Consulta">
         {(id) => <>
           <input id={id} ref={field} data-capture-customer-search role="combobox" aria-autocomplete="list" aria-expanded={listVisible}
             aria-controls={`${baseId}-listbox`} aria-label="Buscar cliente"
             aria-activedescendant={listVisible && active >= 0 ? `${baseId}-option-${active}` : undefined}
             aria-keyshortcuts={ariaKeyShortcut("search")} autoComplete="off" maxLength={200} disabled={disabled}
             className={`${inputClass} min-w-48`} placeholder="Teléfono, nombre o dirección" value={query}
-            onChange={event => { setQuery(event.target.value); setResult(undefined); setError(false); setActive(-1); setOpen(true); }}
+            onChange={event => {
+              const value = event.target.value;
+              setQuery(value); setResult(undefined); setError(false); setActive(-1); setOpen(true);
+              if (mode !== "address" && value.trim() !== "") {
+                const nextMode = /^[+0-9 ().-]+$/u.test(value.trim()) && /[0-9]/u.test(value) ? "phone" : "name";
+                if (nextMode !== mode) { setMode(nextMode); setQuick(undefined); }
+              }
+            }}
             onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => {
               if (document.activeElement !== field.current) close();
             }, 0)} onKeyDown={onKeyDown} />
-          {listVisible && <ul id={`${baseId}-listbox`} role="listbox" aria-label="Sugerencias y clientes autorizados"
+          {listVisible && <ul id={`${baseId}-listbox`} role="listbox" aria-label="Clientes autorizados"
             className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
-            {suggestions.length > 0 && <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Completar búsqueda</li>}
-            {suggestions.map((suggestion, index) => <li key={suggestion.id} role="presentation">
-              <button id={`${baseId}-option-${index}`} type="button" role="option" aria-selected={active === index}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${active === index ? "bg-bg" : "hover:bg-bg"}`}
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)} onClick={() => chooseSuggestion(index)}>
-                <span className="block font-semibold">Buscar: {suggestion.value}</span>
-                <span className="block text-xs text-text-muted">De {suggestion.context}</span>
-              </button>
-            </li>)}
-            {candidates.length > 0 && <li role="presentation" className="border-t border-border px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>}
+            {candidates.length > 0 && <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>}
             {candidates.map((candidate, index) => <li key={candidate.customerId} role="presentation">
-              <button id={`${baseId}-option-${suggestions.length + index}`} type="button" role="option"
-                aria-selected={active === suggestions.length + index}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${active === suggestions.length + index ? "bg-bg" : "hover:bg-bg"}`}
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(suggestions.length + index)}
+              <button id={`${baseId}-option-${index}`} type="button" role="option"
+                aria-selected={active === index}
+                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${active === index ? "bg-bg" : "hover:bg-bg"}`}
+                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)}
                 onClick={() => chooseCustomer(candidate.customerId)}>
                 <span className="block break-words font-semibold">{candidate.displayName}</span>
                 <span className="block break-words text-xs text-text-muted">{candidate.phones.map(phone => phone.displayValue).join(" · ") || "Sin teléfono"}</span>
                 <span className="block break-words text-xs text-text-muted">{candidate.addresses.map(address => [address.label, address.streetLine, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
               </button>
             </li>)}
-            {offerQuick && <li role="presentation" className={suggestions.length + candidates.length > 0 ? "border-t border-border" : ""}>
-              <button id={`${baseId}-option-${suggestions.length + candidates.length}`} type="button" role="option"
-                aria-selected={active === suggestions.length + candidates.length}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-accent ${active === suggestions.length + candidates.length ? "bg-bg" : "hover:bg-bg"}`}
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(suggestions.length + candidates.length)}
+            {offerQuick && <li role="presentation" className={candidates.length > 0 ? "border-t border-border" : ""}>
+              <button id={`${baseId}-option-${candidates.length}`} type="button" role="option"
+                aria-selected={active === candidates.length}
+                className={`min-h-11 w-full rounded-md px-3 py-2 text-left font-semibold focus-visible:outline-2 focus-visible:outline-accent ${active === candidates.length ? "bg-bg" : "hover:bg-bg"}`}
+                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(candidates.length)}
                 onClick={openQuickCreate}>Crear cliente rápido con {normalizeCustomerSearchQuery(mode, query)}</button>
             </li>}
           </ul>}
-          <span aria-live="polite" className="text-xs text-text-muted">{loading ? "Buscando sugerencias autorizadas…" : ""}</span>
+          <span aria-live="polite" className="block h-5 text-xs leading-5 text-text-muted">{loading ? "Buscando coincidencias…" : ""}</span>
           {error && <span role="alert" className="text-xs text-error">No se pudo buscar clientes. Revisa la conexión y reintenta.</span>}
         </>}
       </Field>

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createDeliveryZone } from "./delivery-zone.js";
-import { applyDeliveryManualFee, deliveryQuoteEffectiveFeeMinor, quoteDelivery } from "./delivery-quote.js";
+import { applyDeliveryManualFee, DELIVERY_COVERAGE_DISABLED_ZONE_ID, deliveryQuoteEffectiveFeeMinor, quoteDelivery } from "./delivery-quote.js";
 import {
   DeliveryManualFeeAuthorizationRequiredError,
   DeliveryManualFeeNotCoveredError,
@@ -278,3 +278,11 @@ test("deliveryQuoteEffectiveFeeMinor prefers the authorized override and falls b
   assert.deepEqual(deliveryQuoteEffectiveFeeMinor(covered), new Money(2_500, "MXN"));
 });
 
+
+test("quoteDelivery with coverageDisabled covers any address with zero fee and the synthetic zone", () => {
+  const quote = quoteDelivery(baseInput({ address: baseFacts({ postalCode: "99999", locality: "Nowhere" }), coverageDisabled: true }));
+  assert.equal(quote.coverageStatus, "covered");
+  assert.equal(quote.zoneId, DELIVERY_COVERAGE_DISABLED_ZONE_ID);
+  assert.deepEqual(quote.feeMinor, new Money(0, "MXN"));
+  assert.equal(quote.promiseStart, "2026-09-26T18:30:00.000Z");
+});

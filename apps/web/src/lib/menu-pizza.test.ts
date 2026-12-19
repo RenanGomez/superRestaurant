@@ -9,6 +9,7 @@ import {
   togglePizzaBaseGroup,
   togglePizzaExtraOption,
   togglePizzaRecipeOption,
+  withImplicitPizzaConfig,
 } from "./menu-pizza.js";
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -102,4 +103,18 @@ test("pizzaProductIssue reports what blocks publishing", () => {
   const specialty = { ...setPizzaMode(legacy, "specialty"), baseGroupIds: [G1] } as MenuProductV1;
   assert.match(pizzaProductIssue(specialty, groups) ?? "", /receta/u);
   assert.equal(pizzaProductIssue({ ...specialty, defaultIngredientOptionIds: [O1] } as MenuProductV1, groups), null);
+});
+
+test("withImplicitPizzaConfig derives base groups, recipe and implicit extras from assigned groups", () => {
+  const specialty = { ...setPizzaMode(legacy, "specialty"), defaultIngredientOptionIds: [O1, O4] } as MenuProductV1;
+  const normalized = withImplicitPizzaConfig(specialty, groups);
+  assert.deepEqual(normalized.baseGroupIds, [G1, G2]);
+  assert.deepEqual(normalized.defaultIngredientOptionIds, [O1]);
+  assert.deepEqual(normalized.extraOptionIds, [O2, O3]);
+  const custom = { ...setPizzaMode(legacy, "custom"), defaultIngredientOptionIds: [O1], extraOptionIds: [O2] } as MenuProductV1;
+  const normalizedCustom = withImplicitPizzaConfig(custom, groups);
+  assert.deepEqual(normalizedCustom.baseGroupIds, [G1, G2]);
+  assert.deepEqual(normalizedCustom.defaultIngredientOptionIds, []);
+  assert.deepEqual(normalizedCustom.extraOptionIds, []);
+  assert.equal(withImplicitPizzaConfig(legacy, groups), legacy);
 });

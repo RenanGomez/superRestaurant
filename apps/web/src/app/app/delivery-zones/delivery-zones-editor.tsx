@@ -17,13 +17,17 @@ const errors = { invalid: "Revisa los datos de la zona.", denied: "Tu sesión o 
   missing: "La zona ya no existe.", conflict: "La zona o una colonia cambió en otro dispositivo. Actualiza la lista antes de guardar.",
   unavailable: "No se pudo confirmar el resultado. Se reintentará el mismo comando." } as const;
 
-interface Props { readonly scope: BranchScope; readonly currency: string;
-  readonly action: (operation: "list" | "upsert" | "quote", input: unknown) => Promise<DeliveryActionResult>; }
+interface Props { readonly scope: BranchScope; readonly currency: string; readonly restaurantName: string;
+  readonly branchName: string;
+  readonly action: (operation: "list" | "upsert" | "quote" | "coverage-setting/read" | "coverage-setting/set", input: unknown) => Promise<DeliveryActionResult>; }
 
-export function DeliveryZonesEditor({ scope, currency, action }: Props) {
+export function DeliveryZonesEditor({ scope, currency, action, restaurantName, branchName }: Props) {
   const [deviceId] = useState(() => captureDeviceId(typeof window === "undefined" ? undefined : window.localStorage,
     () => crypto.randomUUID()));
   const [zones, setZones] = useState<readonly DeliveryZoneV1[]>([]);
+  const [coverageEnabled, setCoverageEnabled] = useState<boolean | null>(null);
+  const [coverageBusy, setCoverageBusy] = useState(false);
+  const [coverageMessage, setCoverageMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<keyof typeof errors>();
@@ -62,7 +66,39 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
     setBusy(false);
   }
 
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    void action("coverage-setting/read", { schemaVersion: 1, scope: { restaurantId: scope.restaurantId, branchId: scope.branchId } })
+      .then((result) => {
+        if (result.ok && "enabled" in result.value) setCoverageEnabled(result.value.enabled);
+        else setCoverageMessage("No se pudo leer si la cobertura por zonas está activa.");
+      })
+      .catch(() => setCoverageMessage("No se pudo leer si la cobertura por zonas está activa."));
+  }, []);
+
+  async function toggleCoverage(next: boolean): Promise<void> {
+    if (coverageBusy) return;
+    setCoverageBusy(true);
+    setCoverageMessage(undefined);
+    try {
+      const result = await action("coverage-setting/set", {
+        schemaVersion: 1, scope: { restaurantId: scope.restaurantId, branchId: scope.branchId },
+        enabled: next, eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(),
+        deviceId, occurredAt: new Date().toISOString(),
+      });
+      if (!result.ok) {
+        setCoverageMessage(result.error === "denied" ? "Tu rol ya no permite cambiar esta configuración." : "No se pudo guardar la configuración de cobertura.");
+      } else if ("enabled" in result.value) {
+        setCoverageEnabled(result.value.enabled);
+      } else {
+        setCoverageMessage("No se pudo guardar la configuración de cobertura.");
+      }
+    } catch {
+      setCoverageMessage("No se pudo guardar la configuración de cobertura.");
+    } finally {
+      setCoverageBusy(false);
+    }
+  }
 
   useEffect(() => {
     const text = query.trim();
@@ -209,16 +245,41 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
 
   const chosenIds = settlementIdsOf(chosen);
   const conflicts = settlementClaimConflicts(chosenIds, zones, editing?.zoneId);
+  const conflictBySettlement = new Map(conflicts.map((conflict) => [conflict.settlementId, conflict] as const));
   const legacyPostalCoverage = editing !== undefined && editing.settlementIds.length === 0
     && editing.postalCodes.length > 0 && chosen.length === 0;
 
-  return <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,1fr)]">
+  return <div className="flex min-w-0 flex-col gap-5">
+    <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-semibold uppercase tracking-widest text-accent">Domicilio</p>
+        <h1 className="break-words font-heading text-2xl font-bold">Zonas de entrega · {restaurantName}</h1>
+        <p className="mt-1 text-sm text-text-muted">{branchName} · configuración para esta sucursal</p>
+      </div>
+      <button type="button" className={button} disabled={busy} onClick={() => select()}>Nueva zona</button>
+    </header>
+    <section className={`${panel} grid gap-2`} aria-label="Configuración de zonas de cobertura">
+      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
+        <input type="checkbox" className="h-5 w-5" disabled={coverageEnabled === null || coverageBusy}
+          checked={coverageEnabled ?? true} onChange={(event) => void toggleCoverage(event.target.checked)} />
+        Establecer zonas de cobertura
+      </label>
+      <p className="text-sm text-text-muted">
+        {coverageEnabled === false
+          ? "Desactivado: no se valida cobertura al elegir una dirección y el envío se cobra en $0.00. Las zonas guardadas no se toman en cuenta."
+          : "Activado: para aceptar una dirección de entrega debe estar dentro de una zona de cobertura configurada."}
+      </p>
+      {coverageMessage !== undefined && <p role="alert" className="text-sm text-error">{coverageMessage}</p>}
+    </section>
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,1fr)]">
     <section className={panel}><div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-heading text-lg font-semibold">Zonas</h2>
       <button type="button" className={button} disabled={busy} onClick={() => void refresh()}>Actualizar</button></div>
       {!loaded ? <p className="mt-3 text-sm text-text-muted">Cargando zonas…</p> : zones.length === 0
         ? <p className="mt-3 text-sm text-text-muted">Todavía no hay zonas en esta sucursal.</p>
         : <ul className="mt-3 grid gap-2">{zones.map((zone) => <li key={zone.zoneId}>
-          <button type="button" className={`${button} w-full text-left`} onClick={() => select(zone)} disabled={busy}>
+          <button type="button" aria-pressed={editing?.zoneId === zone.zoneId}
+            className={`${button} w-full text-left ${editing?.zoneId === zone.zoneId ? "border-accent bg-accent-soft ring-2 ring-accent/50" : ""}`}
+            onClick={() => select(zone)} disabled={busy}>
             <strong className="block">{zone.name} · {zone.active ? "Activa" : "Inactiva"}</strong>
             <span className="block text-sm">{new Intl.NumberFormat("es-MX", { style: "currency", currency: zone.currency }).format(zone.feeMinor / 100)} · versión {zone.version}</span>
             <span className="block text-xs text-text-muted">{zone.settlementIds.length > 0
@@ -232,7 +293,7 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
         <Field className="grid gap-1 text-sm" hint="Nombre de la zona de entrega, por ejemplo Centro o Zona norte." label="Nombre">{(id) => <><input id={id} className={input} value={name} maxLength={80} required onChange={(event) => setName(event.target.value)} /></>}</Field>
         <div className="grid gap-2">
           <label htmlFor={`${optionsId}-query`} className="text-sm font-semibold">Colonias cubiertas</label>
-          <p className="text-xs text-text-muted">Busca por nombre y agrega colonias. Los chips son exactamente las colonias que se guardan.</p>
+          <p className="text-xs text-text-muted">Busca por cualquier parte del nombre de la colonia y agrégala. Los chips son exactamente las colonias que se guardan.</p>
           <div ref={searchContainer} className="relative">
             <input id={`${optionsId}-query`} className={input} type="search"
               role="combobox" aria-autocomplete="list" aria-expanded={open && query.trim().length >= 2}
@@ -252,7 +313,7 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
               {searching && <p role="status" className="px-3 py-2 text-sm text-text-muted">Buscando colonias…</p>}
               {searchMessage !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-2 text-sm">{searchMessage}</p>}
               {!searching && searchMessage === undefined && options.length === 0
-                && <p role="status" className="px-3 py-2 text-sm text-text-muted">No hay colonias con ese prefijo.</p>}
+                && <p role="status" className="px-3 py-2 text-sm text-text-muted">No hay colonias que coincidan con ese texto.</p>}
               {options.length > 0 && <ul role="listbox" aria-label="Colonias" aria-multiselectable="true" className="grid gap-1">
                 {options.map((settlement, index) => { const picked = chosenIds.includes(settlement.settlementId); const active = activeIndex === index;
                   return <li key={settlement.settlementId} role="presentation"><button id={`${optionsId}-option-${index}`} type="button" role="option" aria-selected={picked} tabIndex={-1}
@@ -267,12 +328,23 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
               </ul>}
             </div>}
           </div>
+          {conflicts.length > 0 && <p role="alert" className="rounded-lg border border-error bg-error-bg p-2 text-sm font-semibold text-error">
+            Hay colonias que ya están en otras zonas.
+          </p>}
           {chosen.length > 0 && <ul aria-label="Colonias seleccionadas" className="flex flex-wrap gap-2">
-            {chosen.map((choice) => <li key={choice.settlementId}>
-              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-bg px-3 text-sm"
-                aria-label={`Quitar colonia ${choice.name}`} onClick={() => setChosen((current) => removeSettlementChoice(current, choice.settlementId))}>
-                {choice.name}{choice.postalCode === "" ? "" : ` · ${choice.postalCode}`}<span aria-hidden="true">×</span>
-              </button></li>)}
+            {chosen.map((choice) => {
+              const conflict = conflictBySettlement.get(choice.settlementId);
+              return <li key={choice.settlementId}
+                title={conflict === undefined ? undefined : `Ya está en la zona «${conflict.zoneName}». Quítala para poder guardar.`}
+                className={`inline-flex min-h-11 items-center gap-1 rounded-full border pl-3 pr-1 text-sm ${
+                  conflict === undefined ? "border-border bg-bg" : "border-error bg-error-bg text-error"}`}>
+                <span title={conflict === undefined ? undefined : `Ya está en la zona «${conflict.zoneName}». Quítala para poder guardar.`}>{choice.name}{choice.postalCode === "" ? "" : ` · ${choice.postalCode}`}</span>
+                <button type="button" className="inline-flex size-9 min-h-9 min-w-9 items-center justify-center rounded-full hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent"
+                  aria-label={`Quitar colonia ${choice.name}`} onClick={() => setChosen((current) => removeSettlementChoice(current, choice.settlementId))}>
+                  <span aria-hidden="true">×</span>
+                </button>
+              </li>;
+            })}
           </ul>}
           {chosen.some((choice) => choice.postalCode === "") && <p className="text-xs text-text-muted">Algunas colonias guardadas no tienen ficha en el catálogo; quítalas o búscalas por nombre para reemplazarlas.</p>}
           <div className="flex flex-wrap items-end gap-2">
@@ -280,11 +352,9 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
             <button type="button" className={button} disabled={batchBusy || busy} onClick={() => void addPostalCodeSettlements()}>{batchBusy ? "Buscando…" : "Agregar todas del CP"}</button>
           </div>
           {batchMessage !== undefined && <p role="status" className="text-sm text-text-muted">{batchMessage}</p>}
-          {conflicts.length > 0 && <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
-            <p className="font-semibold">Una colonia ya pertenece a otra zona activa.</p>
-            <ul className="mt-1 list-disc pl-5">{conflicts.map((conflict) => <li key={`${conflict.zoneId}/${conflict.settlementId}`}>
-              {chosen.find((choice) => choice.settlementId === conflict.settlementId)?.name ?? "Una colonia seleccionada"} ya está en «{conflict.zoneName}». Quítala o edita esa zona.
-            </li>)}</ul></div>}
+          {conflicts.length > 0 && <p className="text-xs text-error">
+            {conflicts.length === 1 ? "1 colonia coincide" : `${conflicts.length} colonias coinciden`} con otra zona activa ({[...new Set(conflicts.map((conflict) => conflict.zoneName))].join(", ")}). Pasa el mouse sobre el chip rojo para ver el detalle.
+          </p>}
         </div>
         {legacyPostalCoverage && <p role="status" className="rounded-lg border border-border bg-bg p-3 text-sm">
           Esta zona sólo cubre por código postal heredado. Elige colonias para convertirla; sin colonias se conserva el CP.
@@ -304,5 +374,6 @@ export function DeliveryZonesEditor({ scope, currency, action }: Props) {
         <div className="flex flex-wrap gap-2"><button className={button} disabled={busy || conflicts.length > 0}>Guardar zona</button>
           {editing && <button type="button" className={button} onClick={() => select()} disabled={busy}>Nueva zona</button>}</div>
       </form></section>
+    </div>
   </div>;
 }
