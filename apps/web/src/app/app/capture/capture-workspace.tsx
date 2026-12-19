@@ -62,6 +62,7 @@ import {
   paymentIntentBlocksConfirm,
 } from "../../../lib/capture-payment";
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
+import { CaptureOriginIcon, useCaptureOrigin } from "./capture-origin";
 import { CaptureMenu } from "./capture-menu";
 import { CapturePayment } from "./capture-payment";
 import { CaptureTicket } from "./capture-ticket";
@@ -101,6 +102,7 @@ const issueLabels: Record<CustomerRepeatOrderPreviewIssueV1["code"], string> = {
 interface CaptureWorkspaceParameters {
   readonly initialDraftId?: string;
   readonly initialCustomerId?: string;
+  readonly initialCustomerName?: string;
   readonly scope: BranchScope;
   readonly action: (operation: CaptureWorkspaceOperation, input: unknown) => Promise<CaptureWorkspaceResult>;
   readonly quoteLine: (input: unknown) => Promise<CaptureRequestResult<CaptureLineQuoteResultV1>>;
@@ -116,7 +118,8 @@ type ActionReply = Awaited<ReturnType<CaptureWorkspaceParameters["action"]>>;
 type CaptureStep = "order" | "customer" | "delivery";
 
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
-  reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId }: CaptureWorkspaceParameters): ReactNode {
+  reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId, initialCustomerName }: CaptureWorkspaceParameters): ReactNode {
+  const { setOrigin: setHeaderOrigin } = useCaptureOrigin();
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -163,7 +166,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [landingContactId, setLandingContactId] = useState("");
   const [landingCustomerError, setLandingCustomerError] = useState(false);
   const [originChooserOpen, setOriginChooserOpen] = useState(initialDraftId === undefined);
+  const [originChooserBusy, setOriginChooserBusy] = useState(false);
   const [startupReady, setStartupReady] = useState(false);
+  const [originCustomerName, setOriginCustomerName] = useState<string | undefined>(initialCustomerName);
+  const [hideCustomerSearch, setHideCustomerSearch] = useState(false);
   const [chooserAfterConfirm, setChooserAfterConfirm] = useState(false);
   const pendingCustomerRef = useRef<string | undefined>(initialCustomerId);
   const phoneOriginRef = useRef<HTMLButtonElement>(null);
@@ -223,6 +229,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     if (instructionsTimer.current) clearTimeout(instructionsTimer.current);
     if (instructionsDebounce.current) clearTimeout(instructionsDebounce.current);
   }, []);
+  useEffect(() => { setHeaderOrigin(sourceChannel); }, [setHeaderOrigin, sourceChannel]);
   // Global Alt+N lands here as `/app/capture?focus=customer`; the search is the first thing the
   // operator wants to type in, so move the caret there once the landing is mounted.
   useEffect(() => {
@@ -442,17 +449,28 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   useEffect(() => { void (async () => {
     if (initialLoadStarted.current) return;
     initialLoadStarted.current = true;
-    const rememberedCustomerId = takePendingCaptureCustomer();
-    const pendingCustomerId = initialCustomerId ?? (initialDraftId === undefined ? rememberedCustomerId : undefined);
+    const remembered = takePendingCaptureCustomer();
+    const pendingAutosave = readPendingCaptureAutosave(window.localStorage, scope);
+    const pendingCustomerId = initialDraftId !== undefined || pendingAutosave !== undefined
+      ? undefined : initialCustomerId ?? remembered?.customerId;
     pendingCustomerRef.current = pendingCustomerId;
+    if (pendingCustomerId !== undefined) {
+      setHideCustomerSearch(true);
+      if (initialCustomerName === undefined && remembered?.customerId === pendingCustomerId
+        && remembered.displayName !== undefined) setOriginCustomerName(remembered.displayName);
+    }
     try {
-      const pendingAutosave = readPendingCaptureAutosave(window.localStorage, scope);
       if (pendingAutosave !== undefined) {
         setOriginChooserOpen(false);
         const replay = await run("autosave", pendingAutosave);
         if (replay?.ok) await refreshWorkspace(pendingAutosave.captureDraftId);
         if (replay === undefined || !replay.ok) return;
       }
+      const detailPreload = pendingCustomerId !== undefined && pendingAutosave === undefined
+        ? action("detail", { schemaVersion: 1, scope, customerId: pendingCustomerId })
+          .then((reply) => reply.ok && "customer" in reply.value ? reply.value as CustomerDirectoryDetailV1 : undefined)
+          .catch(() => undefined)
+        : Promise.resolve(undefined);
       await run("tray", { schemaVersion: 2, scope, limit: 20 });
       if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
       if (pendingCustomerId !== undefined && pendingAutosave === undefined) {
@@ -470,6 +488,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           setErrorOperation("workspace");
         }
       }
+      const preloaded = await detailPreload;
+      if (preloaded !== undefined) setOriginCustomerName(preloaded.customer.displayName);
     } finally {
       setStartupReady(true);
     }
@@ -711,6 +731,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
 
   function createAfterConfirmation(): void {
     if (kitchenSending) return;
+    setHideCustomerSearch(false);
     setChooserAfterConfirm(true);
     setOriginChooserOpen(true);
   }
@@ -718,8 +739,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   function chooseCaptureOrigin(origin: CaptureSourceChannelV1 | null): void {
     const chosen: CaptureSourceChannelV1 = origin ?? "phone";
     setSourceChannel(chosen);
-    setOriginChooserOpen(false);
     if (chooserAfterConfirm) {
+      setOriginChooserOpen(false);
       setChooserAfterConfirm(false);
       reset();
       void run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(), expectedVersion: 0,
@@ -730,8 +751,18 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     const pendingCustomerId = pendingCustomerRef.current;
     if (pendingCustomerId !== undefined) {
       pendingCustomerRef.current = undefined;
-      void startCaptureForCustomer(pendingCustomerId, chosen);
+      setOriginChooserBusy(true);
+      void (async () => {
+        try { await startCaptureForCustomer(pendingCustomerId, chosen); }
+        catch { setError("unavailable"); }
+        finally {
+          setOriginChooserBusy(false);
+          setOriginChooserOpen(false);
+        }
+      })();
+      return;
     }
+    setOriginChooserOpen(false);
   }
 
   async function refreshWorkspace(captureDraftId: string): Promise<void> {
@@ -1231,13 +1262,16 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+  if (originChooserOpen) {
+    return <CaptureOriginChooser busy={originChooserBusy} customerName={originCustomerName}
+      disabled={!startupReady || originChooserBusy} focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
+  }
   const menuConflict = error === "conflict" && errorOperation === "selectionPlan";
   // H10: confirm_capture_draft_v3 refused to confirm a delivery order because the frozen quote is
   // missing, expired, or never covered the address; the fix is always the same -- re-quote.
   const confirmQuoteInvalid = error === "conflict" && errorOperation === "confirm"
     && errorCode === "CAPTURE_DELIVERY_QUOTE_INVALID";
   return <div className={`flex flex-col gap-4 ${capture?.status === "draft" && mobileStep === "order" ? "pb-24 sm:pb-0" : ""}`} aria-busy={busy}>
-    {originChooserOpen && <CaptureOriginChooser disabled={!startupReady} focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />}
     {capture?.status === "draft" && <nav ref={stepNavRef} tabIndex={-1} aria-label="Pasos de la captura"
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
       <button type="button" className={`${button} ${mobileStep === "order" ? "invisible" : ""}`} disabled={mobileStep === "order"}
@@ -1274,8 +1308,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>Retomar</button>
     </div>}
     <section className={panel} aria-label="Cliente y canal de la captura">
-      <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
-        onSelect={capture === undefined ? selectLandingCustomer : read} />
+      {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
+        onSelect={capture === undefined ? selectLandingCustomer : read} />}
       {capture === undefined && landingCustomer !== undefined && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -1297,8 +1331,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           </button>
         </div>
       </div>}
-      {capture === undefined && landingCustomerError && <p role="alert" className="mt-2 text-sm">No se pudo cargar el cliente. Reintenta la búsqueda.</p>}
-      <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-4">
+      {capture === undefined && landingCustomerError && <p role="alert" className="mt-2 text-sm">
+        {hideCustomerSearch ? "No se pudo cargar el cliente." : "No se pudo cargar el cliente. Reintenta la búsqueda."}
+      </p>}
+      <div className={hideCustomerSearch ? "flex flex-wrap gap-3" : "mt-4 flex flex-wrap gap-3 border-t border-border pt-4"}>
         <Field className="text-sm" hint="Por dónde llegó el pedido: teléfono, WhatsApp, mostrador, mesa o autoservicio. Sirve para reportes." label="Origen">{(id) => <><select id={id} value={sourceChannel} onChange={changeSource}
           className={`${input} ml-2`} disabled={capture === undefined ? busy : locked}><option value="phone">Teléfono</option><option value="whatsapp_manual">WhatsApp manual</option>
           <option value="counter">Mostrador</option><option value="table">Mesa</option><option value="self_service">Autoservicio</option></select></>}</Field>
@@ -1758,28 +1794,32 @@ function orderStatusLabel(value: CustomerRecentOrderListV1["orders"][number]["st
     partially_paid: "Pago parcial" }[value];
 }
 
-function CaptureOriginChooser({ disabled, focusRef, onChoose }: {
+function CaptureOriginChooser({ busy, customerName, disabled, focusRef, onChoose }: {
+  readonly busy: boolean;
+  readonly customerName?: string | undefined;
   readonly disabled: boolean;
   readonly focusRef: RefObject<HTMLButtonElement | null>;
   readonly onChoose: (origin: CaptureSourceChannelV1 | null) => void;
 }): ReactNode {
   useEffect(() => { if (!disabled) focusRef.current?.focus(); }, [disabled, focusRef]);
   const optionClass = "flex aspect-square min-h-32 w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-border bg-bg p-4 text-center font-heading text-lg font-semibold transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60 sm:min-h-36 sm:text-xl";
-  return <div className="fixed inset-y-0 right-0 left-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-center bg-[oklch(10%_0.02_250_/_.35)] p-4 sm:bottom-0 sm:left-[76px] sm:p-8 lg:left-56"
-    role="dialog" aria-modal="true" aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser">
+  return <div className="fixed inset-y-0 right-0 left-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 flex items-center justify-center bg-bg p-4 sm:bottom-0 sm:left-[76px] sm:p-8 lg:left-56"
+    role="dialog" aria-modal="true" aria-busy={busy} aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser">
     <div className="w-full max-w-4xl rounded-3xl border border-border bg-surface p-5 shadow-2xl sm:p-8">
-      <h2 id="capture-origin-title" className="text-center font-heading text-2xl font-bold sm:text-3xl">Inicia una nueva captura</h2>
+      <h2 id="capture-origin-title" className="break-words text-center font-heading text-2xl font-bold sm:text-3xl">
+        {customerName === undefined ? "Inicia una nueva captura" : `Inicia una nueva captura para ${customerName}`}
+      </h2>
       <div className="mt-6 grid grid-cols-2 gap-3 sm:mt-8 sm:grid-cols-4 sm:gap-5">
         <button ref={focusRef} type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("phone")} data-testid="capture-origin-phone">
-          <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>
+          <CaptureOriginIcon channel="phone" size={56} />
           <span>Telefónica</span>
         </button>
         <button type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("counter")} data-testid="capture-origin-counter">
-          <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9.5 5 4h14l2 5.5" /><path d="M4 9.5V20h16V9.5" /><path d="M8 20v-5h8v5" /><path d="M7 4v5.5M12 4v5.5M17 4v5.5" /></svg>
+          <CaptureOriginIcon channel="counter" size={56} />
           <span>Mostrador</span>
         </button>
         <button type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("table")} data-testid="capture-origin-table">
-          <svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="11" r="4" /><path d="M12 15v5M6 20v-4M18 20v-4M4 9a2 2 0 0 1 2-2M20 9a2 2 0 0 0-2-2M4 13a2 2 0 0 0 2 2M20 13a2 2 0 0 1-2 2" /></svg>
+          <CaptureOriginIcon channel="table" size={56} />
           <span>Mesa</span>
         </button>
         <button type="button" className={optionClass} disabled={disabled} onClick={() => onChoose(null)} data-testid="capture-origin-skip">

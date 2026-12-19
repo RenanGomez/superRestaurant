@@ -24,6 +24,13 @@ import { CustomerSegmentsPanel } from "./customer-segments-panel";
 import type { CustomerConsentReadResult, CustomerConsentSaveResult } from "../../../lib/customer-consents";
 
 export type CustomerAction = "search" | "detail" | "profile" | "address" | "validate";
+
+function customerCaptureHref(customerId: string, customerName?: string): string {
+  const params = new URLSearchParams({ customerId, focus: "customer" });
+  const name = customerName?.trim();
+  if (name !== undefined && name !== "") params.set("customerName", name.slice(0, 120));
+  return `/app/capture?${params.toString()}`;
+}
 export type CustomerActionResult = CustomerRequestResult<CustomerDirectorySearchResultV1 | CustomerDirectoryDetailV1> & { readonly command?: unknown };
 export interface CustomerEditorProps {
   readonly scope: BranchScope;
@@ -195,9 +202,10 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
 
   useEffect(() => {
     if (clientId === undefined) { setCaptureTargetHref(null); return undefined; }
-    setCaptureTargetHref(`/app/capture?customerId=${encodeURIComponent(clientId)}&focus=customer`);
+    const customerName = detail?.customer.customerId === clientId ? detail.customer.displayName : undefined;
+    setCaptureTargetHref(customerCaptureHref(clientId, customerName), customerName);
     return () => setCaptureTargetHref(null);
-  }, [clientId]);
+  }, [clientId, detail]);
 
   async function loadDetail(customerId: string): Promise<void> {
     setDetailLoading(true);
@@ -320,9 +328,9 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
       if (customer !== undefined) acceptCustomer(customer.customerId);
     }
   }
-  function guardedNavigate(href: string, pendingCustomerId?: string): void {
+  function guardedNavigate(href: string, pendingCustomerId?: string, pendingCustomerName?: string): void {
     const go = (): void => {
-      if (pendingCustomerId !== undefined) rememberPendingCaptureCustomer(pendingCustomerId);
+      if (pendingCustomerId !== undefined) rememberPendingCaptureCustomer(pendingCustomerId, pendingCustomerName);
       router.push(href);
     };
     if (hasUnsavedChanges()) { setPendingNav({ run: go }); return; }
@@ -351,7 +359,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           <span aria-hidden="true" className="text-text-muted">&gt;</span>
           <span className="min-w-0 break-words font-semibold">{currentDetail?.customer.displayName ?? "Cliente"}</span>
         </nav>
-        <button type="button" onClick={() => guardedNavigate(`/app/capture?customerId=${encodeURIComponent(clientId)}&focus=customer`, clientId)}
+        <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName)}
           disabled={currentDetail === undefined}
           className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
           Nueva orden

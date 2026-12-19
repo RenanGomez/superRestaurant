@@ -243,15 +243,15 @@
       "items": [
         {
           "id": "x-origin-chooser",
-          "h": "Ventana «Inicia una nueva captura» con origen antes de Captura",
+          "h": "Ventana «Inicia una nueva captura» con origen, sin formulario detrás y cabecera acorde",
           "s": [
-            "Abrir `/app/capture` desde la barra lateral (o desde «Nueva orden» en la vista de un cliente)",
-            "Revisar que antes de la ventana de captura aparezca una ventana limpia que solo dice «Inicia una nueva captura» y muestra 4 botones grandes y cuadrados con iconos: Telefónica, Mostrador, Mesa y Saltar",
-            "Probar cada botón en una entrada nueva: Telefónica, Mostrador y Mesa deben abrir la ventana actual de Captura con el campo Origen ajustado a ese valor; Saltar debe abrir la ventana de Captura sin elegir origen (origen Teléfono por defecto)",
-            "Repetir desde «Nueva orden» en la vista de un cliente: primero aparece esta ventana y al elegir un botón se abre directo el borrador de captura con ese cliente vinculado y el origen elegido",
+            "Abrir `/app/capture` desde la barra lateral: solo debe verse la ventana de origen (sin formulario de captura detrás) con título «Inicia una nueva captura» y 4 botones cuadrados con iconos: Telefónica, Mostrador, Mesa y Saltar",
+            "Probar cada botón en una entrada nueva: la cabecera debe mostrar el icono a la izquierda de «Captura {origen}» (telefónica, mostrador o mesa), seguida de «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden»; el campo Origen debe quedar en el valor elegido (Saltar = Teléfono)",
+            "Repetir desde «Nueva orden» en la vista de un cliente: la ventana debe decir «Inicia una nueva captura para {nombre del cliente}», sin formulario detrás; al elegir un botón debe abrir directo el borrador con el cliente ya vinculado y cerrado el choque de estados (sin mostrar «Buscar por»/«Consulta» ni tarjetas intermedias)",
+            "Verificar que en la captura directa desde un cliente se muestren el detalle del cliente y sus direcciones completos, que la cabecera cambie al origen elegido y que la búsqueda de cliente solo aparezca al entrar por la barra lateral",
             "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; que la barra de navegación izquierda siga visible y clicable detrás de la ventana; probar en escritorio y 390×844"
           ],
-          "e": "Toda captura nueva pasa por la ventana con solo el título «Inicia una nueva captura» y los 4 botones cuadrados (Telefónica, Mostrador, Mesa, Saltar); la ventana no tapa la barra de navegación izquierda ni la barra inferior móvil; al elegir se entra a la ventana actual de Captura con el Origen correcto (o Teléfono por defecto con Saltar) y, si venía de una vista de cliente, el borrador abre directo con ese cliente vinculado.",
+          "e": "Toda captura nueva muestra primero solo la ventana de origen. Desde la barra lateral el título es «Inicia una nueva captura» y luego se ve la captura base con la búsqueda normal; desde un cliente el título es «Inicia una nueva captura para {nombre}», no se muestra el formulario detrás ni la búsqueda al entrar, y el borrador vinculado aparece ya cargado con detalle y direcciones del cliente. La cabecera cambia icono y texto a «Captura {origen}» según la elección; la ventana no tapa la barra lateral ni la barra inferior móvil.",
           "checked": false
         },
         {
@@ -282,11 +282,11 @@
           "id": "x-new-order-preselect",
           "h": "Nueva orden desde Clientes abre la captura directamente",
           "s": [
-            "Desde la vista de un cliente en `/app/customers`, pulsar «Nueva orden» o `Alt+N` y elegir un origen en la ventana «Inicia una nueva captura»",
-            "Verificar que no aparece la tarjeta de búsqueda de cliente ni el botón intermedio «Nueva captura»: se entra directo al borrador de la orden ya vinculado a ese cliente",
-            "Revisar que la URL quede en `/app/capture` sin `customerId` (recargar con F5 no debe duplicar el borrador) y que en «Borradores recuperables» aparezca el borrador creado"
+            "Desde la vista de un cliente en `/app/customers`, pulsar «Nueva orden» o `Alt+N` y revisar que la ventana diga «Inicia una nueva captura para {nombre del cliente}»",
+            "Elegir un origen y verificar que no aparece la búsqueda «Buscar por»/«Consulta», ni la tarjeta intermedia, ni un parpadeo de estados: se entra directo al borrador ya cargado con el detalle y las direcciones del cliente",
+            "Revisar que la cabecera diga «Captura {origen}» con su icono, que la URL quede en `/app/capture` sin `customerId` (recargar con F5 no debe duplicar el borrador) y que en «Borradores recuperables» aparezca el borrador creado"
           ],
-          "e": "«Nueva orden» y Alt+N abren directamente el borrador de captura con el cliente vinculado; la URL se limpia para evitar duplicados al recargar y el cliente no tiene que buscarse ni seleccionarse de nuevo.",
+          "e": "«Nueva orden» y Alt+N muestran la ventana con el nombre del cliente y abren directamente el borrador de captura con el cliente vinculado; la URL se limpia para evitar duplicados al recargar, la búsqueda no se muestra y el cliente no tiene que buscarse ni seleccionarse de nuevo.",
           "checked": false
         },
         {
@@ -437,6 +437,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Ventana de origen: título con cliente, sin formulario detrás y cabecera dinámica",
+      "p": "La ventana de origen es ahora lo único visible al entrar a una captura nueva (el resto carga en segundo plano sin mostrarse) y no deja ver el formulario detrás. Si se entra desde un cliente, el título es «Inicia una nueva captura para {nombre del cliente}», y al elegir origen la captura vinculada aparece completa de una sola vez, sin mostrar la búsqueda «Buscar por»/«Consulta» ni estados intermedios; al entrar desde la barra lateral la búsqueda sí se muestra normalmente. La cabecera de Captura cambia su icono y texto a «Captura {origen}» (telefónica, mostrador o mesa) según la elección del modal o del campo Origen, conservando «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden»."
+    },
     {
       "h": "Ronda nueva de verificación de correcciones del smoke 2026-12-15",
       "p": "Se agrega esta ronda 2026-12-18 centrada en los cambios pedidos en las notas de d-zonas, c-buscar y d-menu: toggle de cobertura y mejoras de zonas, segmentación paginada sin periodo, vista de cliente con URL/modal/breadcrumb, búsqueda y autodetección, reglas de teléfonos, y menú de producto/especialidades con extras implícitos. La ronda 2026-12-15 se conserva intacta."

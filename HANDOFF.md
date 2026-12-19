@@ -1,3 +1,13 @@
+## Smoke 2026-12-15 — iteración captura: ventana de origen, cliente directo y cabecera (2026-12-19)
+
+- **Rama:** `fix/smoke-2026-12-15-notes` (sin push). Nivel C (producto web), sin migraciones ni cambios de API.
+- **Ventana de origen:** al entrar a una captura nueva solo se renderiza la ventana de origen (fondo opaco dentro del área de contenido, sin formulario detrás ni overlay translúcido); en segundo plano siguen cargando bandeja, candidatos de asignación y el cliente pendiente. Desde un cliente el título es «Inicia una nueva captura para {nombre del cliente}» (nombre por query `customerName` + `sessionStorage` y precarga de `detail`). Al elegir origen con cliente pendiente, la ventana espera a crear/vincular el borrador y a cargar detalle, historial y sugerencias antes de cerrarse, mostrando la captura final de una sola vez sin búsqueda de cliente ni estados intermedios. Si se entra desde la barra lateral, la búsqueda «Buscar por»/«Consulta» se muestra normalmente.
+- **Cabecera:** nuevo `capture-origin.tsx` con `CaptureOriginProvider`/`CaptureHeader`; el título pequeño muestra icono + «Captura {origen}» (telefónica, mostrador, mesa, etc.) según el origen elegido o el campo Origen, conservando «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden».
+- **Archivos:** `apps/web/src/app/app/capture/capture-origin.tsx` (nuevo), `capture-workspace.tsx`, `page.tsx`, `apps/web/src/app/app/customers/customer-editor.tsx`, `apps/web/src/app/app/global-shortcuts.tsx`, `apps/web/src/lib/pending-capture.ts`, `apps/web/src/lib/unsaved-changes.ts`, `docs/smoke/smoke-2026-12-18.data.json`/`.html`.
+- **Verificación:** `pnpm --filter @super-restaurant/web typecheck`, `lint`, `test` y `build` en verde; `git diff --check` limpio. Verificación visual en navegador pendiente en esta sesión (la sesión guardada de Playwright expiró y no se renovó); el usuario está probando en vivo con la ronda `docs/smoke/smoke-2026-12-18.html` actualizada.
+- **CodeGraph:** no usado; cambios acotados a componentes de Captura/Clientes y helpers de handoff ya localizados por búsqueda dirigida.
+- **Riesgos:** si el cliente directo no tiene teléfono o falla la carga, la ventana se cierra y se muestra el motivo/error en la captura sin buscador (flujo esperado para cliente ya elegido). La API local debe recargar/compilar si estaba corriendo con build previa.
+
 ## Smoke 2026-12-15 — correcciones de notas d-zonas, c-buscar y d-menu (2026-12-18)
 
 - **Rama:** `fix/smoke-2026-12-15-notes` (sin push). Nivel A/B/C mixto; el usuario respondió las dudas de producto antes de implementar.
