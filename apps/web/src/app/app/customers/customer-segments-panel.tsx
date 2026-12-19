@@ -161,7 +161,7 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
                 <th scope="col" className="py-2 pr-3 font-semibold">Cliente</th>
                 <th scope="col" className="py-2 pr-3 font-semibold text-right">Pedidos</th>
                 <th scope="col" className="py-2 pr-3 font-semibold text-right">Gasto</th>
-                <th scope="col" className="py-2 pr-3 font-semibold">Última compra</th>
+                <th scope="col" className="py-2 pr-0 font-semibold text-right">Última compra</th>
               </tr>
             </thead>
             <tbody>
@@ -178,7 +178,7 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
                   <td className="py-3 pr-3 font-medium">{row.name}</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{row.orders}</td>
                   <td className="py-3 pr-3 text-right tabular-nums">{row.spent}</td>
-                  <td className="py-3 pr-3 whitespace-nowrap">{row.lastPurchase}</td>
+                  <td className="py-3 pr-0 text-right whitespace-nowrap">{row.lastPurchase}</td>
                 </tr>
               ))}
             </tbody>
