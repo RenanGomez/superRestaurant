@@ -121,11 +121,15 @@ test("M-23: consentimiento por HTTP y en la ficha del cliente", async ({ page, a
   await openCustomerProfile(page, customer.customerId);
   const panel = page.getByRole("region", { name: PANEL, exact: true });
   await expect(panel).toBeVisible({ timeout: 20_000 });
-  const channels = panel.locator("ul").first();
-  const emailCard = channels.getByRole("listitem").filter({ hasText: EMAIL });
-  const whatsappCard = channels.getByRole("listitem").filter({ hasText: WHATSAPP });
+  const channels = panel.locator("table").first();
+  const emailCard = channels.locator("tbody tr").filter({ hasText: EMAIL });
+  const whatsappCard = channels.locator("tbody tr").filter({ hasText: WHATSAPP });
   await expect(emailCard).toContainText("Revocado", { timeout: 20_000 });
   await expect(whatsappCard).toContainText(NO_CONSENT);
+  const historyToggle = panel.getByRole("button", { name: /^Historial de consentimiento \(/u });
+  await expect(historyToggle).toHaveAttribute("aria-expanded", "false");
+  await historyToggle.click();
+  await expect(historyToggle).toHaveAttribute("aria-expanded", "true");
   await expect(panel).toContainText("Texto v1");
 
   await whatsappCard.getByRole("button", { name: "Otorgar", exact: true }).click();
