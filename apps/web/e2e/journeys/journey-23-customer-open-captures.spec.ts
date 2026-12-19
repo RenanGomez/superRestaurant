@@ -64,7 +64,7 @@ test("K3: la ficha del cliente lista sus capturas abiertas y retoma el borrador"
   await linked.getByRole("button", { name: RETOMAR, exact: true }).click();
   await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await goToCaptureStep(page, "customer");
-  await expect(page.getByTestId("capture-customer-card")).toContainText(customer.name);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(customer.name);
 });
 
 test("K3: un cliente sin borradores muestra el estado vacío", async ({ page, api, runId }, testInfo) => {

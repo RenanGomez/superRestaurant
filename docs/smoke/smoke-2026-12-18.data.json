@@ -247,7 +247,7 @@
           "s": [
             "Abrir `/app/capture` desde la barra lateral: solo debe verse la ventana de origen (sin formulario de captura detrás) con título «Inicia una nueva captura» y 4 botones cuadrados con iconos: Telefónica, Mostrador, Mesa y Saltar",
             "Probar cada botón en una entrada nueva: la cabecera debe mostrar a la izquierda una tarjeta con el icono y la etiqueta del origen (Telefónica, Mostrador o Mesa), y a su derecha el bloque «Captura {origen}» (telefónica, mostrador o mesa), «Nueva captura · {restaurante}» y «{sucursal} · conexión requerida · el borrador aún no es una orden»; el campo Origen debe quedar en el valor elegido (Saltar = Teléfono)",
-            "Repetir desde «Nueva orden» en la vista de un cliente: la ventana debe decir «Inicia una nueva captura para {nombre del cliente}», sin formulario detrás; al elegir un botón debe abrir directo el borrador con el cliente ya vinculado y cerrado el choque de estados (sin mostrar «Buscar por»/«Consulta» ni tarjetas intermedias)",
+            "Repetir desde «Nueva orden» en la vista de un cliente: la ventana debe decir «Inicia una nueva captura para {nombre del cliente}», sin formulario detrás; al elegir un botón debe abrir directo el borrador con el cliente ya vinculado, sin «Buscar por»/«Consulta», sin Origen/Cumplimiento, sin tarjetas intermedias y con la cabecera mostrando los datos del cliente",
             "Verificar que en la captura directa desde un cliente se muestren el detalle del cliente y sus direcciones completos, que la cabecera cambie al origen elegido y que la búsqueda de cliente solo aparezca al entrar por la barra lateral",
             "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; que la barra de navegación izquierda siga visible y clicable detrás de la ventana; probar en escritorio y 390×844"
           ],
@@ -279,14 +279,14 @@
         },
         {
           "id": "x-customer-card-layout",
-          "h": "Detalle del cliente y direcciones en Captura como la referencia",
+          "h": "Captura con cliente: cabecera con datos, sin Origen/Cumplimiento ni bloques guardados/historial",
           "s": [
-            "En una captura con cliente (desde «Nueva orden» o seleccionado en Domicilio), ir al paso Cliente",
-            "Revisar que el encabezado diga «Cliente (N direcciones)» y tenga a la derecha el botón «Agregar dirección»",
-            "Revisar que dentro de la tarjeta estén el nombre y teléfono en una línea («Nombre : teléfono Principal:»), el subtítulo «Direcciones» y cada dirección en una fila compacta con etiqueta, calle, colonia/ciudad/CP y estado de validación; a la derecha «Usar esta dirección» y «Editar»",
-            "Pulsar «Agregar dirección», editar una dirección y usar una dirección; confirmar que formularios y avisos siguen dentro de la tarjeta"
+            "Abrir una captura con cliente ya seleccionado (desde «Nueva orden» o recuperando un borrador con cliente)",
+            "Revisar que la cabecera muestre a la izquierda la tarjeta del origen y en la línea del título «Nueva captura · {cliente} {teléfono} {etiqueta}» (por ejemplo Emmanuel Gomez 6622751352 Principal) en lugar del nombre del restaurante",
+            "Confirmar que no se muestran los divs de Origen/Cumplimiento, «Cliente guardado» ni «Pedidos recientes»; entre la cabecera y Direcciones solo queda la línea de estado con «Borrador abierto.», el enlace «Abrir el cliente en Directorio» y el botón «Agregar dirección» a la derecha",
+            "Revisar que el panel muestre directamente «Direcciones», la ayuda de cobertura y las filas compactas con etiqueta, calle, colonia/ciudad/CP, validación y botones «Usar esta dirección»/«Editar» a la derecha; probar Agregar dirección, Editar y Usar esta dirección"
           ],
-          "e": "La sección Cliente muestra el contador de direcciones y Agregar dirección en la cabecera; la tarjeta presenta nombre/teléfono en una línea y direcciones en filas compactas con acciones a la derecha, sin romper edición, alta, uso de dirección ni avisos de cobertura.",
+          "e": "Con cliente seleccionado la captura muestra cabecera con datos del cliente, únicamente la línea de estado con acciones (Abrir en Directorio y Agregar dirección) y el panel de Direcciones con filas compactas; no aparecen Origen/Cumplimiento, Cliente guardado ni Pedidos recientes, y alta/edición/uso de direcciones siguen funcionando con sus avisos.",
           "checked": false
         },
         {
@@ -449,8 +449,8 @@
   "r2": {},
   "changes": [
     {
-      "h": "Tarjeta de cliente y direcciones en Captura",
-      "p": "La sección Cliente muestra «Cliente (N direcciones)» y el botón Agregar dirección en la cabecera; la tarjeta presenta nombre : teléfono etiqueta: en una línea y cada dirección en una fila compacta con sus datos, validación y botones Usar esta dirección/Editar a la derecha."
+      "h": "Captura con cliente seleccionado: cabecera con cliente, sin Origen/Cumplimiento ni guardado/historial",
+      "p": "Cuando hay un cliente seleccionado en Captura, la cabecera muestra su nombre, teléfono y etiqueta en la línea del título; se removieron el div de Origen/Cumplimiento, los bloques «Cliente guardado» y «Pedidos recientes» (y la UI de repetir pedido), y la tarjeta quedó solo con Direcciones. Entre la cabecera y Direcciones queda la línea de estado con «Abrir el cliente en Directorio» y «Agregar dirección» a la derecha; las filas de dirección muestran sus datos, validación y acciones Usar esta dirección/Editar."
     },
     {
       "h": "Ventana de origen: título con cliente, sin formulario detrás y cabecera dinámica",

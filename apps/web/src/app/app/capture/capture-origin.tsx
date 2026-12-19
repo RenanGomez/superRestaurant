@@ -3,20 +3,31 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import type { CaptureSourceChannelV1 } from "@super-restaurant/shared-types";
 
+export interface CaptureHeaderCustomer {
+  readonly name: string;
+  readonly phone: string;
+  readonly phoneLabel?: string | undefined;
+}
+
 interface CaptureOriginContextValue {
   readonly origin: CaptureSourceChannelV1;
   readonly setOrigin: (origin: CaptureSourceChannelV1) => void;
+  readonly customer: CaptureHeaderCustomer | undefined;
+  readonly setCustomer: (customer: CaptureHeaderCustomer | undefined) => void;
 }
 
 const CaptureOriginContext = createContext<CaptureOriginContextValue>({
   origin: "phone",
   setOrigin: () => undefined,
+  customer: undefined,
+  setCustomer: () => undefined,
 });
 
-/** Shares the chosen capture origin between the workspace and its page header. */
+/** Shares the chosen capture origin and selected customer between the workspace and its header. */
 export function CaptureOriginProvider({ children }: { readonly children: ReactNode }): ReactNode {
   const [origin, setOrigin] = useState<CaptureSourceChannelV1>("phone");
-  const value = useMemo(() => ({ origin, setOrigin }), [origin]);
+  const [customer, setCustomer] = useState<CaptureHeaderCustomer>();
+  const value = useMemo(() => ({ origin, setOrigin, customer, setCustomer }), [origin, customer]);
   return <CaptureOriginContext.Provider value={value}>{children}</CaptureOriginContext.Provider>;
 }
 
@@ -65,12 +76,12 @@ export function CaptureOriginIcon({ channel, size = 24 }: {
   return <svg {...common}><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>;
 }
 
-/** Page header whose eyebrow follows the origin picked in the capture workspace. */
+/** Page header whose eyebrow follows the origin and whose title shows the selected customer. */
 export function CaptureHeader({ restaurantName, branchName }: {
   readonly restaurantName: string;
   readonly branchName: string;
 }): ReactNode {
-  const { origin } = useCaptureOrigin();
+  const { origin, customer } = useCaptureOrigin();
   return <header className="flex min-w-0 items-start gap-3">
     <span aria-hidden="true" className="flex min-h-[72px] w-16 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1.5 py-2 text-center text-[10px] font-medium leading-tight text-text-muted sm:w-20 sm:text-xs">
       <CaptureOriginIcon channel={origin} size={26} />
@@ -78,7 +89,14 @@ export function CaptureHeader({ restaurantName, branchName }: {
     </span>
     <div className="min-w-0 flex-1">
       <p className="text-xs font-semibold uppercase tracking-widest text-accent">Captura {captureOriginTitleLabel(origin)}</p>
-      <h1 className="break-words font-heading text-2xl font-bold">Nueva captura · {restaurantName}</h1>
+      <h1 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 break-words font-heading text-2xl font-bold">
+        <span>Nueva captura ·</span>
+        {customer === undefined ? <span>{restaurantName}</span> : <>
+          <span className="break-words text-lg font-bold sm:text-xl">{customer.name}</span>
+          <span className="break-all font-sans text-sm font-normal text-text sm:text-base">{customer.phone}</span>
+          {customer.phoneLabel !== undefined && <span className="rounded bg-accent px-1.5 py-0.5 font-sans text-[11px] font-semibold text-white">{customer.phoneLabel}</span>}
+        </>}
+      </h1>
       <p className="mt-1 break-words text-sm text-text-muted">{branchName} · conexión requerida · el borrador aún no es una orden</p>
     </div>
   </header>;
