@@ -36,6 +36,18 @@ export function captureOriginTitleLabel(value: CaptureSourceChannelV1): string {
   }[value];
 }
 
+/** Title-case label shown under the origin icon in the capture header tile. */
+export function captureOriginTileLabel(value: CaptureSourceChannelV1): string {
+  return {
+    phone: "Telefónica",
+    whatsapp_manual: "WhatsApp",
+    counter: "Mostrador",
+    table: "Mesa",
+    self_service: "Autoservicio",
+    integration: "Integración",
+  }[value];
+}
+
 export function CaptureOriginIcon({ channel, size = 24 }: {
   readonly channel: CaptureSourceChannelV1;
   readonly size?: number;
@@ -59,12 +71,15 @@ export function CaptureHeader({ restaurantName, branchName }: {
   readonly branchName: string;
 }): ReactNode {
   const { origin } = useCaptureOrigin();
-  return <header className="min-w-0">
-    <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-accent">
-      <CaptureOriginIcon channel={origin} size={16} />
-      <span>Captura {captureOriginTitleLabel(origin)}</span>
-    </p>
-    <h1 className="break-words font-heading text-2xl font-bold">Nueva captura · {restaurantName}</h1>
-    <p className="mt-1 break-words text-sm text-text-muted">{branchName} · conexión requerida · el borrador aún no es una orden</p>
+  return <header className="flex min-w-0 items-start gap-3">
+    <span aria-hidden="true" className="flex min-h-[72px] w-16 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1.5 py-2 text-center text-[10px] font-medium leading-tight text-text-muted sm:w-20 sm:text-xs">
+      <CaptureOriginIcon channel={origin} size={26} />
+      <span className="break-words">{captureOriginTileLabel(origin)}</span>
+    </span>
+    <div className="min-w-0 flex-1">
+      <p className="text-xs font-semibold uppercase tracking-widest text-accent">Captura {captureOriginTitleLabel(origin)}</p>
+      <h1 className="break-words font-heading text-2xl font-bold">Nueva captura · {restaurantName}</h1>
+      <p className="mt-1 break-words text-sm text-text-muted">{branchName} · conexión requerida · el borrador aún no es una orden</p>
+    </div>
   </header>;
 }
