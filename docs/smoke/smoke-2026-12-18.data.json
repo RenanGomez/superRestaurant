@@ -179,8 +179,9 @@
           "h": "Nueva orden desde la vista de cliente y Alt+N con cliente preseleccionado",
           "s": [
             "En la vista de un cliente (por ejemplo Emmanuel Gómez), pulsar el botón «Nueva orden» de la esquina superior derecha",
+            "Elegir un origen en la ventana «Inicia una nueva captura»",
             "Verificar que se abre directamente la captura de la orden (borrador a domicilio con ese cliente ya vinculado), sin quedarse en la pantalla base de «Nueva captura» ni pedir buscarlo de nuevo",
-            "Regresar a la vista del cliente y pulsar `Alt+N`; debe abrir igual de directo otro borrador nuevo con el cliente ya vinculado",
+            "Regresar a la vista del cliente y pulsar `Alt+N`; también debe aparecer la ventana de origen y, al elegir, abrir directo otro borrador nuevo con el cliente ya vinculado",
             "Si hay cambios sin guardar en el cliente, confirmar que aparece el aviso in-app antes de salir"
           ],
           "e": "«Nueva orden» y Alt+N abren directamente la captura de la orden con el cliente ya vinculado (sin la ventana de búsqueda/nueva captura); si el cliente no tiene teléfono se muestra el motivo en la tarjeta y no se crea el borrador; con cambios pendientes se advierte antes de salir.",
@@ -241,10 +242,23 @@
       "t": "3. Captura telefónica",
       "items": [
         {
+          "id": "x-origin-chooser",
+          "h": "Ventana «Inicia una nueva captura» con origen antes de Captura",
+          "s": [
+            "Abrir `/app/capture` desde la barra lateral (o desde «Nueva orden» en la vista de un cliente)",
+            "Revisar que antes de la ventana de captura aparezca una ventana limpia que solo dice «Inicia una nueva captura» y muestra 4 botones grandes y cuadrados con iconos: Telefónica, Mostrador, Mesa y Saltar",
+            "Probar cada botón en una entrada nueva: Telefónica, Mostrador y Mesa deben abrir la ventana actual de Captura con el campo Origen ajustado a ese valor; Saltar debe abrir la ventana de Captura sin elegir origen (origen Teléfono por defecto)",
+            "Repetir desde «Nueva orden» en la vista de un cliente: primero aparece esta ventana y al elegir un botón se abre directo el borrador de captura con ese cliente vinculado y el origen elegido",
+            "Revisar que no haya texto extra, imágenes de fondo ni controles de más dentro de la ventana; probar en escritorio y 390×844"
+          ],
+          "e": "Toda captura nueva pasa por la ventana con solo el título «Inicia una nueva captura» y los 4 botones cuadrados (Telefónica, Mostrador, Mesa, Saltar); al elegir se entra a la ventana actual de Captura con el Origen correcto (o Teléfono por defecto con Saltar) y, si venía de una vista de cliente, el borrador abre directo con ese cliente vinculado.",
+          "checked": false
+        },
+        {
           "id": "x-search-no-completar",
           "h": "Sin «Completar búsqueda» en Captura",
           "s": [
-            "Abrir `/app/capture` y en el buscador de cliente escribir un apellido como `Gomez`",
+            "Abrir `/app/capture`, elegir Telefónica o Saltar en la ventana de origen y en el buscador de cliente escribir un apellido como `Gomez`",
             "Revisar el desplegable de coincidencias",
             "Escribir un nombre parcial no prefijo (por ejemplo una parte final) y revisar de nuevo"
           ],
@@ -268,7 +282,7 @@
           "id": "x-new-order-preselect",
           "h": "Nueva orden desde Clientes abre la captura directamente",
           "s": [
-            "Desde la vista de un cliente en `/app/customers`, pulsar «Nueva orden» o `Alt+N`",
+            "Desde la vista de un cliente en `/app/customers`, pulsar «Nueva orden» o `Alt+N` y elegir un origen en la ventana «Inicia una nueva captura»",
             "Verificar que no aparece la tarjeta de búsqueda de cliente ni el botón intermedio «Nueva captura»: se entra directo al borrador de la orden ya vinculado a ese cliente",
             "Revisar que la URL quede en `/app/capture` sin `customerId` (recargar con F5 no debe duplicar el borrador) y que en «Borradores recuperables» aparezca el borrador creado"
           ],
