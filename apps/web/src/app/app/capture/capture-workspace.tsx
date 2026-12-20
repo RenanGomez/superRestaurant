@@ -58,6 +58,7 @@ import {
 } from "../../../lib/capture-payment";
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
 import { useCaptureOrigin } from "./capture-origin";
+import { CaptureOriginChooser } from "./capture-origin-chooser";
 import { CaptureShortcuts } from "./capture-shortcuts";
 import { CaptureTransfer } from "./capture-transfer";
 import { CaptureDeliveryInstructions } from "./capture-delivery-instructions";
@@ -745,10 +746,13 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
 
   /** Opens a draft from the landing only when the chosen fulfillment has what it needs, then
    * links the customer selected on the landing before handing control to the draft. */
-  async function createFromLanding(): Promise<void> {
+  async function createFromLanding(target?: { readonly customer: CustomerDirectoryDetailV1; readonly contactId: string }): Promise<void> {
     if (busy) return;
-    const hasCustomer = fulfillmentChannel === "delivery" && landingCustomer !== undefined && landingContactId !== "";
+    const chosenCustomer = target?.customer ?? landingCustomer;
+    const chosenContactId = target?.contactId ?? landingContactId;
+    const hasCustomer = fulfillmentChannel === "delivery" && chosenCustomer !== undefined && chosenContactId !== "";
     if (!canStartCapture(fulfillmentChannel, hasCustomer, pickupName)) return;
+    setOriginChooserOpen(false);
     setNoSaleNotice(false);
     setHoldNotice(false);
     setLinkedDraft(undefined);
@@ -757,14 +761,33 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
     if (created === undefined || !created.ok || !("replayed" in created.value)) return;
     const detail = created.value.detail;
-    if (fulfillmentChannel !== "delivery" || landingCustomer === undefined || landingContactId === ""
+    if (fulfillmentChannel !== "delivery" || chosenCustomer === undefined || chosenContactId === ""
       || detail.attentionLeaseId === null) return;
     const linked = await run("customer", { schemaVersion: 1, scope, captureDraftId: detail.captureDraftId,
       expectedVersion: detail.version, attentionLeaseId: detail.attentionLeaseId,
-      customerId: landingCustomer.customer.customerId, contactId: landingContactId,
-      expectedCustomerVersion: landingCustomer.customer.version, eventId: crypto.randomUUID(),
+      customerId: chosenCustomer.customer.customerId, contactId: chosenContactId,
+      expectedCustomerVersion: chosenCustomer.customer.version, eventId: crypto.randomUUID(),
       idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
     if (linked?.ok) await refreshWorkspace(detail.captureDraftId);
+  }
+
+  /** Creates the landing draft directly from a customer chosen in the search dropdown. */
+  async function createFromSearchResult(customerId: string): Promise<void> {
+    if (capture !== undefined || busy) return;
+    setLandingCustomerError(false);
+    const reply = await run("detail", { schemaVersion: 1, scope, customerId });
+    if (!reply?.ok || !("customer" in reply.value)) {
+      setLandingCustomer(undefined);
+      setLandingContactId("");
+      setLandingCustomerError(true);
+      return;
+    }
+    const detail = reply.value as CustomerDirectoryDetailV1;
+    const contactId = detail.customer.phones[0]?.contactId ?? "";
+    cachedCustomerRef.current = detail;
+    setLandingCustomer(detail);
+    setLandingContactId(contactId);
+    await createFromLanding({ contactId, customer: detail });
   }
 
   function createAfterConfirmation(): void {
@@ -1277,18 +1300,11 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
-  if (originChooserOpen) {
-    return <section aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser" className="rounded-xl border border-border bg-surface p-4">
-      <h2 id="capture-origin-title" className="font-heading text-lg font-semibold">
-        {originCustomerName === undefined ? "Inicia una nueva captura" : `Inicia una nueva captura para ${originCustomerName}`}
-      </h2>
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button ref={phoneOriginRef} autoFocus type="button" className={button} onClick={() => chooseCaptureOrigin("phone")} data-testid="capture-origin-phone">Telefónica</button>
-        <button type="button" className={button} onClick={() => chooseCaptureOrigin("counter")} data-testid="capture-origin-counter">Mostrador</button>
-        <button type="button" className={button} onClick={() => chooseCaptureOrigin("table")} data-testid="capture-origin-table">Mesa</button>
-        <button type="button" className={button} onClick={() => chooseCaptureOrigin(null)} data-testid="capture-origin-skip">Saltar</button>
-      </div>
-    </section>;
+  const inlineOriginChooser = originChooserOpen && capture === undefined
+    && pendingCustomerRef.current === undefined && !chooserAfterConfirm;
+  if (originChooserOpen && !inlineOriginChooser) {
+    return <CaptureOriginChooser busy={busy} customerName={originCustomerName} disabled={busy}
+      focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
   }
   if (preparingDirectCustomer) {
     return <div className="flex flex-col gap-4" aria-busy="true">
@@ -1305,6 +1321,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const confirmQuoteInvalid = error === "conflict" && errorOperation === "confirm"
     && errorCode === "CAPTURE_DELIVERY_QUOTE_INVALID";
   return <div className={`flex flex-col gap-4 ${capture?.status === "draft" && mobileStep === "order" ? "pb-24 sm:pb-0" : ""}`} aria-busy={busy}>
+    {inlineOriginChooser && <CaptureOriginChooser busy={busy} customerName={originCustomerName} disabled={busy}
+      focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />}
     {capture?.status === "draft" && <nav ref={stepNavRef} tabIndex={-1} aria-label="Pasos de la captura"
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
       <button type="button" className={`${button} ${mobileStep === "order" ? "invisible" : ""}`} disabled={mobileStep === "order"}
@@ -1349,6 +1367,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     </div>}
     {(capture === undefined || (customerSnapshot === null && customer === undefined)) && <section className={panel} aria-label="Cliente y canal de la captura">
       {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
+        onNewCapture={capture === undefined ? (customerId) => void createFromSearchResult(customerId) : undefined}
         onSelect={capture === undefined ? selectLandingCustomer : read} />}
       {capture === undefined && landingCustomer !== undefined && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
         <div className="flex flex-wrap items-start justify-between gap-3">

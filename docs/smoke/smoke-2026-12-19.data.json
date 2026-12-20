@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Captura: selector de origen grande con iconos y Nueva captura en resultados",
+      "p": "El selector de origen (Telefónica/Mostrador/Mesa/Saltar) vuelve a mostrar tarjetas grandes con iconos dentro de una sección inline en la parte superior del landing, sin overlay ni role=dialog; al elegir o saltar desaparece y la búsqueda queda lista. Los resultados del autocompletado de cliente en Captura incluyen un botón «Nueva captura» que crea el borrador directamente para ese cliente con el origen y cumplimiento seleccionados."
+    },
+    {
       "h": "Rediseño UX/UI de todas las secciones de apps/web (excepto Clientes)",
       "p": "Rama `feat/ui-redesign-2026-12-19`: shell global y navegación agrupada; captura en dos columnas con ticket, entrega plegable y «Más»; bandejas de órdenes; caja; entregas y zonas; mesas; menú (productos en una línea, acordeón de opciones, fiscal avanzado); inventario (movimientos y alertas como tablas, compras, recetas, modales); reportes y exportaciones; panel de sincronización; inicio, login y administración. Sin cambios de API, SQL, contratos ni lógica de negocio. Una revisión cruzada (dsh sobre el trabajo de codex y codex sobre el de dsh) detectó regresiones contra los contratos de las specs E2E (selector «Buscar por», título «Tablero ·», encabezados de la comparativa semanal, «Rango explícito», clase `min-h-11` en exportaciones, rótulo de canceladas, selector de repartidor, acentos del nav, acciones del ticket, motivo en sync) y se corrigieron. Gates: typecheck, lint, test y `tsc -p tsconfig.e2e.json` en verde. No verificado: E2E autenticadas y navegador real (sesión de Playwright expirada)."
     },

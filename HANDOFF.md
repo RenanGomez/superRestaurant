@@ -1,3 +1,10 @@
+## Captura 2026-12-20 — selector de origen inline con iconos y Nueva captura en resultados
+
+- **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
+- **Selector de origen:** `capture-origin-chooser.tsx` deja de ser modal (`fixed`/`role="dialog"`) y se usa como sección inline `rounded-xl` sobre el landing cuando no hay borrador ni cliente pendiente; tarjetas grandes de 144 px móvil / 176 px escritorio, iconos SVG de 56 px para Telefónica, Mostrador, Mesa y Saltar, foco inicial en Telefónica. Al elegir origen o Saltar se oculta y el landing sigue visible debajo. En flujos directos/después de confirmar se conserva el retorno aislado del selector.
+- **Resultados del dropdown de cliente en Captura:** `capture-customer-search.tsx` añade el botón `Nueva captura` por resultado (junto a la opción, sin anidar botones y con wrap en móvil); `capture-workspace.tsx` crea el borrador directamente con `createFromSearchResult` reutilizando `createFromLanding` con el cliente/teléfono elegidos, sin pasar por la tarjeta intermedia. `capture-origin-chooser` queda en uso (se retira la deuda de componente sin uso).
+- **Verificación:** web `typecheck`, `lint`, `test` y `tsc -p tsconfig.e2e.json` en verde; `git diff --check` limpio. Verificación visual real en `localhost:8082` (1366×900 y 390×844): sección SIN `role=dialog` (`dialogCount=0`) con landing visible debajo, 4 botones con icono (255×176 escritorio, 156×144 móvil, sin overflow), dropdown con botón «Nueva captura» (107×44) junto al resultado de Emmanuel Gomez, 0 errores de consola y 0 5xx.
+
 ## Rediseño UX/UI de apps/web — todas las secciones salvo Clientes (2026-12-19)
 
 - **Rama:** `feat/ui-redesign-2026-12-19` (desde `fix/smoke-2026-12-15-notes`). Nivel C (producto web); sin cambios en `apps/api`, SQL, contratos ni lógica de negocio.

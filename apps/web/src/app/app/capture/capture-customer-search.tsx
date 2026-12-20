@@ -21,13 +21,15 @@ interface CaptureCustomerSearchProps {
   readonly inputRef?: RefObject<HTMLInputElement | null>;
   /** Loads and selects the customer in the capture workspace. */
   readonly onSelect: (customerId: string) => void;
+  /** Starts a new capture directly for the customer selected in the dropdown result. */
+  readonly onNewCapture?: ((customerId: string) => void) | undefined;
 }
 
 /**
  * Customer combobox for capture: debounced directory search, keyboard navigation and a quick-create
  * path that reuses the same profile server action as the Customers screen.
  */
-export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: CaptureCustomerSearchProps): ReactNode {
+export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect, onNewCapture }: CaptureCustomerSearchProps): ReactNode {
   const baseId = useId();
   const ownInput = useRef<HTMLInputElement>(null);
   const field = inputRef ?? ownInput;
@@ -82,6 +84,13 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
     setError(false);
     onSelect(customerId);
   }
+  function chooseNewCapture(customerId: string): void {
+    close();
+    setQuery("");
+    setResult(undefined);
+    setError(false);
+    onNewCapture?.(customerId);
+  }
   function openQuickCreate(): void {
     close();
     setQuick({ mode, query: normalizeCustomerSearchQuery(mode, query) });
@@ -132,21 +141,35 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
               }
             }}
             onFocus={() => setOpen(true)} onBlur={() => window.setTimeout(() => {
-              if (document.activeElement !== field.current) close();
+              const activeElement = document.activeElement;
+              if (activeElement !== field.current && !(activeElement instanceof Node && document.getElementById(`${baseId}-listbox`)?.contains(activeElement))) close();
             }, 0)} onKeyDown={onKeyDown} />
           {listVisible && <ul id={`${baseId}-listbox`} role="listbox" aria-label="Clientes autorizados"
-            className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
+            className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg"
+            onBlur={(event) => {
+              const next = event.relatedTarget;
+              if (next instanceof Node && event.currentTarget.contains(next)) return;
+              close();
+            }}>
             {candidates.length > 0 && <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>}
-            {candidates.map((candidate, index) => <li key={candidate.customerId} role="presentation">
+            {candidates.map((candidate, index) => <li key={candidate.customerId} role="presentation"
+              className={`flex flex-wrap items-stretch gap-1 rounded-md ${active === index ? "bg-bg" : "hover:bg-bg"}`}>
               <button id={`${baseId}-option-${index}`} type="button" role="option"
                 aria-selected={active === index}
-                className={`min-h-11 w-full rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent ${active === index ? "bg-bg" : "hover:bg-bg"}`}
+                className="min-h-11 min-w-0 flex-1 basis-40 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
                 onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)}
                 onClick={() => chooseCustomer(candidate.customerId)}>
                 <span className="block break-words font-semibold">{candidate.displayName}</span>
                 <span className="block break-words text-xs text-text-muted">{candidate.phones.map(phone => phone.displayValue).join(" · ") || "Sin teléfono"}</span>
                 <span className="block break-words text-xs text-text-muted">{candidate.addresses.map(address => [address.label, address.streetLine, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
               </button>
+              {onNewCapture !== undefined && <button type="button" disabled={disabled}
+                title={`Nueva captura para ${candidate.displayName}`}
+                className="my-1 mr-1 ml-auto min-h-11 shrink-0 self-center whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
+                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)}
+                onClick={(event) => { event.stopPropagation(); chooseNewCapture(candidate.customerId); }}>
+                Nueva captura
+              </button>}
             </li>)}
             {offerQuick && <li role="presentation" className={candidates.length > 0 ? "border-t border-border" : ""}>
               <button id={`${baseId}-option-${candidates.length}`} type="button" role="option"
