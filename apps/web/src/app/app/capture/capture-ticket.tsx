@@ -9,7 +9,7 @@ import { uiButton } from "../../../lib/ui-classes";
 
 const button = uiButton();
 const dangerButton = uiButton("danger");
-const qtyButton = "min-h-10 min-w-10 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+const qtyButton = "min-h-11 min-w-11 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
 interface CaptureTicketProps {
   readonly projection: CaptureSelectionPlanProjectionV1 | null;
@@ -67,7 +67,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
       {projection === null || projection.lines.length === 0
         ? <p className="p-4 text-center text-sm text-text-muted">Toca un producto del menú para agregarlo.</p>
         : <ul className="grid gap-2">{projection.lines.map((line) => <li key={line.lineId}
-          className="flex items-start gap-2 border-b border-dashed border-border pb-2">
+          className="flex flex-wrap items-start gap-2 border-b border-dashed border-border pb-2">
           <span className="pt-2 text-sm font-semibold tabular-nums">{line.quantity} ×</span>
           <div className="min-w-0 flex-1 pt-2">
             <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
@@ -85,9 +85,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
           {line.note !== null && <span className="block text-xs font-semibold text-accent">Nota: {line.note}</span>}
           </div>
           <span className="shrink-0 whitespace-nowrap pt-2 font-semibold tabular-nums">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
-          <details className="relative shrink-0">
-            <summary aria-label={`Acciones para ${line.productName}`} className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-lg focus-visible:outline-2 focus-visible:outline-accent">⋯</summary>
-          <div className="absolute right-0 z-10 flex w-56 flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2 shadow-lg">
+          <div className="flex w-full flex-wrap items-center gap-2">
             <button type="button" className={button} disabled={locked || busyLineId === line.lineId}
               onClick={() => { setMobileOpen(false); onEdit(line.lineId); }}>Editar</button>
             <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
@@ -104,7 +102,6 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
             <button type="button" className={dangerButton} aria-label={`Quitar línea de ${line.productName}`}
               disabled={locked || busyLineId === line.lineId} onClick={() => onRemove(line.lineId)}>Quitar</button>
           </div>
-          </details>
         </li>)}</ul>}
     </div>
     <div className="grid gap-1 border-t border-border p-3 text-sm">

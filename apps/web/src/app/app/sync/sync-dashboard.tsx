@@ -973,12 +973,11 @@ export function SyncDashboard({
                     </td>
                     <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2"><span className="text-xs text-text-muted sm:hidden">Abierto</span>{formatSyncDateTime(reviewCase.openedAt, timeZone)}</td>
                     <td className="min-w-0 sm:px-3 sm:py-2">
+                      <p className="line-clamp-2 text-sm text-text" title={reasonText}>{reasonText}</p>
                       <details><summary className="flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent">Ver detalle</summary>
                         {reviewCase.resolvedAt !== null && (
                           <p className="text-xs text-text-muted">Resuelto: {formatSyncDateTime(reviewCase.resolvedAt, timeZone)}</p>
                         )}
-
-                      <p className="mt-2 text-sm text-text">{reasonText}</p>
 
                       {reviewCase.resolutionReason !== null && (
                         <p className="mt-1.5 text-xs text-text-muted">

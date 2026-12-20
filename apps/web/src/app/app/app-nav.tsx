@@ -83,9 +83,9 @@ export function AppNav({ canAccessSystemAdmin, canReadReports }: { readonly canA
     <>
       <nav aria-label="Navegación principal" className="hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-56 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto">
         {[
-          { label: "Operaci?n", hrefs: ["/app/tables", "/app/caja", "/app/orders", "/app/deliveries", "/app/customers", "/app/capture"] },
-          { label: "Cat?logo", hrefs: ["/app/menu", "/app/inventario", "/app/delivery-zones"] },
-          { label: "Gesti?n", hrefs: ["/app/reports/dashboard", "/app/reports/day", "/app/sync", "/app/system-admin/restaurants"] },
+          { label: "Operación", hrefs: ["/app/tables", "/app/caja", "/app/orders", "/app/deliveries", "/app/customers", "/app/capture"] },
+          { label: "Catálogo", hrefs: ["/app/menu", "/app/inventario", "/app/delivery-zones"] },
+          { label: "Gestión", hrefs: ["/app/reports/dashboard", "/app/reports/day", "/app/sync", "/app/system-admin/restaurants"] },
         ].map((group) => {
           const groupLinks = group.hrefs.flatMap((href) => visibleLinks.filter((link) => link.href === href));
           if (groupLinks.length === 0) return null;
@@ -201,11 +201,11 @@ export function UserMenu({ email, canSwitchBranch, logoutAction }: { readonly em
   }, [open]);
   return <div className="relative">
     <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-medium text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent" aria-label={`Cuenta: ${email}`}>
-      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg><span aria-hidden="true">?</span>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg><span aria-hidden="true">⌄</span>
     </button>
     {open && <div ref={menu} role="menu" className="absolute right-0 z-50 min-w-48 rounded-xl border border-border bg-surface p-1 shadow-lg">
       {canSwitchBranch && <Link role="menuitem" href="/app?change=1" className="flex min-h-11 items-center rounded-lg px-3 text-sm hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">Cambiar sucursal</Link>}
-      <form action={logoutAction}><button role="menuitem" type="submit" className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">Cerrar sesi?n</button></form>
+      <form action={logoutAction}><button role="menuitem" type="submit" className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">Cerrar sesión</button></form>
     </div>}
   </div>;
 }
