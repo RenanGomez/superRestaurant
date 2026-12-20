@@ -177,7 +177,9 @@ async function main() {
     step("crear orden de mostrador");
     await gotoStable(page, "/app/capture");
     await ensureBranch(page);
-    await page.getByRole("heading", { name: "Nueva captura", exact: true }).waitFor({ timeout: 60_000 });
+    const originChooser = page.getByTestId("capture-origin-chooser");
+    if (await originChooser.isVisible().catch(() => false)) await page.getByTestId("capture-origin-skip").click();
+    await page.getByLabel("Cliente y canal de la captura").waitFor({ state: "visible", timeout: 60_000 });
     await page.getByLabel("Cumplimiento", { exact: true }).selectOption("counter");
     await page.getByRole("button", { name: "Nueva captura", exact: true }).click();
     await page.getByText("Borrador abierto.", { exact: true }).waitFor({ timeout: 60_000 });
