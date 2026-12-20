@@ -4,7 +4,6 @@ import type { CaptureAssignmentCandidateV1 } from "@super-restaurant/shared-type
 import { Field } from "../../../components/field-hint";
 import { uiButton } from "../../../lib/ui-classes";
 
-const panel = "rounded-xl border border-border bg-surface p-4 sm:p-5";
 const button = uiButton();
 const input = "min-h-11 rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 
@@ -19,7 +18,7 @@ export function CaptureTransfer({ assignmentCandidates, locked, transferTarget, 
   holdCapture: () => void;
   transferCapture: () => void;
 }) {
-  return <section className={panel} data-testid="capture-transfer">
+  return <section className="pt-2" data-testid="capture-transfer">
     <h2 className="font-heading text-lg font-semibold">Pasar la captura a otro operador</h2>
     <p className="mt-1 text-sm text-text-muted">El otro operador la verá en su bandeja y podrá continuar donde la dejaste.</p>
     {assignmentCandidates.length === 0 ? <div className="mt-3 flex flex-wrap items-center gap-3">

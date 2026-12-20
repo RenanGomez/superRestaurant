@@ -4,7 +4,7 @@ import type { CaptureDeliveryInstructionSuggestionV1 } from "@super-restaurant/s
 import { FieldLabel } from "../../../components/field-hint";
 import { uiButton } from "../../../lib/ui-classes";
 
-const panel = "rounded-xl border border-border bg-surface p-4 sm:p-5";
+const panel = "border-t border-border py-3";
 const button = uiButton();
 const input = "min-h-11 rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 

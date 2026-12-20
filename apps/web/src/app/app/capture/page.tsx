@@ -45,7 +45,7 @@ export default async function CapturePage({ searchParams }: { readonly searchPar
     ? await Promise.all([getCaptureConfirmationContext(session.access_token, env.apiBaseUrl, scope), getMenuCatalog(session.access_token, env.apiBaseUrl, scope)])
     : [undefined, undefined];
   return <CaptureOriginProvider>
-    <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
+    <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
       <CaptureHeader restaurantName={membership.restaurantName} branchName={membership.branchName} />
       {canOperate && <OfflinePosNotice scope={scope} />}
       {canOperate && catalog !== undefined

@@ -58,7 +58,6 @@ import {
 } from "../../../lib/capture-payment";
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
 import { useCaptureOrigin } from "./capture-origin";
-import { CaptureOriginChooser } from "./capture-origin-chooser";
 import { CaptureShortcuts } from "./capture-shortcuts";
 import { CaptureTransfer } from "./capture-transfer";
 import { CaptureDeliveryInstructions } from "./capture-delivery-instructions";
@@ -1279,8 +1278,17 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     return () => window.removeEventListener("keydown", onKeyDown);
   });
   if (originChooserOpen) {
-    return <CaptureOriginChooser busy={false} customerName={originCustomerName}
-      disabled={false} focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
+    return <section aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser" className="rounded-xl border border-border bg-surface p-4">
+      <h2 id="capture-origin-title" className="font-heading text-lg font-semibold">
+        {originCustomerName === undefined ? "Inicia una nueva captura" : `Inicia una nueva captura para ${originCustomerName}`}
+      </h2>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button ref={phoneOriginRef} autoFocus type="button" className={button} onClick={() => chooseCaptureOrigin("phone")} data-testid="capture-origin-phone">Telefónica</button>
+        <button type="button" className={button} onClick={() => chooseCaptureOrigin("counter")} data-testid="capture-origin-counter">Mostrador</button>
+        <button type="button" className={button} onClick={() => chooseCaptureOrigin("table")} data-testid="capture-origin-table">Mesa</button>
+        <button type="button" className={button} onClick={() => chooseCaptureOrigin(null)} data-testid="capture-origin-skip">Saltar</button>
+      </div>
+    </section>;
   }
   if (preparingDirectCustomer) {
     return <div className="flex flex-col gap-4" aria-busy="true">
@@ -1469,6 +1477,22 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         kitchenSending={kitchenSending} busy={busy} onSend={() => void sendConfirmedOrder()}
         onPrint={(detail) => setPrintDocuments(buildKitchenDocuments(detail))} onCreate={createAfterConfirmation} />}
       {printDocuments !== undefined && <PrintPreview documents={printDocuments} onClose={() => setPrintDocuments(undefined)} />}
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,28rem)] lg:items-start">
+      <div className={stepVisible("order")}>
+      {capture.status === "draft" && <section className={`${panel} flex min-h-[520px] min-w-0 flex-col overflow-hidden p-0`} data-testid="capture-menu-section">
+        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
+        {selectionFeedback !== undefined && <p className="px-4 pb-2 text-sm" role={selectionFeedback === "saving" || selectionFeedback === "saved" ? "status" : "alert"}>
+          {selectionFeedback === "saving" ? "Guardando pedido…" : selectionFeedback === "saved" ? "Pedido guardado" : selectionFeedback}
+        </p>}
+        <CaptureMenu catalog={catalog.catalog} currency={catalog.catalog?.currency ?? "MXN"}
+          lineQuantities={(selectionProjection?.lines ?? []).reduce(
+            (map, line) => map.set(line.productId, (map.get(line.productId) ?? 0) + line.quantity),
+            new Map<string, number>())}
+          busy={selectionBusy || selectionBusyLineId !== undefined} searchInputRef={productSearchRef}
+          onSelectProduct={openProduct} />
+      </section>}
+      </div>
+      <div className="grid min-w-0 gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
       <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
         {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
@@ -1484,18 +1508,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       </section>
       </div>
       <div className={stepVisible("order")}>
-      {capture.status === "draft" && <section className={`${panel} flex min-h-[520px] flex-col overflow-hidden p-0`} data-testid="capture-menu-section">
-        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
-        {selectionFeedback !== undefined && <p className="px-4 pb-2 text-sm" role={selectionFeedback === "saving" || selectionFeedback === "saved" ? "status" : "alert"}>
-          {selectionFeedback === "saving" ? "Guardando pedido…" : selectionFeedback === "saved" ? "Pedido guardado" : selectionFeedback}
-        </p>}
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <CaptureMenu catalog={catalog.catalog} currency={catalog.catalog?.currency ?? "MXN"}
-            lineQuantities={(selectionProjection?.lines ?? []).reduce(
-              (map, line) => map.set(line.productId, (map.get(line.productId) ?? 0) + line.quantity),
-              new Map<string, number>())}
-            busy={selectionBusy || selectionBusyLineId !== undefined} searchInputRef={productSearchRef}
-            onSelectProduct={openProduct} />
+      {capture.status === "draft" && <div className="min-w-0 sm:overflow-hidden sm:rounded-xl sm:border sm:border-border sm:bg-surface">
           <CaptureTicket projection={selectionProjection} catalog={catalog.catalog} busyLineId={selectionBusyLineId} locked={locked}
             onEdit={openEditLine}
             onIncrement={(lineId) => void changeLineQuantity(lineId, 1)}
@@ -1504,8 +1517,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             onEditNote={openNoteSheet}
             onHold={holdCapture} onNoSale={openNoSale}
             onContinue={() => setMobileStep("customer")} />
-        </div>
-      </section>}
+      </div>}
       </div>
       {noteSheetLineId !== undefined && <div className="fixed inset-0 z-30 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
         role="dialog" aria-modal="true" aria-labelledby="capture-line-note-title"
@@ -1551,6 +1563,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClose={() => { setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined); setSheetEditLine(undefined); setSheetError(undefined); }}
         onAdd={(quantity, modifierGroups, note, variantId, fraction, pizza) => void addFromSheet(quantity, modifierGroups, note, variantId, fraction, pizza)} />}
       <div className={stepVisible("delivery")}>
+      {fulfillmentChannel === "delivery" && <details open className="rounded-xl border border-border bg-surface p-4">
+        <summary className="min-h-11 cursor-pointer font-heading font-semibold">Entrega</summary>
       {fulfillmentChannel === "delivery" && <CaptureDeliveryInstructions suggestions={deliveryInstructionSuggestions}
         locked={locked} instructions={deliveryInstructions} feedback={instructionsFeedback}
         onChange={changeDeliveryInstructions} onBlur={flushDeliveryInstructions}
@@ -1560,6 +1574,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         scheduledFor={scheduledFor} busy={busy} quoteError={quoteError} quoteBlocksConfirm={quoteBlocksConfirm}
         quoteBlockReason={quoteBlockReason} deliveryQuote={deliveryQuote} onQuote={() => void requestDeliveryQuote()}
         onScheduleChange={(value) => { setScheduledFor(value); invalidateQuote(); if (deliveryQuote !== null) setQuoteRequestedForDiffers(true); }} />}
+      </details>}
       {capture.status === "draft" && (selectionProjection !== null && selectionProjection.lines.length > 0
         || repeatOrderPlan !== null) && <>
         {/* H28: keyed by captureDraftId so React remounts it (and resets its local
@@ -1630,6 +1645,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         </>}
       </section>}
       {capture.status === "draft" && <aside className="rounded-xl border border-[oklch(80%_0.08_75)] bg-[oklch(96%_0.03_75)] p-4 text-sm"><strong>Captura abierta.</strong> Los cambios se guardan en el servidor. Si se vence tu tiempo de atención, vuelve a tomarla desde la bandeja.</aside>}
+      </div>
+      </div>
       </div>
     </>}
     <CaptureShortcuts />
