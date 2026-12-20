@@ -38,7 +38,7 @@ import type {
 import { canStartCapture, captureDeviceId, clearPendingCaptureAutosave, persistPendingCaptureAutosave, readPendingCaptureAutosave,
   rehydrateCaptureWorkspace, resolveLinkedCaptureDraft, isRecoverableCaptureDraft, shouldRenewLease,
   type CaptureRequestResult, type RehydratedCaptureWorkspace } from "../../../lib/capture-workspace";
-import { Field, FieldLabel } from "../../../components/field-hint";
+import { Field } from "../../../components/field-hint";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { captureKitchenResultText, captureKitchenSend, chunkOrderItemIds, type OrderDetailRequestResult, type OrderMutationRequestResult } from "../../../lib/order-detail";
 import { draftLinesFromProjection, splitLostMessage } from "../../../lib/line-halves";
@@ -47,7 +47,6 @@ import { applyLineChange, buildSelectionPlan, type SelectionPlanLineDraft,
   type SelectionPlanModifierGroupDraft } from "../../../lib/capture-selection";
 import type { CaptureConfirmationContext } from "../../../lib/capture-confirmation-context";
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../../lib/shortcut-dispatch";
-import { formatDeliveryMatch, formatDeliveryQuote } from "../../../lib/delivery-zones";
 import { takePendingCaptureCustomer } from "../../../lib/pending-capture";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { customerDirectoryAction } from "../customers/actions";
@@ -61,6 +60,10 @@ import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./action
 import { useCaptureOrigin } from "./capture-origin";
 import { CaptureOriginChooser } from "./capture-origin-chooser";
 import { CaptureShortcuts } from "./capture-shortcuts";
+import { CaptureTransfer } from "./capture-transfer";
+import { CaptureDeliveryInstructions } from "./capture-delivery-instructions";
+import { CaptureConfirmed } from "./capture-confirmed";
+import { CaptureDeliveryQuote } from "./capture-delivery-quote";
 import { useNavigationTrail } from "../navigation-trail";
 import { CaptureMenu } from "./capture-menu";
 import { CapturePayment } from "./capture-payment";
@@ -1461,22 +1464,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         </div>}
       </section>}
     </> : <>
-      {capture.status === "confirmed" && <section className={panel} data-testid="confirmed-capture">
-        <h2 className="font-heading text-lg font-semibold">Captura convertida en orden</h2>
-        <p className="mt-2 text-sm">Orden creada. Envíala a cocina para que aparezca en preparación.</p>
-        {kitchenLoading && <p role="status" className="mt-3 text-sm">Preparando envío a cocina…</p>}
-        {kitchenNotice && <p role={kitchenSent ? "status" : "alert"} className={`mt-3 rounded-lg p-3 text-sm ${kitchenSent ? "bg-success-bg" : "bg-error-bg"}`}>{kitchenNotice}</p>}
-        {!kitchenLoading && !kitchenSent && kitchenDetail !== undefined && captureKitchenSend(kitchenDetail) !== undefined &&
-          <button type="button" className="mt-4 min-h-11 w-full rounded-lg bg-accent px-5 py-3 text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 sm:w-auto"
-            disabled={kitchenSending} onClick={() => void sendConfirmedOrder()}>{kitchenSending ? "Enviando…" : "Enviar a cocina"}</button>}
-        {kitchenSent && kitchenDetail !== undefined && <button type="button" className={`${button} mt-3`} onClick={() => setPrintDocuments(buildKitchenDocuments(kitchenDetail))}>Imprimir comanda</button>}
-        {!kitchenLoading && kitchenNotice === undefined && kitchenDetail !== undefined && captureKitchenSend(kitchenDetail) === undefined &&
-          <p role="status" className="mt-3 text-sm">No hay líneas pendientes que puedas enviar a cocina.</p>}
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button type="button" className={button} disabled={kitchenSending || busy} onClick={createAfterConfirmation}>Nueva captura</button>
-          <a className={`${button} inline-flex items-center`} href={`/app/orders?orderId=${capture.confirmedOrderId}`}>Ver orden</a>
-        </div>
-      </section>}
+      {capture.status === "confirmed" && <CaptureConfirmed orderId={capture.confirmedOrderId}
+        kitchenLoading={kitchenLoading} kitchenNotice={kitchenNotice} kitchenSent={kitchenSent} kitchenDetail={kitchenDetail}
+        kitchenSending={kitchenSending} busy={busy} onSend={() => void sendConfirmedOrder()}
+        onPrint={(detail) => setPrintDocuments(buildKitchenDocuments(detail))} onCreate={createAfterConfirmation} />}
       {printDocuments !== undefined && <PrintPreview documents={printDocuments} onClose={() => setPrintDocuments(undefined)} />}
       <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
@@ -1560,69 +1551,15 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClose={() => { setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined); setSheetEditLine(undefined); setSheetError(undefined); }}
         onAdd={(quantity, modifierGroups, note, variantId, fraction, pizza) => void addFromSheet(quantity, modifierGroups, note, variantId, fraction, pizza)} />}
       <div className={stepVisible("delivery")}>
-      {fulfillmentChannel === "delivery" && <section className={panel}>
-        <h2 className="font-heading text-lg font-semibold">Entrega · instrucciones</h2>
-        <p className="mt-1 text-sm text-text-muted">Se guardan en esta captura; nunca modifican la dirección del cliente ni se heredan automáticamente.</p>
-        {deliveryInstructionSuggestions.length > 0 && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
-          <p className="text-sm font-semibold">Usadas antes por este cliente en esta sucursal</p>
-          <p className="mt-1 text-xs text-text-muted">Últimos 180 días, máximo cinco. Elige una para copiarla; no se aplica ni guarda sola.</p>
-          <ul className="mt-2 grid gap-2">{deliveryInstructionSuggestions.map((suggestion) => <li key={suggestion.deliveryInstructions}>
-            <button type="button" className={`${button} w-full text-left`} disabled={locked}
-              onClick={() => changeDeliveryInstructions(suggestion.deliveryInstructions)}>
-              <span className="block">{suggestion.deliveryInstructions}</span>
-              <span className="block text-xs text-text-muted">Usada {suggestion.usageCount} {suggestion.usageCount === 1 ? "vez" : "veces"} · última {suggestion.lastUsedAt.slice(0, 10)}</span>
-            </button>
-          </li>)}</ul>
-        </div>}
-        <div className="mt-3 grid gap-3">
-          <FieldLabel htmlFor="capture-delivery-instructions" hint="Notas para el repartidor: portón, timbre, a quién preguntar. Se imprimen en la hoja de entrega." label="Indicaciones opcionales" />
-          <textarea id="capture-delivery-instructions" maxLength={500} rows={3} className={`${input} min-h-24 resize-y`}
-            value={deliveryInstructions} onChange={(event) => changeDeliveryInstructions(event.target.value)}
-            onBlur={flushDeliveryInstructions} disabled={locked} placeholder="Ej. Tocar dos veces; no dejar con vigilancia" />
-          <div className="flex items-center justify-between gap-3"><span className="text-xs text-text-muted">{deliveryInstructions.length}/500</span>
-            <span role="status" className="text-sm text-text-muted">{instructionsFeedback === "saving" ? "Guardando…" : instructionsFeedback === "saved" ? "Guardado" : "Se guardan solas"}</span></div>
-          {instructionsFeedback !== undefined && instructionsFeedback !== "saving" && instructionsFeedback !== "saved" && <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-sm">{instructionsFeedback}</p>
-            <button type="button" className={button} disabled={locked}
-              onClick={() => { void instructionsSaver.current(instructionsLatest.current); }}>Reintentar</button></div>}
-        </div>
-      </section>}
-      {fulfillmentChannel === "delivery" && fulfillmentSnapshot !== null && capture.status === "draft" && <section className={panel} data-testid="delivery-quote">
-        <h2 className="font-heading text-lg font-semibold">Entrega · cotización</h2>
-        <p className="mt-1 text-sm text-text-muted">La cobertura, tarifa y promesa se calculan en el servidor para la dirección guardada.</p>
-        <p role="status" className="mt-3 rounded-lg border border-border bg-bg p-3 text-sm">
-          {(selectedAddress !== undefined && selectedAddress !== fulfillmentSnapshot.addressId)
-            || addressMatch?.snapshotRef !== fulfillmentSnapshot.snapshotRef ? "Consultando cobertura para esta dirección…"
-            : addressMatch.value === null ? "No se pudo consultar la cobertura. Puedes cotizar sobre el borrador."
-              : `${formatDeliveryMatch(addressMatch.value, "es-MX")}. Consulta informativa; cotiza para confirmar.`}
-        </p>
-        <form className="mt-3 grid gap-3" onSubmit={(event) => { event.preventDefault(); void requestDeliveryQuote(); }}>
-          <Field className="grid gap-1 text-sm" hint="Fecha y hora en que el cliente quiere recibir el pedido. Vacío = lo antes posible." id="capture-scheduled-for" label="Programar entrega (opcional)">{() => <><input id="capture-scheduled-for" type="datetime-local" className={input} value={scheduledFor}
-              onChange={(event) => {
-                setScheduledFor(event.target.value);
-                invalidateQuote();
-                if (deliveryQuote !== null) setQuoteRequestedForDiffers(true);
-              }} disabled={busy} /></>}</Field>
-          <p className="text-xs text-text-muted">Entre 30 minutos y 7 días. La hora se convierte a ISO al solicitar la cotización.</p>
-          <button type="submit" className={button} disabled={busy}>{busy ? "Cotizando…" : "Cotizar entrega"}</button>
-        </form>
-        {quoteError && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">{quoteError}</p>}
-        {quoteBlocksConfirm && <div role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">
-          <p>{quoteBlockReason === "missing" ? "Aún no hay cotización de entrega: cotiza antes de convertir en orden."
-            : quoteBlockReason === "not_covered" ? "La dirección no tiene cobertura de entrega. Pide a un supervisor para autorizar la cuota manual."
-              : quoteBlockReason === "expired" ? "La cotización expiró: vuelve a cotizar antes de convertir en orden."
-                : "La cotización mostrada es de otra hora: vuelve a cotizar antes de convertir en orden."}</p>
-          <button type="button" className={`${button} mt-2`} disabled={busy} onClick={() => void requestDeliveryQuote()}>
-            Cotizar entrega
-          </button>
-        </div>}
-        {deliveryQuote && <div role="status" className="mt-3 grid gap-1 rounded-lg border border-border bg-bg p-3 text-sm">
-          <strong>{formatDeliveryQuote(deliveryQuote, "es-MX").status}</strong>
-          <p>Tarifa: {formatDeliveryQuote(deliveryQuote, "es-MX").fee}</p>
-          <p>Ventana prometida: {formatDeliveryQuote(deliveryQuote, "es-MX").window}</p>
-          <p>Expira: {formatDeliveryQuote(deliveryQuote, "es-MX").expiry}</p>
-        </div>}
-      </section>}
+      {fulfillmentChannel === "delivery" && <CaptureDeliveryInstructions suggestions={deliveryInstructionSuggestions}
+        locked={locked} instructions={deliveryInstructions} feedback={instructionsFeedback}
+        onChange={changeDeliveryInstructions} onBlur={flushDeliveryInstructions}
+        onRetry={() => { void instructionsSaver.current(instructionsLatest.current); }} />}
+      {fulfillmentChannel === "delivery" && fulfillmentSnapshot !== null && capture.status === "draft" && <CaptureDeliveryQuote
+        fulfillmentSnapshot={fulfillmentSnapshot} selectedAddress={selectedAddress} addressMatch={addressMatch}
+        scheduledFor={scheduledFor} busy={busy} quoteError={quoteError} quoteBlocksConfirm={quoteBlocksConfirm}
+        quoteBlockReason={quoteBlockReason} deliveryQuote={deliveryQuote} onQuote={() => void requestDeliveryQuote()}
+        onScheduleChange={(value) => { setScheduledFor(value); invalidateQuote(); if (deliveryQuote !== null) setQuoteRequestedForDiffers(true); }} />}
       {capture.status === "draft" && (selectionProjection !== null && selectionProjection.lines.length > 0
         || repeatOrderPlan !== null) && <>
         {/* H28: keyed by captureDraftId so React remounts it (and resets its local
@@ -1638,30 +1575,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         {paymentIntentNotice !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{paymentIntentNotice}</p>}
       </>}
       <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold">Más</summary>
-      {capture.status === "draft" && canManageAssignment && <section className={panel} data-testid="capture-transfer">
-        <h2 className="font-heading text-lg font-semibold">Pasar la captura a otro operador</h2>
-        <p className="mt-1 text-sm text-text-muted">El otro operador la verá en su bandeja y podrá continuar donde la dejaste.</p>
-        {assignmentCandidates.length === 0 ? <div className="mt-3 flex flex-wrap items-center gap-3">
-            <p className="text-sm">Nadie más de esta sucursal tiene sesión activa ahora. Puedes dejarla en espera y otro operador la retomará desde la bandeja.</p>
-            <button type="button" className={button} disabled={locked} onClick={holdCapture}>Guardar para después</button>
-          </div>
-          : <div className="mt-3 grid gap-3">
-            <Field className="grid gap-1 text-sm" hint="Operador que continuará esta captura; tú dejarás de poder editarla." id="capture-transfer-target" label="Operador destino">{() => <><select id="capture-transfer-target" className={input} value={transferTarget}
-                onChange={(event) => { setTransferTarget(event.target.value); setTransferConfirmed(false); }} disabled={locked}>
-                <option value="">Selecciona un operador</option>
-                {assignmentCandidates.map((candidate) => <option key={candidate.membershipId} value={candidate.membershipId}>
-                  {candidate.displayLabel} · {candidate.roles.join(", ")}
-                </option>)}
-              </select>
-            </>}</Field>
-            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="min-h-5 min-w-5 shrink-0 focus-visible:outline-2 focus-visible:outline-accent"
-              checked={transferConfirmed} onChange={(event) => setTransferConfirmed(event.target.checked)} disabled={locked || transferTarget === ""} />
-              Confirmo que el operador seleccionado continuará esta captura y dejaré de poder editarla.
-            </label>
-            <button type="button" className={button} onClick={transferCapture}
-              disabled={locked || transferTarget === "" || !transferConfirmed}>Transferir de forma segura</button>
-          </div>}
-      </section>}
+      {capture.status === "draft" && canManageAssignment && <CaptureTransfer assignmentCandidates={assignmentCandidates}
+        locked={locked} transferTarget={transferTarget} transferConfirmed={transferConfirmed}
+        setTransferTarget={setTransferTarget} setTransferConfirmed={setTransferConfirmed}
+        holdCapture={holdCapture} transferCapture={transferCapture} />}
       </details>
       {capture.status === "draft" && <section className={panel} data-testid="capture-confirmation">
         <h2 className="font-heading text-lg font-semibold">Confirmar</h2>
