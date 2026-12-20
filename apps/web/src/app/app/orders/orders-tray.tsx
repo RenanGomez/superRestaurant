@@ -107,13 +107,12 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
     // immediately, instead of leaving them on screen -- possibly stale or under the wrong filter --
     // until the new page (or an error) arrives. Silent realtime refreshes keep visible cards intact.
     if (replace && !silent) { setItems([]); setNextCursor(null); cursorRef.current = null; setLoaded(false); }
-    if (!silent) setBusy(true);
-    setError(undefined);
+    if (!silent) { setBusy(true); setError(undefined); }
     let result: BranchOrderTrayRequestResult;
     try { result = await action({ channel, cursor, limit: LIMIT, schemaVersion: 1, scope }); }
     catch { result = { error: "unavailable", ok: false }; }
     if (!shouldApplyBranchOrderWorkTrayResponse({ cursor, replace, requestSeq }, requestSeqRef.current, cursorRef.current)) return;
-    if (!result.ok) { setError(result.error); if (replace) setLoaded(true); }
+    if (!result.ok) { if (!silent) setError(result.error); if (replace && !silent) setLoaded(true); }
     else {
       setItems((current) => replace ? result.value.items : [...current, ...result.value.items]);
       setNextCursor(result.value.nextCursor);
@@ -124,6 +123,10 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
   }
 
   function refresh(): void { void load(null, true, filter === "all" ? null : filter); }
+  function refreshSilently(): void {
+    void load(null, true, filter === "all" ? null : filter, true);
+    if (openOrderIdRef.current !== undefined) setDetailRefreshTick((tick) => tick + 1);
+  }
 
   useEffect(() => { refresh(); }, [filter]);
 
@@ -149,11 +152,11 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
   }, [scope.branchId, scope.restaurantId]);
 
   useEffect(() => {
-    function onVisibilityChange(): void { if (document.visibilityState === "visible") refresh(); }
-    window.addEventListener("focus", refresh);
+    function onVisibilityChange(): void { if (document.visibilityState === "visible") refreshSilently(); }
+    window.addEventListener("focus", refreshSilently);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", refreshSilently);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [filter]);
