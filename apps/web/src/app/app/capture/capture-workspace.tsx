@@ -1300,9 +1300,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
-  const inlineOriginChooser = originChooserOpen && capture === undefined
-    && pendingCustomerRef.current === undefined && !chooserAfterConfirm;
-  if (originChooserOpen && !inlineOriginChooser) {
+  if (originChooserOpen) {
     return <CaptureOriginChooser busy={busy} customerName={originCustomerName} disabled={busy}
       focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
   }
@@ -1321,8 +1319,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const confirmQuoteInvalid = error === "conflict" && errorOperation === "confirm"
     && errorCode === "CAPTURE_DELIVERY_QUOTE_INVALID";
   return <div className={`flex flex-col gap-4 ${capture?.status === "draft" && mobileStep === "order" ? "pb-24 sm:pb-0" : ""}`} aria-busy={busy}>
-    {inlineOriginChooser && <CaptureOriginChooser busy={busy} customerName={originCustomerName} disabled={busy}
-      focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />}
     {capture?.status === "draft" && <nav ref={stepNavRef} tabIndex={-1} aria-label="Pasos de la captura"
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
       <button type="button" className={`${button} ${mobileStep === "order" ? "invisible" : ""}`} disabled={mobileStep === "order"}
