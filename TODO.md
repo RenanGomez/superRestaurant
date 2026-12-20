@@ -2,7 +2,7 @@
 
 ## Cierre MVP 1.0 — plan vigente del 2026-12-12
 
-- [ ] **REVIEW — C — UX-REDISEÑO (2026-12-19)** — Rediseño UX/UI de todas las secciones de `apps/web` salvo Clientes, en la rama `feat/ui-redesign-2026-12-19`. Gates en verde en el árbol principal: typecheck, lint, test, `tsc -p tsconfig.e2e.json` y build. Revisión cruzada dsh↔codex hecha y sus P1 corregidos (UX-60a/b). **Pendiente para DONE:** verificación visual y E2E autenticadas (la sesión de Playwright expiró; `pnpm e2e:auth` manual) y los P2/P3 de `docs/agentic/debt.md`. Evidencia: `docs/smoke/smoke-2026-12-19.html`, `HANDOFF.md`.
+- [ ] **REVIEW — C — UX-REDISEÑO (2026-12-19)** — Rediseño UX/UI de todas las secciones de `apps/web` salvo Clientes, en la rama `feat/ui-redesign-2026-12-19`. Gates en verde en el árbol principal: typecheck, lint, test, `tsc -p tsconfig.e2e.json` y build. Revisión cruzada dsh↔codex hecha y sus P1 corregidos (UX-60a/b). **CI de la PR 274 (2026-12-19):** Verify, Playwright smoke, journeys desktop/mobile y Compose smoke en verde; solo falla PostgreSQL verification, heredada de `apps/api`/`supabase` de la rama base (ver debt.md). **Pendiente para DONE:** verificación visual y E2E autenticadas (la sesión de Playwright expiró; `pnpm e2e:auth` manual) y los P2/P3 de `docs/agentic/debt.md`. Evidencia: `docs/smoke/smoke-2026-12-19.html`, `HANDOFF.md`.
 
 Plan operativo: `PLAN_CIERRE_MVP_1.0.md` (raíz). Tablero vivo: `MVP_PROGRESS.html` (raíz), generado con `node tools/agentic/build-mvp-progress.mjs` desde `docs/agentic/mvp-progress.json`. Orquestación: solo DeepSeek V4.1 Flash (AGENTS §19.7). Las verificaciones humanas intermedias se sustituyen por Playwright/HTTP/SQL con evidencia en `docs/agentic/ol-evidence/`.
 
