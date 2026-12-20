@@ -59,7 +59,6 @@ import {
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
 import { useCaptureOrigin } from "./capture-origin";
 import { CaptureOriginChooser } from "./capture-origin-chooser";
-import { CaptureShortcuts } from "./capture-shortcuts";
 import { CaptureTransfer } from "./capture-transfer";
 import { CaptureDeliveryInstructions } from "./capture-delivery-instructions";
 import { CaptureConfirmed } from "./capture-confirmed";
@@ -134,6 +133,9 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [transferConfirmed, setTransferConfirmed] = useState(false);
   const [noSaleOpen, setNoSaleOpen] = useState(false);
   const [noSaleReason, setNoSaleReason] = useState("");
+  const [deliveryDetailsOpen, setDeliveryDetailsOpen] = useState(false);
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
+  const [confirmDetailsOpen, setConfirmDetailsOpen] = useState(false);
   const [noSaleNotice, setNoSaleNotice] = useState(false);
   const [holdNotice, setHoldNotice] = useState(false);
   const [takeoverDraftId, setTakeoverDraftId] = useState("");
@@ -1577,7 +1579,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClose={() => { setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined); setSheetEditLine(undefined); setSheetError(undefined); }}
         onAdd={(quantity, modifierGroups, note, variantId, fraction, pizza) => void addFromSheet(quantity, modifierGroups, note, variantId, fraction, pizza)} />}
       <div className={stepVisible("delivery")}>
-      {fulfillmentChannel === "delivery" && <details open className="rounded-xl border border-border bg-surface p-4">
+      {fulfillmentChannel === "delivery" && <details open={deliveryDetailsOpen} onToggle={(event) => setDeliveryDetailsOpen(event.currentTarget.open)} className="rounded-xl border border-border bg-surface p-4">
         <summary className="min-h-11 cursor-pointer font-heading font-semibold">Entrega</summary>
       {fulfillmentChannel === "delivery" && <CaptureDeliveryInstructions suggestions={deliveryInstructionSuggestions}
         locked={locked} instructions={deliveryInstructions} feedback={instructionsFeedback}
@@ -1603,15 +1605,16 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           errorNotice={paymentIntentNotice ?? (errorOperation === "paymentIntent" && error !== undefined ? messages[error] : undefined)} />
         {paymentIntentNotice !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{paymentIntentNotice}</p>}
       </>}
-      <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold">Más</summary>
+      <details open={moreDetailsOpen} onToggle={(event) => setMoreDetailsOpen(event.currentTarget.open)} className={panel}><summary className="min-h-11 cursor-pointer font-semibold">Más</summary>
       {capture.status === "draft" && canManageAssignment && <CaptureTransfer assignmentCandidates={assignmentCandidates}
         locked={locked} transferTarget={transferTarget} transferConfirmed={transferConfirmed}
         setTransferTarget={setTransferTarget} setTransferConfirmed={setTransferConfirmed}
         holdCapture={holdCapture} transferCapture={transferCapture} />}
       </details>
-      {capture.status === "draft" && <section className={panel} data-testid="capture-confirmation">
-        <h2 className="font-heading text-lg font-semibold">Confirmar</h2>
-        {confirmationContext === undefined ? <p role="alert" className="mt-2 text-sm text-text-muted">
+      {capture.status === "draft" && <details open={confirmDetailsOpen} onToggle={(event) => setConfirmDetailsOpen(event.currentTarget.open)} className={panel} data-testid="capture-confirmation">
+        <summary className="min-h-11 cursor-pointer font-heading font-semibold">Confirmar</summary>
+        <div className="mt-2">
+        {confirmationContext === undefined ? <p role="alert" className="text-sm text-text-muted">
           No fue posible leer el turno, moneda o zona horaria de esta sucursal. Recarga antes de confirmar.
         </p> : <>
           <p className="mt-2 text-sm text-text-muted">
@@ -1657,13 +1660,13 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
               : activeShift === undefined ? "No hay turno abierto" : "Convertir captura en orden"}
           </button>
         </>}
-      </section>}
+        </div>
+      </details>}
       {capture.status === "draft" && <aside className="rounded-xl border border-[oklch(80%_0.08_75)] bg-[oklch(96%_0.03_75)] p-4 text-sm"><strong>Captura abierta.</strong> Los cambios se guardan en el servidor. Si se vence tu tiempo de atención, vuelve a tomarla desde la bandeja.</aside>}
       </div>
       </div>
       </div>
     </>}
-    <CaptureShortcuts />
     {capture !== undefined && <p className="text-xs text-text-muted">Borrador {capture.folio} · versión {capture.version}</p>}
   </div>;
 }

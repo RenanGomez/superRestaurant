@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Captura: sin footer de Atajos y secciones plegadas por default",
+      "p": "Se retiró el bloque «Atajos» del footer de Captura y se eliminó el componente sin uso. Las secciones Entrega, Más y Confirmar ahora son <details> con estado controlado inicial cerrado, por lo que inician colapsadas por default y se expanden al pulsar su encabezado; Confirmar conserva dentro toda la lógica de conversión a orden y los e2e de confirmación la expanden antes de pulsar Convertir captura en orden."
+    },
+    {
       "h": "Productos: aviso flotante, contador legible y archivados colapsados",
       "p": "En Menú › Productos el aviso rojo de «no se puede remover» pasó a una notificación flotante fixed (esquina inferior derecha, sin mover el layout) con botón X y cierre automático a los 6 segundos; el contador numérico de las pestañas usa texto oscuro sobre el badge gris; la sección «Archivados» inicia colapsada por default con estado controlado."
     },

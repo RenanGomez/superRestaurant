@@ -1,3 +1,9 @@
+## Captura 2026-12-20 — sin footer de Atajos y secciones plegadas por default
+
+- **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
+- **Footer de atajos:** se eliminó `<CaptureShortcuts />` del workspace de Captura y se borró `capture-shortcuts.tsx`, que quedó sin uso; ya no aparece el bloque «Atajos» al final de la página.
+- **Entrega / Más / Confirmar:** las tres secciones son `<details>` con estado controlado (`deliveryDetailsOpen`, `moreDetailsOpen`, `confirmDetailsOpen`) inicial `false` y `onToggle`, por lo que inician colapsadas por default. Confirmar conserva todo su contenido y botón «Convertir captura en orden» dentro del panel; los e2e `journey-19` y `operable-local` expanden Confirmar antes de convertir.
+- **Verificación:** web `typecheck`, `lint`, `test` y `tsc -p tsconfig.e2e.json` en verde; `git diff --check` limpio; en vivo la ruta de Captura carga sin errores de consola, sin texto «Atajos» y sin respuestas 5xx.
 ## Menú Productos 2026-12-20 — aviso flotante, badge legible y archivados colapsados
 
 - **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
