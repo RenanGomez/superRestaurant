@@ -501,14 +501,17 @@ export function OrderDetailPanel({ orderId, tableNames, adding, onAddingChange, 
       </div>}
       {actionError !== undefined && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">{actionError}</p>}
       {orderNotice !== undefined && <p role="status" className="mt-3 rounded-lg border border-border bg-bg p-3 text-sm font-semibold">{orderNotice}</p>}
-      {detail === undefined && loadError === undefined && <p className="mt-4 text-sm text-text-muted">Cargando…</p>}
+      {detail === undefined && loadError === undefined && <p role="status" className="mt-4 text-[13px] text-text-muted">Cargando…</p>}
       {detail !== undefined && <>
         {detail.channel === "table" ? (
           <p className="mt-1 text-sm font-semibold">{tableLabel(detail.tableId, tableNames, detail.accountLabel)}</p>
         ) : detail.accountLabel !== null && detail.accountLabel.trim().length > 0 ? (
           <p className="mt-1 text-sm font-semibold">{detail.accountLabel.trim()}</p>
         ) : null}
-        <p className="mt-1 text-sm">Total: <strong>{formatMinorUnits(detail.totals.totalMinor, detail.totals.currency)}</strong></p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex h-7 items-center rounded-full bg-bg px-2.5 text-xs font-semibold text-text-muted">{({ draft: "Borrador", open: "Abierta", partially_paid: "Pago parcial", paid: "Pagada", closed: "Cerrada", cancelled: "Cancelada" } as Record<string, string>)[detail.status] ?? detail.status}</span>
+          <p className="text-sm">Total: <strong className="tabular-nums">{formatMinorUnits(detail.totals.totalMinor, detail.totals.currency)}</strong></p>
+        </div>
         <div className="mt-4 flex flex-wrap gap-2">
           {canAddItems(detail) && <button type="button" className={primaryButton} disabled={busyAction !== undefined || addBusy}
             onClick={openMenu}>Agregar producto</button>}
@@ -530,10 +533,10 @@ export function OrderDetailPanel({ orderId, tableNames, adding, onAddingChange, 
             .filter(([, lines]) => lines.length > 0)
             .map(([status, lines]) => <section key={status}>
               <h3 className="text-xs font-semibold uppercase tracking-widest text-text-muted">{GROUP_LABELS[status]}</h3>
-              <ul className="mt-2 space-y-2">
-                {lines.map((item) => <li key={item.orderItemId} className="rounded-lg border border-border p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+              <div className="mt-2 min-w-0 overflow-hidden rounded-lg border border-border"><table className="w-full border-collapse text-left text-[13px]">
+                <thead><tr><th className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold">Artículo</th><th className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold">Total</th></tr></thead>
+                <tbody>{lines.map((item) => <tr key={item.orderItemId} className="border-b border-border/70 last:border-b-0">
+                  <td className="px-3 py-2 align-top">
                       <p className="text-sm font-semibold">{item.quantity} × {item.name}{item.variantName ? ` · ${item.variantName}` : ""}</p>
                       {(item.fractionBreakdown ?? []).length > 0 && <ul className="mt-1 grid gap-1 text-sm" aria-label="Mitades">
                         {(item.fractionBreakdown ?? []).map((half) => {
@@ -547,9 +550,6 @@ export function OrderDetailPanel({ orderId, tableNames, adding, onAddingChange, 
                         {item.modifiers.map((modifier) => <li key={modifier.modifierId}>{modifier.name} × {modifier.quantity}</li>)}
                       </ul>}
                       {item.note !== null && <p className="text-xs text-text-muted">Nota: {item.note}</p>}
-                    </div>
-                    <span className="text-sm font-semibold">{formatMinorUnits(item.lineTotalMinor, detail.totals.currency)}</span>
-                  </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     {hasItemAction(item, "markReady")
                       && <button type="button" className={button} disabled={busyAction !== undefined}
@@ -573,8 +573,9 @@ export function OrderDetailPanel({ orderId, tableNames, adding, onAddingChange, 
                         {actionLabel("cancelItem")}
                       </button>}
                   </div>
-                </li>)}
-              </ul>
+                  </td><td className="px-3 py-2 align-top text-sm font-semibold tabular-nums">{formatMinorUnits(item.lineTotalMinor, detail.totals.currency)}</td>
+                </tr>)}</tbody>
+              </table></div>
             </section>)}
         </div>
       </>}

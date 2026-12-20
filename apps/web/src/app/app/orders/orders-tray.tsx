@@ -57,6 +57,9 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
   const [items, setItems] = useState<readonly BranchOrderWorkItemV1[]>([]);
   const [nextCursor, setNextCursor] = useState<BranchOrderWorkTrayV1["nextCursor"]>(null);
   const [filter, setFilter] = useState<BranchOrderWorkFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [view, setView] = useState<"active" | "cancelled">("active");
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,6 +90,9 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
     window.history.replaceState(null, "", ordersHref(orderId, adding));
   }
   const open = openOrderId !== undefined;
+  const statuses = [...new Set(items.map((item) => item.status))];
+  const visibleItems = items.filter((item) => statusFilter === "all" || item.status === statusFilter);
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(visibleItems.length / pageSize)));
   const adding = currentView === "adding";
   const cursorRef = useRef<BranchOrderWorkTrayV1["nextCursor"]>(null);
   const requestSeqRef = useRef(0);
@@ -180,27 +186,44 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
         className={uiChip(view === value)}
         aria-pressed={view === value} onClick={() => setView(value)}>{label}</button>)}
     </div>
+    {view === "active" && items.length > 0 && <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Filtrar por estado">
+      {["all", ...statuses].map((status) => <button key={status} type="button" className={uiChip(statusFilter === status)}
+        aria-pressed={statusFilter === status} onClick={() => { setStatusFilter(status); setPage(1); }}>
+        {status === "all" ? "Todos" : orderStatusLabel(status)} ({status === "all" ? items.length : items.filter((item) => item.status === status).length})
+      </button>)}
+      <span className="self-center text-xs text-text-muted">Órdenes cargadas</span>
+    </div>}
     {view === "cancelled" && <CancelledTray scope={scope} action={cancelledAction} onOpenDetail={(id) => navigate(id, false)} compact={open} selectedOrderId={openOrderId} />}
     {view === "active" && <>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por canal">
         {filters.map((entry) => <button key={entry.value} type="button"
           className={uiChip(filter === entry.value)}
-          aria-pressed={filter === entry.value} onClick={() => setFilter(entry.value)}>{entry.label}</button>)}
+          aria-pressed={filter === entry.value} onClick={() => { setFilter(entry.value); setStatusFilter("all"); setPage(1); }}>{entry.label}</button>)}
       </div>
       <button type="button" className={button} disabled={busy} onClick={refresh}>Actualizar</button>
     </div>
     {error && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">{errors[error]}</p>}
-    {!loaded ? <p className="mt-4 text-sm text-text-muted">Cargando órdenes…</p>
+    {!loaded ? <p role="status" className="mt-4 text-[13px] text-text-muted">Cargando órdenes…</p>
       : items.length === 0 && error !== undefined
         ? <div className="mt-4 flex flex-wrap items-center gap-3">
           <p className="text-sm text-text-muted">No se pudieron cargar las órdenes.</p>
           <button type="button" className={button} onClick={refresh}>Reintentar</button>
         </div>
         : items.length === 0
-          ? <p className="mt-4 text-sm text-text-muted">No hay órdenes activas para este filtro.</p>
-          : <ul className={`mt-4 grid gap-3 ${open ? "" : "sm:grid-cols-2 xl:grid-cols-3"}`}>{items.map((order) => <OrderCard key={order.orderId} order={order} canCheckout={canCheckout} tableNames={tableNames}
-            selected={order.orderId === openOrderId} compact={open} onOpenDetail={() => navigate(order.orderId, false)} />)}</ul>}
+          ? <p role="status" className="mt-4 text-[13px] text-text-muted">No hay órdenes activas para este filtro.</p>
+          : visibleItems.length === 0 ? <p role="status" className="mt-4 text-[13px] text-text-muted">No hay órdenes cargadas en este estado.</p>
+          : <div className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border"><table className="block w-full border-collapse text-left text-[13px] sm:table">
+            <thead className="hidden sm:table-header-group"><tr>{["Orden / hora", "Origen / mesa", "Estado", "Artículos", "Total", "Acción"].map((heading) => <th key={heading} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{heading}</th>)}</tr></thead>
+            <tbody className="block sm:table-row-group">{visibleItems.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((order) => <OrderCard key={order.orderId} order={order} canCheckout={canCheckout} tableNames={tableNames}
+            selected={order.orderId === openOrderId} onOpenDetail={() => navigate(order.orderId, false)} />)}</tbody></table></div>}
+    {visibleItems.length > 10 && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" aria-live="polite">
+      <span>Mostrando {(currentPage - 1) * pageSize + 1}-{Math.min(currentPage * pageSize, visibleItems.length)} de {visibleItems.length}</span>
+      <label>Filas por página <select className="min-h-11 rounded-lg border border-border bg-surface px-2 text-xs text-text lg:min-h-9" value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value)); setPage(1); }}>{[10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+      <button type="button" className={button} disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Anterior</button>
+      <span>Página {currentPage} de {Math.ceil(visibleItems.length / pageSize)}</span>
+      <button type="button" className={button} disabled={currentPage * pageSize >= visibleItems.length} onClick={() => setPage(currentPage + 1)}>Siguiente</button>
+    </div>}
     {nextCursor !== null && <div className="mt-4">
       <button type="button" className={button} disabled={busy}
         onClick={() => void load(nextCursor, false, filter === "all" ? null : filter)}>Cargar más</button>
@@ -235,12 +258,15 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
   </>;
 }
 
-function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDetail }: {
+function orderStatusLabel(status: string): string {
+  return ({ draft: "Borrador", open: "Abierta", partially_paid: "Pago parcial", paid: "Pagada", closed: "Cerrada", cancelled: "Cancelada" } as Record<string, string>)[status] ?? status;
+}
+
+function OrderCard({ order, canCheckout, tableNames, selected, onOpenDetail }: {
   readonly order: BranchOrderWorkItemV1;
   readonly tableNames: ReadonlyMap<string, string> | undefined;
   readonly canCheckout: boolean;
   readonly selected: boolean;
-  readonly compact: boolean;
   readonly onOpenDetail: () => void;
 }) {
   const headline = order.channel === "table"
@@ -249,22 +275,18 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
       ? `${channelLabel(order.channel)} · ${order.accountLabel.trim()}`
       : channelLabel(order.channel);
 
-  return <li className={`rounded-xl ${selected ? "border-2 border-selected bg-surface" : "border border-border bg-bg"} ${compact ? "p-3" : "p-4"}`} aria-current={selected ? "true" : undefined}>
-    <div className="flex items-start justify-between gap-2">
-      <div>
-        <strong className="block">{headline}</strong>
-        <span className="block text-xs text-text-muted">{formatOrderWorkTime(order.createdAt, order.timeZone)} · {preparationLabel(order.preparation)}</span>
-      </div>
-      <span className="text-right font-semibold">{formatMinorUnits(order.totals.totalMinor, order.totals.currency)}</span>
-    </div>
-    {order.customerLabel !== null && <p className="mt-2 text-sm">{order.customerLabel}</p>}
-    {order.addressLabel !== null && <p className="text-xs text-text-muted">{order.addressLabel}</p>}
-    <p className="mt-2 text-xs text-text-muted">
+  const cell = "flex min-w-0 items-center justify-between gap-2 px-3 sm:table-cell sm:py-2";
+  return <tr className={`grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0 ${selected ? "bg-selected" : ""}`} aria-current={selected ? "true" : undefined}>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Orden / hora</span><span className="tabular-nums">{formatOrderWorkTime(order.createdAt, order.timeZone)}</span></td>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Origen / mesa</span><div><strong>{headline}</strong>{order.customerLabel !== null && <p>{order.customerLabel}</p>}{order.addressLabel !== null && <p className="text-xs text-text-muted">{order.addressLabel}</p>}</div></td>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Estado</span><span className="inline-flex h-7 items-center rounded-full bg-bg px-2.5 text-xs font-semibold text-text-muted">{orderStatusLabel(order.status)} · {preparationLabel(order.preparation)}</span></td>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Artículos</span><span>
       {order.lineCount} {order.lineCount === 1 ? "línea" : "líneas"}
       {order.hasNotes && " · con nota"}
       {order.paymentIntent !== null && ` · pago ${order.paymentIntent.method === "cash" ? "efectivo" : order.paymentIntent.method === "card_manual" ? "tarjeta" : "transferencia"}`}
-    </p>
-    <div className="mt-3 flex flex-wrap gap-2">
+    </span></td>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Total</span><strong className="tabular-nums">{formatMinorUnits(order.totals.totalMinor, order.totals.currency)}</strong></td>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Acción</span><div className="flex flex-wrap gap-2">
       <button type="button" className={uiButton()} onClick={onOpenDetail}>
         Detalle
       </button>
@@ -275,6 +297,6 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
         : <span className="flex min-h-11 items-center text-sm text-text-muted">
           {isPayableBranchOrderWorkStatus(order.status) ? "Cuenta abierta" : "Aún en borrador, sin cuenta que cobrar"}
         </span>}
-    </div>
-  </li>;
+    </div></td>
+  </tr>;
 }
