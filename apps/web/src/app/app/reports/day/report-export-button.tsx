@@ -52,7 +52,7 @@ export function ReportExportButton({ date }: ReportExportButtonProps): ReactNode
         type="button"
         disabled={busy}
         onClick={() => { void handleExport(); }}
-        className="min-h-11 rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
+        className="relative h-9 rounded-lg border border-border bg-surface px-4 before:absolute before:-inset-y-1 before:content-[''] text-[14px] font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60"
       >
         {exportButtonLabel(busy ? "busy" : "idle")}
       </button>

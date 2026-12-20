@@ -159,43 +159,29 @@ export default async function DaySummaryPage({ searchParams }: PageProps): Promi
           Sin movimientos en este periodo
         </p>
       )}
-      <section aria-label="Totales" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Totales" className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-surface lg:grid-cols-5 lg:divide-x lg:divide-border">
         {view.cards.map((card) => (
-          <div key={card.key} className="rounded-2xl border border-border bg-surface p-4">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">{card.label}</p>
-            <p className="mt-1 font-heading text-[26px] font-bold text-text">{card.value}</p>
+          <div key={card.key} className="border-b border-border p-3 lg:border-b-0">
+            <p className="text-xs text-text-muted">{card.label}</p>
+            <p className="mt-1 font-heading text-xl font-bold tabular-nums text-text">{card.value}</p>
             <p className="mt-1 text-[12px] text-text-muted">{card.detail}</p>
           </div>
         ))}
       </section>
       <section aria-label="Resumen por día" className="rounded-2xl border border-border bg-surface p-4">
         <h2 className="font-heading text-[16px] font-semibold">Por día</h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[360px] text-left text-[13px]">
-            <thead className="text-text-muted">
-              <tr>
-                <th scope="col" className="py-2 pr-3 font-semibold">Fecha</th>
-                <th scope="col" className="py-2 pr-3 text-right font-semibold">Pagos</th>
-                <th scope="col" className="py-2 pr-3 text-right font-semibold">Ventas</th>
-                <th scope="col" className="py-2 text-right font-semibold">Propinas en efectivo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.days.map((day) => (
-                <tr key={day.date} className="border-t border-border">
-                  <th scope="row" className="py-1 pr-3 font-medium">
-                    <a
-                      href={day.href}
-                      className={`inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 ${FOCUS}`}
-                    >
-                      {day.date}
-                    </a>
-                  </th>
-                  <td className="py-2 pr-3 text-right">{day.payments}</td>
-                  <td className="py-2 pr-3 text-right">{day.sales}</td>
-                  <td className="py-2 text-right">{day.cashTips}</td>
-                </tr>
-              ))}
+        <div className="mt-3 min-w-0 overflow-hidden rounded-lg border border-border">
+          <table className="block w-full border-collapse text-left text-[13px] sm:table">
+            <thead className="hidden sm:table-header-group"><tr>
+              {["Fecha", "Pagos", "Ventas", "Propinas en efectivo"].map((label) => <th key={label} scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{label}</th>)}
+            </tr></thead>
+            <tbody className="block sm:table-row-group">
+              {view.days.map((day) => <tr key={day.date} className="grid grid-cols-1 gap-2 border-b border-border/70 px-3 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0">
+                <th scope="row" className="text-left font-medium sm:px-3"><a href={day.href} className={`inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-2 ${FOCUS}`}>{day.date}</a></th>
+                <td className="flex justify-between sm:table-cell sm:px-3"><span className="sm:hidden">Pagos</span>{day.payments}</td>
+                <td className="flex justify-between sm:table-cell sm:px-3"><span className="sm:hidden">Ventas</span>{day.sales}</td>
+                <td className="flex justify-between sm:table-cell sm:px-3"><span className="sm:hidden">Propinas en efectivo</span>{day.cashTips}</td>
+              </tr>)}
             </tbody>
           </table>
         </div>
@@ -242,7 +228,7 @@ async function renderDayDetail({
         <div className="flex flex-wrap items-end gap-2">
           <a
             href="/app/reports/day"
-            className={`inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold text-text ${FOCUS}`}
+            className={`relative inline-flex h-9 items-center rounded-lg border border-border bg-surface px-4 text-[14px] font-semibold text-text before:absolute before:-inset-y-1 before:content-[''] ${FOCUS}`}
           >
             Volver al periodo
           </a>
@@ -298,11 +284,11 @@ function DaySummaryDetail({ date, summary }: { readonly date: string; readonly s
     <>
       <p className="text-[13px] text-text-muted">Día {date} · zona {summary.timeZone}</p>
       {view.empty && <p role="status" className="rounded-xl border border-border bg-surface p-4 text-[14px]">Sin movimientos este día: no hay pagos, turnos ni cancelaciones.</p>}
-      <section aria-label="Totales" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <section aria-label="Totales" className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-surface lg:grid-cols-5 lg:divide-x lg:divide-border">
         {view.cards.map((card) => (
-          <div key={card.key} className="rounded-2xl border border-border bg-surface p-4">
-            <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">{card.label}</p>
-            <p className="mt-1 font-heading text-[26px] font-bold text-text">{card.value}</p>
+          <div key={card.key} className="border-b border-border p-3 lg:border-b-0">
+            <p className="text-xs text-text-muted">{card.label}</p>
+            <p className="mt-1 font-heading text-xl font-bold tabular-nums text-text">{card.value}</p>
             <p className="mt-1 text-[12px] text-text-muted">{card.detail}</p>
           </div>
         ))}
@@ -314,17 +300,17 @@ function DaySummaryDetail({ date, summary }: { readonly date: string; readonly s
         {view.shifts.length === 0 ? <p className="mt-2 text-[13px] text-text-muted">No hubo turnos este día.</p> : (
           <div className="mt-3 overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-[13px]">
-              <thead className="text-text-muted"><tr>
+              <thead className="bg-accent-soft/50 text-text-muted"><tr>
                 {["Turno", "Caja", "Apertura", "Cierre", "Fondo", "Esperado", "Contado", "Diferencia"].map((h) => <th key={h} scope="col" className="py-2 pr-3 font-semibold">{h}</th>)}
               </tr></thead>
               <tbody>
-                {view.shifts.map((s) => (
+                {view.shifts.map((s, index) => (
                   <tr key={s.key} className="border-t border-border align-top">
                     <th scope="row" className="py-2 pr-3 font-semibold">{s.shift}</th>
-                    <td className="py-2 pr-3">{s.status}{s.movements.length > 0 && <ul className="mt-1 text-[12px] text-text-muted">{s.movements.map((m) => <li key={m}>{m}</li>)}</ul>}</td>
+                    <td className="py-2 pr-3">{s.status}{s.movements.length > 0 && <details className="text-[12px] text-text-muted"><summary className="flex min-h-11 cursor-pointer items-center">{s.movements.length} movimientos</summary><ul>{s.movements.map((m) => <li key={m}>{m}</li>)}</ul></details>}</td>
                     <td className="py-2 pr-3">{s.opened}</td><td className="py-2 pr-3">{s.closed}</td>
                     <td className="py-2 pr-3">{s.float}</td><td className="py-2 pr-3">{s.expected}</td>
-                    <td className="py-2 pr-3">{s.counted}</td><td className="py-2 pr-3 font-semibold">{s.difference}</td>
+                    <td className="py-2 pr-3">{s.counted}</td><td className="py-2 pr-3"><span className={`inline-flex h-7 items-center rounded-full px-2.5 text-xs font-semibold ${(summary.shifts.flatMap((shift) => shift.registers)[index]?.differenceMinor ?? 0) > 0 ? "bg-success-bg text-success" : (summary.shifts.flatMap((shift) => shift.registers)[index]?.differenceMinor ?? 0) < 0 ? "bg-error-bg text-error" : "bg-bg text-text-muted"}`}>{s.difference}</span></td>
                   </tr>
                 ))}
               </tbody>
@@ -348,7 +334,7 @@ function PeriodSelector({
   readonly today: string;
 }): ReactNode {
   return (
-    <section aria-label="Selector de periodo" className="flex flex-col gap-3 rounded-2xl border border-border bg-surface p-4">
+    <section aria-label="Selector de periodo" className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 rounded-lg border border-border bg-surface px-3 py-2">
       <nav aria-label="Periodos rápidos" className="flex flex-wrap gap-2">
         {PRESET_OPTIONS.map((option) => {
           const active = activePreset === option.id;
@@ -357,7 +343,7 @@ function PeriodSelector({
               key={option.id}
               href={rangeHref(option.id, today)}
               aria-current={active ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center rounded-xl border px-4 text-[14px] font-semibold ${active ? "border-accent bg-accent text-white" : "border-border bg-bg text-text"} ${FOCUS}`}
+              className={`relative inline-flex h-9 items-center rounded-lg border px-3 text-[14px] font-semibold before:absolute before:-inset-y-1 before:content-[''] ${active ? "border-accent bg-accent text-white" : "border-border bg-bg text-text"} ${FOCUS}`}
             >
               {option.label}
             </a>
@@ -368,9 +354,8 @@ function PeriodSelector({
         action={selectSummaryRangeAction}
         aria-label="Rango explícito"
         aria-current={activePreset === "custom" ? "page" : undefined}
-        className="flex flex-wrap items-end gap-2 border-t border-border pt-3"
+        className="flex flex-wrap items-end gap-2"
       >
-        <p className="w-full text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">Rango explícito</p>
         <Field id="range-from" className="flex flex-col gap-1 text-[12px] font-semibold text-text-muted" hint="Fecha inicial del periodo en la zona horaria del restaurante." label="Desde">
           <input id="range-from" type="date" name="from" required defaultValue={from} className={`min-h-11 rounded-xl border border-border bg-bg px-3 text-[14px] text-text ${FOCUS}`} />
         </Field>
@@ -378,7 +363,7 @@ function PeriodSelector({
           <input id="range-to" type="date" name="to" required defaultValue={to} className={`min-h-11 rounded-xl border border-border bg-bg px-3 text-[14px] text-text ${FOCUS}`} />
         </Field>
         <button type="submit" className={`min-h-11 rounded-xl bg-accent px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
-          Ver periodo
+          Aplicar
         </button>
       </form>
     </section>
@@ -405,13 +390,13 @@ function SalesTable({ title, first, rows, total }: { readonly title: string; rea
       <h2 className="font-heading text-[16px] font-semibold">{title}</h2>
       <div className="mt-3 overflow-x-auto">
         <table className="w-full min-w-[360px] text-left text-[13px]">
-          <thead className="text-text-muted"><tr>
+          <thead className="bg-accent-soft/50 text-text-muted"><tr>
             <th scope="col" className="py-2 pr-3 font-semibold">{first}</th><th scope="col" className="py-2 pr-3 text-right font-semibold">Pagos</th>
             <th scope="col" className="py-2 pr-3 text-right font-semibold">Ventas</th><th scope="col" className="py-2 text-right font-semibold">Propinas</th>
           </tr></thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.key} className="border-t border-border">
+              <tr key={r.key} className="border-t border-border sm:h-11">
                 <th scope="row" className="py-2 pr-3 font-medium">{r.label}</th><td className="py-2 pr-3 text-right">{r.count}</td>
                 <td className="py-2 pr-3 text-right">{r.amount}</td><td className="py-2 text-right">{r.tip}</td>
               </tr>

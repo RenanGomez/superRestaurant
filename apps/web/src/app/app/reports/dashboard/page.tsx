@@ -33,7 +33,7 @@ export default async function ReportsDashboardPage(): Promise<ReactNode> {
     <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
       <div className="min-w-0">
         <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">Reportes</p>
-        <h1 className="break-words font-heading text-[22px] font-bold text-text">Tablero · {membership.branchName}</h1>
+        <h1 className="break-words font-heading text-[22px] font-bold text-text">Reportes · {membership.branchName}</h1>
       </div>
       {children}
     </div>
@@ -121,32 +121,19 @@ export default async function ReportsDashboardPage(): Promise<ReactNode> {
           Aún no hay ventas en este periodo
         </p>
       )}
-      {/* shortcut: delta de periodo pendiente (debt) */}
-      <section aria-label="Comparativa semanal" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {columns.map((column) => (
-          <article key={column.key} className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
-              <h2 className="font-heading text-[18px] font-semibold text-text">{column.title}</h2>
-              <p className="text-[13px] text-text-muted">{column.from} a {column.to}</p>
-            </div>
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {column.rows.map((row) => (
-                <div key={row.key} className="rounded-xl border border-border bg-bg p-4">
-                  <dt className="text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">{row.label}</dt>
-                  <dd className="mt-1 font-heading text-[24px] font-bold text-text">{row.value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-auto pt-1">
-              <Link
-                href={rangeQuery({ from: column.from, to: column.to })}
-                className={`inline-flex min-h-11 items-center rounded-xl border border-border bg-bg px-4 text-[14px] font-semibold text-accent hover:bg-surface ${FOCUS}`}
-              >
-                Ver resumen del día
-              </Link>
-            </div>
-          </article>
-        ))}
+      <section aria-label="Comparativa semanal" className="min-w-0 overflow-x-auto rounded-lg border border-border bg-surface">
+        <table className="w-full min-w-[480px] border-collapse text-left text-[13px]">
+          <thead><tr><th scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold">Métrica</th>
+            {columns.map((column) => <th key={column.key} scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold">
+              <span className="block">{column.title}</span><span className="block font-normal text-text-muted">{column.from} a {column.to}</span>
+              <Link href={rangeQuery({ from: column.from, to: column.to })} className={`inline-flex min-h-11 items-center text-accent underline underline-offset-2 ${FOCUS}`}>Ver resumen del día</Link>
+            </th>)}
+          </tr></thead>
+          <tbody>{columns[0]?.rows.map((row) => <tr key={row.key} className="h-11 border-t border-border">
+            <th scope="row" className="px-3 py-2 font-semibold">{row.label}</th>
+            {columns.map((column) => <td key={column.key} className="px-3 py-2 tabular-nums">{column.rows.find((item) => item.key === row.key)?.value}</td>)}
+          </tr>)}</tbody>
+        </table>
       </section>
     </>,
   );
