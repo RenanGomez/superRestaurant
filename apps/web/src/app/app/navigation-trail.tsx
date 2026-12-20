@@ -256,9 +256,9 @@ export function AppBreadcrumb({ global = false, embedded = false }: {
   useEffect(() => { setMounted(true); }, []);
   if (!mounted) return null;
   if (global && (pathname === "/app/customers" || pathname.startsWith("/app/customers/"))) return null;
-  if (trail.length === 0) return null;
-  return <nav aria-label="Ruta de navegación" className={embedded ? "min-w-0" : "min-w-0 px-4 pt-4 sm:px-5 lg:px-8"}>
-    <ol className="flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0 text-sm">
+  if (trail.length < 2) return null;
+  return <nav aria-label="Ruta de navegación" className={embedded ? "min-w-0" : "min-w-0 px-4 sm:px-5 lg:px-8"}>
+    <ol className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-1 gap-y-0 text-sm">
       {trail.map((entry, index) => {
         const current = index === trail.length - 1;
         return <li key={entry.id} className="flex min-w-0 items-center gap-1">
@@ -266,7 +266,7 @@ export function AppBreadcrumb({ global = false, embedded = false }: {
           {current
             ? <span aria-current="page" className="min-w-0 break-words font-semibold text-text">{entry.label}</span>
             : <button type="button" onClick={() => navigateToTrailEntry(entry, index)}
-              className="inline-flex min-h-11 min-w-0 items-center break-words rounded px-1 text-left text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              className="relative inline-flex min-h-8 min-w-0 items-center break-words rounded px-1 before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] text-left text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
               {entry.label}
             </button>}
         </li>;

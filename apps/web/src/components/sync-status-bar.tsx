@@ -37,7 +37,6 @@ const DOT_CLASSES: Readonly<Record<SyncConnectivityStateV1, string>> = {
 };
 
 export interface SyncStatusBarProps {
-  readonly branchName?: string | undefined;
   readonly scope?: BranchScope | undefined;
   readonly initialServerReachable?: boolean | null | undefined;
   readonly initialConfirmedAt: string | null;
@@ -45,11 +44,10 @@ export interface SyncStatusBarProps {
 }
 
 /**
- * Persistent authenticated-shell bar displaying real connectivity state, active branch,
+ * Persistent authenticated-shell bar displaying real connectivity state,
  * pending sync count, and last confirmed sync time without overlapping the operational area.
  */
 export function SyncStatusBar({
-  branchName,
   scope,
   initialServerReachable,
   initialConfirmedAt,
@@ -197,7 +195,7 @@ export function SyncStatusBar({
     <section
       aria-label="Estado de conexión y sincronización"
       data-connectivity-state={connectivityState}
-      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-bg px-3 py-1.5 sm:px-8"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-bg px-3 py-1.5 sm:px-8 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <span
@@ -207,12 +205,6 @@ export function SyncStatusBar({
         >
           <span aria-hidden="true" className={DOT_CLASSES[connectivityState]} />
           <span>{presentation.label}</span>
-        </span>
-
-        <span className="min-w-0 truncate text-xs text-text-muted">
-          <span className="font-semibold text-text">
-            {branchName !== undefined && branchName.trim() !== "" ? branchName : "Sin sucursal"}
-          </span>
         </span>
 
         <span className="text-xs text-text-muted">
