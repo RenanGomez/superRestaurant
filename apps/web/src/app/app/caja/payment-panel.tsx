@@ -17,6 +17,13 @@ import {
   requiredCashTenderMinor,
 } from "./caja-helpers";
 
+const inputBase = "min-h-11 w-full min-w-0 rounded-lg border border-border px-3 py-2 text-[13px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
+const moneyInputEditable = inputBase + " max-w-[10rem] bg-surface text-text tabular-nums";
+const moneyInputReadOnly = inputBase + " max-w-[10rem] bg-bg text-text-muted tabular-nums";
+const textInput = inputBase + " max-w-xs bg-surface text-text";
+const segmentedGroup = "grid gap-1 rounded-lg border border-border bg-bg p-1";
+const segmentBase = "min-h-11 rounded-md px-2 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-8";
+
 export function PaymentPanel({
   checkout,
   audit,
@@ -129,21 +136,21 @@ export function PaymentPanel({
   }) && !serverRejected;
 
   return (
-    <div id="cobrar" className="mt-4 grid min-w-0 gap-4 scroll-mt-4">
-      <div className="grid gap-3 rounded-xl bg-bg p-4">
-        <div className="grid grid-cols-3 gap-2 text-center">
+    <div id="cobrar" className="mt-3 grid min-w-0 gap-3 scroll-mt-4">
+      <div className="grid gap-2 rounded-lg bg-bg px-3 py-2.5">
+        <div className="grid grid-cols-3 gap-2">
           <Metric label="Total" value={formatMinorUnits(checkout.orderTotalMinor, checkout.currency)} />
           <Metric label="Pagado" value={formatMinorUnits(checkout.capturedAmountMinor, checkout.currency)} />
           <Metric label="Saldo pendiente" value={formatMinorUnits(checkout.remainingBalanceMinor, checkout.currency)} />
         </div>
         {payments !== undefined && payments.length > 0 && (
-          <div className="border-t border-border pt-3 text-xs">
+          <div className="border-t border-border pt-2 text-xs">
             <p className="font-semibold text-text">Pagos registrados:</p>
-            <ul className="mt-1.5 grid gap-1">
+            <ul className="mt-1 grid gap-1">
               {payments.map((p, idx) => (
-                <li key={p.paymentId} className="flex items-baseline justify-between text-text-muted">
+                <li key={p.paymentId} className="flex items-baseline justify-between gap-2 text-text-muted">
                   <span>Pago {idx + 1} ({paymentMethodLabel(p)}{timeZone !== undefined ? `, ${formatOrderWorkTime(p.capturedAt, timeZone)}` : ""})</span>
-                  <span className="font-medium text-text">−{formatMinorUnits(p.amountMinor, checkout.currency)}</span>
+                  <span className="shrink-0 font-medium tabular-nums text-text">−{formatMinorUnits(p.amountMinor, checkout.currency)}</span>
                 </li>
               ))}
             </ul>
@@ -151,7 +158,7 @@ export function PaymentPanel({
         )}
       </div>
 
-      <form action={(data) => void collect(data)} className="grid gap-4">
+      <form action={(data) => void collect(data)} className="grid gap-3">
         <input type="hidden" name="cashRegisterSessionId" value={checkout.cashRegisterSessionId} />
         <input type="hidden" name="orderId" value={checkout.orderId} />
         <input type="hidden" name="paymentId" value={audit.paymentId} />
@@ -159,19 +166,17 @@ export function PaymentPanel({
         <input type="hidden" name="idempotencyKey" value={audit.idempotencyKey} />
         <input type="hidden" name="occurredAt" value={audit.occurredAt} />
 
-        <div className="grid gap-2">
-          <span className="inline-flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+        <div className="grid gap-1.5">
+          <span className="inline-flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">
             <span>Forma de cobro</span>
             <FieldHint label="Forma de cobro" text="Elige si vas a cobrar la cuenta completa o dividirla para cobrar en partes." />
           </span>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`${segmentedGroup} grid-cols-2`}>
             <button
               type="button"
               onClick={() => handleSplitModeChange("full")}
               aria-pressed={splitMode === "full"}
-              className={`min-h-12 rounded-xl border p-2 text-sm font-semibold transition-colors ${
-                splitMode === "full" ? "border-accent bg-accent-soft text-accent-hover" : "border-border bg-surface"
-              }`}
+              className={`${segmentBase} ${splitMode === "full" ? "bg-accent text-white" : "bg-surface text-text-muted hover:text-text"}`}
             >
               Pagar total ({formatMinorUnits(checkout.remainingBalanceMinor, checkout.currency)})
             </button>
@@ -179,9 +184,7 @@ export function PaymentPanel({
               type="button"
               onClick={() => handleSplitModeChange("split")}
               aria-pressed={splitMode === "split"}
-              className={`min-h-12 rounded-xl border p-2 text-sm font-semibold transition-colors ${
-                splitMode === "split" ? "border-accent bg-accent-soft text-accent-hover" : "border-border bg-surface"
-              }`}
+              className={`${segmentBase} ${splitMode === "split" ? "bg-accent text-white" : "bg-surface text-text-muted hover:text-text"}`}
             >
               Dividir pago
             </button>
@@ -189,7 +192,7 @@ export function PaymentPanel({
         </div>
 
         <Field
-          className="grid gap-1 text-sm font-semibold"
+          className="grid gap-1 text-[13px] font-semibold"
           hint="Importe de este cobro. Viene el saldo completo; en Dividir pago puedes bajarlo si el cliente paga sólo una parte."
           label="A cobrar en pesos"
         >
@@ -206,9 +209,7 @@ export function PaymentPanel({
                   }
                 }}
                 inputMode="decimal"
-                className={`min-h-12 min-w-0 rounded-xl border border-border px-3 text-base ${
-                  splitMode === "full" ? "bg-bg text-text-muted cursor-default" : "bg-surface"
-                }`}
+                className={splitMode === "full" ? moneyInputReadOnly : moneyInputEditable}
                 aria-describedby="amount-hint"
               />
               <span id="amount-hint" className="text-xs font-normal text-text-muted">
@@ -220,18 +221,18 @@ export function PaymentPanel({
           )}
         </Field>
         {!validAmount && (
-          <p role="alert" className="text-sm text-error">
+          <p role="alert" className="text-[13px] text-error">
             Escribe un importe entre {formatMinorUnits(1, checkout.currency)} y {formatMinorUnits(checkout.remainingBalanceMinor, checkout.currency)}.
           </p>
         )}
 
         <input type="hidden" name="method" value={method} />
-        <div className="grid gap-2">
-          <span className="inline-flex flex-wrap items-center gap-1.5 text-sm font-semibold">
+        <div className="grid gap-1.5">
+          <span className="inline-flex flex-wrap items-center gap-1.5 text-[13px] font-semibold">
             <span aria-hidden="true">Método</span>
             <FieldHint label="Método" text="Cómo paga el cliente. Efectivo calcula el cambio; tarjeta externa y transferencia sólo registran una operación ya confirmada." />
           </span>
-          <fieldset className="grid grid-cols-3 gap-2">
+          <fieldset className={`${segmentedGroup} grid-cols-3`}>
             <legend className="sr-only">Método</legend>
             <Method selected={method === "cash"} label="Efectivo" onClick={() => setMethod("cash")} />
             <Method selected={method === "card_manual"} label="Tarjeta externa" onClick={() => setMethod("card_manual")} />
@@ -242,7 +243,7 @@ export function PaymentPanel({
         {method === "cash" ? (
           <div className="grid gap-2">
             <Field
-              className="grid gap-1 text-sm font-semibold"
+              className="grid gap-1 text-[13px] font-semibold"
               hint="Dinero que entrega el cliente. Con él se calcula el cambio; usa los botones de abajo para montos comunes."
               label="Recibido en pesos"
             >
@@ -255,12 +256,12 @@ export function PaymentPanel({
                     onChange={(event) => setReceivedPesos(event.target.value)}
                     inputMode="decimal"
                     placeholder="0.00"
-                    className="min-h-12 min-w-0 rounded-xl border border-border px-3 text-base"
+                    className={moneyInputEditable}
                   />
                 </>
               )}
             </Field>
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid max-w-[20rem] grid-cols-4 gap-1.5">
               <QuickAmount
                 label="Exacto"
                 disabled={requiredCashMinor === null}
@@ -276,24 +277,24 @@ export function PaymentPanel({
               ))}
             </div>
             {missingCashMinor !== null && (
-              <p role="status" className="font-heading text-sm font-semibold text-error">
+              <p role="status" className="font-heading text-[13px] font-semibold text-error">
                 Recibido menor al cobro más propina: faltan {formatMinorUnits(missingCashMinor, checkout.currency)}
               </p>
             )}
             {!serverRejected && quote !== null && (
-              <p role="status" className="font-heading text-lg font-semibold text-accent">
+              <p role="status" className="font-heading text-[13px] font-semibold tabular-nums text-accent">
                 Cambio después de propina: {formatMinorUnits(quote.changeMinor ?? 0, checkout.currency)}
               </p>
             )}
             {receivedMinor !== null && receivedMinor > 0 && quote === null && quoteError === "" && !serverRejected && (
-              <p role="status" className="text-sm text-text-muted">Calculando cambio…</p>
+              <p role="status" className="text-[13px] text-text-muted">Calculando cambio…</p>
             )}
           </div>
         ) : method === "transfer" ? (
-          <div className="grid gap-3 rounded-xl bg-bg p-3">
+          <div className="grid gap-2 rounded-lg bg-bg p-3">
             <p className="text-xs text-text-muted">Sin cambio ni terminal. Confirma que el depósito ya llegó antes de cobrar; no cuenta en el efectivo de la caja.</p>
             <Field
-              className="grid gap-1 text-sm font-semibold"
+              className="grid gap-1 text-[13px] font-semibold"
               hint="Folio o clave de rastreo de la transferencia, para conciliarla después. Puedes dejarla vacía."
               label="Referencia (opcional)"
             >
@@ -305,17 +306,17 @@ export function PaymentPanel({
                     maxLength={64}
                     value={transferReference}
                     onChange={(event) => setTransferReference(event.target.value)}
-                    className="min-h-12 min-w-0 rounded-xl border border-border px-3"
+                    className={textInput}
                   />
                 </>
               )}
             </Field>
           </div>
         ) : (
-          <div className="grid gap-3 rounded-xl bg-bg p-3">
+          <div className="grid gap-2 rounded-lg bg-bg p-3">
             <p className="text-xs text-text-muted">Registra sólo una operación ya confirmada en la terminal externa. No captures datos de tarjeta.</p>
             <Field
-              className="grid gap-1 text-sm font-semibold"
+              className="grid gap-1 text-[13px] font-semibold"
               hint="Nombre o número de la terminal bancaria donde se cobró, por ejemplo Terminal 1."
               label="Terminal"
             >
@@ -327,13 +328,13 @@ export function PaymentPanel({
                     required
                     value={terminalId}
                     onChange={(event) => setTerminalId(event.target.value)}
-                    className="min-h-12 min-w-0 rounded-xl border border-border px-3"
+                    className={textInput}
                   />
                 </>
               )}
             </Field>
             <Field
-              className="grid gap-1 text-sm font-semibold"
+              className="grid gap-1 text-[13px] font-semibold"
               hint="Folio o autorización que imprime la terminal; sirve para localizar la operación. Nunca captures datos de la tarjeta."
               label="Referencia (mínimo 6 caracteres)"
             >
@@ -346,7 +347,7 @@ export function PaymentPanel({
                     minLength={6}
                     value={reference}
                     onChange={(event) => setReference(event.target.value)}
-                    className="min-h-12 min-w-0 rounded-xl border border-border px-3"
+                    className={textInput}
                   />
                 </>
               )}
@@ -355,7 +356,7 @@ export function PaymentPanel({
         )}
 
         <Field
-          className="grid gap-1 text-sm font-semibold"
+          className="grid gap-1 text-[13px] font-semibold"
           hint="Propina voluntaria que deja el cliente además de la cuenta. Se registra aparte y no cambia el total de la orden."
           label="Propina en pesos (opcional)"
         >
@@ -368,18 +369,18 @@ export function PaymentPanel({
                 onChange={(event) => setTipPesos(event.target.value)}
                 inputMode="decimal"
                 placeholder="0.00"
-                className="min-h-12 min-w-0 rounded-xl border border-border px-3"
+                className={moneyInputEditable}
               />
             </>
           )}
         </Field>
 
-        {quoteError && <p role="alert" className="rounded-xl bg-error-bg p-3 text-sm">{quoteError}</p>}
-        {collectError && <p role="alert" className="rounded-xl bg-error-bg p-3 text-sm">{collectError}</p>}
+        {quoteError && <p role="alert" className="rounded-lg bg-error-bg px-3 py-2 text-[13px] text-error">{quoteError}</p>}
+        {collectError && <p role="alert" className="rounded-lg bg-error-bg px-3 py-2 text-[13px] text-error">{collectError}</p>}
         <button
           disabled={!canCollect}
           type="submit"
-          className="min-h-12 rounded-xl bg-accent px-4 py-3 text-base font-semibold text-white disabled:opacity-50"
+          className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-accent px-4 text-[13px] font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-9"
         >
           {busy ? "Guardando…" : "Cobrar"}
         </button>
@@ -394,9 +395,7 @@ function Method({ label, selected, onClick }: { readonly label: string; readonly
       type="button"
       onClick={onClick}
       aria-pressed={selected}
-      className={`min-h-12 rounded-xl border p-2 text-xs font-semibold ${
-        selected ? "border-accent bg-accent-soft text-accent-hover" : "border-border bg-surface"
-      }`}
+      className={`${segmentBase} ${selected ? "bg-accent text-white" : "bg-surface text-text-muted hover:text-text"}`}
     >
       {label}
     </button>
@@ -409,7 +408,7 @@ function QuickAmount({ label, onClick, disabled = false }: { readonly label: str
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="min-h-12 rounded-xl border border-border bg-surface px-1 text-sm font-semibold disabled:opacity-40"
+      className="min-h-11 rounded-lg border border-border bg-surface px-1 text-xs font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40 lg:min-h-8"
     >
       {label}
     </button>
@@ -419,8 +418,8 @@ function QuickAmount({ label, onClick, disabled = false }: { readonly label: str
 function Metric({ label, value }: { readonly label: string; readonly value: string }) {
   return (
     <div className="min-w-0">
-      <p className="text-xs text-text-muted">{label}</p>
-      <p className="break-words font-heading text-sm font-semibold">{value}</p>
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">{label}</p>
+      <p className="break-words font-heading text-[14px] font-semibold tabular-nums text-text">{value}</p>
     </div>
   );
 }
