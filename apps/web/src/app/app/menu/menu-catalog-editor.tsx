@@ -517,7 +517,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
                   return (
                     <div key={category.categoryId} className="flex min-w-0 flex-col gap-2">
                       <h3 className="font-heading text-[13px] font-semibold text-text-muted">{category.name.trim() === "" ? "Categoría sin nombre" : category.name}</h3>
-                      <DragReorderList className="flex flex-col gap-4" disabled={!canManage} getKey={(entry) => entry.productId} items={inCategory} itemLabel={(entry) => entry.name}
+                      <DragReorderList className="flex flex-col gap-2" disabled={!canManage} getKey={(entry) => entry.productId} items={inCategory} itemLabel={(entry) => entry.name}
                         label={`Productos de ${category.name}`}
                         onMove={(from, to) => setProducts((current) => reorderSubset(current, (entry) => entry.active && entry.categoryId === category.categoryId, from, to))}
                         renderRow={(product, _index, handle) => productEditor(product, handle)} />
@@ -749,12 +749,12 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
               <p className="text-[12px] text-text-muted">Cada tamaño tiene su propio precio.</p></div>
           </div>
           <div className="mt-3 grid gap-3">{variants.map((variant, variantIndex) => <div key={variant.variantId} {...reorderRowProps(`variants-${product.productId}`, variantIndex)}
-              className="flex min-w-0 items-start gap-3 rounded-lg border border-border bg-bg/50 p-3">
+              className="flex min-w-0 items-start gap-2 border-b border-border py-1">
               <EditorRowActions>
                 <ReorderHandle count={variants.length} disabled={!canManage} index={variantIndex} listKey={`variants-${product.productId}`}
                   onMove={(from, to) => change({ variants: reorder(variants, from, to) })} />
               </EditorRowActions>
-              <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_auto_auto]">
+              <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,12rem)_7rem_auto_auto]">
               <TextInput disabled={!canManage} hint="Cómo se llama esta presentación, por ejemplo Chica, Mediana o Familiar. No se puede repetir en el mismo producto." invalid={variantInvalid} label="Nombre del tamaño" maxLength={80} value={variant.name}
                 onChange={(name) => changeVariant(variant.variantId, { name })} />
               <MoneyInput width="w-full lg:w-28" key={variant.variantId} label="Precio del tamaño" disabled={!canManage} currency={currency}
@@ -816,7 +816,7 @@ const GROUP_CHOICE_HINTS = {
  * «Permitir mitades» once per product (every size, or the product itself without sizes): switch, flavor group,
  * ingredient group (to build a half and for extras) and removable ingredients.
  */
-function FractionEditor({ canManage, fraction, groups, notice, productName, onChange }: {
+function FractionEditor({ canManage, fraction, groups, notice, onChange }: {
   readonly canManage: boolean;
   readonly fraction: MenuProductFractionV1;
   readonly groups: readonly MenuModifierGroupV1[];
@@ -824,7 +824,6 @@ function FractionEditor({ canManage, fraction, groups, notice, productName, onCh
   readonly productName: string;
   readonly onChange: (fraction: MenuProductFractionV1) => void;
 }): ReactNode {
-  const label = productName.trim() === "" ? "este producto" : productName;
   const update = (patch: Partial<MenuProductFractionV1>): void => onChange({ ...fraction, ...patch });
   const groupName = (group: MenuModifierGroupV1): string => group.name || "Grupo sin nombre";
   const flavorEligible = groups.filter((group) => group.groupId !== fraction.extraGroupId);
@@ -832,9 +831,8 @@ function FractionEditor({ canManage, fraction, groups, notice, productName, onCh
   const select = MENU_FIELD_CONTROL_CLASS;
   return <div className="grid gap-3 sm:col-span-full">
     <h3 className="font-heading text-[13px] font-semibold">Mitades</h3>
-    <p className="-mt-2 text-[12px] text-text-muted">El operador podrá armar {label} mitad y mitad, en cualquier tamaño o sin tamaños.</p>
     {notice !== null && <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-[12px]">{notice}</p>}
-    {fraction.enabled && <div className="grid gap-3 sm:grid-cols-2">
+    {fraction.enabled && <div className="grid gap-3 sm:grid-cols-[minmax(0,20rem)_minmax(0,20rem)]">
       {groups.length === 0 && <p role="status" className="text-[12px] text-text-muted sm:col-span-2">Primero asigna a este producto un grupo con los sabores (campo «Grupos de modificadores»).</p>}
       <EditorField hint={GROUP_CHOICE_HINTS.flavors} label="Grupo de sabores"
         help={flavorEligible.length === 0 && usedAsIngredients !== undefined ? `“${groupName(usedAsIngredients)}” ya está usado como ingredientes; crea un grupo de sabores en Modificadores.` : undefined}>
@@ -991,9 +989,9 @@ function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedIm
       </div>
       <p role="status" className="mt-2 text-[12px] text-text-muted">{assignedCount === 0 ? "Sin asignar" : assignedCount === 1 ? "Asignado a 1 producto" : `Asignado a ${assignedCount} productos`}</p>
       <div className="mt-3 flex items-center justify-between gap-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted"><span className="inline-flex flex-wrap items-center gap-1.5">Opciones<FieldHint label="Opciones" text="Cada opción es una alternativa del grupo (por ejemplo Pepperoni) con su precio extra, que puede ser 0." /></span></p>{canManage && <AddButton label="Agregar opción" onClick={onAddOption} />}</div>
-      <div className="mt-2 grid gap-2 lg:grid-cols-2">
+      <div className="mt-2 grid gap-1">
         {group.options.map((option) => (
-          <div key={option.optionId} className="grid grid-cols-1 items-start gap-2 rounded-lg border border-border bg-bg/50 p-2 sm:grid-cols-[3rem_minmax(0,1fr)_7.5rem_6rem_auto]">
+          <div key={option.optionId} className="grid grid-cols-1 items-start gap-2 border-b border-border py-1 sm:grid-cols-[3rem_minmax(0,1fr)_7.5rem_6rem_auto]">
             <div className="flex flex-col items-center">
               <div className="sm:mt-5 flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
                 <MenuPhoto canManage={canManage} imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} target="option" targetId={option.optionId} usedImagePaths={usedImagePaths} onChange={(imagePath) => onOptionImageChange(option.optionId, imagePath)} onUploadPendingChange={onUploadPendingChange} />
