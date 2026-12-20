@@ -299,8 +299,8 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
       : channelLabel(order.channel);
 
   const cell = compact
-    ? "flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-2 sm:py-2"
-    : "flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2";
+    ? "flex min-w-0 items-center justify-between gap-2 px-3 sm:table-cell sm:px-2 sm:py-2"
+    : "flex min-w-0 items-center justify-between gap-2 px-3 sm:table-cell sm:px-3 sm:py-2";
   const badge = "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold";
   const warning = "bg-[oklch(0.94_0.08_85)] text-[oklch(0.35_0.08_65)]";
   const statusColor = order.status === "partially_paid" ? warning : ["open", "paid"].includes(order.status) ? "bg-success-bg text-success" : "bg-bg text-text-muted";
