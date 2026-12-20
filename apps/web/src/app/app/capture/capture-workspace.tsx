@@ -104,7 +104,7 @@ type CaptureStep = "order" | "customer" | "delivery";
 
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
   reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId, initialCustomerName }: CaptureWorkspaceParameters): ReactNode {
-  const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer } = useCaptureOrigin();
+  const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer, chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen } = useCaptureOrigin();
   const { pushWithTrail, collapseTrailToCurrent } = useNavigationTrail();
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
@@ -150,7 +150,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [landingCustomer, setLandingCustomer] = useState<CustomerDirectoryDetailV1>();
   const [landingContactId, setLandingContactId] = useState("");
   const [landingCustomerError, setLandingCustomerError] = useState(false);
-  const [originChooserOpen, setOriginChooserOpen] = useState(initialDraftId === undefined);
   const [preparingDirectCustomer, setPreparingDirectCustomer] = useState(false);
   const [originCustomerName, setOriginCustomerName] = useState<string | undefined>(initialCustomerName);
   const [hideCustomerSearch, setHideCustomerSearch] = useState(false);

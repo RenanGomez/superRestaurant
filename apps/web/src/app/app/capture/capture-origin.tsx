@@ -14,6 +14,8 @@ interface CaptureOriginContextValue {
   readonly setOrigin: (origin: CaptureSourceChannelV1) => void;
   readonly customer: CaptureHeaderCustomer | undefined;
   readonly setCustomer: (customer: CaptureHeaderCustomer | undefined) => void;
+  readonly chooserOpen: boolean;
+  readonly setChooserOpen: (open: boolean) => void;
 }
 
 const CaptureOriginContext = createContext<CaptureOriginContextValue>({
@@ -21,13 +23,20 @@ const CaptureOriginContext = createContext<CaptureOriginContextValue>({
   setOrigin: () => undefined,
   customer: undefined,
   setCustomer: () => undefined,
+  chooserOpen: false,
+  setChooserOpen: () => undefined,
 });
 
-/** Shares the chosen capture origin and selected customer between the workspace and its header. */
-export function CaptureOriginProvider({ children }: { readonly children: ReactNode }): ReactNode {
+/** Shares the chosen capture origin, selected customer and origin-chooser modal state with the page header. */
+export function CaptureOriginProvider({ children, initialChooserOpen = true }: {
+  readonly children: ReactNode;
+  readonly initialChooserOpen?: boolean;
+}): ReactNode {
   const [origin, setOrigin] = useState<CaptureSourceChannelV1>("phone");
   const [customer, setCustomer] = useState<CaptureHeaderCustomer>();
-  const value = useMemo(() => ({ origin, setOrigin, customer, setCustomer }), [origin, customer]);
+  const [chooserOpen, setChooserOpen] = useState(initialChooserOpen);
+  const value = useMemo(() => ({ chooserOpen, customer, origin, setChooserOpen, setCustomer, setOrigin }),
+    [chooserOpen, customer, origin]);
   return <CaptureOriginContext.Provider value={value}>{children}</CaptureOriginContext.Provider>;
 }
 
@@ -81,7 +90,8 @@ export function CaptureHeader({ restaurantName, branchName }: {
   readonly restaurantName: string;
   readonly branchName: string;
 }): ReactNode {
-  const { origin, customer } = useCaptureOrigin();
+  const { origin, customer, chooserOpen } = useCaptureOrigin();
+  if (chooserOpen) return null;
   return <header className="flex min-w-0 items-start gap-3">
     <span aria-hidden="true" className="flex min-h-[72px] w-16 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1.5 py-2 text-center text-[10px] font-medium leading-tight text-text-muted sm:w-20 sm:text-xs">
       <CaptureOriginIcon channel={origin} size={26} />

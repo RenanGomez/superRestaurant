@@ -158,7 +158,7 @@
     },
     {
       "h": "Captura: selector de origen grande con iconos y Nueva captura en resultados",
-      "p": "El selector de origen (Telefónica/Mostrador/Mesa/Saltar) es la pantalla previa independiente a Nueva captura, sin overlay ni role=dialog, centrado verticalmente en el área disponible debajo del encabezado: muestra tarjetas grandes con iconos y, al elegir o saltar, pasa al landing de búsqueda/datos (sin mostrarse simultáneamente con la búsqueda). Los resultados del autocompletado de cliente en Captura incluyen un botón «Nueva captura» que crea el borrador directamente para ese cliente con el origen y cumplimiento seleccionados."
+      "p": "Al abrir Captura sin borrador se muestra el selector de origen como modal centrado verticalmente (role=dialog, aria-modal, overlay), con tarjetas grandes e iconos para Telefónica/Mostrador/Mesa/Saltar; el encabezado de la captura permanece oculto mientras el modal está abierto. Al elegir un origen o pulsar Saltar, el modal se cierra, aparece el encabezado y se muestra el landing de búsqueda/datos. Los resultados del autocompletado de cliente en Captura incluyen un botón «Nueva captura» que crea el borrador directamente para ese cliente con el origen y cumplimiento seleccionados."
     },
     {
       "h": "Rediseño UX/UI de todas las secciones de apps/web (excepto Clientes)",

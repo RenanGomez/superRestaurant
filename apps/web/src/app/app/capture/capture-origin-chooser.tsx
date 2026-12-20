@@ -13,13 +13,13 @@ export function CaptureOriginChooser({ busy, customerName, disabled, focusRef, o
 }): ReactNode {
   useEffect(() => { if (!disabled) focusRef.current?.focus(); }, [disabled, focusRef]);
   const optionClass = "flex min-h-36 w-full flex-col items-center justify-center gap-3 rounded-3xl border-2 border-border bg-bg p-4 text-center font-heading text-lg font-semibold transition-colors hover:border-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60 sm:min-h-44 sm:text-xl";
-  return <section aria-busy={busy} aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser"
-    className="flex min-h-0 flex-1 items-center justify-center">
-    <div className="w-full rounded-xl border border-border bg-surface p-4 sm:p-5">
-      <h2 id="capture-origin-title" className="break-words font-heading text-lg font-semibold text-text sm:text-xl">
+  return <div role="dialog" aria-modal="true" aria-busy={busy} aria-labelledby="capture-origin-title" data-testid="capture-origin-chooser"
+    className="fixed inset-0 z-50 flex items-center justify-center bg-[oklch(10%_0.02_250_/_0.4)] p-4 sm:p-6">
+    <div className="w-full max-w-4xl rounded-2xl border border-border bg-surface p-5 shadow-2xl sm:p-8">
+      <h2 id="capture-origin-title" className="break-words text-center font-heading text-xl font-bold text-text sm:text-2xl">
         {customerName === undefined ? "Inicia una nueva captura" : `Inicia una nueva captura para ${customerName}`}
       </h2>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:mt-7 sm:grid-cols-4 sm:gap-4">
         <button ref={focusRef} type="button" className={optionClass} disabled={disabled} onClick={() => onChoose("phone")} data-testid="capture-origin-phone">
           <CaptureOriginIcon channel="phone" size={56} />
           <span>Telefónica</span>
@@ -38,5 +38,5 @@ export function CaptureOriginChooser({ busy, customerName, disabled, focusRef, o
         </button>
       </div>
     </div>
-  </section>;
+  </div>;
 }
