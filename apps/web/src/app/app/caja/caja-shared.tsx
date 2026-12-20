@@ -76,7 +76,7 @@ export async function loadCajaContext(searchParams: SearchParams): Promise<CajaC
   return { accessToken: session.access_token, canOperate, cookieStore, deviceId, env, membership, params, registerId, report, scope, userId: session.user.id };
 }
 
-const tabBase = "inline-flex min-h-11 items-center border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
+const tabBase = "inline-flex min-h-11 items-center border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export function CajaHeader({ active, membership, registerStatus, openedAt }: {
   readonly active: "cobrar" | "corte";

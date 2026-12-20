@@ -13,7 +13,7 @@ import {
 } from "../../../../lib/report-export";
 
 const BUTTON_CLASS =
-  "relative h-9 rounded-lg border border-border bg-surface px-4 before:absolute before:-inset-y-1 before:content-[''] text-[14px] font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
+  "min-h-11 rounded-lg border border-border bg-surface px-4 text-[14px] font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60";
 
 interface FormatState {
   readonly busy: boolean;

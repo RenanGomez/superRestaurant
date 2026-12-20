@@ -9,7 +9,6 @@ import { DeliverySubmitButton } from "./submit-button";
 
 type Cursor = BranchOrderWorkTrayV1["nextCursor"];
 const badgeBase = "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold";
-const selectClass = "min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-xs font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
 const actionButton = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70 lg:min-h-9";
 
 function ClockIcon(): ReactNode {
@@ -111,25 +110,27 @@ function AssignForm({ assignAction, couriers, orderId }: {
   readonly couriers: readonly BranchMemberV1[];
   readonly orderId: string;
 }) {
-  const [selected, setSelected] = useState(couriers[0]?.userId ?? "");
-  const selectId = useId();
+  const labelId = useId();
+  const chipClass = "relative inline-flex h-9 cursor-pointer items-center rounded-full border border-border bg-surface px-3 text-xs font-semibold text-text before:absolute before:-inset-1 before:content-[''] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-white";
   return <form action={assignAction} onSubmit={(event) => {
     const form = event.currentTarget;
     (form.elements.namedItem("eventId") as HTMLInputElement).value = crypto.randomUUID();
     (form.elements.namedItem("idempotencyKey") as HTMLInputElement).value = crypto.randomUUID();
     (form.elements.namedItem("occurredAt") as HTMLInputElement).value = new Date().toISOString();
-  }} className="grid min-w-0 gap-1.5 sm:max-w-xs">
+  }} className="grid min-w-0 gap-1.5">
     <input type="hidden" name="eventId" /><input type="hidden" name="idempotencyKey" /><input type="hidden" name="occurredAt" />
     <input type="hidden" name="orderId" value={orderId} /><input type="hidden" name="expectedVersion" value="0" />
-    <input type="hidden" name="courierUserId" value={selected} />
-    <label htmlFor={selectId} className="text-[12px] font-semibold text-text-muted">Asignar a</label>
-    <div className="flex min-w-0 items-center gap-1.5">
-      <select id={selectId} value={selected} onChange={(event) => setSelected(event.target.value)} className={selectClass}>
-        {couriers.map((courier) => {
+    <span id={labelId} className="text-[12px] font-semibold text-text-muted">Asignar a</span>
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <div role="radiogroup" aria-labelledby={labelId} className="flex min-w-0 flex-wrap items-center gap-2">
+        {couriers.map((courier, index) => {
           const name = courier.displayName?.trim() || "Repartidor sin nombre";
-          return <option key={courier.userId} value={courier.userId}>{name}</option>;
+          return <label key={courier.userId} className={chipClass}>
+            <input type="radio" name="courierUserId" value={courier.userId} defaultChecked={index === 0} required className="sr-only" />
+            <span>{name}</span>
+          </label>;
         })}
-      </select>
+      </div>
       <DeliverySubmitButton idle="Asignar" pending="Guardando…" />
     </div>
   </form>;

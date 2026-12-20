@@ -356,6 +356,7 @@ function PeriodSelector({
         aria-current={activePreset === "custom" ? "page" : undefined}
         className="flex flex-wrap items-end gap-2"
       >
+        <p className="w-full text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">Rango explícito</p>
         <Field id="range-from" className="flex flex-col gap-1 text-[12px] font-semibold text-text-muted" hint="Fecha inicial del periodo en la zona horaria del restaurante." label="Desde">
           <input id="range-from" type="date" name="from" required defaultValue={from} className={`min-h-11 rounded-xl border border-border bg-bg px-3 text-[14px] text-text ${FOCUS}`} />
         </Field>

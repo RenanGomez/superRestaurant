@@ -33,7 +33,7 @@ export default async function ReportsDashboardPage(): Promise<ReactNode> {
     <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
       <div className="min-w-0">
         <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">Reportes</p>
-        <h1 className="break-words font-heading text-[22px] font-bold text-text">Reportes · {membership.branchName}</h1>
+        <h1 className="break-words font-heading text-[22px] font-bold text-text">Tablero · {membership.branchName}</h1>
       </div>
       {children}
     </div>
@@ -121,19 +121,29 @@ export default async function ReportsDashboardPage(): Promise<ReactNode> {
           Aún no hay ventas en este periodo
         </p>
       )}
-      <section aria-label="Comparativa semanal" className="min-w-0 overflow-x-auto rounded-lg border border-border bg-surface">
-        <table className="w-full min-w-[480px] border-collapse text-left text-[13px]">
-          <thead><tr><th scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold">Métrica</th>
-            {columns.map((column) => <th key={column.key} scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold">
-              <span className="block">{column.title}</span><span className="block font-normal text-text-muted">{column.from} a {column.to}</span>
-              <Link href={rangeQuery({ from: column.from, to: column.to })} className={`inline-flex min-h-11 items-center text-accent underline underline-offset-2 ${FOCUS}`}>Ver resumen del día</Link>
-            </th>)}
-          </tr></thead>
-          <tbody>{columns[0]?.rows.map((row) => <tr key={row.key} className="h-11 border-t border-border">
-            <th scope="row" className="px-3 py-2 font-semibold">{row.label}</th>
-            {columns.map((column) => <td key={column.key} className="px-3 py-2 tabular-nums">{column.rows.find((item) => item.key === row.key)?.value}</td>)}
-          </tr>)}</tbody>
-        </table>
+      <section aria-label="Comparativa semanal" className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
+        {columns.map((column) => (
+          <article key={column.key} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
+              <h2 className="font-heading text-[16px] font-semibold text-text">{column.title}</h2>
+              <p className="text-xs tabular-nums text-text-muted">{column.from} a {column.to}</p>
+            </div>
+            <dl className="min-w-0">
+              {column.rows.map((row) => (
+                <div key={row.key} className="flex min-h-11 items-center justify-between gap-2 border-b border-border/70 last:border-b-0">
+                  <dt className="text-xs text-text-muted">{row.label}</dt>
+                  <dd className="font-heading text-[16px] font-bold tabular-nums text-text">{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+            <Link
+              href={rangeQuery({ from: column.from, to: column.to })}
+              className={`inline-flex min-h-11 items-center self-start rounded-lg border border-border bg-bg px-3 text-[13px] font-semibold text-accent hover:bg-surface ${FOCUS}`}
+            >
+              Ver resumen del día
+            </Link>
+          </article>
+        ))}
       </section>
     </>,
   );
