@@ -95,7 +95,7 @@ function HalfPicks({ catalogGroups, currency, disabled, half, product, quantity,
   // `+$X` is the server's charge for the line; never a catalog price summed here.
   const chargeText = counter.chosen > counter.free && charged > 0 ? ` · +${formatMinorUnits(charged, currency)}` : "";
   const extras = groupExtras(setup.extraOptions);
-  return <section className="grid content-start gap-3 rounded-xl border border-border p-3" aria-label={title === "" ? product.name : `${title}: ${product.name}`}>
+  return <section className={title === "" ? "grid content-start gap-3" : "grid content-start gap-3 rounded-xl border border-border p-3"} aria-label={title === "" ? product.name : `${title}: ${product.name}`}>
     {title !== "" && <h3 className="font-heading text-base font-semibold">{title}: {product.name}</h3>}
     {product.pizzaMode === "custom" && setup.canChooseIngredients && <fieldset className="grid gap-2">
       <legend className="text-sm font-semibold">Ingredientes{setup.baseGroups.length > 0 && counter.free > 0 ? ` · ${counter.chosen} de ${counter.free} gratis` : ""}{chargeText}</legend>

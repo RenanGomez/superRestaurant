@@ -186,6 +186,8 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
     return <div data-testid="capture-customer-card" className="-m-4 rounded-xl bg-success-bg p-4 sm:-m-5 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
+          <span className="font-semibold">{detail.customer.displayName}</span>
+          <span>{phone.displayValue}</span>
           <span className="font-semibold">Dirección</span>
           <span className="break-words">{[activeAddress.address.streetLine, activeAddress.address.unit].filter(Boolean).join(" ")}</span>
           <span className="break-words text-text-muted">{[activeAddress.address.neighborhood, activeAddress.address.locality, activeAddress.address.postalCode].filter(Boolean).join(", ")}</span>

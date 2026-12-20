@@ -111,11 +111,13 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect }: C
 
   return <div className="grid min-w-0 gap-3">
     <div className="flex flex-wrap items-end gap-3">
-      <Field className="grid gap-1 text-sm" hint="Dato con el que buscas al cliente: el teléfono y el nombre se detectan automáticamente; dirección es manual." id={`${baseId}-mode`} label="Buscar por">
-        {(id) => <select id={id} value={mode} className={inputClass} disabled={disabled} onChange={event => {
-          setMode(event.target.value as CustomerSearchModeV1); setResult(undefined); setQuery(""); close(); setQuick(undefined); setError(false);
-        }}><option value="phone">Teléfono</option><option value="name">Nombre</option><option value="address">Dirección</option></select>}
-      </Field>
+      <fieldset className="flex flex-wrap gap-1">
+        <legend className="text-sm">Buscar por</legend>
+        {([['phone', 'Teléfono'], ['name', 'Nombre'], ['address', 'Dirección']] as const).map(([value, label]) => <button
+          key={value} type="button" disabled={disabled} aria-pressed={mode === value}
+          className={`min-h-11 rounded-full border px-3 text-xs font-semibold ${mode === value ? 'border-accent bg-accent-soft text-accent' : 'border-border bg-surface text-text'}`}
+          onClick={() => { setMode(value); setResult(undefined); setQuery(""); close(); setQuick(undefined); setError(false); }}>{label}</button>)}
+      </fieldset>
       <Field className="relative grid min-w-0 flex-1 gap-1 text-sm" hint="Escribe el teléfono, nombre o dirección; las coincidencias aparecen mientras escribes." id={`${baseId}-query`} label="Consulta">
         {(id) => <>
           <input id={id} ref={field} data-capture-customer-search role="combobox" aria-autocomplete="list" aria-expanded={listVisible}

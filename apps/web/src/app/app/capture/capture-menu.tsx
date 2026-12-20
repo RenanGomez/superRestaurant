@@ -20,8 +20,8 @@ const categoryItem = (active: boolean, color: string | null | undefined) => {
 };
 const categoryThumb = "flex h-14 w-full shrink-0 items-center justify-center rounded-lg text-lg font-bold text-text sm:h-7 sm:w-7 sm:text-xs";
 const input = "min-h-11 rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
-const productCard = `group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface text-left ${focusRing} disabled:cursor-not-allowed disabled:opacity-60`;
-const cardMedia = "flex aspect-[16/10] w-full items-center justify-center text-4xl font-bold text-text sm:aspect-auto sm:h-24 sm:text-3xl";
+const productCard = `group relative flex min-h-11 items-center gap-3 overflow-hidden rounded-lg border border-border bg-surface text-left ${focusRing} disabled:cursor-not-allowed disabled:opacity-60`;
+const cardMedia = "flex h-16 w-16 shrink-0 items-center justify-center text-xl font-bold text-text";
 const badge = "absolute right-2 top-2 rounded-full bg-error-bg px-2 py-0.5 text-xs font-semibold text-error";
 const countBadge = "absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-white";
 const emptyAction = `min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold hover:bg-bg ${focusRing}`;
@@ -112,7 +112,7 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
         </h2>
         <span className="shrink-0 text-xs text-text-muted">{products.length} producto{products.length === 1 ? "" : "s"}</span>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {products.map((product) => {
           const groups = groupsForProduct(product, catalog.modifierGroups).filter((group) => group.active);
           const count = lineQuantities.get(product.productId) ?? 0;

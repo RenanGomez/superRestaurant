@@ -66,12 +66,11 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
     <div className="min-h-0 flex-1 overflow-auto p-3">
       {projection === null || projection.lines.length === 0
         ? <p className="p-4 text-center text-sm text-text-muted">Toca un producto del menú para agregarlo.</p>
-        : <ul className="grid gap-3">{projection.lines.map((line) => <li key={line.lineId}
-          className="grid gap-1 border-b border-dashed border-border pb-3">
-          <div className="flex items-start justify-between gap-2">
+        : <ul className="grid gap-2">{projection.lines.map((line) => <li key={line.lineId}
+          className="flex items-start gap-2 border-b border-dashed border-border pb-2">
+          <span className="pt-2 text-sm font-semibold tabular-nums">{line.quantity} ×</span>
+          <div className="min-w-0 flex-1 pt-2">
             <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
-            <span className="shrink-0 whitespace-nowrap font-semibold">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
-          </div>
           {(line.halves ?? []).length > 0 && <ul className="grid gap-1 text-sm" aria-label="Mitades">
             {(line.halves ?? []).map((half) => {
               const lines = halfTicketLines(half);
@@ -83,8 +82,12 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
           {line.modifiers.length > 0 && <span className="text-xs text-text-muted">
             {line.modifiers.map((modifier) => `${modifier.quantity} × ${modifier.name}`).join(" · ")}
           </span>}
-          {line.note !== null && <span className="text-xs font-semibold text-accent">Nota: {line.note}</span>}
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+          {line.note !== null && <span className="block text-xs font-semibold text-accent">Nota: {line.note}</span>}
+          </div>
+          <span className="shrink-0 whitespace-nowrap pt-2 font-semibold tabular-nums">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
+          <details className="relative shrink-0">
+            <summary aria-label={`Acciones para ${line.productName}`} className="flex min-h-11 min-w-11 cursor-pointer list-none items-center justify-center rounded-lg border border-border text-lg focus-visible:outline-2 focus-visible:outline-accent">⋯</summary>
+          <div className="absolute right-0 z-10 flex w-56 flex-wrap items-center gap-2 rounded-lg border border-border bg-surface p-2 shadow-lg">
             <button type="button" className={button} disabled={locked || busyLineId === line.lineId}
               onClick={() => { setMobileOpen(false); onEdit(line.lineId); }}>Editar</button>
             <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
@@ -101,6 +104,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
             <button type="button" className={dangerButton} aria-label={`Quitar línea de ${line.productName}`}
               disabled={locked || busyLineId === line.lineId} onClick={() => onRemove(line.lineId)}>Quitar</button>
           </div>
+          </details>
         </li>)}</ul>}
     </div>
     <div className="grid gap-1 border-t border-border p-3 text-sm">

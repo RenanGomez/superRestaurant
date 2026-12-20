@@ -20,7 +20,7 @@ import { buildPizzaLine, isPizzaProduct, pizzaDraftFromLine, pizzaHalfSetup, typ
 import { PizzaSection } from "./pizza-section";
 
 const button = uiButton("secondary", "min-w-11");
-const bigButton = uiButton("secondary", "min-w-11 text-xl");
+const bigButton = uiButton("secondary", "min-w-11 text-base");
 /** Full-width option row; the selected state is a complete variant (white on accent), never layered over surface. */
 const optionButton = (selected: boolean, extra = "") => uiOption(selected, `flex w-full items-center justify-between gap-2 px-3 text-left${extra === "" ? "" : ` ${extra}`}`);
 const optionChip = (selected: boolean, extra = "") => uiOption(selected, `flex items-center justify-between gap-2 px-3 text-left${extra === "" ? "" : ` ${extra}`}`);
@@ -223,8 +223,8 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
       </header>
       <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain p-4">
         {photoUrl !== null && failedPhotoUrl !== photoUrl
-          ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="h-40 w-full rounded-xl object-cover sm:h-48" />
-          : <span aria-hidden="true" className="flex h-40 w-full items-center justify-center rounded-xl bg-accent-soft text-4xl font-bold text-accent sm:h-48">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
+          ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="h-16 w-16 rounded-lg object-cover" />
+          : <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-lg bg-accent-soft text-2xl font-bold text-accent">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
         {variantRequired && <fieldset className="grid gap-2">
           <legend className="text-sm font-semibold">Tamaño · obligatorio</legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
