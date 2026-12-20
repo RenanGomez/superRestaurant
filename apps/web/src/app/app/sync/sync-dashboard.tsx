@@ -97,6 +97,29 @@ interface FeedbackBanner {
   readonly text: string;
 }
 
+function SyncPagination({ total, page, pageSize, onPage, onPageSize }: {
+  readonly total: number;
+  readonly page: number;
+  readonly pageSize: number;
+  readonly onPage: (page: number) => void;
+  readonly onPageSize: (size: number) => void;
+}) {
+  if (total <= 10) return null;
+  const pages = Math.ceil(total / pageSize);
+  const current = Math.min(page, pages);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border p-3 text-xs text-text-muted">
+      <span aria-live="polite">Mostrando {(current - 1) * pageSize + 1}–{Math.min(current * pageSize, total)} de {total}</span>
+      <div className="flex flex-wrap items-center gap-2">
+        <label>Filas por página <select value={pageSize} onChange={(event) => { onPageSize(Number(event.target.value)); onPage(1); }} className="min-h-11 rounded-lg border border-border bg-surface px-2 text-xs text-text">{[10, 20, 50].map((size) => <option key={size} value={size}>{size}</option>)}</select></label>
+        <button type="button" aria-label="Página anterior" disabled={current === 1} onClick={() => onPage(current - 1)} className={uiButton("ghost", "min-w-11 px-2")}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg></button>
+        <span>Página {current} de {pages}</span>
+        <button type="button" aria-label="Página siguiente" disabled={current === pages} onClick={() => onPage(current + 1)} className={uiButton("ghost", "min-w-11 px-2")}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg></button>
+      </div>
+    </div>
+  );
+}
+
 interface ResolutionAttempt {
   readonly caseId: string;
   readonly decision: "compensate" | "reject";
@@ -146,6 +169,10 @@ export function SyncDashboard({
     initialReviewOutcome.status,
   );
   const [filter, setFilter] = useState<SyncEventFilter>("all");
+  const [eventPage, setEventPage] = useState(1);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [eventPageSize, setEventPageSize] = useState(10);
+  const [reviewPageSize, setReviewPageSize] = useState(10);
   const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<"retry" | "resync" | string | null>(null);
   const [feedback, setFeedback] = useState<FeedbackBanner | null>(null);
@@ -663,8 +690,8 @@ export function SyncDashboard({
         </div>
       )}
 
-      <section aria-label="Indicadores de sincronización" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-border bg-surface p-4">
+      <section aria-label="Indicadores de sincronización" className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-surface p-4 lg:grid-cols-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Pendientes de envío</p>
           <p className="mt-1 font-heading text-2xl font-bold text-text">{counts.pendingCount}</p>
           <p className="mt-1 text-xs text-text-muted">
@@ -674,7 +701,7 @@ export function SyncDashboard({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Requieren atención</p>
           <p className="mt-1 font-heading text-2xl font-bold text-text">{counts.blockedCount}</p>
           <p className="mt-1 text-xs text-text-muted">
@@ -684,7 +711,7 @@ export function SyncDashboard({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Revisión de supervisor</p>
           <p className="mt-1 font-heading text-2xl font-bold text-text">{openReviewCases.length}</p>
           <p className="mt-1 text-xs text-text-muted">
@@ -694,7 +721,7 @@ export function SyncDashboard({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface p-4">
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-text-muted">Última confirmación</p>
           <p className="mt-1 font-heading text-2xl font-bold text-text">
             {formattedConfirmTime ?? "—"}
@@ -721,6 +748,7 @@ export function SyncDashboard({
                 aria-pressed={filter === option.id}
                 onClick={() => {
                   setFilter(option.id);
+                  setEventPage(1);
                 }}
                 className={uiChip(filter === option.id, "px-3 text-xs")}
               >
@@ -744,8 +772,11 @@ export function SyncDashboard({
             </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-3">
-            {visibleEvents.map((item) => {
+          <div className="min-w-0 overflow-hidden rounded-lg border border-border">
+            <table className="block w-full border-collapse text-left text-[13px] sm:table">
+              <thead className="hidden sm:table-header-group"><tr>{["Cambio", "Estado", "Reintentos", "Registrado", "Acciones"].map((label) => <th key={label} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{label}</th>)}</tr></thead>
+              <tbody className="block sm:table-row-group">
+            {visibleEvents.slice((Math.min(eventPage, Math.ceil(visibleEvents.length / eventPageSize)) - 1) * eventPageSize, Math.min(eventPage, Math.ceil(visibleEvents.length / eventPageSize)) * eventPageSize).map((item) => {
               const isExpanded = expandedEventId === item.eventId;
               const operatorMessage = describeSyncOutcomeForOperator({
                 code: item.lastErrorCode,
@@ -758,15 +789,12 @@ export function SyncDashboard({
               const needsSupervisor = item.localState === "conflict" || item.localState === "manual_review";
 
               return (
-                <li key={item.eventId} className="rounded-xl border border-border bg-bg p-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1">
+                <tr key={item.eventId} className="grid grid-cols-1 gap-2 border-b border-border/70 p-3 last:border-b-0 sm:table-row sm:h-11 sm:p-0">
+                    <td className="min-w-0 sm:px-3 sm:py-2">
+                      <span className="text-xs text-text-muted sm:hidden">Cambio</span>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-heading text-sm font-bold text-text">
                           {formatSyncEventTitle(item)}
-                        </span>
-                        <span className="text-xs font-medium text-text-muted">
-                          Registro #{item.localSequence}
                         </span>
                         {item.financial && (
                           <span className="rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
@@ -775,18 +803,16 @@ export function SyncDashboard({
                         )}
                       </div>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+                      <p className="mt-1 text-xs text-text-muted">{operatorMessage}</p>
+                    </td>
+                    <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2"><span className="text-xs text-text-muted sm:hidden">Estado</span>
                         <span className={EVENT_STATE_PILL_CLASSES[item.localState]}>
                           {formatOutboxStateLabel(item.localState)}
                         </span>
-                        <span>Reintentos: {item.retryCount}</span>
-                        <span>Registrado: {formatSyncDateTime(item.occurredAt, timeZone)}</span>
-                      </div>
-
-                      <p className="mt-2 text-sm text-text">{operatorMessage}</p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
+                    </td>
+                    <td className="flex items-center justify-between gap-2 tabular-nums sm:table-cell sm:px-3 sm:py-2"><span className="text-xs text-text-muted sm:hidden">Reintentos</span>{item.retryCount}</td>
+                    <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2"><span className="text-xs text-text-muted sm:hidden">Registrado</span>{formatSyncDateTime(item.occurredAt, timeZone)}</td>
+                    <td className="min-w-0 sm:px-3 sm:py-2"><div className="flex flex-wrap items-center gap-2">
                       {retryable && (
                         <button
                           type="button"
@@ -828,7 +854,6 @@ export function SyncDashboard({
                         {isExpanded ? "Ocultar detalle" : "Ver detalle"}
                       </button>
                     </div>
-                  </div>
 
                   {isExpanded && (
                     <dl className="mt-3 grid grid-cols-1 gap-2 border-t border-border pt-3 text-xs sm:grid-cols-3">
@@ -852,10 +877,14 @@ export function SyncDashboard({
                       </div>
                     </dl>
                   )}
-                </li>
+                    </td>
+                </tr>
               );
             })}
-          </ul>
+              </tbody>
+            </table>
+            <SyncPagination total={visibleEvents.length} page={eventPage} pageSize={eventPageSize} onPage={setEventPage} onPageSize={setEventPageSize} />
+          </div>
         )}
       </section>
 
@@ -903,8 +932,11 @@ export function SyncDashboard({
         )}
 
         {combinedReviewCases.length > 0 && (
-          <ul className="flex flex-col gap-3">
-            {combinedReviewCases.map((reviewCase, index) => {
+          <div className="min-w-0 overflow-hidden rounded-lg border border-border">
+            <table className="block w-full border-collapse text-left text-[13px] sm:table">
+              <thead className="hidden sm:table-header-group"><tr>{["Caso", "Estado", "Abierto", "Detalle y acciones"].map((label) => <th key={label} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{label}</th>)}</tr></thead>
+              <tbody className="block sm:table-row-group">
+            {combinedReviewCases.slice((Math.min(reviewPage, Math.ceil(combinedReviewCases.length / reviewPageSize)) - 1) * reviewPageSize, Math.min(reviewPage, Math.ceil(combinedReviewCases.length / reviewPageSize)) * reviewPageSize).map((reviewCase) => {
               const formattedAmount = formatSyncAmountMinor(reviewCase.amountMinor, reviewCase.currency);
               const reasonText = describeSyncOutcomeForOperator({
                 code: reviewCase.reasonCode,
@@ -914,12 +946,12 @@ export function SyncDashboard({
               });
 
               return (
-                <li key={reviewCase.caseId} className="rounded-xl border border-border bg-bg p-4">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0 flex-1">
+                <tr key={reviewCase.caseId} className="grid grid-cols-1 gap-2 border-b border-border/70 p-3 last:border-b-0 sm:table-row sm:h-11 sm:p-0">
+                    <td className="min-w-0 sm:px-3 sm:py-2">
+                      <span className="text-xs text-text-muted sm:hidden">Caso</span>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-heading text-sm font-bold text-text">
-                          Caso #{index + 1} · {formatEntityTypeLabel(reviewCase.entityType)} · {formatOperationLabel(reviewCase.operation)}
+                          {formatEntityTypeLabel(reviewCase.entityType)} · {formatOperationLabel(reviewCase.operation)}
                         </span>
                         {reviewCase.financial && (
                           <span className="rounded-full border border-error bg-error-bg px-2 py-0.5 text-xs font-semibold text-error">
@@ -933,15 +965,18 @@ export function SyncDashboard({
                         )}
                       </div>
 
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+                    </td>
+                    <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2"><span className="text-xs text-text-muted sm:hidden">Estado</span>
                         <span className={REVIEW_STATUS_PILL_CLASSES[reviewCase.status]}>
                           {formatManualReviewStatusLabel(reviewCase.status)}
                         </span>
-                        <span>Abierto: {formatSyncDateTime(reviewCase.openedAt, timeZone)}</span>
+                    </td>
+                    <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2"><span className="text-xs text-text-muted sm:hidden">Abierto</span>{formatSyncDateTime(reviewCase.openedAt, timeZone)}</td>
+                    <td className="min-w-0 sm:px-3 sm:py-2">
+                      <details><summary className="flex min-h-11 cursor-pointer items-center text-xs font-semibold text-accent">Ver detalle</summary>
                         {reviewCase.resolvedAt !== null && (
-                          <span>Resuelto: {formatSyncDateTime(reviewCase.resolvedAt, timeZone)}</span>
+                          <p className="text-xs text-text-muted">Resuelto: {formatSyncDateTime(reviewCase.resolvedAt, timeZone)}</p>
                         )}
-                      </div>
 
                       <p className="mt-2 text-sm text-text">{reasonText}</p>
 
@@ -950,7 +985,7 @@ export function SyncDashboard({
                           Motivo registrado: <span className="text-text">{reviewCase.resolutionReason}</span>
                         </p>
                       )}
-                    </div>
+                      </details>
 
                     {reviewCase.status === "open" && (
                       <div className="flex shrink-0 items-center">
@@ -972,11 +1007,14 @@ export function SyncDashboard({
                         )}
                       </div>
                     )}
-                  </div>
-                </li>
+                    </td>
+                </tr>
               );
             })}
-          </ul>
+              </tbody>
+            </table>
+            <SyncPagination total={combinedReviewCases.length} page={reviewPage} pageSize={reviewPageSize} onPage={setReviewPage} onPageSize={setReviewPageSize} />
+          </div>
         )}
       </section>
 
@@ -995,7 +1033,7 @@ export function SyncDashboard({
             aria-modal="true"
             aria-labelledby="manual-review-dialog-title"
             onKeyDown={handleDialogKeyDown}
-            className="w-full max-w-lg rounded-2xl border border-border bg-surface p-5 shadow-xl"
+            className="w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
