@@ -163,6 +163,10 @@
     {
       "h": "CI de la PR 274",
       "p": "Verify, Playwright smoke, journeys desktop y mobile y Compose smoke en verde tras alinear fixtures e2e con la captura actual. Sigue en rojo PostgreSQL verification (open capture snapshot details missing), heredado de apps/api y supabase de la rama base; no lo toca este rediseño. Journey 21 fue intermitente: su error ahora incluye URL y texto del tablero del repartidor."
+    },
+    {
+      "h": "Órdenes: réplica de la maqueta",
+      "p": "La bandeja de Órdenes muestra cabecera con sucursal y Actualizar, pestañas Activas (N) y Canceladas, filtro de estado en chips y de modalidad en select, y una tabla con columnas Hora, Origen / mesa, Estado, Envío, Líneas, Total y Acciones. Con el detalle abierto se ocultan Envío y Líneas. Por verificar en navegador: 1366×800 y 390×844, split con detalle sin scroll horizontal, y «Cobrar en caja» deshabilitado en borradores."
     }
   ],
   "decisions": [
