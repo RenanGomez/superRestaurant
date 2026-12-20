@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { createPortal } from "react-dom";
@@ -9,7 +9,6 @@ import { captureDeviceId } from "../../../lib/capture-workspace";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { watchTabReturn } from "../../../lib/revalidate-on-return";
 import { planCanvasStyle, planPlacement, planViewBox } from "../../../lib/floor-plan";
-import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { tableShapeClass } from "../../../lib/table-shape";
 import { accountTabLabel, groupBoardByZone, orderStatusLabel, tableOpenAccountsCount, tableStatusLabel, waiterCardState, waiterLabel, waiterOptions } from "../../../lib/tables-board";
 
@@ -17,9 +16,51 @@ type ErrorCode = "invalid" | "denied" | "conflict" | "no_shift" | "unavailable";
 type Failure = { readonly ok: false; readonly error: ErrorCode };
 type Attempt = { readonly eventId: string; readonly idempotencyKey: string; readonly occurredAt: string; readonly deviceId: string };
 type Snapshot = { readonly ok: true; readonly board: TableBoardV1; readonly layout: DiningLayoutV1; readonly shift: OperationalShiftSummaryV1 | null; readonly timeZone: string };
-type Selected = { readonly tableId: string; readonly name: string; readonly orders: readonly TableBoardActiveOrderV1[] };
-const button = uiButton();
-const primary = uiButton("primary");
+type Selected = { readonly tableId: string; readonly name: string; readonly capacity: number; readonly orders: readonly TableBoardActiveOrderV1[] };
+
+const compactBase = "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70 lg:min-h-9";
+const compactSecondary = `${compactBase} border-border bg-surface text-text hover:bg-bg`;
+const compactPrimary = `${compactBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
+const chipBase = "inline-flex min-h-11 min-w-24 items-center justify-center rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70 lg:min-h-9";
+const chipSelected = `${chipBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
+const chipIdle = `${chipBase} border-border bg-surface text-text hover:bg-bg`;
+const badgeBase = "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold";
+const badgeOccupied = `${badgeBase} bg-accent-soft text-accent`;
+const badgeFree = `${badgeBase} bg-bg text-text-muted`;
+const badgeOpen = `${badgeBase} bg-success-bg text-success`;
+const badgeDraft = `${badgeBase} bg-bg text-text-muted`;
+const badgePartial = `${badgeBase} bg-error-bg text-error`;
+const inputClass = "min-h-11 w-full rounded-lg border border-border bg-surface px-3 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70 lg:min-h-9";
+const tableHeaderClass = "bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text";
+const rowClass = "grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0";
+const cellClass = "flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2";
+
+function statusBadgeClass(status: TableBoardActiveOrderV1["status"]): string {
+  return status === "open" ? badgeOpen : status === "partially_paid" ? badgePartial : badgeDraft;
+}
+
+function RefreshIcon(): ReactNode {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4" /><path d="M21 3v6h-6" /></svg>;
+}
+
+function EditIcon(): ReactNode {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>;
+}
+
+function openTotalLabel(orders: readonly TableBoardActiveOrderV1[], details: Readonly<Record<string, OrderDetailV1 | null>>): string {
+  if (orders.length === 0) return "—";
+  let totalMinor = 0;
+  let currency: string | null = null;
+  for (const order of orders) {
+    const detail = details[order.orderId];
+    if (detail === undefined) return "Cargando…";
+    if (detail === null) return "No disponible";
+    if (currency !== null && detail.totals.currency !== currency) return "No disponible";
+    currency = detail.totals.currency;
+    totalMinor += detail.totals.totalMinor;
+  }
+  return currency === null ? "No disponible" : formatMinorUnits(totalMinor, currency);
+}
 
 interface Props {
   readonly scope: BranchScope;
@@ -45,10 +86,6 @@ function attempt(): Attempt {
 }
 
 function time(iso: string, timeZone?: string) { return new Intl.DateTimeFormat("es-MX", { hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(iso)); }
-function totalLabel(detail: OrderDetailV1 | null | undefined) {
-  return detail === undefined ? "Cargando total…" : detail === null ? "Total no disponible"
-    : formatMinorUnits(detail.totals.totalMinor, detail.totals.currency);
-}
 function tabTotal(detail: OrderDetailV1 | null | undefined): string | null {
   return detail === undefined ? "Cargando…" : detail === null ? null
     : formatMinorUnits(detail.totals.totalMinor, detail.totals.currency);
@@ -64,7 +101,7 @@ function WaiterPicker({ members, actorId, current, disabled, allowNone, onPick }
   readonly allowNone: boolean; readonly onPick: (userId: string | null) => void;
 }) {
   const others = waiterOptions(members ?? [], actorId);
-  const option = (id: string | null, label: string) => <button key={id ?? "none"} type="button" className={uiOption(current === id, "min-w-24")}
+  const option = (id: string | null, label: string) => <button key={id ?? "none"} type="button" className={current === id ? chipSelected : chipIdle}
     aria-pressed={current === id} disabled={disabled || (!allowNone && current === id)} onClick={() => onPick(id)}>{label}</button>;
   return <div>
     <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Elegir mesero">
@@ -100,11 +137,10 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
 
   function loadDetails(orders: readonly TableBoardActiveOrderV1[]) {
     const current = ++detailSeq.current;
-    setDetails({});
     for (const order of orders) {
       void actions.detail(order.orderId).then((result) => {
         if (current !== detailSeq.current) return;
-        setDetails((current) => ({ ...current, [order.orderId]: result.ok ? result.value : null }));
+        setDetails((values) => ({ ...values, [order.orderId]: result.ok ? result.value : null }));
       }).catch(() => { if (current === detailSeq.current) setDetails((values) => ({ ...values, [order.orderId]: null })); });
     }
   }
@@ -124,8 +160,7 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
     }
     setSnapshot(result);
     if (!preserveFeedback) setError(null);
-    const active = selectedRef.current === null ? undefined : result.board.tables.find((entry) => entry.tableId === selectedRef.current?.tableId);
-    if (active !== undefined) loadDetails(active.activeOrders);
+    loadDetails([...result.board.tables.flatMap((table) => table.activeOrders), ...result.board.unassignedOrders]);
     setSelected((previous) => {
       if (previous === null) return null;
       const table = result.board.tables.find((entry) => entry.tableId === previous.tableId);
@@ -148,12 +183,11 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
   // actions, so no router.refresh() (which would re-render the whole route) is needed here.
   useEffect(() => watchTabReturn(() => { void refresh(); void loadWaiters(); }), [scope.branchId, scope.restaurantId]);
 
-  async function select(tableId: string, name: string, orders: readonly TableBoardActiveOrderV1[]) {
-    selectedRef.current = { tableId, name, orders };
+  async function select(tableId: string, name: string, capacity: number, orders: readonly TableBoardActiveOrderV1[]) {
+    selectedRef.current = { tableId, name, capacity, orders };
     setSelected(selectedRef.current);
     setActiveOrderId(orders[0]?.orderId ?? null);
     setError(null); setNotice(null); setPickOrder(null); setEditingAccountOrderId(null); setEditingAccountText(""); setOrderFeedback({});
-    loadDetails(orders);
   }
 
   useEffect(() => {
@@ -348,32 +382,42 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
     ? (selected.orders.find((order) => order.orderId === activeOrderId) ?? selected.orders[0]!)
     : null;
 
-  return <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
-    <header className="flex flex-wrap items-start justify-between gap-3">
-      <div><p className="text-xs font-semibold uppercase tracking-widest text-accent">Mesas · {restaurantName}</p>
-        <h1 className="font-heading text-2xl font-bold">{branchName}</h1>
-        <p className="mt-1 text-sm text-text-muted">{snapshot?.shift ? `Turno abierto desde ${time(snapshot.shift.openedAt, snapshot.timeZone)}` : "Sin turno abierto"}</p></div>
-      <div className="flex flex-wrap gap-2">
-        {canManage && <Link href="/app/tables/edit" prefetch className={`${button} inline-flex items-center link-text`}>Editar plano</Link>}
-        <button type="button" className={button} disabled={loading} onClick={() => void refresh()}>{loading ? "Actualizando…" : "Actualizar"}</button>
-        {snapshot !== null && snapshot.shift === null && canOpenShift && <button type="button" className={primary} disabled={busy} onClick={() => void openShift()}>{busy ? "Guardando…" : "Abrir turno"}</button>}</div>
+  const selectedFirstOrder = selected !== null && selected.orders.length > 0 ? selected.orders[0]! : null;
+  const closeDialog = (): void => {
+    if (!busy && busyOrderId === null) { selectedRef.current = null; setSelected(null); setActiveOrderId(null); }
+  };
+
+  return <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-5 lg:p-6">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-accent">Mesas · {restaurantName}</p>
+        <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h1 className="break-words font-heading text-xl font-bold text-text">{branchName}</h1>
+          <p className="text-[13px] text-text-muted">{snapshot?.shift ? `Turno abierto desde ${time(snapshot.shift.openedAt, snapshot.timeZone)}` : "Sin turno abierto"}</p>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {canManage && <Link href="/app/tables/edit" prefetch className={`${compactSecondary} link-text`}><EditIcon />Editar plano</Link>}
+        <button type="button" className={compactSecondary} disabled={loading} onClick={() => void refresh()}><RefreshIcon />{loading ? "Actualizando…" : "Actualizar"}</button>
+        {snapshot !== null && snapshot.shift === null && canOpenShift && <button type="button" className={compactPrimary} disabled={busy} onClick={() => void openShift()}>{busy ? "Guardando…" : "Abrir turno"}</button>}
+      </div>
     </header>
-    {error !== null && <div role="alert" className="rounded-lg bg-error-bg p-3 text-sm text-error">{message(error)} {error === "no_shift" && canOpenShift && <button className={button} onClick={() => void openShift()} disabled={busy}>Abrir turno</button>}</div>}
-    {notice !== null && <p role="status" className="rounded-lg border border-success bg-surface p-3 text-sm">{notice}</p>}
-    {snapshot === null ? <p className="text-sm text-text-muted">{loading ? "Cargando plano…" : "Plano no disponible. Pulsa Actualizar para reintentar."}</p>
-      : zones.length === 0 ? <p className="text-sm text-text-muted">No hay zonas configuradas.</p>
+    {error !== null && <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-error-bg p-3 text-[13px] text-error">{message(error)} {error === "no_shift" && canOpenShift && <button className={compactSecondary} onClick={() => void openShift()} disabled={busy}>Abrir turno</button>}</div>}
+    {notice !== null && <p role="status" className="rounded-lg border border-success bg-surface p-3 text-[13px] text-text">{notice}</p>}
+    {snapshot === null ? <p role="status" className="text-[13px] text-text-muted">{loading ? "Cargando plano…" : "Plano no disponible. Pulsa Actualizar para reintentar."}</p>
+      : zones.length === 0 ? <p role="status" className="text-[13px] text-text-muted">No hay zonas configuradas.</p>
       : zones.map((zone) => {
         const box = planViewBox(zone.tables.map((table) => table.layout));
         return <section key={zone.zoneId} className="min-w-0 rounded-xl border border-border bg-surface p-3 sm:p-4">
-        <h2 className="mb-3 font-heading text-base font-semibold">{zone.name} · {zone.tables.length} mesas</h2>
+        <h2 className="mb-3 font-heading text-base font-semibold text-text">{zone.name} · {zone.tables.length} mesas</h2>
         <div className="max-h-[75vh] max-w-full overflow-auto rounded-lg border border-border bg-bg p-2" role="group" aria-label={`Plano de ${zone.name}`}>
           <div className="relative" style={planCanvasStyle(box)}>
             {zone.tables.map((table) => {
               const openCount = tableOpenAccountsCount(table.state);
               return <button key={table.tableId} type="button" style={{ position: "absolute", ...planPlacement(table.layout, box) }}
-                onClick={() => { if (table.state !== null) void select(table.tableId, table.name, table.state.activeOrders); }}
+                onClick={() => { if (table.state !== null) void select(table.tableId, table.name, table.capacity, table.state.activeOrders); }}
                 disabled={table.state === null}
-                className={`relative z-10 flex min-h-11 min-w-11 flex-col items-center justify-center overflow-hidden border-2 p-1 text-center text-xs font-semibold leading-tight focus-visible:outline-2 focus-visible:outline-accent ${table.state === null ? "border-border bg-bg text-text-muted" : table.state.status === "occupied" ? "border-accent bg-accent text-white" : "border-success bg-surface text-text"} ${tableShapeClass(table.shape)}`}
+                className={`relative z-10 flex min-h-11 min-w-11 flex-col items-center justify-center overflow-hidden border-2 p-1 text-center text-xs font-semibold leading-tight transition-colors focus-visible:outline-2 focus-visible:outline-accent ${table.state === null ? "border-border bg-bg text-text-muted" : table.state.status === "occupied" ? "border-accent bg-accent text-white" : "border-success bg-surface text-text"} ${tableShapeClass(table.shape)}`}
                 aria-label={`${table.name}, ${table.capacity} personas, ${tableStatusLabel(table.state)}${openCount > 0 ? `, ${openCount} ${openCount === 1 ? "cuenta abierta" : "cuentas abiertas"}` : ""}`}>
                 {openCount > 0 && <span className="absolute top-1 right-1 flex h-5 min-w-5 items-center justify-center rounded-full border border-border bg-surface px-1 text-[10px] font-bold text-accent shadow-sm" aria-hidden="true">{openCount}</span>}
                 <span className="line-clamp-2 w-full break-words">{table.name}</span><span className="text-[10px]">{table.capacity} pers.</span>
@@ -384,48 +428,134 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
         </div>
       </section>;
       })}
-    {snapshot !== null && snapshot.board.unassignedOrders.length > 0 && <section className="rounded-xl border border-border bg-surface p-4"><h2 className="font-heading font-semibold">Mesas eliminadas</h2>
-      <ul className="mt-3 grid gap-2">{snapshot.board.unassignedOrders.map((order) => <li key={order.orderId} className="flex flex-wrap items-center justify-between gap-2 border-b border-border py-2 text-sm"><span>Cuenta {order.orderId.slice(0, 8)} · {time(order.openedAt, snapshot.timeZone)} · {orderStatusLabel(order.status)} · Mesero: {waiterLabel(waiters ?? [], order.waiterUserId, actorId)}</span><Link className={`${button} inline-flex items-center link-text`} href={`/app/orders?orderId=${order.orderId}`}>Ver cuenta</Link></li>)}</ul></section>}
-    {selected !== null && typeof document !== "undefined" && createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={() => { if (!busy && busyOrderId === null) { selectedRef.current = null; setSelected(null); setActiveOrderId(null); } }}>
+    {snapshot !== null && snapshot.board.unassignedOrders.length > 0 && <section className="min-w-0 rounded-xl border border-border bg-surface p-4">
+      <h2 className="font-heading text-base font-semibold text-text">Mesas eliminadas</h2>
+      <p className="mt-0.5 text-xs text-text-muted">Cuentas abiertas de mesas que ya no están en el plano.</p>
+      <div className="mt-3 min-w-0 overflow-hidden rounded-lg border border-border">
+        <table className="block w-full border-collapse text-left text-[13px] sm:table">
+          <caption className="sr-only">Cuentas abiertas de mesas eliminadas</caption>
+          <thead className="hidden sm:table-header-group">
+            <tr>
+              <th scope="col" className={`${tableHeaderClass} w-[110px] rounded-l-lg`}>Hora</th>
+              <th scope="col" className={`${tableHeaderClass} w-[130px]`}>Estado</th>
+              <th scope="col" className={`${tableHeaderClass} w-full`}>Mesero</th>
+              <th scope="col" className={`${tableHeaderClass} w-[130px] text-right`}>Total</th>
+              <th scope="col" className={`${tableHeaderClass} w-[140px] rounded-r-lg text-right`}>Acción</th>
+            </tr>
+          </thead>
+          <tbody className="block sm:table-row-group">
+            {snapshot.board.unassignedOrders.map((order) => <tr key={order.orderId} className={rowClass}>
+              <td className={cellClass}>
+                <span className="text-xs text-text-muted sm:hidden">Hora</span>
+                <span className="whitespace-nowrap font-medium tabular-nums text-text">{time(order.openedAt, snapshot.timeZone)}</span>
+              </td>
+              <td className={cellClass}>
+                <span className="text-xs text-text-muted sm:hidden">Estado</span>
+                <span className={statusBadgeClass(order.status)}>{orderStatusLabel(order.status)}</span>
+              </td>
+              <td className={cellClass}>
+                <span className="text-xs text-text-muted sm:hidden">Mesero</span>
+                <span className="break-words text-text">{waiterLabel(waiters ?? [], order.waiterUserId, actorId)}</span>
+              </td>
+              <td className={cellClass}>
+                <span className="text-xs text-text-muted sm:hidden">Total</span>
+                <span className="whitespace-nowrap font-medium tabular-nums text-text">{tabTotal(details[order.orderId]) ?? "No disponible"}</span>
+              </td>
+              <td className="min-w-0 sm:table-cell sm:w-[140px] sm:px-3 sm:py-1.5 sm:text-right">
+                <div className="flex justify-end">
+                  <Link className={`${compactSecondary} link-text`} href={`/app/orders?orderId=${order.orderId}`}>Ver cuenta</Link>
+                </div>
+              </td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+    </section>}
+    {selected !== null && typeof document !== "undefined" && createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={closeDialog}>
       <section role="dialog" aria-modal="true" aria-label={`${selected.name}: cuentas`} ref={dialogRef} tabIndex={-1} onKeyDown={dialogKeys} onClick={(event) => event.stopPropagation()}
-        className="flex max-h-full w-full flex-col rounded-2xl border border-border bg-surface shadow-xl sm:max-w-xl">
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-4 sm:px-5"><h2 className="font-heading text-xl font-bold">{selected.name}</h2><button type="button" className={button} disabled={busy || busyOrderId !== null} onClick={() => { selectedRef.current = null; setSelected(null); setActiveOrderId(null); }}>Cerrar</button></div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">
-        {error !== null && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm text-error">{message(error)} {error === "no_shift" && canOpenShift && <button className={button} disabled={busy} onClick={() => void openShift()}>Abrir turno</button>}</p>}
-        {notice !== null && <p role="status" className="mt-3 rounded-lg border border-success p-3 text-sm">{notice}</p>}
-        {selected.orders.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-2 border-b border-border pb-3">
-          <div role="tablist" aria-label="Cuentas" className="flex flex-wrap items-center gap-2">
-            {selected.orders.map((order, index) => {
-              const isActive = activeOrder?.orderId === order.orderId;
-              const label = accountTabLabel(index, order, tabTotal(details[order.orderId]));
-              return <button key={order.orderId} ref={(el) => { tabRefs.current[order.orderId] = el; }} type="button" role="tab" id={`tab-${order.orderId}`}
-                aria-controls={`tabpanel-${order.orderId}`} aria-selected={isActive} tabIndex={isActive ? 0 : -1} className={uiOption(isActive)}
-                onClick={() => { setActiveOrderId(order.orderId); setEditingAccountOrderId(null); setPickOrder(null); }}
-                onKeyDown={(e) => onTabKeyDown(e, index)}>
-                {label}
-              </button>;
-            })}
+        className="flex max-h-full w-full flex-col rounded-xl border border-border bg-surface shadow-xl sm:max-w-2xl">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border p-4 sm:px-5">
+          <div className="min-w-0">
+            <h2 className="break-words font-heading text-lg font-bold text-text">{selected.name}</h2>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-muted">
+              <span className={selected.orders.length > 0 ? badgeOccupied : badgeFree}>{selected.orders.length > 0 ? "Ocupada" : "Libre"}</span>
+              <span>{selected.capacity} personas</span>
+              {selectedFirstOrder !== null && <span>Abierta <strong className="font-semibold tabular-nums text-text">{time(selectedFirstOrder.openedAt, snapshot?.timeZone)}</strong></span>}
+              {selected.orders.length > 0 && <span>Total abierto <strong className="font-semibold tabular-nums text-text">{openTotalLabel(selected.orders, details)}</strong></span>}
+            </div>
           </div>
-          <button type="button" className={button} aria-label="Abrir otra cuenta" disabled={busy || busyOrderId !== null} onClick={() => void create()}>
-            {busy ? "Abriendo…" : "+ Nueva"}
-          </button>
-        </div>}
+          <button type="button" className={compactSecondary} disabled={busy || busyOrderId !== null} onClick={() => { selectedRef.current = null; setSelected(null); setActiveOrderId(null); }}>Cerrar</button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:px-5">
+        {error !== null && <p role="alert" className="mb-3 rounded-lg bg-error-bg p-3 text-[13px] text-error">{message(error)} {error === "no_shift" && canOpenShift && <button className={compactSecondary} disabled={busy} onClick={() => void openShift()}>Abrir turno</button>}</p>}
+        {notice !== null && <p role="status" className="mb-3 rounded-lg border border-success bg-surface p-3 text-[13px] text-text">{notice}</p>}
+        {selected.orders.length > 0 && <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-heading text-sm font-semibold text-text">Cuentas abiertas</h3>
+            <button type="button" className={compactSecondary} aria-label="Abrir otra cuenta" disabled={busy || busyOrderId !== null} onClick={() => void create()}>
+              {busy ? "Abriendo…" : "+ Nueva"}
+            </button>
+          </div>
+          <div className="mt-2 min-w-0 overflow-hidden rounded-lg border border-border">
+            <table className="block w-full border-collapse text-left text-[13px] sm:table">
+              <caption className="sr-only">Cuentas de {selected.name}</caption>
+              <thead className="hidden sm:table-header-group">
+                <tr>
+                  <th scope="col" className={`${tableHeaderClass} rounded-l-lg`}>Cuenta y hora</th>
+                  <th scope="col" className={`${tableHeaderClass} w-[130px]`}>Estado</th>
+                  <th scope="col" className={`${tableHeaderClass} w-[140px] text-right`}>Total</th>
+                  <th scope="col" className={`${tableHeaderClass} w-[112px] rounded-r-lg text-right`}>Acción</th>
+                </tr>
+              </thead>
+              <tbody className="block sm:table-row-group">
+                {selected.orders.map((order, index) => {
+                  const isActive = activeOrder?.orderId === order.orderId;
+                  const label = accountTabLabel(index, { accountLabel: order.accountLabel });
+                  const total = tabTotal(details[order.orderId]);
+                  return <tr key={order.orderId} className={rowClass}>
+                    <td className={cellClass}>
+                      <span className="text-xs text-text-muted sm:hidden">Cuenta y hora</span>
+                      <span className="flex min-w-0 flex-col items-end sm:items-start">
+                        <span className="break-words font-medium text-text">{label}</span>
+                        <span className="text-xs tabular-nums text-text-muted">{time(order.openedAt, snapshot?.timeZone)}</span>
+                      </span>
+                    </td>
+                    <td className={cellClass}>
+                      <span className="text-xs text-text-muted sm:hidden">Estado</span>
+                      <span className={statusBadgeClass(order.status)}>{orderStatusLabel(order.status)}</span>
+                    </td>
+                    <td className={cellClass}>
+                      <span className="text-xs text-text-muted sm:hidden">Total</span>
+                      <span className="whitespace-nowrap font-medium tabular-nums text-text">{total ?? "No disponible"}</span>
+                    </td>
+                    <td className="min-w-0 sm:table-cell sm:w-[112px] sm:px-3 sm:py-1.5 sm:text-right">
+                      <div className="flex justify-end">
+                        <button ref={(el) => { tabRefs.current[order.orderId] = el; }} type="button" className={isActive ? compactPrimary : compactSecondary}
+                          aria-pressed={isActive} disabled={busy || busyOrderId !== null}
+                          onClick={() => { setActiveOrderId(order.orderId); setEditingAccountOrderId(null); setPickOrder(null); }}
+                          onKeyDown={(e) => onTabKeyDown(e, index)}>
+                          {isActive ? "Activa" : "Ver"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>;
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>}
         {activeOrder !== null && (() => {
           const waiterState = waiterCardState(activeOrder.orderId, busyOrderId);
           const isEditingAccount = editingAccountOrderId === activeOrder.orderId;
           const isBusyWithOrder = busyOrderId === activeOrder.orderId;
-          return <div role="tabpanel" id={`tabpanel-${activeOrder.orderId}`} aria-labelledby={`tab-${activeOrder.orderId}`} tabIndex={0}
-            className="mt-4 rounded-lg border border-border p-3 text-sm focus-visible:outline-2 focus-visible:outline-accent">
-            <p className="font-semibold">{orderStatusLabel(activeOrder.status)} · {time(activeOrder.openedAt, snapshot?.timeZone)} · {totalLabel(details[activeOrder.orderId])}</p>
-            {activeOrder.accountLabel !== null && activeOrder.accountLabel !== "" && (
-              <p className="mt-1 font-medium text-accent">Cuenta: {activeOrder.accountLabel}</p>
-            )}
-            <p className="mt-1">Mesero: {waiterLabel(waiters ?? [], activeOrder.waiterUserId, actorId)}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Link className={`${primary} inline-flex items-center link-white`} href={`/app/orders?orderId=${activeOrder.orderId}`}>Ver cuenta</Link>
-              <button type="button" className={button} disabled={busy || busyOrderId !== null} aria-expanded={pickOrder === activeOrder.orderId}
+          return <div role="region" aria-label="Detalle de la cuenta" tabIndex={0}
+            className="mt-3 border-t border-border pt-3 text-sm focus-visible:outline-2 focus-visible:outline-accent">
+            <p className="text-text">Mesero: {waiterLabel(waiters ?? [], activeOrder.waiterUserId, actorId)}</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Link className={`${compactPrimary} link-white`} href={`/app/orders?orderId=${activeOrder.orderId}`}>Ver cuenta</Link>
+              <button type="button" className={compactSecondary} disabled={busy || busyOrderId !== null} aria-expanded={pickOrder === activeOrder.orderId}
                 onClick={() => { setEditingAccountOrderId(null); setPickOrder(pickOrder === activeOrder.orderId ? null : activeOrder.orderId); }}>{waiterState.label}</button>
-              <button type="button" className={button} disabled={busy || busyOrderId !== null} aria-expanded={isEditingAccount}
+              <button type="button" className={compactSecondary} disabled={busy || busyOrderId !== null} aria-expanded={isEditingAccount}
                 onClick={() => {
                   if (isEditingAccount) {
                     setEditingAccountOrderId(null);
@@ -462,19 +592,19 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
                       }
                     }}
                     placeholder="Ej. Juan, Familia Pérez"
-                    className="min-h-11 flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70"
+                    className={`${inputClass} min-w-0 flex-1`}
                     autoFocus
                   />
                   <button
                     type="button"
-                    className={primary}
+                    className={compactPrimary}
                     disabled={isBusyWithOrder}
                     onClick={() => void saveAccountLabel(activeOrder, editingAccountText)}>
                     {isBusyWithOrder ? "Guardando…" : "Guardar"}
                   </button>
                   <button
                     type="button"
-                    className={button}
+                    className={compactSecondary}
                     disabled={isBusyWithOrder}
                     onClick={() => setEditingAccountOrderId(null)}>
                     Cancelar
@@ -487,10 +617,10 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
             {orderFeedback[activeOrder.orderId] && <p role="status" aria-live="polite" className="mt-2 text-xs text-text-muted">{orderFeedback[activeOrder.orderId]}</p>}
           </div>;
         })()}
-        {selected.orders.length === 0 && <p className="mt-3 text-sm text-text-muted">Mesa libre.</p>}
+        {selected.orders.length === 0 && <p className="text-sm text-text-muted">Mesa libre.</p>}
         </div>
         {selected.orders.length === 0 && <div className="shrink-0 border-t border-border bg-surface p-4 sm:px-5">
-          <button type="button" className={`${primary} w-full`} disabled={busy || busyOrderId !== null} onClick={() => void create()}>{busy ? "Abriendo…" : "Abrir cuenta"}</button></div>}
+          <button type="button" className={`${compactPrimary} w-full`} disabled={busy || busyOrderId !== null} onClick={() => void create()}>{busy ? "Abriendo…" : "Abrir cuenta"}</button></div>}
       </section>
     </div>, document.body)}
   </div>;

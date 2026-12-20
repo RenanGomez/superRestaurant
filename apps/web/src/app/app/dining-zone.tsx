@@ -26,9 +26,10 @@ interface PlanIssue { readonly tableId: string; readonly text: string }
 
 const SAVED_VISIBLE_MS = 3000;
 const CONFLICT_TEXT = "La mesa cambió en otro dispositivo; se recargó.";
-const button = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface px-3 text-sm font-semibold text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
-const primary = "inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-accent bg-accent px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
-const input = "mt-1 min-h-11 w-full rounded-lg border border-border bg-surface px-2 text-center text-sm text-text focus-visible:outline-2 focus-visible:outline-accent";
+const compactBase = "inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70 lg:min-h-9";
+const button = `${compactBase} border-border bg-surface text-text hover:bg-bg`;
+const primary = `${compactBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
+const input = "mt-1 min-h-11 w-full rounded-lg border border-border bg-surface px-2.5 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent lg:min-h-9";
 
 function newAttempt(): Attempt {
   return { eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), occurredAt: new Date().toISOString() };
@@ -377,27 +378,27 @@ export function DiningZone({ zone, canManage }: { readonly zone: Zone; readonly 
   const selectedStatus = status !== null && status.tableId === selectedId ? status : undefined;
 
   return (
-    <section className="rounded-2xl border border-border bg-surface p-4 shadow-[0_8px_30px_oklch(20%_0.02_250_/_0.05)]">
-      <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0"><h2 className="break-words font-heading text-[16px] font-semibold">{zone.name}</h2><p className="text-[12px] text-text-muted">{entries.length} mesa{entries.length === 1 ? "" : "s"}</p></div>
+    <section className="rounded-xl border border-border bg-surface p-4">
+      <div className="mb-3 flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0"><h2 className="break-words font-heading text-[15px] font-semibold text-text">{zone.name}</h2><p className="text-xs text-text-muted">{entries.length} mesa{entries.length === 1 ? "" : "s"}</p></div>
         {canManage && <CreateTableDialog tableCount={entries.length} canStart={canStartNew} onAdd={startNew} />}
       </div>
-      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-4">
+      <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-4">
         <div className="min-w-0">
           {(pendingIds.length > 0 || planIssues.length > 0 || planSaving) && (
-            <div className="mb-2 rounded-xl border border-border bg-bg p-2" aria-label="Cambios del plano">
+            <div className="mb-2 rounded-lg border border-border bg-bg p-2" aria-label="Cambios del plano">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p role="status" aria-live="polite" className="text-sm font-semibold text-text">{planSaving ? "Guardando plano…" : `${pendingIds.length} mesa${pendingIds.length === 1 ? "" : "s"} movida${pendingIds.length === 1 ? "" : "s"} sin guardar`}</p>
-                <div className="flex gap-2">
+                <p role="status" aria-live="polite" className="text-[13px] font-semibold text-text">{planSaving ? "Guardando plano…" : `${pendingIds.length} mesa${pendingIds.length === 1 ? "" : "s"} movida${pendingIds.length === 1 ? "" : "s"} sin guardar`}</p>
+                <div className="flex flex-wrap gap-2">
                   <button type="button" className={primary} disabled={busy || pendingIds.length === 0} onClick={() => void savePlan()}>Guardar plano</button>
                   <button type="button" className={button} disabled={busy || pendingIds.length === 0} onClick={cancelPlan}>Cancelar</button>
                 </div>
               </div>
-              {planIssues.length > 0 && <ul role="alert" className="mt-2 grid gap-1 rounded-lg bg-error-bg p-2 text-sm text-error">{planIssues.map((issue) => <li key={issue.tableId}>{issue.text}</li>)}</ul>}
+              {planIssues.length > 0 && <ul role="alert" className="mt-2 grid gap-1 rounded-lg bg-error-bg p-2 text-[13px] text-error">{planIssues.map((issue) => <li key={issue.tableId}>{issue.text}</li>)}</ul>}
             </div>
           )}
-          {status?.tableId === "" && <p role="status" aria-live="polite" className="mb-2 text-sm text-text-muted">{status.text}</p>}
-          <div ref={viewport} onScroll={onViewportScroll} className="relative h-[420px] overflow-hidden rounded-xl border border-border lg:h-[640px]" role="group" aria-label={`Plano de ${zone.name}`}>
+          {status?.tableId === "" && <p role="status" aria-live="polite" className="mb-2 text-[13px] text-text-muted">{status.text}</p>}
+          <div ref={viewport} onScroll={onViewportScroll} className="relative h-[420px] overflow-hidden rounded-xl border border-border bg-bg lg:h-[600px]" role="group" aria-label={`Plano de ${zone.name}`}>
             <div ref={canvas} onPointerDown={onPanDown} onPointerMove={onPanMove} onPointerUp={onPanEnd} onPointerCancel={onPanEnd}
               style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}
               className={`grid h-[2100px] w-full min-w-[520px] touch-none select-none grid-cols-[repeat(24,minmax(20px,1fr))] grid-rows-[repeat(100,20px)] gap-px bg-[linear-gradient(to_right,var(--color-border)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-border)_1px,transparent_1px)] bg-[size:calc(100%/24)_21px] p-2 ${panning ? "cursor-grabbing" : "cursor-grab"}`}>
@@ -406,47 +407,49 @@ export function DiningZone({ zone, canManage }: { readonly zone: Zone; readonly 
                 onCommitMove={() => commitMove(entry)} onCommitResize={() => commitResize(entry)} />)}
             </div>
           </div>
-          {canManage && <p className="mt-2 text-xs text-text-muted">Arrastra para mover varias mesas y pulsa Guardar plano; el tamaño y los datos de una mesa se guardan aparte con Guardar cambios. Con una mesa seleccionada también puedes usar las flechas (Mayús + flecha: cuatro celdas). Arrastra el fondo para desplazar el plano.</p>}
+          {canManage && <p className="mt-1.5 text-xs text-text-muted">Arrastra mesas y pulsa «Guardar plano»; tamaño y datos se guardan con «Guardar cambios». Flechas mueven la mesa seleccionada (Mayús: 4 celdas); arrastra el fondo para desplazar el plano.</p>}
         </div>
-        <aside className="mt-3 rounded-xl border border-border bg-bg p-3 lg:sticky lg:top-4 lg:mt-0" aria-label="Mesa seleccionada">
+        <aside className="mt-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-4 lg:mt-0" aria-label="Mesa seleccionada">
           {selected === undefined || limits === undefined ? (
-            <p className="text-center text-sm text-text-muted">Selecciona una mesa del plano para ver sus detalles.</p>
+            <p className="text-center text-[13px] text-text-muted">Selecciona una mesa del plano para ver sus detalles.</p>
           ) : (
-            <div className="mx-auto w-full max-w-[320px] text-center">
+            <div className="w-full min-w-0">
               <h3 className="break-words text-sm font-semibold text-text">{selected.draft.name} · {selected.draft.capacity} {selected.draft.capacity.trim() === "1" ? "persona" : "personas"}</h3>
-              {dirty && <p className="mt-1 text-sm font-semibold text-text">{selected.isNew ? "Mesa nueva sin guardar" : "Cambios sin guardar"}</p>}
-              {selected.pending && <p className="mt-1 text-[12px] text-text-muted">Posición pendiente: se guarda con «Guardar plano».</p>}
-              <p role="status" aria-live="polite" className={`mt-1 min-h-5 text-sm ${selectedStatus?.kind === "conflict" || selectedStatus?.kind === "error" ? "font-semibold text-error" : "text-text-muted"}`}>{selectedStatus?.text ?? ""}</p>
-              {blocked !== null && <p role="alert" className="mt-1 rounded-lg bg-error-bg p-2 text-sm text-error">{blocked}</p>}
+              {dirty && <p className="mt-1 text-xs font-semibold text-text">{selected.isNew ? "Mesa nueva sin guardar" : "Cambios sin guardar"}</p>}
+              {selected.pending && <p className="mt-1 text-xs text-text-muted">Posición pendiente: se guarda con «Guardar plano».</p>}
+              <p role="status" aria-live="polite" className={`mt-1 min-h-5 text-[13px] ${selectedStatus?.kind === "conflict" || selectedStatus?.kind === "error" ? "font-semibold text-error" : "text-text-muted"}`}>{selectedStatus?.text ?? ""}</p>
+              {blocked !== null && <p role="alert" className="mt-1 rounded-lg bg-error-bg p-2 text-[13px] text-error">{blocked}</p>}
               {canManage && <>
-                <div className="mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium"><span aria-hidden="true">Tamaño</span><FieldHint label="Tamaño de la mesa" text="Ancho y largo de la mesa en el plano, en celdas. Usa los botones para hacerla más grande o más chica; no cambia la capacidad." /></div>
-                <div className="mt-1 grid gap-2" role="group" aria-label="Tamaño de la mesa">
+                <div className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-text"><span aria-hidden="true">Tamaño</span><FieldHint label="Tamaño de la mesa" text="Ancho y largo de la mesa en el plano, en celdas. Usa los botones para hacerla más grande o más chica; no cambia la capacidad." /></div>
+                <div className="mt-1 grid gap-1.5" role="group" aria-label="Tamaño de la mesa">
                   {square ? (
-                    <div className="flex justify-center gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       <button type="button" className={button} disabled={busy || !limits.smaller} onClick={() => nudgeSize(selected, -1, -1)}>Más chica</button>
                       <button type="button" className={button} disabled={busy || !limits.bigger} onClick={() => nudgeSize(selected, 1, 1)}>Más grande</button>
                     </div>
                   ) : <>
-                  <div role="group" aria-label="Ancho"><p className="text-[12px] font-medium text-text-muted">Ancho</p>
-                    <div className="mt-1 flex justify-center gap-2">
+                  <div role="group" aria-label="Ancho"><p className="text-xs font-medium text-text-muted">Ancho</p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
                       <button type="button" className={button} disabled={busy || !limits.narrower} onClick={() => nudgeSize(selected, -1, 0)}>Más angosta</button>
                       <button type="button" className={button} disabled={busy || !limits.wider} onClick={() => nudgeSize(selected, 1, 0)}>Más ancha</button>
                     </div></div>
-                  <div role="group" aria-label="Largo"><p className="text-[12px] font-medium text-text-muted">Largo</p>
-                    <div className="mt-1 flex justify-center gap-2">
+                  <div role="group" aria-label="Largo"><p className="text-xs font-medium text-text-muted">Largo</p>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
                       <button type="button" className={button} disabled={busy || !limits.shorter} onClick={() => nudgeSize(selected, 0, -1)}>Más corta</button>
                       <button type="button" className={button} disabled={busy || !limits.taller} onClick={() => nudgeSize(selected, 0, 1)}>Más larga</button>
                     </div></div>
                   </>}
                 </div>
                 <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="mt-3 grid gap-2" aria-label="Datos de la mesa">
-                  <Field className="text-[12px] font-medium" hint="Cómo se llama la mesa en el plano y al tomar pedidos, por ejemplo Mesa 4 o Terraza 2. Debe ser única en la sucursal." label="Nombre">{(id) => <input id={id} name="name" type="text" required maxLength={40} value={selected.draft.name} onChange={(event) => setDraft(selected, { ...selected.draft, name: event.target.value })} className={input} />}</Field>
-                  <Field className="text-[12px] font-medium" hint="Cuántas personas caben; se usa para sugerir mesa, no limita la cuenta." label="Capacidad (personas)">{(id) => <input id={id} name="capacity" type="text" inputMode="numeric" required value={selected.draft.capacity} onChange={(event) => setDraft(selected, { ...selected.draft, capacity: event.target.value })} className={input} />}</Field>
-                  <Field className="text-[12px] font-medium" hint="Cómo se dibuja la mesa en el plano. Es sólo visual; no cambia la capacidad. Cuadrada iguala el largo al ancho." label="Forma">{(id) => <select id={id} name="shape" value={selected.draft.shape} onChange={(event) => changeShape(selected, event.target.value)} className={input}>
+                  <Field className="text-xs font-medium" hint="Cómo se llama la mesa en el plano y al tomar pedidos, por ejemplo Mesa 4 o Terraza 2. Debe ser única en la sucursal." label="Nombre">{(id) => <input id={id} name="name" type="text" required maxLength={40} value={selected.draft.name} onChange={(event) => setDraft(selected, { ...selected.draft, name: event.target.value })} className={input} />}</Field>
+                  <Field className="text-xs font-medium" hint="Cuántas personas caben; se usa para sugerir mesa, no limita la cuenta." label="Capacidad (personas)">{(id) => <input id={id} name="capacity" type="text" inputMode="numeric" required value={selected.draft.capacity} onChange={(event) => setDraft(selected, { ...selected.draft, capacity: event.target.value })} className={`${input} max-w-[8rem]`} />}</Field>
+                  <Field className="text-xs font-medium" hint="Cómo se dibuja la mesa en el plano. Es sólo visual; no cambia la capacidad. Cuadrada iguala el largo al ancho." label="Forma">{(id) => <select id={id} name="shape" value={selected.draft.shape} onChange={(event) => changeShape(selected, event.target.value)} className={`${input} max-w-[12rem]`}>
                     <option value="round">Redonda</option><option value="square">Cuadrada</option><option value="rectangle">Rectangular</option></select>}</Field>
-                  {problem !== null && <p role="alert" className="rounded-lg bg-error-bg p-2 text-sm text-error">{problem}</p>}
-                  <button type="submit" className={primary} disabled={busy || !dirty}>{saving ? "Guardando…" : "Guardar cambios"}</button>
-                  <button type="button" className={button} disabled={busy || !dirty} onClick={cancel}>Cancelar</button>
+                  {problem !== null && <p role="alert" className="rounded-lg bg-error-bg p-2 text-[13px] text-error">{problem}</p>}
+                  <div className="mt-0.5 flex flex-wrap gap-2">
+                    <button type="submit" className={`${primary} flex-1`} disabled={busy || !dirty}>{saving ? "Guardando…" : "Guardar cambios"}</button>
+                    <button type="button" className={`${button} flex-1`} disabled={busy || !dirty} onClick={cancel}>Cancelar</button>
+                  </div>
                 </form>
               </>}
             </div>
@@ -592,19 +595,19 @@ function CreateTableDialog({ tableCount, canStart, onAdd }: {
     <button ref={opener} type="button" className={primary} aria-haspopup="dialog" onClick={show}>Nueva mesa</button>
     {open && typeof document !== "undefined" && createPortal(
       <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-4" onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
-        <div ref={dialog} role="dialog" aria-modal="true" aria-label="Nueva mesa" onKeyDown={keys} className="flex max-h-full w-full max-w-sm flex-col rounded-2xl border border-border bg-surface shadow-xl">
+        <div ref={dialog} role="dialog" aria-modal="true" aria-label="Nueva mesa" onKeyDown={keys} className="flex max-h-full w-full max-w-sm flex-col rounded-xl border border-border bg-surface shadow-xl">
           <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border p-4">
-            <h2 className="font-heading text-lg font-bold">Nueva mesa</h2>
+            <h2 className="font-heading text-base font-semibold text-text">Nueva mesa</h2>
             <button type="button" className={button} aria-label="Cerrar" onClick={close}>✕</button>
           </div>
           <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto p-4">
-              <Field className="text-[12px] font-medium" hint="Cómo se llama la mesa en el plano y al tomar pedidos, por ejemplo Mesa 4 o Terraza 2. Debe ser única en la sucursal." label="Nombre">{(id) => <input id={id} ref={nameField} name="name" type="text" required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} className={input} />}</Field>
-              <Field className="text-[12px] font-medium" hint="Cuántas personas caben; se usa para sugerir mesa, no limita la cuenta." label="Capacidad (personas)">{(id) => <input id={id} name="capacity" type="text" inputMode="numeric" required value={capacity} onChange={(event) => setCapacity(event.target.value)} className={input} />}</Field>
-              <Field className="text-[12px] font-medium" hint="Cómo se dibuja la mesa en el plano. Es sólo visual; no cambia la capacidad." label="Forma">{(id) => <select id={id} name="shape" value={shape} onChange={(event) => setShape(event.target.value)} className={input}>
+              <Field className="text-xs font-medium" hint="Cómo se llama la mesa en el plano y al tomar pedidos, por ejemplo Mesa 4 o Terraza 2. Debe ser única en la sucursal." label="Nombre">{(id) => <input id={id} ref={nameField} name="name" type="text" required maxLength={40} value={name} onChange={(event) => setName(event.target.value)} className={input} />}</Field>
+              <Field className="text-xs font-medium" hint="Cuántas personas caben; se usa para sugerir mesa, no limita la cuenta." label="Capacidad (personas)">{(id) => <input id={id} name="capacity" type="text" inputMode="numeric" required value={capacity} onChange={(event) => setCapacity(event.target.value)} className={`${input} max-w-[8rem]`} />}</Field>
+              <Field className="text-xs font-medium" hint="Cómo se dibuja la mesa en el plano. Es sólo visual; no cambia la capacidad." label="Forma">{(id) => <select id={id} name="shape" value={shape} onChange={(event) => setShape(event.target.value)} className={`${input} max-w-[12rem]`}>
                 <option value="round">Redonda</option><option value="square">Cuadrada</option><option value="rectangle">Rectangular</option></select>}</Field>
               <p className="text-xs text-text-muted">La mesa se agrega al plano como borrador en el primer espacio libre; muévela, ajusta su tamaño y pulsa Guardar cambios para crearla.</p>
-              {problem !== null && <p role="alert" className="rounded-lg bg-error-bg p-2 text-sm text-error">{problem}</p>}
+              {problem !== null && <p role="alert" className="rounded-lg bg-error-bg p-2 text-[13px] text-error">{problem}</p>}
             </div>
             <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border p-4">
               <button type="button" className={button} onClick={close}>Cancelar</button>
