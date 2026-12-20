@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Productos: aviso flotante, contador legible y archivados colapsados",
+      "p": "En Menú › Productos el aviso rojo de «no se puede remover» pasó a una notificación flotante fixed (esquina inferior derecha, sin mover el layout) con botón X y cierre automático a los 6 segundos; el contador numérico de las pestañas usa texto oscuro sobre el badge gris; la sección «Archivados» inicia colapsada por default con estado controlado."
+    },
+    {
       "h": "Captura: selector de origen grande con iconos y Nueva captura en resultados",
       "p": "El selector de origen (Telefónica/Mostrador/Mesa/Saltar) vuelve a mostrar tarjetas grandes con iconos dentro de una sección inline en la parte superior del landing, sin overlay ni role=dialog; al elegir o saltar desaparece y la búsqueda queda lista. Los resultados del autocompletado de cliente en Captura incluyen un botón «Nueva captura» que crea el borrador directamente para ese cliente con el origen y cumplimiento seleccionados."
     },

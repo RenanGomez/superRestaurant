@@ -207,7 +207,18 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
 
   const [copiedProductIds, setCopiedProductIds] = useState<readonly string[]>([]);
   const [pizzaSnapshots, setPizzaSnapshots] = useState<Readonly<Record<string, MenuProductV1>>>({});
-  const [removalNotice, setRemovalNotice] = useState("");
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [removalNotice, setRemovalNotice] = useState<{ readonly id: number; readonly text: string } | null>(null);
+  const removalNoticeSequence = useRef(0);
+  const showRemovalNotice = (text: string): void => {
+    removalNoticeSequence.current += 1;
+    setRemovalNotice({ id: removalNoticeSequence.current, text });
+  };
+  useEffect(() => {
+    if (removalNotice === null) return;
+    const timer = window.setTimeout(() => setRemovalNotice(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [removalNotice]);
   const focusAfterCopy = useRef<string | null>(null);
   // Archiving lowers the product into the folded «Archivados» section: focus its summary after the move.
   const archivedSummaryRef = useRef<HTMLElement>(null);
@@ -223,7 +234,10 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
     const card = document.querySelector<HTMLElement>(`[data-product-id="${CSS.escape(productId)}"]`);
     if (card === null) return;
     const archivedSection = card.closest("details");
-    if (archivedSection !== null && !archivedSection.open) archivedSection.open = true;
+    if (archivedSection !== null && !archivedSection.open) {
+      archivedSection.open = true;
+      setArchivedOpen(true);
+    }
     focusAfterCopy.current = null;
     card.scrollIntoView({ block: "center" });
     card.querySelector<HTMLInputElement>("input:not([type=hidden]):not([type=file])")?.focus({ preventScroll: true });
@@ -337,16 +351,16 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
     setRemoval(null);
   };
   const requestProductRemoval = async (product: MenuProductV1): Promise<void> => {
-    setRemovalNotice("");
+    setRemovalNotice(null);
     const usage = await menuProductUsageAction({
       schemaVersion: 1, scope: { restaurantId, branchId }, productIds: [product.productId],
     }).catch(() => undefined);
     if (usage?.ok === true && usage.usedProductIds.includes(product.productId)) {
-      setRemovalNotice(`«${product.name.trim() || "Producto"}» ya aparece en pedidos y no se puede remover. Archívalo para ocultarlo sin borrar su historial.`);
+      showRemovalNotice(`«${product.name.trim() || "Producto"}» ya aparece en pedidos y no se puede remover. Archívalo para ocultarlo sin borrar su historial.`);
       return;
     }
     if (usage?.ok !== true) {
-      setRemovalNotice("No se pudo verificar si el producto tiene pedidos. Reintenta antes de removerlo.");
+      showRemovalNotice("No se pudo verificar si el producto tiene pedidos. Reintenta antes de removerlo.");
       return;
     }
     requestRemoval({ id: product.productId, kind: "product", label: product.name });
@@ -412,7 +426,16 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
         )}
       </section>
       {publishBlocker !== null && <p role="alert" className="text-sm text-error">{publishBlocker}</p>}
-      {removalNotice !== "" && <p role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm text-error">{removalNotice}</p>}
+      {removalNotice !== null && (
+        <div role="alert" aria-live="assertive" aria-atomic="true" data-testid="menu-removal-notice"
+          className="fixed bottom-20 right-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-xl border border-error bg-error-bg p-3 text-sm text-error shadow-xl sm:bottom-4">
+          <p className="min-w-0 flex-1 break-words">{removalNotice.text}</p>
+          <button type="button" aria-label="Cerrar notificación" title="Cerrar notificación" onClick={() => setRemovalNotice(null)}
+            className="inline-flex size-9 min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-error hover:bg-surface/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+      )}
       {recovery !== null && canManage && (
         <section role="status" aria-label="Cambios sin publicar" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent bg-accent-soft p-4">
           <p className="min-w-0 text-[13px]">Hay cambios sin publicar de una sesión anterior guardados en este navegador. Aún no se han publicado.</p>
@@ -442,7 +465,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
               onKeyDown={(event) => onTabKeyDown(event, tab)}
               className={uiOption(isSelected, "min-w-28 text-center")}
             >
-              {MENU_TAB_LABELS[tab]} <span className="ml-1 rounded-full bg-bg px-1.5 py-0.5 text-[11px]">{tab === "categorias" ? categories.length : tab === "productos" ? products.length : groups.length}</span>
+              {MENU_TAB_LABELS[tab]} <span className="ml-1 rounded-full bg-bg px-1.5 py-0.5 text-[11px] text-text">{tab === "categorias" ? categories.length : tab === "productos" ? products.length : groups.length}</span>
             </button>
           );
         })}
@@ -525,7 +548,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
                   );
                 })}
                 {archivedProducts.length > 0 && (
-                  <details className="rounded-xl border border-border bg-bg/40">
+                  <details open={archivedOpen} onToggle={(event) => setArchivedOpen(event.currentTarget.open)} className="rounded-xl border border-border bg-bg/40">
                     <summary ref={archivedSummaryRef} className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-[13px] font-semibold text-text-muted focus-visible:outline-2 focus-visible:outline-accent">
                       Archivados <span className="text-[12px] font-normal">({archivedProducts.length})</span>
                     </summary>

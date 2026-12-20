@@ -1,3 +1,11 @@
+## Menú Productos 2026-12-20 — aviso flotante, badge legible y archivados colapsados
+
+- **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
+- **Aviso de remoción:** `menu-catalog-editor.tsx` convierte `removalNotice` en notificación flotante `fixed bottom-20 right-4 sm:bottom-4` con `role="alert"`, botón X accesible (`Cerrar notificación`) y autocierre a 6 s; ya no ocupa espacio en el flujo, así que no desplaza la página. Se conservan los textos de producto usado en pedidos y de error de verificación.
+- **Contador de pestañas:** el badge numérico de Categorías/Productos/Modificadores añade `text-text` (letra oscura) sobre el fondo gris, legible también en la pestaña activa.
+- **Archivados:** `<details>` de Archivados usa estado controlado `archivedOpen` inicial `false` (`onToggle`), por lo que inicia colapsado por default; se mantiene el foco al resumen tras archivar y la apertura solo si se copia un producto archivado.
+- **Verificación:** web `typecheck`, `lint`, `test` y `tsc -p tsconfig.e2e.json` en verde; `git diff --check` limpio. En vivo en `localhost:8082/menu?tab=productos`: badge con color oscuro (`lab(11.8 ...)`), aviso `position: fixed` 384×86 con X y autocierre ~5.96 s, `scrollHeight` sin cambios antes/durante el aviso (954 = 954), Archivados inicia `open=false` y se expande manualmente, 0 errores de consola y 0 5xx.
+
 ## Captura 2026-12-20 — selector de origen inline con iconos y Nueva captura en resultados
 
 - **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
