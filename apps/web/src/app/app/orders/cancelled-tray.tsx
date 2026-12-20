@@ -77,7 +77,7 @@ export function CancelledTray({ scope, action, onOpenDetail, selectedOrderId }: 
           </div>
           : <p role="status" className="mt-4 text-[13px] text-text-muted">No hay órdenes ni capturas canceladas.</p>
         : <div className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border"><table className="block w-full border-collapse text-left text-[13px] sm:table">
-          <thead className="hidden sm:table-header-group"><tr>{["Orden / hora", "Estado y motivo", "Artículos", "Total", "Acción"].map((heading) => <th key={heading} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{heading}</th>)}</tr></thead>
+          <thead className="hidden sm:table-header-group"><tr>{["Folio / hora", "Estado y motivo", "Artículos", "Total", "Acción"].map((heading) => <th key={heading} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{heading}</th>)}</tr></thead>
           <tbody className="block sm:table-row-group">{items.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((item) => <CancelledCard key={cancelledItemKey(item)}
           item={item} timeZone={timeZone} onOpenDetail={onOpenDetail} selected={item.kind === "order" && item.orderId === selectedOrderId} />)}</tbody></table></div>}
     {items.length > 10 && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" aria-live="polite">

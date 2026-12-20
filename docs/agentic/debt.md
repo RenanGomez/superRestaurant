@@ -445,3 +445,7 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P3: `menu/menu-catalog-editor.tsx`: clave/versión/tasa se movieron a «Avanzado» y se quitó el importe formateado bajo cada precio y `ACTIVE_HINT`; confirmar con el operador.
 - P3: `navigation-trail.tsx` oculta la miga cuando solo tiene una entrada.
 - P3: `menu-fields.test.ts` se ajustó a las nuevas clases del editor; revisar que siga cubriendo el contrato y no solo el estilo.
+
+## CI de la PR 274 — fallos heredados de la rama base (2026-12-19)
+- **PostgreSQL verification** («open capture snapshot details missing») y **Compose smoke** (404 en `POST /api/sync/devices`): vienen de `apps/api` y `supabase` de la rama `fix/smoke-2026-12-15-notes`, no de `apps/web`. Fuera del alcance del rediseño (nivel C no toca API/SQL); requieren tarea propia de nivel A/B.
+- Journeys 2/3/4/5/23 fallaban desde el commit 6ba9f2d9 (tarjeta intermedia de captura); UX-61 actualiza el fixture `startDeliveryCapture`.

@@ -303,7 +303,7 @@ export async function searchCustomer(page: Page, customerName: string): Promise<
 export async function startDeliveryCapture(page: Page, customerName: string): Promise<void> {
   await searchCustomer(page, customerName);
   await page.getByLabel("Cumplimiento", { exact: true }).selectOption("delivery");
-  await page.getByRole("button", { name: `Nueva captura para ${customerName}`, exact: false }).click();
+  await page.getByLabel("Cliente y canal de la captura").getByRole("button", { name: "Nueva captura", exact: true }).click();
   await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("capture-menu-section")).toBeVisible();
 }
