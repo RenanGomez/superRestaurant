@@ -85,6 +85,8 @@
     "src/lib/customer-quick-create.test.ts",
     "src/lib/customer-order-history.ts",
     "src/lib/customer-order-history.test.ts",
+    "src/lib/customer-activity.ts",
+    "src/lib/customer-activity.test.ts",
     "src/lib/customer-consents.ts",
     "src/lib/customer-consents.test.ts",
     "src/lib/login-error.ts",

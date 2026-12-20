@@ -493,6 +493,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Actividad del cliente: Capturas abiertas e Historial unificados",
+      "p": "La ficha del cliente reemplaza Historial reciente, Resumen del periodo y Capturas abiertas por un único módulo «Actividad del cliente» con pestañas Capturas abiertas (FileText) e Historial (History), indicador inferior azul petróleo y solo la pestaña activa visible. Capturas muestra tabla compacta con fecha/hora real de creación, teléfono y dirección congelados de cada borrador (o «Sin teléfono capturado» / «Sin dirección capturada»), botón Retomar con ArrowRight y botón de copia con Copy, tooltip «Copiar ID de orden», confirmación temporal «ID copiado» y copia del UUID completo; pagina 5/10/20 por página con rango total, controles anterior/siguiente, orden más reciente primero y conserva pestaña/página al regresar de una captura. Historial integra selector de periodo con Calendar (7/30/90/365 días y «Ver todo el historial»), indicadores compactos de Pedidos y Gasto con el mismo rango que los registros, estado de importes ocultos como «—» y tabla de pedidos del periodo. La consulta de capturas abiertas ahora devuelve createdAt, teléfono y dirección del snapshot mediante la migración 20261219000100_customer_open_capture_details.sql."
+    },
+    {
       "h": "Consentimiento de marketing rediseñado en tabla compacta",
       "p": "El panel de consentimiento usa un único contenedor con cabecera ShieldCheck/Info, tabla de canales con iconos (Correo/WhatsApp/SMS), badges de estado con icono (Sin consentimiento/Autorizado/Revocado), enlace Ver texto con modal, botones compactos Otorgar/Revocar de 32 px e historial colapsado por defecto con contador, tabla de Fecha/Canal/Cambio/Detalles y orden más reciente primero. Se conservan confirmación, motivo, paginación y llamadas reales."
     },

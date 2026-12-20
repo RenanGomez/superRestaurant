@@ -1,10 +1,141 @@
-import { CAPTURE_FULFILLMENT_CHANNELS, type CaptureFulfillmentChannelV1 } from "./commercial-capture.js";
+import {
+  CAPTURE_ATTENTION_STATUSES,
+  CAPTURE_DRAFT_STATUSES,
+  CAPTURE_FULFILLMENT_CHANNELS,
+  CAPTURE_SOURCE_CHANNELS,
+  COMMERCIAL_CAPTURE_SCHEMA_VERSION,
+  type CaptureAttentionStatusV1,
+  type CaptureDraftStatusV1,
+  type CaptureFulfillmentChannelV1,
+  type CaptureSourceChannelV1,
+} from "./commercial-capture.js";
 import type { BranchScope } from "./index.js";
 import { parseCaptureMutationResultV1, type CaptureMutationResultV1 } from "./commercial-capture.js";
 import { ORDER_ITEM_STATUSES, ORDER_STATUSES } from "./orders.js";
 
 export const CUSTOMER_ORDER_HISTORY_SCHEMA_VERSION = 1 as const;
 export const CUSTOMER_RECENT_ORDER_LIMIT = 20 as const;
+export const CUSTOMER_OPEN_CAPTURE_SCHEMA_VERSION = 1 as const;
+export const CUSTOMER_OPEN_CAPTURE_LIMIT = 50 as const;
+
+export interface CustomerOpenCaptureAddressV1 {
+  readonly label: string;
+  readonly streetLine: string;
+  readonly unit: string | null;
+  readonly neighborhood: string | null;
+  readonly locality: string | null;
+  readonly region: string | null;
+  readonly postalCode: string | null;
+}
+
+export interface CustomerOpenCaptureItemV1 {
+  readonly address: CustomerOpenCaptureAddressV1 | null;
+  readonly attentionStatus: CaptureAttentionStatusV1;
+  readonly captureDraftId: string;
+  readonly createdAt: string;
+  readonly folio: string;
+  readonly fulfillmentChannel: CaptureFulfillmentChannelV1 | null;
+  readonly ownerMembershipId: string | null;
+  readonly phoneDisplayValue: string | null;
+  readonly schemaVersion: typeof COMMERCIAL_CAPTURE_SCHEMA_VERSION;
+  readonly scope: BranchScope;
+  readonly sourceChannel: CaptureSourceChannelV1;
+  readonly status: CaptureDraftStatusV1;
+  readonly updatedAt: string;
+  readonly version: number;
+}
+
+export interface CustomerOpenCaptureListV1 {
+  readonly items: readonly CustomerOpenCaptureItemV1[];
+  readonly schemaVersion: typeof CUSTOMER_OPEN_CAPTURE_SCHEMA_VERSION;
+}
+
+/** Bounded, branch-scoped open drafts for one customer with snapshot phone/address and creation time. */
+export function parseCustomerOpenCaptureListV1(value: unknown): CustomerOpenCaptureListV1 | undefined {
+  const record = exactRecord(value, ["schemaVersion", "items"]);
+  const rawItems = record === undefined ? undefined : own(record, "items");
+  if (record === undefined || own(record, "schemaVersion") !== CUSTOMER_OPEN_CAPTURE_SCHEMA_VERSION
+    || !Array.isArray(rawItems) || rawItems.length > CUSTOMER_OPEN_CAPTURE_LIMIT) return undefined;
+  const items: CustomerOpenCaptureItemV1[] = [];
+  for (let index = 0; index < rawItems.length; index += 1) {
+    if (!Object.prototype.hasOwnProperty.call(rawItems, index)) return undefined;
+    const item = parseCustomerOpenCaptureItemV1(rawItems[index]);
+    if (item === undefined) return undefined;
+    items.push(item);
+  }
+  return Object.freeze({ items: Object.freeze(items), schemaVersion: CUSTOMER_OPEN_CAPTURE_SCHEMA_VERSION });
+}
+
+function parseCustomerOpenCaptureItemV1(value: unknown): CustomerOpenCaptureItemV1 | undefined {
+  const record = exactRecord(value, [
+    "schemaVersion", "scope", "captureDraftId", "folio", "sourceChannel", "fulfillmentChannel",
+    "status", "attentionStatus", "ownerMembershipId", "version", "createdAt", "updatedAt",
+    "phoneDisplayValue", "address",
+  ]);
+  if (record === undefined || own(record, "schemaVersion") !== COMMERCIAL_CAPTURE_SCHEMA_VERSION) return undefined;
+  const scope = parseScope(own(record, "scope"));
+  const captureDraftId = uuid(own(record, "captureDraftId"));
+  const folio = text(own(record, "folio"), 1, 40);
+  const sourceChannel = member(own(record, "sourceChannel"), CAPTURE_SOURCE_CHANNELS);
+  const rawFulfillment = own(record, "fulfillmentChannel");
+  const fulfillmentChannel = rawFulfillment === null ? null : member(rawFulfillment, CAPTURE_FULFILLMENT_CHANNELS);
+  const status = member(own(record, "status"), CAPTURE_DRAFT_STATUSES);
+  const attentionStatus = member(own(record, "attentionStatus"), CAPTURE_ATTENTION_STATUSES);
+  const rawOwner = own(record, "ownerMembershipId");
+  const ownerMembershipId = rawOwner === null ? null : uuid(rawOwner);
+  const version = integer(own(record, "version"), 1, Number.MAX_SAFE_INTEGER);
+  const createdAt = timestamp(own(record, "createdAt"));
+  const updatedAt = timestamp(own(record, "updatedAt"));
+  const rawPhone = own(record, "phoneDisplayValue");
+  const phoneDisplayValue = rawPhone === null ? null : text(rawPhone, 1, 80);
+  const rawAddress = own(record, "address");
+  const address = rawAddress === null ? null : parseOpenCaptureAddress(rawAddress);
+  if (scope === undefined || captureDraftId === undefined || folio === undefined || sourceChannel === undefined
+    || fulfillmentChannel === undefined || status === undefined || attentionStatus === undefined
+    || ownerMembershipId === undefined || version === undefined || createdAt === undefined || updatedAt === undefined
+    || phoneDisplayValue === undefined || address === undefined
+    || Date.parse(updatedAt) < Date.parse(createdAt)
+    || (status !== "draft" && attentionStatus !== "unclaimed")
+    || (status === "confirmed" && fulfillmentChannel === null)
+    || (attentionStatus === "unclaimed" || attentionStatus === "held") !== (ownerMembershipId === null)) return undefined;
+  return Object.freeze({
+    address,
+    attentionStatus,
+    captureDraftId,
+    createdAt,
+    folio,
+    fulfillmentChannel,
+    ownerMembershipId,
+    phoneDisplayValue,
+    schemaVersion: COMMERCIAL_CAPTURE_SCHEMA_VERSION,
+    scope,
+    sourceChannel,
+    status,
+    updatedAt,
+    version,
+  });
+}
+
+function parseOpenCaptureAddress(value: unknown): CustomerOpenCaptureAddressV1 | undefined {
+  const record = exactRecord(value, [
+    "label", "streetLine", "unit", "neighborhood", "locality", "region", "postalCode",
+  ]);
+  if (record === undefined) return undefined;
+  const label = text(own(record, "label"), 1, 40);
+  const streetLine = text(own(record, "streetLine"), 1, 200);
+  const unit = nullableText(own(record, "unit"), 1, 200);
+  const neighborhood = nullableText(own(record, "neighborhood"), 1, 200);
+  const locality = nullableText(own(record, "locality"), 1, 200);
+  const region = nullableText(own(record, "region"), 1, 200);
+  const postalCode = nullableText(own(record, "postalCode"), 1, 200);
+  if (label === undefined || streetLine === undefined || unit === undefined || neighborhood === undefined
+    || locality === undefined || region === undefined || postalCode === undefined) return undefined;
+  return Object.freeze({ label, locality, neighborhood, postalCode, region, streetLine, unit });
+}
+
+function nullableText(value: unknown, minimum: number, maximum: number): string | null | undefined {
+  return value === null ? null : text(value, minimum, maximum);
+}
 export const REPEAT_ORDER_PREVIEW_ISSUE_CODES = Object.freeze([
   "historical_item_cancelled",
   "product_removed",

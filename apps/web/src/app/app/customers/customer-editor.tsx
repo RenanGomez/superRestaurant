@@ -3,15 +3,13 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import type {
-  BranchScope, CaptureWorkTrayResultV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1,
+  BranchScope, CustomerOpenCaptureListV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1,
   CustomerDirectorySearchResultV1, CustomerDirectorySegmentPageV1, CustomerRecentOrderListV1,
   CustomerPhoneInputV1, CustomerAddressFieldsV1, CustomerSearchModeV1, SettlementSearchBranchV1, SettlementSummaryV1,
 } from "@super-restaurant/shared-types";
 import { Field } from "../../../components/field-hint";
-import { lastDaysRange } from "../../../lib/customer-segments";
 import { getCustomerAutocompleteRequest, getCustomerPhoneRemoval, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
 import { trapFocusIndex } from "../../../lib/focus-trap";
-import { captureFulfillmentChannelLabel, captureSourceChannelLabel, countOrderArticles, formatCaptureUpdatedAt } from "../../../lib/customer-order-history";
 import { formatDeliveryMatch } from "../../../lib/delivery-zones";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { searchSettlements } from "../settlement-search-action";
@@ -19,8 +17,8 @@ import { uiButton } from "../../../lib/ui-classes";
 import { hasUnsavedChanges, setCaptureTargetHref, setUnsavedChanges } from "../../../lib/unsaved-changes";
 import { rememberPendingCaptureCustomer } from "../../../lib/pending-capture";
 import { AppBreadcrumb, useNavigationTrail, useTrailChild } from "../navigation-trail";
+import { CustomerActivityPanel } from "./customer-activity-panel";
 import { CustomerConsentPanel } from "./customer-consent-panel";
-import { CustomerSegmentSummary } from "./customer-segment-summary";
 import { CustomerSegmentsPanel } from "./customer-segments-panel";
 import type { CustomerConsentReadResult, CustomerConsentSaveResult } from "../../../lib/customer-consents";
 
@@ -39,7 +37,7 @@ export interface CustomerEditorProps {
   readonly restaurantName: string;
   readonly action: (operation: CustomerAction, input: unknown) => Promise<CustomerActionResult>;
   readonly historyAction: (input: unknown) => Promise<{ ok: true; value: CustomerRecentOrderListV1 } | { ok: false }>;
-  readonly openCapturesAction: (input: unknown) => Promise<{ ok: true; value: CaptureWorkTrayResultV1 } | { ok: false }>;
+  readonly openCapturesAction: (input: unknown) => Promise<{ ok: true; value: CustomerOpenCaptureListV1 } | { ok: false }>;
   readonly consentsReadAction: (input: unknown) => Promise<CustomerConsentReadResult>;
   readonly consentsSaveAction: (input: unknown) => Promise<CustomerConsentSaveResult>;
   readonly initialCustomerId?: string | undefined;
@@ -154,10 +152,6 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   const customerOptions = suggestionResult?.candidates ?? [];
   const optionCount = customerOptions.length;
   const locked = busy || pending !== undefined || error === "denied";
-  const segmentsRange = useMemo(
-    () => timeZone === undefined ? undefined : lastDaysRange(new Date(), timeZone, 30),
-    [timeZone],
-  );
   const trailCustomerName = clientId !== undefined && detail?.customer.customerId === clientId ? detail.customer.displayName : undefined;
   useTrailChild(trailCustomerName, clientId === undefined ? undefined : `/app/customers?customerId=${encodeURIComponent(clientId)}`);
 
@@ -397,10 +391,10 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
               onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
           </div>
         </section>
-        <CustomerHistory key={currentDetail.customer.customerId} customerId={currentDetail.customer.customerId} scope={scope} action={historyAction} />
         <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />
-        {timeZone !== undefined && segmentsRange !== undefined && <CustomerSegmentSummary key={`segments/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} scope={scope} from={segmentsRange.from} to={segmentsRange.to} timeZone={timeZone} />}
-        <CustomerOpenCaptures key={`captures/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} scope={scope} action={openCapturesAction} />
+        <CustomerActivityPanel key={`activity/${currentDetail.customer.customerId}`} canReadSegments={canReadSegments}
+          customerId={currentDetail.customer.customerId} historyAction={historyAction} openCapturesAction={openCapturesAction}
+          scope={scope} timeZone={timeZone} />
       </>}
       {pendingNav !== undefined && <DiscardDialog onStay={() => setPendingNav(undefined)} onLeave={() => { const next = pendingNav.run; setPendingNav(undefined); next(); }} />}
     </div>;
@@ -641,91 +635,6 @@ function CustomerCreateModal({ scope, deviceId, action, onClose, onSaved }: {
       </div>}
     </div>
   </div>;
-}
-
-function CustomerHistory({ customerId, scope, action }: {
-  readonly customerId: string;
-  readonly scope: BranchScope;
-  readonly action: CustomerEditorProps["historyAction"];
-}): ReactNode {
-  const [state, setState] = useState<{ status: "loading" } | { status: "error" } | { status: "ready"; value: CustomerRecentOrderListV1 }>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  const requestSequence = useRef(0);
-  const selectedCustomerId = useRef(customerId);
-  selectedCustomerId.current = customerId;
-
-  useEffect(() => {
-    const sequence = ++requestSequence.current;
-    setState({ status: "loading" });
-    void action({ schemaVersion: 1, scope, customerId, limit: 10 })
-      .then(reply => {
-        if (sequence !== requestSequence.current || customerId !== selectedCustomerId.current) return;
-        setState(reply.ok && reply.value.customerId === customerId
-          ? { status: "ready", value: reply.value } : { status: "error" });
-      })
-      .catch(() => {
-        if (sequence === requestSequence.current && customerId === selectedCustomerId.current) setState({ status: "error" });
-      });
-    return () => { requestSequence.current += 1; };
-  }, [action, attempt, customerId, scope]);
-
-  return <section className={panelClass} aria-labelledby="customer-history-title">
-    <h2 id="customer-history-title" className="font-heading text-lg font-semibold">Historial reciente</h2>
-    {state.status === "loading" && <p role="status" className="mt-2 text-sm text-text-muted">Cargando historial…</p>}
-    {state.status === "error" && <div className="mt-2">
-      <p role="alert" className="text-sm text-error">No se pudo cargar el historial.</p>
-      <button type="button" className={`${buttonClass} mt-2`} onClick={() => { setState({ status: "loading" }); setAttempt(value => value + 1); }}>Reintentar</button>
-    </div>}
-    {state.status === "ready" && state.value.orders.length === 0 && <p className="mt-2 text-sm text-text-muted">Sin pedidos recientes en esta sucursal.</p>}
-    {state.status === "ready" && state.value.orders.map(order => <div key={order.orderId} className="mt-3 rounded-lg border border-border p-3 text-sm">
-      <p className="font-semibold">{new Date(order.confirmedAt).toLocaleString("es-MX")} · {countOrderArticles(order.items)} artículos</p>
-      <p className="text-text-muted">{order.items.map(item => item.productName).join(" · ")}</p>
-    </div>)}
-  </section>;
-}
-
-function CustomerOpenCaptures({ customerId, scope, action }: {
-  readonly customerId: string;
-  readonly scope: BranchScope;
-  readonly action: CustomerEditorProps["openCapturesAction"];
-}): ReactNode {
-  const [state, setState] = useState<{ status: "loading" } | { status: "error" } | { status: "ready"; value: CaptureWorkTrayResultV1 }>({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  const requestSequence = useRef(0);
-  const selectedCustomerId = useRef(customerId);
-  selectedCustomerId.current = customerId;
-
-  useEffect(() => {
-    const sequence = ++requestSequence.current;
-    setState({ status: "loading" });
-    void action({ schemaVersion: 1, scope, customerId })
-      .then(reply => {
-        if (sequence !== requestSequence.current || customerId !== selectedCustomerId.current) return;
-        setState(reply.ok ? { status: "ready", value: reply.value } : { status: "error" });
-      })
-      .catch(() => {
-        if (sequence === requestSequence.current && customerId === selectedCustomerId.current) setState({ status: "error" });
-      });
-    return () => { requestSequence.current += 1; };
-  }, [action, attempt, customerId, scope]);
-
-  return <section className={panelClass} aria-labelledby="customer-open-captures-title">
-    <h2 id="customer-open-captures-title" className="font-heading text-lg font-semibold">Capturas abiertas</h2>
-    <p className="mt-1 text-sm text-text-muted">Borradores de este cliente en la sucursal. Retómalos para seguir la captura donde se quedó.</p>
-    {state.status === "loading" && <p role="status" className="mt-2 text-sm text-text-muted">Cargando capturas abiertas…</p>}
-    {state.status === "error" && <div className="mt-2">
-      <p role="alert" className="text-sm text-error">No se pudieron cargar las capturas abiertas.</p>
-      <button type="button" className={`${buttonClass} mt-2`} onClick={() => { setState({ status: "loading" }); setAttempt(value => value + 1); }}>Reintentar</button>
-    </div>}
-    {state.status === "ready" && state.value.items.length === 0 && <p className="mt-2 text-sm text-text-muted">Sin capturas abiertas de este cliente en esta sucursal.</p>}
-    {state.status === "ready" && state.value.items.map(item => <div key={item.captureDraftId} className="mt-3 flex min-w-0 flex-col gap-2 rounded-lg border border-border p-3 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="break-words font-semibold">{item.folio}</p>
-        <p className="break-words text-text-muted">{captureSourceChannelLabel(item.sourceChannel)} · {item.fulfillmentChannel === null ? "Sin entrega" : captureFulfillmentChannelLabel(item.fulfillmentChannel)} · {formatCaptureUpdatedAt(item.updatedAt)}</p>
-      </div>
-      <a href={`/app/capture?draftId=${encodeURIComponent(item.captureDraftId)}`} className={`${buttonClass} inline-flex shrink-0 items-center justify-center`}>Retomar</a>
-    </div>)}
-  </section>;
 }
 
 function PhoneRemovalDialog({ phone, customerName, alsoSavesOtherChanges, problem, onCancel, onConfirm }: {  readonly phone: CustomerPhoneInputV1;

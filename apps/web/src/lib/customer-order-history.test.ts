@@ -91,11 +91,17 @@ test("customer order requests map bounded HTTP failures", async () => {
 });
 
 const openCapture = {
+  address: {
+    label: "Casa", locality: "Navojoa", neighborhood: "Centro", postalCode: "85800",
+    region: "Sonora", streetLine: "Calle 5 123", unit: "B",
+  },
   attentionStatus: "unclaimed" as const,
   captureDraftId: "0e22dfd1-9064-4fa8-86da-8fcce41fe821",
+  createdAt: "2026-09-24T11:59:00.000Z",
   folio: "CAP-1",
   fulfillmentChannel: "delivery" as const,
   ownerMembershipId: null,
+  phoneDisplayValue: "644 123 4567",
   schemaVersion: 1 as const,
   scope,
   sourceChannel: "phone" as const,
@@ -116,6 +122,9 @@ test("open captures use a scoped no-store GET and reject foreign responses", asy
     assert.equal(result.ok, true);
     if (!result.ok) return;
     assert.equal(result.value.items[0]?.captureDraftId, openCapture.captureDraftId);
+    assert.equal(result.value.items[0]?.createdAt, openCapture.createdAt);
+    assert.equal(result.value.items[0]?.phoneDisplayValue, openCapture.phoneDisplayValue);
+    assert.equal(result.value.items[0]?.address?.neighborhood, "Centro");
     assert.match(calls[0]?.url ?? "", new RegExp(`/customers/${customerId}/captures/open\\?`));
     assert.match(calls[0]?.url ?? "", new RegExp(`restaurantId=${scope.restaurantId}`));
     assert.match(calls[0]?.url ?? "", new RegExp(`branchId=${scope.branchId}`));

@@ -1,7 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { parseBranchScope, type CaptureWorkTrayResultV1 } from "@super-restaurant/shared-types";
+import { parseBranchScope, type CustomerOpenCaptureListV1 } from "@super-restaurant/shared-types";
 import { getServerEnv } from "../../../env";
 import { authorizeBranch } from "../../../lib/branch-selection";
 import { requestCustomerOpenCaptures } from "../../../lib/customer-order-history";
@@ -10,7 +10,7 @@ import { createServerSupabaseClient } from "../../../lib/supabase-server";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
-type CustomerOpenCapturesActionResult = { ok: true; value: CaptureWorkTrayResultV1 } | { ok: false };
+type CustomerOpenCapturesActionResult = { ok: true; value: CustomerOpenCaptureListV1 } | { ok: false };
 
 export async function customerOpenCapturesAction(input: unknown): Promise<CustomerOpenCapturesActionResult> {
   if (typeof input !== "object" || input === null

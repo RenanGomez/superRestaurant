@@ -8,6 +8,7 @@ import { assertBranchState, expectAuthenticated, expectFinalRoute } from "../hel
 import { digitsFrom } from "../fixtures/journey-env.ts";
 
 const CUSTOMERS_ROUTE = "/app/customers";
+const ACTIVITY = "Actividad del cliente";
 const OPEN_CAPTURES = "Capturas abiertas";
 const EMPTY_OPEN_CAPTURES = "Sin capturas abiertas de este cliente en esta sucursal.";
 const RETOMAR = "Retomar";
@@ -37,20 +38,21 @@ test("K3: la ficha del cliente lista sus capturas abiertas y retoma el borrador"
   const draft = await waitForNewDraft(api, before, matches);
 
   await openCustomerProfile(page, customer.customerId);
-  const section = page.getByRole("region", { name: OPEN_CAPTURES, exact: true });
+  const section = page.getByRole("region", { name: ACTIVITY, exact: true });
   await expect(section).toBeVisible({ timeout: 20_000 });
+  const tab = section.getByRole("tab", { name: OPEN_CAPTURES, exact: true });
+  await expect(tab).toHaveAttribute("aria-selected", "true");
   await expect(section).not.toContainText(EMPTY_OPEN_CAPTURES);
 
   const retomar = section.getByRole("link", { name: RETOMAR, exact: true });
   await expect(retomar).toBeVisible({ timeout: 30_000 });
   await expect(retomar).toHaveAttribute("href", `/app/capture?draftId=${draft.captureDraftId}`);
-  await expect(retomar).toHaveClass(/\bmin-h-11\b/u);
+  await expect(retomar).toHaveClass(/\bh-8\b/u);
 
-  // La fila muestra el folio completo, el canal de origen y el cumplimiento; el API no devuelve
-  // totales ni identidad del cliente para esta vista.
-  await expect(section.getByText(/^C-[0-9a-f-]{36}$/u)).toBeVisible();
-  await expect(section).toContainText("Teléfono");
-  await expect(section).toContainText("Domicilio");
+  // La fila muestra el teléfono y la dirección congelados de esa captura, no un placeholder.
+  await expect(section).toContainText(customer.phone);
+  await expect(section).toContainText("Sin dirección capturada");
+  await expect(section.getByRole("button", { name: "Copiar ID de orden", exact: true })).toBeVisible();
 
   await retomar.click();
   await expect(page).toHaveURL(new RegExp(`/app/capture\\?draftId=${draft.captureDraftId}$`, "u"), { timeout: 20_000 });
@@ -74,8 +76,9 @@ test("K3: un cliente sin borradores muestra el estado vacío", async ({ page, ap
   const customer = await api.seedCustomer(`${runId}-vacio`, postalCode);
 
   await openCustomerProfile(page, customer.customerId);
-  const section = page.getByRole("region", { name: OPEN_CAPTURES, exact: true });
+  const section = page.getByRole("region", { name: ACTIVITY, exact: true });
   await expect(section).toBeVisible({ timeout: 20_000 });
+  await expect(section.getByRole("tab", { name: OPEN_CAPTURES, exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(section.getByText(EMPTY_OPEN_CAPTURES, { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(section.getByRole("link", { name: RETOMAR, exact: true })).toHaveCount(0);
   await expect(section.getByRole("alert")).toHaveCount(0);

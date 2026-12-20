@@ -148,7 +148,7 @@ function readSeed(): SeedCustomers | undefined {
   }
 }
 
-const SUMMARY_TITLE = "Resumen del periodo";
+const ACTIVITY_TITLE = "Actividad del cliente";
 const UNDETERMINED = "No se pudo determinar el resumen del periodo.";
 const EMPTY_SUMMARY = "Sin actividad segmentable en el periodo.";
 
@@ -175,9 +175,10 @@ test("clientes: resumen del periodo por segmento, cliente en la página 2 y esta
       await page.goto(`${ROUTE}?customerId=${customerId}`);
       expectAuthenticated(page, ROUTE);
       expectFinalRoute(page, ROUTE);
-      const panel = page.getByRole("region", { name: SUMMARY_TITLE, exact: true });
+      const panel = page.getByRole("region", { name: ACTIVITY_TITLE, exact: true });
       try {
         await expect(panel).toBeVisible({ timeout: 25_000 });
+        await panel.getByRole("tab", { name: "Historial", exact: true }).click();
         await expect(panel.getByText(expected, { exact: true }).first()).toBeVisible({ timeout: 40_000 });
         return panel;
       } catch (error: unknown) {
@@ -189,7 +190,7 @@ test("clientes: resumen del periodo por segmento, cliente en la página 2 y esta
 
   const found = async (name: "inactivo" | "nuevo" | "pagina2" | "recurrente", segment: string, orders: string, shot: string): Promise<void> => {
     const panel = await waitForPanelState(seed.named[name], segment);
-    await expect(panel.locator("dd").nth(1)).toHaveText(orders, { timeout: 10_000 });
+    await expect(panel.locator("strong").first()).toHaveText(orders, { timeout: 10_000 });
     await expect(panel.getByText("$", { exact: false }).first()).toBeVisible();
     await page.screenshot({ path: resolve(captureDir, `customer-summary-${shot}-${project}.png`), fullPage: true, caret: "initial" });
     await assertVisualUi(page, `customer-summary-${shot}-${project}`, { captureDir: CAPTURE_DIR });
