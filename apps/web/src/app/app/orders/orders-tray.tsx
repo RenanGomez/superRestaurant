@@ -182,13 +182,13 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
   const header = <header className="flex flex-wrap items-center justify-between gap-3">
     <div><h1 className="font-heading text-2xl font-bold">Órdenes · {printHeader.restaurantName}</h1>
       <p className="mt-1 flex items-center gap-2 text-sm text-text-muted"><Icon name="store" size={18} />{printHeader.branchName}</p></div>
-    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-accent bg-surface px-3 text-sm font-semibold text-accent disabled:opacity-70 lg:min-h-10" disabled={busy} onClick={refresh}><Icon name="refresh" size={18} />Actualizar</button>
+    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-accent bg-surface px-3 text-sm font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70 lg:min-h-10" disabled={busy} onClick={refresh}><Icon name="refresh" size={18} />Actualizar</button>
   </header>;
   const listPanel = <section className={`rounded-xl border border-border bg-surface ${open ? "lg:h-full lg:overflow-y-auto" : ""}`}>
     <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border px-4">
     <div className="flex flex-wrap gap-4" role="group" aria-label="Vista de órdenes">
       {([["active", "Activas"], ["cancelled", "Canceladas"]] as const).map(([value, label]) => <button key={value} type="button"
-        className={`inline-flex min-h-11 items-center gap-2 border-b-2 text-sm ${view === value ? "border-accent font-semibold text-accent" : "border-transparent text-text-muted"}`}
+        className={`-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${view === value ? "border-accent font-semibold text-accent" : "border-transparent text-text-muted"}`}
         aria-pressed={view === value} onClick={() => setView(value)}><Icon name="list" size={18} />{label}{value === "active" && ` (${items.length})`}</button>)}
     </div>
     <span className="text-xs text-text-muted">{items.length} {items.length === 1 ? "orden cargada" : "órdenes cargadas"}</span></div>
@@ -220,7 +220,7 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
           ? <p role="status" className="mt-4 text-[13px] text-text-muted">No hay órdenes activas para este filtro.</p>
           : visibleItems.length === 0 ? <p role="status" className="mt-4 text-[13px] text-text-muted">No hay órdenes cargadas en este estado.</p>
           : <div className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border"><table className="block w-full border-collapse text-left text-[13px] sm:table">
-            <thead className="hidden sm:table-header-group"><tr>{["Hora", "Origen / mesa", "Estado", "Envío", "Líneas", "Total", "Acciones"].map((heading) => <th key={heading} className={`${open && (heading === "Envío" || heading === "Líneas") ? "hidden" : ""} bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text`}>{heading}</th>)}</tr></thead>
+            <thead className="hidden sm:table-header-group"><tr>{["Hora", "Origen / mesa", "Estado", "Envío", "Líneas", "Total", "Acciones"].map((heading) => <th key={heading} className={`${open && (heading === "Envío" || heading === "Líneas") ? "hidden" : ""} bg-accent-soft/50 ${open ? "sm:px-2" : "sm:px-3"} py-2 text-xs font-semibold text-text`}>{heading}</th>)}</tr></thead>
             <tbody className="block sm:table-row-group">{visibleItems.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((order) => <OrderCard key={order.orderId} order={order} canCheckout={canCheckout} tableNames={tableNames}
             compact={open} selected={order.orderId === openOrderId} onOpenDetail={() => navigate(order.orderId, false)} />)}</tbody></table></div>}
     {visibleItems.length > 10 && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" aria-live="polite">
@@ -298,7 +298,9 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
       ? `${channelLabel(order.channel)} · ${order.accountLabel.trim()}`
       : channelLabel(order.channel);
 
-  const cell = "flex min-w-0 items-center justify-between gap-2 px-3 sm:table-cell sm:py-2";
+  const cell = compact
+    ? "flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-2 sm:py-2"
+    : "flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2";
   const badge = "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold";
   const warning = "bg-[oklch(0.94_0.08_85)] text-[oklch(0.35_0.08_65)]";
   const statusColor = order.status === "partially_paid" ? warning : ["open", "paid"].includes(order.status) ? "bg-success-bg text-success" : "bg-bg text-text-muted";
@@ -312,12 +314,12 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
     <td className={compact ? "hidden" : cell}><span className="text-xs text-text-muted sm:hidden">Envío</span><span className={order.preparation === "not_sent" ? "inline-flex items-center gap-1.5 text-xs text-text-muted" : `${badge} ${prepColor}`}><Icon name={order.preparation === "not_sent" ? "clock" : "layers"} size={16} />{preparationLabel(order.preparation)}</span></td>
     <td className={compact ? "hidden" : `${cell} sm:text-center`}><span className="text-xs text-text-muted sm:hidden">Líneas</span><span>{order.lineCount}{(order.hasNotes || order.paymentIntent !== null) && <span className="block text-xs text-text-muted">{order.hasNotes && "con nota"}{order.hasNotes && order.paymentIntent !== null && " · "}{order.paymentIntent !== null && `pago ${order.paymentIntent.method === "cash" ? "efectivo" : order.paymentIntent.method === "card_manual" ? "tarjeta" : "transferencia"}`}</span>}</span></td>
     <td className={`${cell} sm:text-right`}><span className="text-xs text-text-muted sm:hidden">Total</span><strong className="tabular-nums">{formatMinorUnits(order.totals.totalMinor, order.totals.currency)}</strong></td>
-    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Acciones</span><div className="flex flex-wrap gap-2">
-      <button type="button" className={`${actionClass} border-accent bg-surface text-accent`} onClick={onOpenDetail}>
+    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Acciones</span><div className={compact ? "flex flex-col items-stretch gap-2" : "flex flex-wrap gap-2"}>
+      <button type="button" className={`${actionClass} border-accent bg-surface text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`} onClick={onOpenDetail}>
         <Icon name="eye" size={16} />Detalle
       </button>
       {canCheckout && isPayableBranchOrderWorkStatus(order.status)
-        ? <Link href={`/app/caja?orderId=${order.orderId}`} className={`${actionClass} border-accent bg-accent text-white`}>
+        ? <Link href={`/app/caja?orderId=${order.orderId}`} className={`${actionClass} border-accent bg-accent text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}>
           Cobrar en caja
         </Link>
         : <><button type="button" disabled title={unavailableReason} aria-describedby={`cobrar-${order.orderId}`} className={`${actionClass} border-border bg-bg text-text-muted`}>Cobrar en caja</button><span className="sr-only" id={`cobrar-${order.orderId}`}>{unavailableReason}</span></>}
