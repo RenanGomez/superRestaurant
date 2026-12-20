@@ -301,7 +301,7 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
   const cell = "flex min-w-0 items-center justify-between gap-2 px-3 sm:table-cell sm:py-2";
   const badge = "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold";
   const warning = "bg-[oklch(0.94_0.08_85)] text-[oklch(0.35_0.08_65)]";
-  const statusColor = order.status === "cancelled" ? "bg-error-bg text-error" : order.status === "partially_paid" ? warning : ["open", "paid"].includes(order.status) ? "bg-success-bg text-success" : "bg-bg text-text-muted";
+  const statusColor = order.status === "partially_paid" ? warning : ["open", "paid"].includes(order.status) ? "bg-success-bg text-success" : "bg-bg text-text-muted";
   const prepColor = order.preparation === "cancelled" ? "bg-error-bg text-error" : order.preparation === "ready" ? "bg-success-bg text-success" : order.preparation === "queued" ? "bg-accent-soft text-accent" : warning;
   const actionClass = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold lg:min-h-8";
   const unavailableReason = isPayableBranchOrderWorkStatus(order.status) ? "Cuenta abierta" : "Aún en borrador, sin cuenta que cobrar";
@@ -320,7 +320,7 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
         ? <Link href={`/app/caja?orderId=${order.orderId}`} className={`${actionClass} border-accent bg-accent text-white`}>
           Cobrar en caja
         </Link>
-        : <button type="button" disabled title={unavailableReason} aria-label={unavailableReason} className={`${actionClass} border-border bg-bg text-text-muted`}>Cobrar en caja</button>}
+        : <><button type="button" disabled title={unavailableReason} aria-describedby={`cobrar-${order.orderId}`} className={`${actionClass} border-border bg-bg text-text-muted`}>Cobrar en caja</button><span className="sr-only" id={`cobrar-${order.orderId}`}>{unavailableReason}</span></>}
     </div></td>
   </tr>;
 }
