@@ -436,3 +436,12 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P3: endpoint `@Public` solo protegido por loopback + rate limit; no valida `Host`/`Origin` (DNS rebinding). Considerar token de setup.
 - P3: tras puerto publicado en Docker `remoteAddress` no es loopback (403 posible en OL-73/OL-33): verificar.
 - P3: mutex/latch por proceso; prueba SQL no aserta `membership.status` activo; `must_change_password` sin lector.
+
+## Rediseño UX/UI de apps/web (2026-12-19, rama `feat/ui-redesign-2026-12-19`)
+
+- P2: `capture/capture-workspace.tsx` sigue en ~1660 líneas (objetivo ≲900); la extracción de UX-41a/41a2 quedó parcial.
+- P2: `capture/capture-origin-chooser.tsx` quedó sin uso (hay un selector de origen en línea en `capture-workspace.tsx`); eliminar o reutilizar.
+- P2: verificación visual y E2E autenticadas pendientes: la sesión guardada de Playwright expiró (`pnpm e2e:auth` manual en `apps/web`). Specs a correr: `e2e/smoke.spec.ts`, `e2e/visual/*`, journeys 7, 17, 20 y 21, `dom-exhaustive`, proyecto mobile 390×844.
+- P3: `menu/menu-catalog-editor.tsx`: clave/versión/tasa se movieron a «Avanzado» y se quitó el importe formateado bajo cada precio y `ACTIVE_HINT`; confirmar con el operador.
+- P3: `navigation-trail.tsx` oculta la miga cuando solo tiene una entrada.
+- P3: `menu-fields.test.ts` se ajustó a las nuevas clases del editor; revisar que siga cubriendo el contrato y no solo el estilo.

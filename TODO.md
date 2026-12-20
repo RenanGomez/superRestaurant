@@ -2,6 +2,8 @@
 
 ## Cierre MVP 1.0 — plan vigente del 2026-12-12
 
+- [ ] **REVIEW — C — UX-REDISEÑO (2026-12-19)** — Rediseño UX/UI de todas las secciones de `apps/web` salvo Clientes, en la rama `feat/ui-redesign-2026-12-19`. Gates en verde en el árbol principal: typecheck, lint, test, `tsc -p tsconfig.e2e.json` y build. Revisión cruzada dsh↔codex hecha y sus P1 corregidos (UX-60a/b). **Pendiente para DONE:** verificación visual y E2E autenticadas (la sesión de Playwright expiró; `pnpm e2e:auth` manual) y los P2/P3 de `docs/agentic/debt.md`. Evidencia: `docs/smoke/smoke-2026-12-19.html`, `HANDOFF.md`.
+
 Plan operativo: `PLAN_CIERRE_MVP_1.0.md` (raíz). Tablero vivo: `MVP_PROGRESS.html` (raíz), generado con `node tools/agentic/build-mvp-progress.mjs` desde `docs/agentic/mvp-progress.json`. Orquestación: solo DeepSeek V4.1 Flash (AGENTS §19.7). Las verificaciones humanas intermedias se sustituyen por Playwright/HTTP/SQL con evidencia en `docs/agentic/ol-evidence/`.
 
 Resultado de la corrida 2026-12-12: lint 11/11, typecheck 15/15, tests 15/15 y build 11/11 en CI (incluido el export Android); `pg-verify`, Playwright smoke y Compose smoke verdes en CI (PR #235, merge `e3af7520`). Solo queda bloqueado por el entorno local (B-3) el export Android en Metro y las corridas E2E/pg-verify sobre esta máquina. Evidencia en `docs/agentic/ol-evidence/gates-2026-12-12.md` y en el tablero `MVP_PROGRESS.html`.

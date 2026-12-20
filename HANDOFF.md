@@ -1,3 +1,13 @@
+## Rediseño UX/UI de apps/web — todas las secciones salvo Clientes (2026-12-19)
+
+- **Rama:** `feat/ui-redesign-2026-12-19` (desde `fix/smoke-2026-12-15-notes`). Nivel C (producto web); sin cambios en `apps/api`, SQL, contratos ni lógica de negocio.
+- **Alcance:** shell global y navegación agrupada (UX-20); captura en dos columnas con ticket, entrega plegable y «Más» (UX-41a/b/c); bandejas de órdenes (UX-40); caja (UX-51); entregas y zonas (UX-52); mesas y comedor (UX-54); menú con productos en una línea, acordeón de opciones y fiscal avanzado (UX-10a/b/c); inventario con tablas densas, compras, recetas y modales (UX-30/50); reportes y exportaciones (UX-31/42); sincronización; inicio, login y administración (UX-53).
+- **Orquestación:** workers solo dsh (DeepSeek, cuenta B) y codex, en worktrees; el orquestador copió los resultados, normalizó finales de línea a LF y corrió las puertas en el árbol principal (los worktrees no tienen `node_modules`). Revisión cruzada: dsh revisó a codex (RECHAZAR, 6 P1 contra contratos E2E) y codex revisó a dsh (APROBAR, 2 P2, cobertura parcial). UX-60a (codex) y UX-60b (dsh) cerraron los P1/P2: «Buscar por» como `<select>`, título «Tablero ·», encabezados de la comparativa semanal, «Rango explícito», `min-h-11` en exportaciones, rótulo de canceladas, acentos del nav, acciones del ticket visibles, motivo visible en sync, pestañas de caja a 44 px y selector de repartidor como radios.
+- **Verificación:** typecheck, lint, test, `tsc -p tsconfig.e2e.json` y `build` del web en verde en el árbol principal tras los arreglos. `/login` renderizó sin errores de consola en `localhost:8082`. **No verificado:** E2E autenticadas y navegador real (desktop y 390×844): la sesión de Playwright expiró y requiere `pnpm e2e:auth` manual; la ronda queda como lote H en `docs/smoke/smoke-2026-12-19.html`.
+- **CodeGraph:** usado solo por el hook de contexto; los cambios se acotaron por archivo.
+- **Deuda:** registrada en `docs/agentic/debt.md` (capture-workspace aún grande, `capture-origin-chooser` sin uso, P3 de menú y breadcrumb).
+- **Siguiente acción mínima:** renovar la sesión y correr `pnpm e2e --project desktop e2e/smoke.spec.ts e2e/visual` y el proyecto mobile; corregir lo que falle antes de dar la ronda por verde.
+
 ## Smoke 2026-12-18 — Actividad del cliente: Capturas abiertas e Historial (2026-12-19)
 
 - **Rama:** `fix/smoke-2026-12-15-notes` (sin push). Nivel A/B/C mixto (SQL/API/shared-types/web); sin cambios en Consentimiento de marketing.
