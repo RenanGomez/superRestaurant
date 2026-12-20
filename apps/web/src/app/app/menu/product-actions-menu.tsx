@@ -69,7 +69,7 @@ export function ProductActionsMenu({ actions, label }: { readonly actions: reado
           setActiveIndex(event.key === "ArrowUp" ? actions.length - 1 : 0);
           setOpen(true);
         }}
-        className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface text-[18px] leading-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+        className="inline-flex size-11 min-h-11 min-w-11 lg:size-9 lg:min-h-9 lg:min-w-9 items-center justify-center rounded-lg border border-border bg-surface text-[18px] leading-none hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
       >
         <span aria-hidden="true">⋮</span>
       </button>

@@ -516,7 +516,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
                   if (inCategory.length === 0) return null;
                   return (
                     <div key={category.categoryId} className="flex min-w-0 flex-col gap-2">
-                      <h3 className="font-heading text-[13px] font-semibold text-text-muted">{category.name.trim() === "" ? "Categoría sin nombre" : category.name}</h3>
+                      <h3 className="font-heading text-[13px] font-semibold text-text-muted">{category.name.trim() === "" ? "Categoría sin nombre" : category.name} <span className="font-normal">({inCategory.length})</span></h3>
                       <DragReorderList className="flex flex-col gap-2" disabled={!canManage} getKey={(entry) => entry.productId} items={inCategory} itemLabel={(entry) => entry.name}
                         label={`Productos de ${category.name}`}
                         onMove={(from, to) => setProducts((current) => reorderSubset(current, (entry) => entry.active && entry.categoryId === category.categoryId, from, to))}
@@ -685,14 +685,14 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
         </EditorRowActions>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_7.5rem_9rem] lg:grid-cols-[auto_minmax(0,1fr)_7.5rem_9rem_auto]">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_7.5rem_9rem] lg:grid-cols-[auto_minmax(0,1fr)_7rem_8rem_11rem_10rem_auto]">
           <div className="flex flex-col items-center">
             <div className="sm:mt-5 flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
               <MenuPhoto canManage={canManage} imagePath={product.imagePath} name={product.name} supabaseUrl={supabaseUrl} target="product" targetId={product.productId} usedImagePaths={usedImagePaths} onChange={onProductImageChange} onUploadPendingChange={onUploadPendingChange} />
             </div>
           </div>
           <TextInput disabled={!canManage} label="Producto" maxLength={120} value={product.name} onChange={(name) => change({ name })} />
-          <MoneyInput width="w-full lg:w-28" hint="Precio de venta por unidad en la moneda del restaurante. Si el producto tiene tamaños, cada tamaño usa su propio precio." disabled={!canManage} currency={currency} note={taxNote(tax, formatMinorUnits(product.unitPriceMinor, currency))} value={product.unitPriceMinor} onChange={(unitPriceMinor) => change({ unitPriceMinor })} />
+          <MoneyInput width="w-full lg:w-28" hint="Precio de venta por unidad en la moneda del restaurante. Si el producto tiene tamaños, cada tamaño usa su propio precio." disabled={!canManage} currency={currency} note={variants.length > 0 ? "Los tamaños definen el precio" : taxNote(tax, formatMinorUnits(product.unitPriceMinor, currency))} value={product.unitPriceMinor} onChange={(unitPriceMinor) => change({ unitPriceMinor })} />
           <EditorField className="w-full lg:w-32" label="Unidad">
             {(id) => (
               <select id={id} disabled={!canManage} value={product.unit} onChange={(event) => change({ unit: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
@@ -700,16 +700,6 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
               </select>
             )}
           </EditorField>
-          <EditorRowActions className="sm:col-span-full lg:col-span-1">
-            {canManage && <ProductActionsMenu label={`Opciones de ${product.name.trim() || "este producto"}`} actions={[
-              { label: product.active ? "Archivar" : "Desarchivar", onSelect: product.active ? onArchive : onUnarchive },
-              { danger: true, label: "Remover", onSelect: onRemoveProduct },
-              { label: "Duplicar", onSelect: onDuplicate },
-            ]} />}
-          </EditorRowActions>
-        </div>
-
-        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
           <EditorField hint="Sección de la carta donde aparece este producto; el operador navega por categorías." label="Categoría">
             {(id) => (
               <select id={id} disabled={!canManage} value={product.categoryId} onChange={(event) => change({ categoryId: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
@@ -718,6 +708,13 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
             )}
           </EditorField>
           <StationSelect width="w-full lg:w-40" disabled={!canManage} usedStations={usedStations} value={product.stationId} onChange={(stationId) => change({ stationId })} />
+          <EditorRowActions className="sm:col-span-full lg:col-span-1">
+            {canManage && <ProductActionsMenu label={`Opciones de ${product.name.trim() || "este producto"}`} actions={[
+              { label: product.active ? "Archivar" : "Desarchivar", onSelect: product.active ? onArchive : onUnarchive },
+              { danger: true, label: "Remover", onSelect: onRemoveProduct },
+              { label: "Duplicar", onSelect: onDuplicate },
+            ]} />}
+          </EditorRowActions>
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -746,7 +743,7 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
         {variants.length > 0 && <section className="rounded-xl border border-border bg-surface p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div><h3 className="flex items-center gap-1.5 font-heading text-[13px] font-semibold">Tamaños<FieldHint text="Presentaciones del mismo producto (chica, mediana, grande), cada una con su precio. Si no hay tamaños se cobra el precio del producto." /></h3>
-              <p className="text-[12px] text-text-muted">Cada tamaño tiene su propio precio.</p></div>
+              </div>
           </div>
           <div className="mt-3 grid gap-3">{variants.map((variant, variantIndex) => <div key={variant.variantId} {...reorderRowProps(`variants-${product.productId}`, variantIndex)}
               className="flex min-w-0 items-start gap-2 border-b border-border py-1">
@@ -789,9 +786,14 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
 
         {tax !== null && <section className="rounded-xl border border-border bg-surface p-3">
           <h3 className="mb-2 font-heading text-[13px] font-semibold">Impuesto</h3>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-6">
-            <TextInput disabled={!canManage} hint="Identificador corto del impuesto, por ejemplo iva. Sirve para agrupar impuestos en reportes." label="Clave" maxLength={64} value={tax.taxId} onChange={(taxId) => change({ tax: { ...tax, taxId } })} />
+          <div className="grid gap-3 sm:grid-cols-2">
             <TextInput disabled={!canManage} hint="Nombre que se imprime en el ticket, por ejemplo IVA." label="Nombre fiscal" maxLength={80} value={tax.name} onChange={(name) => change({ tax: { ...tax, name } })} />
+            <p className="self-end py-2 text-[12px] text-text-muted">Tasa: {tax.rateDenominator === 0 ? "--" : `${tax.rateNumerator / tax.rateDenominator * 100} %`}</p>
+          </div>
+          <details className="mt-2" onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
+            <summary className="min-h-11 cursor-pointer py-3 text-[12px] font-semibold lg:min-h-9 lg:py-2">Avanzado</summary>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <TextInput disabled={!canManage} hint="Identificador corto del impuesto, por ejemplo iva. Sirve para agrupar impuestos en reportes." label="Clave" maxLength={64} value={tax.taxId} onChange={(taxId) => change({ tax: { ...tax, taxId } })} />
             <TextInput disabled={!canManage} hint="Versión de la regla de cálculo. Cámbiala sólo si el impuesto cambia; las ventas anteriores conservan la suya." label="Versión regla" maxLength={64} value={tax.taxRuleVersion} onChange={(taxRuleVersion) => change({ tax: { ...tax, taxRuleVersion } })} />
             <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Parte de arriba de la tasa como fracción. Para 16 % escribe 16." label="Numerador" min={0} max={1_000_000} value={tax.rateNumerator} onChange={(rateNumerator) => change({ tax: { ...tax, rateNumerator } })} />
             <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Parte de abajo de la tasa como fracción. Para 16 % escribe 100." label="Denominador" min={1} max={1_000_000} value={tax.rateDenominator} onChange={(rateDenominator) => change({ tax: { ...tax, rateDenominator } })} />
@@ -800,6 +802,7 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
                 <option value="included">Incluido</option><option value="excluded">Adicional</option>
               </select>}</EditorField>
           </div>
+          </details>
         </section>}
 
       </div>
@@ -911,7 +914,7 @@ function GroupMultiSelect({ canManage, catalogGroups, onManageGroups, product, o
         aria-label={`Grupos de modificadores de ${product.name.trim() === "" ? "este producto" : product.name}: ${summary}`}
         onClick={() => { if (open) close(); else setOpen(true); }}
         className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-[12px] font-semibold hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
-        Grupos de modificadores · {summary} <span aria-hidden="true">▾</span>
+        Grupos · {summary} <span aria-hidden="true">▾</span>
       </button>
       {open && <div id={panelId} role="menu" aria-label="Grupos de modificadores del catálogo" aria-multiselectable="true"
         className="absolute left-0 top-full z-30 mt-1 flex max-h-72 w-72 max-w-[85vw] flex-col overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
@@ -965,6 +968,7 @@ function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedIm
   readonly onUploadPendingChange: (pending: boolean) => void;
 }): ReactNode {
   const change = (patch: Partial<MenuModifierGroupV1>): void => onChange({ ...group, ...patch });
+  const initiallyOpen = useRef(siblingCount <= 3 || group.name.trim() === "");
   return (
     <section {...reorderRowProps("groups-catalog", siblingIndex)} className="mt-3 flex min-w-0 items-start gap-3 rounded-xl border border-border bg-bg/40 p-3">
       <EditorRowActions>
@@ -987,20 +991,23 @@ function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedIm
           </div>
         </EditorRowActions>
       </div>
-      <p role="status" className="mt-2 text-[12px] text-text-muted">{assignedCount === 0 ? "Sin asignar" : assignedCount === 1 ? "Asignado a 1 producto" : `Asignado a ${assignedCount} productos`}</p>
+      <div className="mt-2 flex gap-2 text-[12px] text-text-muted"><span aria-label={assignedCount === 0 ? "Sin asignar" : `Asignado a ${assignedCount} producto${assignedCount === 1 ? "" : "s"}`} className="rounded-full bg-surface px-2 py-1">{assignedCount} productos</span><span className="rounded-full bg-surface px-2 py-1">{group.options.length} opciones</span></div>
+      <details open={initiallyOpen.current} onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
+      <summary className="min-h-11 cursor-pointer py-3 text-[12px] font-semibold lg:min-h-9 lg:py-2">Opciones</summary>
       <div className="mt-3 flex items-center justify-between gap-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted"><span className="inline-flex flex-wrap items-center gap-1.5">Opciones<FieldHint label="Opciones" text="Cada opción es una alternativa del grupo (por ejemplo Pepperoni) con su precio extra, que puede ser 0." /></span></p>{canManage && <AddButton label="Agregar opción" onClick={onAddOption} />}</div>
-      <div className="mt-2 grid gap-1">
+      <div className="mt-2 hidden grid-cols-[3rem_minmax(0,1fr)_6rem_5rem_auto] gap-2 text-[11px] font-semibold text-text-muted lg:grid"><span></span><span>Opción</span><span>Precio</span><span>Máximo opcional</span><span>Activo</span></div>
+      <div className="mt-2 grid gap-1 lg:[&>div>div>span:has(>label)]:sr-only">
         {group.options.map((option) => (
-          <div key={option.optionId} className="grid grid-cols-1 items-start gap-2 border-b border-border py-1 sm:grid-cols-[3rem_minmax(0,1fr)_7.5rem_6rem_auto]">
+          <div key={option.optionId} className="grid grid-cols-1 items-start gap-2 border-b border-border py-1 lg:grid-cols-[3rem_minmax(0,1fr)_6rem_5rem_auto]">
             <div className="flex flex-col items-center">
-              <div className="sm:mt-5 flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
+              <div className="flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
                 <MenuPhoto canManage={canManage} imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} target="option" targetId={option.optionId} usedImagePaths={usedImagePaths} onChange={(imagePath) => onOptionImageChange(option.optionId, imagePath)} onUploadPendingChange={onUploadPendingChange} />
               </div>
               </div>
-            <TextInput disabled={!canManage} hint="Nombre de la opción tal como la ve el operador." label="Opción" maxLength={80} value={option.name} onChange={(name) => changeOption(group, option.optionId, { name }, onChange)} />
-            <MoneyInput width="w-full lg:w-28" disabled={!canManage} currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(group, option.optionId, { unitPriceMinor }, onChange)} />
-            <NullableNumberInput width="w-full lg:w-24" hint="Cantidad máxima de veces que se puede elegir esta misma opción (por ejemplo 2 porciones de queso). Vacío = sin límite propio." disabled={!canManage} label="Máximo opcional" min={1} max={1_000} value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(group, option.optionId, { maximumQuantity }, onChange)} />
-            <EditorRowActions>
+            <TextInput disabled={!canManage} label="Opción" maxLength={80} value={option.name} onChange={(name) => changeOption(group, option.optionId, { name }, onChange)} />
+            <MoneyInput width="w-full lg:w-24" disabled={!canManage} currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(group, option.optionId, { unitPriceMinor }, onChange)} />
+            <NullableNumberInput width="w-full lg:w-20" disabled={!canManage} label="Máximo opcional" min={1} max={1_000} value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(group, option.optionId, { maximumQuantity }, onChange)} />
+            <EditorRowActions className="sm:mt-0">
               <div className="flex items-center justify-end gap-2">
                 <ActiveInput disabled={!canManage} checked={option.active} onChange={(active) => changeOption(group, option.optionId, { active }, onChange)} />
                 {canManage && group.options.length > 1 && <RemoveButton label={`Quitar ${option.name}`} onClick={() => onRemove({ groupId: group.groupId, id: option.optionId, kind: "option", label: option.name })} />}
@@ -1009,6 +1016,7 @@ function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedIm
           </div>
         ))}
       </div>
+      </details>
       </div>
     </section>
   );
