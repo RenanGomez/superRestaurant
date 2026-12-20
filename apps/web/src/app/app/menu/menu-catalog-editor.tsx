@@ -390,13 +390,13 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   return (
     <form action={saveMenuCatalogAction} onSubmit={(event) => { if (publishDisabledReason(pendingUploads, false) !== null || publishBlocker !== null) event.preventDefault(); }} className="flex min-w-0 flex-col gap-5">
       <input type="hidden" name="draft" value={draft} />
-      <section className="sticky top-0 z-20 flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-border bg-surface/95 p-4 shadow-sm backdrop-blur">
-        <div className="flex flex-wrap items-end gap-4">
-          <div>
+      <section className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-border bg-surface/95 px-3 py-1.5 shadow-sm backdrop-blur">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">Versión actual</p>
-            <p className="font-heading text-[18px] font-bold">{expectedVersion === 0 ? "Sin publicar" : `v${expectedVersion}`}</p>
+            <p className="font-heading text-[14px] font-bold">{expectedVersion === 0 ? "Sin publicar" : `v${expectedVersion}`}</p>
           </div>
-          <p className="pb-2 text-[12px] text-text-muted">
+          <p className="text-[12px] text-text-muted">
             {categories.length} categorías · {products.length} productos · {groups.length} grupos
           </p>
         </div>
@@ -442,7 +442,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
               onKeyDown={(event) => onTabKeyDown(event, tab)}
               className={uiOption(isSelected, "min-w-28 text-center")}
             >
-              {MENU_TAB_LABELS[tab]}
+              {MENU_TAB_LABELS[tab]} <span className="ml-1 rounded-full bg-bg px-1.5 py-0.5 text-[11px]">{tab === "categorias" ? categories.length : tab === "productos" ? products.length : groups.length}</span>
             </button>
           );
         })}
@@ -473,32 +473,16 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
               {canManage && <AddButton label="Agregar categoría" onClick={addCategory} />}
             </SectionHeader>
             {categories.length === 0 ? <EmptyText text="Agrega una categoría para comenzar el menú." /> : (
-              <DragReorderList className="mt-4 flex flex-col gap-3" disabled={!canManage} getKey={(category) => category.categoryId} items={categories} itemLabel={(category) => category.name} label="Categorías" onMove={(from, to) => setCategories((current) => reorder(current, from, to))}
+              <DragReorderList className="mt-3 flex flex-col divide-y divide-border rounded-xl border border-border" disabled={!canManage} getKey={(category) => category.categoryId} items={categories} itemLabel={(category) => category.name} label="Categorías" onMove={(from, to) => setCategories((current) => reorder(current, from, to))}
                 renderRow={(category, _index, handle) => (
-                  <article className={`flex min-w-0 items-start gap-3 rounded-xl border p-3 ${menuCategoryColorClasses(category.color)?.card ?? "border-border bg-bg/50"}`}>
-                    {handle !== null && (
-                      <EditorRowActions>
-                        {handle}
-                      </EditorRowActions>
-                    )}
-                    <div className="flex flex-col items-center">
-                      <div className="hidden h-5 min-h-5 sm:block" aria-hidden="true" />
-                      <div className="mt-1 flex h-11 min-h-11 w-12 items-center justify-center">
-                        <MenuPhoto canManage={canManage} imagePath={category.imagePath} name={category.name} supabaseUrl={supabaseUrl} target="category" targetId={category.categoryId} usedImagePaths={usedImagePaths}
-                          onChange={(imagePath) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, imagePath } : entry))} onUploadPendingChange={onUploadPendingChange} />
-                      </div>
-                      <div className="hidden min-h-4 sm:block" aria-hidden="true" />
-                    </div>
-                    <div className="flex flex-col items-center">
-                      <div className="hidden h-5 min-h-5 sm:block" aria-hidden="true" />
-                      <div className="mt-1 flex h-11 min-h-11 items-center justify-center">
-                        <CategoryColorPicker disabled={!canManage} name={category.name} value={category.color} onChange={(color) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, color } : entry))} />
-                      </div>
-                      <div className="hidden min-h-4 sm:block" aria-hidden="true" />
-                    </div>
-                    <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-                      <TextInput disabled={!canManage} hint="Nombre de la sección de la carta, por ejemplo Pizzas o Bebidas. El operador navega por estas categorías." label="Nombre" maxLength={80} value={category.name} onChange={(name) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, name } : entry))} />
-                      <EditorRowActions>
+                  <article className="flex min-w-0 flex-wrap items-center gap-1 px-2 py-1">
+                    {handle}
+                    <MenuPhoto canManage={canManage} imagePath={category.imagePath} name={category.name} supabaseUrl={supabaseUrl} target="category" targetId={category.categoryId} usedImagePaths={usedImagePaths}
+                      onChange={(imagePath) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, imagePath } : entry))} onUploadPendingChange={onUploadPendingChange} />
+                    <CategoryColorPicker disabled={!canManage} name={category.name} value={category.color} onChange={(color) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, color } : entry))} />
+                    <div className="flex min-w-0 flex-1 items-center gap-2 [&>div:first-child>span:first-child]:sr-only">
+                      <TextInput width="w-full max-w-sm" disabled={!canManage} label="Nombre" maxLength={80} value={category.name} onChange={(name) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, name } : entry))} />
+                      <EditorRowActions className="!mt-0 ml-auto">
                         <div className="flex items-center justify-end gap-2">
                           <ActiveInput disabled={!canManage} checked={category.active} onChange={(active) => setCategories((current) => current.map((entry) => entry.categoryId === category.categoryId ? { ...entry, active } : entry))} />
                           {canManage && <RemoveButton label={`Quitar ${category.name}`} onClick={() => setRemoval({ id: category.categoryId, kind: "category", label: category.name })} />}
@@ -522,7 +506,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       >
         {tabResolved && (
           <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-            <SectionHeader title="Productos" description="Captura precios en la moneda del restaurante y elige qué grupos de modificadores ofrece cada producto.">
+            <SectionHeader title="Productos" description="Precios y grupos de cada producto.">
               {canManage && <AddButton disabled={categories.length === 0} label="Agregar producto" onClick={addProduct} />}
             </SectionHeader>
             {products.length === 0 ? <EmptyText text="No hay productos en este borrador." /> : (
@@ -567,7 +551,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       >
         {tabResolved && (
           <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-            <SectionHeader title="Modificadores" description="Configura grupos de ingredientes, opciones con sus precios y especialidades. Los grupos pueden fungir como especialidades o variantes de preparación para tus productos; asígnalos desde la pestaña Productos.">
+            <SectionHeader title="Modificadores" description="Grupos y opciones para tus productos.">
               {canManage && <AddButton label="Agregar grupo" onClick={addGroup} />}
             </SectionHeader>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -703,15 +687,13 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
       <div className="flex min-w-0 flex-1 flex-col gap-3">
         <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_7.5rem_9rem] lg:grid-cols-[auto_minmax(0,1fr)_7.5rem_9rem_auto]">
           <div className="flex flex-col items-center">
-            <div className="hidden h-5 min-h-5 sm:block" aria-hidden="true" />
-            <div className="mt-1 flex h-11 min-h-11 w-12 items-center justify-center">
+            <div className="sm:mt-5 flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
               <MenuPhoto canManage={canManage} imagePath={product.imagePath} name={product.name} supabaseUrl={supabaseUrl} target="product" targetId={product.productId} usedImagePaths={usedImagePaths} onChange={onProductImageChange} onUploadPendingChange={onUploadPendingChange} />
             </div>
-            <div className="hidden min-h-4 sm:block" aria-hidden="true" />
           </div>
-          <TextInput disabled={!canManage} hint="Nombre que ve el operador al tomar el pedido y que se imprime en la comanda." label="Producto" maxLength={120} value={product.name} onChange={(name) => change({ name })} />
-          <MoneyInput hint="Precio de venta por unidad en la moneda del restaurante. Si el producto tiene tamaños, cada tamaño usa su propio precio." disabled={!canManage} currency={currency} note={taxNote(tax, formatMinorUnits(product.unitPriceMinor, currency))} value={product.unitPriceMinor} onChange={(unitPriceMinor) => change({ unitPriceMinor })} />
-          <EditorField hint="Cómo se mide o se sirve el producto (pieza, porción, g, ml…). Sólo informativa en el ticket." label="Unidad">
+          <TextInput disabled={!canManage} label="Producto" maxLength={120} value={product.name} onChange={(name) => change({ name })} />
+          <MoneyInput width="w-full lg:w-28" hint="Precio de venta por unidad en la moneda del restaurante. Si el producto tiene tamaños, cada tamaño usa su propio precio." disabled={!canManage} currency={currency} note={taxNote(tax, formatMinorUnits(product.unitPriceMinor, currency))} value={product.unitPriceMinor} onChange={(unitPriceMinor) => change({ unitPriceMinor })} />
+          <EditorField className="w-full lg:w-32" label="Unidad">
             {(id) => (
               <select id={id} disabled={!canManage} value={product.unit} onChange={(event) => change({ unit: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
                 {unitOptions(product.unit).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
@@ -735,7 +717,7 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
               </select>
             )}
           </EditorField>
-          <StationSelect disabled={!canManage} usedStations={usedStations} value={product.stationId} onChange={(stationId) => change({ stationId })} />
+          <StationSelect width="w-full lg:w-40" disabled={!canManage} usedStations={usedStations} value={product.stationId} onChange={(stationId) => change({ stationId })} />
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -775,7 +757,7 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
               <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_7.5rem_auto_auto]">
               <TextInput disabled={!canManage} hint="Cómo se llama esta presentación, por ejemplo Chica, Mediana o Familiar. No se puede repetir en el mismo producto." invalid={variantInvalid} label="Nombre del tamaño" maxLength={80} value={variant.name}
                 onChange={(name) => changeVariant(variant.variantId, { name })} />
-              <MoneyInput key={variant.variantId} hint="Precio de venta de este tamaño." label="Precio del tamaño" disabled={!canManage} currency={currency}
+              <MoneyInput width="w-full lg:w-28" key={variant.variantId} label="Precio del tamaño" disabled={!canManage} currency={currency}
                 value={variant.unitPriceMinor} onChange={(unitPriceMinor) => changeVariant(variant.variantId, { unitPriceMinor })} />
               <EditorRowActions>
                 <ReorderButtons count={variants.length} disabled={!canManage} index={variantIndex} label={variant.name || "tamaño nuevo"}
@@ -811,8 +793,8 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
             <TextInput disabled={!canManage} hint="Identificador corto del impuesto, por ejemplo iva. Sirve para agrupar impuestos en reportes." label="Clave" maxLength={64} value={tax.taxId} onChange={(taxId) => change({ tax: { ...tax, taxId } })} />
             <TextInput disabled={!canManage} hint="Nombre que se imprime en el ticket, por ejemplo IVA." label="Nombre fiscal" maxLength={80} value={tax.name} onChange={(name) => change({ tax: { ...tax, name } })} />
             <TextInput disabled={!canManage} hint="Versión de la regla de cálculo. Cámbiala sólo si el impuesto cambia; las ventas anteriores conservan la suya." label="Versión regla" maxLength={64} value={tax.taxRuleVersion} onChange={(taxRuleVersion) => change({ tax: { ...tax, taxRuleVersion } })} />
-            <NumberInput disabled={!canManage} hint="Parte de arriba de la tasa como fracción. Para 16 % escribe 16." label="Numerador" min={0} max={1_000_000} value={tax.rateNumerator} onChange={(rateNumerator) => change({ tax: { ...tax, rateNumerator } })} />
-            <NumberInput disabled={!canManage} hint="Parte de abajo de la tasa como fracción. Para 16 % escribe 100." label="Denominador" min={1} max={1_000_000} value={tax.rateDenominator} onChange={(rateDenominator) => change({ tax: { ...tax, rateDenominator } })} />
+            <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Parte de arriba de la tasa como fracción. Para 16 % escribe 16." label="Numerador" min={0} max={1_000_000} value={tax.rateNumerator} onChange={(rateNumerator) => change({ tax: { ...tax, rateNumerator } })} />
+            <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Parte de abajo de la tasa como fracción. Para 16 % escribe 100." label="Denominador" min={1} max={1_000_000} value={tax.rateDenominator} onChange={(rateDenominator) => change({ tax: { ...tax, rateDenominator } })} />
             <EditorField hint="Incluido: el precio ya trae el impuesto. Adicional: el impuesto se suma al precio al cobrar." label="Tratamiento">{(id) =>
               <select id={id} disabled={!canManage} value={tax.inclusion} onChange={(event) => change({ tax: { ...tax, inclusion: event.target.value as "excluded" | "included" } })} className={MENU_FIELD_CONTROL_CLASS}>
                 <option value="included">Incluido</option><option value="excluded">Adicional</option>
@@ -992,9 +974,9 @@ function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedIm
       </EditorRowActions>
       <div className="min-w-0 flex-1">
       <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_auto_auto]">
-        <TextInput disabled={!canManage} hint="Nombre de la lista de opciones, por ejemplo Sabores o Extras." label="Grupo" maxLength={80} value={group.name} onChange={(name) => change({ name })} />
-        <NumberInput disabled={!canManage} hint="Cuántas opciones debe elegir el operador como mínimo en este grupo. 0 = la elección es opcional." label="Mínimo total" min={0} max={1_000} value={group.minimumQuantity} onChange={(minimumQuantity) => change({ minimumQuantity })} />
-        <NumberInput disabled={!canManage} hint="Cuántas opciones puede elegir como máximo en total, contando repeticiones de una misma opción." label="Máximo total" min={0} max={1_000} value={group.maximumQuantity} onChange={(maximumQuantity) => change({ maximumQuantity })} />
+        <TextInput disabled={!canManage} label="Grupo" maxLength={80} value={group.name} onChange={(name) => change({ name })} />
+        <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Cuántas opciones debe elegir el operador como mínimo en este grupo. 0 = la elección es opcional." label="Mínimo total" min={0} max={1_000} value={group.minimumQuantity} onChange={(minimumQuantity) => change({ minimumQuantity })} />
+        <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Cuántas opciones puede elegir como máximo en total, contando repeticiones de una misma opción." label="Máximo total" min={0} max={1_000} value={group.maximumQuantity} onChange={(maximumQuantity) => change({ maximumQuantity })} />
         <EditorRowActions>
           <ReorderButtons count={siblingCount} disabled={!canManage} index={siblingIndex} label={group.name} onMove={onMoveGroup} />
         </EditorRowActions>
@@ -1013,15 +995,13 @@ function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedIm
         {group.options.map((option) => (
           <div key={option.optionId} className="grid grid-cols-1 items-start gap-2 rounded-lg border border-border bg-bg/50 p-2 sm:grid-cols-[3rem_minmax(0,1fr)_7.5rem_6rem_auto]">
             <div className="flex flex-col items-center">
-              <div className="hidden h-5 min-h-5 sm:block" aria-hidden="true" />
-              <div className="mt-1 flex h-11 min-h-11 w-12 items-center justify-center">
+              <div className="sm:mt-5 flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
                 <MenuPhoto canManage={canManage} imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} target="option" targetId={option.optionId} usedImagePaths={usedImagePaths} onChange={(imagePath) => onOptionImageChange(option.optionId, imagePath)} onUploadPendingChange={onUploadPendingChange} />
               </div>
-              <div className="hidden min-h-4 sm:block" aria-hidden="true" />
-            </div>
+              </div>
             <TextInput disabled={!canManage} hint="Nombre de la opción tal como la ve el operador." label="Opción" maxLength={80} value={option.name} onChange={(name) => changeOption(group, option.optionId, { name }, onChange)} />
-            <MoneyInput hint="Cargo adicional por elegir esta opción; 0 si no cuesta extra." disabled={!canManage} currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(group, option.optionId, { unitPriceMinor }, onChange)} />
-            <NullableNumberInput hint="Cantidad máxima de veces que se puede elegir esta misma opción (por ejemplo 2 porciones de queso). Vacío = sin límite propio." disabled={!canManage} label="Máximo opcional" min={1} max={1_000} value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(group, option.optionId, { maximumQuantity }, onChange)} />
+            <MoneyInput width="w-full lg:w-28" disabled={!canManage} currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(group, option.optionId, { unitPriceMinor }, onChange)} />
+            <NullableNumberInput width="w-full lg:w-24" hint="Cantidad máxima de veces que se puede elegir esta misma opción (por ejemplo 2 porciones de queso). Vacío = sin límite propio." disabled={!canManage} label="Máximo opcional" min={1} max={1_000} value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(group, option.optionId, { maximumQuantity }, onChange)} />
             <EditorRowActions>
               <div className="flex items-center justify-end gap-2">
                 <ActiveInput disabled={!canManage} checked={option.active} onChange={(active) => changeOption(group, option.optionId, { active }, onChange)} />
@@ -1046,12 +1026,7 @@ function changeOption(group: MenuModifierGroupV1, optionId: string, patch: Parti
  * already used in this menu so a removed one can be picked again without uploading it. A path owned by another entity is
  * copied on the server before the new target path is assigned.
  */
-/**
- * Enforces the 3-tier row discipline (Requirement 5 & 9):
- * 1. Fixed-height label area (`h-5 min-h-5`).
- * 2. 44 px target control (`h-11 min-h-11`).
- * 3. Reserved auxiliary line (`min-h-4`) below each field, avoiding baseline jitter.
- */
+/** Compact field with an optional auxiliary message. */
 function EditorField({
   children,
   className = "w-full",
@@ -1076,9 +1051,7 @@ function EditorField({
         {hint !== undefined && <FieldHint label={label} text={hint} />}
       </span>
       {children(id)}
-      <span className={MENU_FIELD_AUXILIARY_CLASS}>
-        {help ?? <span className="block min-h-4" aria-hidden="true" />}
-      </span>
+      {help != null && <span className={MENU_FIELD_AUXILIARY_CLASS}>{help}</span>}
     </div>
   );
 }
@@ -1095,12 +1068,8 @@ function EditorRowActions({
   readonly className?: string;
 }): ReactNode {
   return (
-    <div className={`flex flex-col ${className}`}>
-      <div className="hidden h-5 min-h-5 sm:block" aria-hidden="true" />
-      <div className="mt-1 flex h-11 min-h-11 items-center gap-2">
-        {children}
-      </div>
-      <div className="hidden min-h-4 sm:block" aria-hidden="true" />
+    <div className={`flex min-h-11 items-center gap-2 sm:mt-5 lg:min-h-9 ${className}`}>
+      {children}
     </div>
   );
 }
@@ -1241,7 +1210,7 @@ function MenuPhoto({ canManage, imagePath, name, supabaseUrl, target, targetId, 
       onUploadPendingChange(false);
     }
   };
-  const thumb = "inline-flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border";
+  const thumb = "inline-flex size-11 min-h-11 min-w-11 lg:size-8 lg:min-h-8 lg:min-w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border";
 
   return <div className="relative flex min-w-0 flex-col items-start gap-1">
     <button type="button" disabled={!canManage || busy} aria-label={label} title={imagePath === null ? "Tocar para cargar una foto" : "Tocar para ver o cambiar la foto"} onClick={onThumbnail}
@@ -1249,7 +1218,7 @@ function MenuPhoto({ canManage, imagePath, name, supabaseUrl, target, targetId, 
       {showsPhoto
         ? <img key={url} src={url} alt="" loading="lazy" onError={() => setFailedPath(imagePath)} className="size-full object-cover" />
         : busy ? <span aria-hidden="true" className="text-[10px] font-semibold text-accent-hover">…</span>
-          : <span aria-hidden="true" className="text-lg font-bold text-accent-hover">{name.trim() === "" ? "+" : name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
+          : <span aria-hidden="true" className="text-sm font-bold text-accent-hover">{name.trim() === "" ? "+" : name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
     </button>
     {canManage && <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" tabIndex={-1} aria-hidden="true" className="sr-only" onChange={(event) => { void choose(event); }} />}
     {message !== null && <div role="status" className="absolute left-0 top-full z-30 mt-1 w-56 rounded-lg border border-border bg-surface p-2 text-[12px] text-text-muted shadow-lg">
@@ -1328,7 +1297,7 @@ function CategoryColorPicker({ disabled, name, value, onChange }: {
         aria-label={`${activeLabel} para ${categoryName}. Tocar para cambiar color.`}
         title={value !== null ? `Color: ${MENU_CATEGORY_COLOR_LABELS[value]}` : "Elegir color de categoría"}
         onClick={() => setOpen((current) => !current)}
-        className={`inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-full transition-colors disabled:opacity-70 ${focus} ${
+        className={`inline-flex size-11 min-h-11 min-w-11 lg:size-9 lg:min-h-9 lg:min-w-9 items-center justify-center rounded-full transition-colors disabled:opacity-70 ${focus} ${
           colorClasses !== undefined
             ? `border-2 ${colorClasses.swatch}`
             : "border-2 border-dashed border-border bg-surface hover:border-accent"
@@ -1398,10 +1367,8 @@ function UsedPhotos({ onPick, paths, supabaseUrl, title }: { readonly onPick: (p
 }
 
 function SectionHeader({ children, description, title }: { readonly children?: ReactNode; readonly description: string; readonly title: string }): ReactNode {
-  return <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-heading text-[16px] font-semibold">{title}</h2><p className="mt-1 text-[12px] text-text-muted">{description}</p></div>{children}</div>;
+  return <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-baseline gap-x-3"><h2 className="font-heading text-[16px] font-semibold">{title}</h2><p className="text-[12px] text-text-muted">{description}</p></div>{children}</div>;
 }
-
-const ACTIVE_HINT = "Si lo desmarcas, deja de aparecer en la captura de pedidos pero se conserva en el menú para volver a activarlo.";
 
 function StationSelect({ disabled, onChange, usedStations, value, width = "w-full" }: { readonly disabled: boolean; readonly onChange: (value: string) => void; readonly usedStations: readonly string[]; readonly value: string; readonly width?: string }): ReactNode {
   const [other, setOther] = useState(false);
@@ -1472,7 +1439,7 @@ function MoneyInput({ currency, disabled, hint, label = "Precio", note, onChange
   readonly disabled: boolean;
   readonly hint?: string;
   readonly label?: string;
-  /** Replaces the formatted amount shown under the field (for example the tax treatment). */
+  /** Optional note shown under the field (for example the tax treatment). */
   readonly note?: string | undefined;
   readonly onChange: (value: number) => void;
   readonly value: number;
@@ -1486,11 +1453,11 @@ function MoneyInput({ currency, disabled, hint, label = "Precio", note, onChange
   const errorText = digits === null ? "La moneda de este catálogo no está admitida; avisa al administrador."
     : `Escribe un precio válido${digits === 0 ? " sin decimales" : ` con máximo ${digits} decimales`}.`;
 
-  const helpElement = (
+  const helpElement = parsed === null || note !== undefined ? (
     <span id={hintId} className={parsed === null ? "text-error" : "text-text-muted"}>
-      {parsed === null ? errorText : note ?? formatMinorUnits(value, currency)}
+      {parsed === null ? errorText : note}
     </span>
-  );
+  ) : null;
 
   return (
     <EditorField className={width} help={helpElement} hint={hint} label={label}>
@@ -1504,7 +1471,7 @@ function MoneyInput({ currency, disabled, hint, label = "Precio", note, onChange
           pattern={pattern}
           value={text}
           aria-invalid={parsed === null}
-          aria-describedby={hintId}
+          aria-describedby={helpElement === null ? undefined : hintId}
           onChange={(event) => {
             const next = event.target.value;
             setText(next);
@@ -1562,15 +1529,15 @@ function NullableNumberInput({ disabled, help, hint, label, max, min, onChange, 
 }
 
 function ActiveInput({ checked, disabled, onChange }: { readonly checked: boolean; readonly disabled: boolean; readonly onChange: (value: boolean) => void }): ReactNode {
-  return <CheckField labelClassName="flex min-h-11 items-center" className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap text-[11px] font-medium" hint={ACTIVE_HINT} label="Activo">{(id) => <input id={id} type="checkbox" className="size-5" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} />}</CheckField>;
+  return <CheckField labelClassName="flex min-h-11 items-center lg:min-h-9" className="inline-flex min-h-11 items-center gap-1.5 lg:min-h-9 whitespace-nowrap text-[11px] font-medium" label="Activo">{(id) => <input id={id} type="checkbox" className="size-5" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} />}</CheckField>;
 }
 
 function AddButton({ disabled = false, label, onClick }: { readonly disabled?: boolean; readonly label: string; readonly onClick: () => void }): ReactNode {
-  return <button type="button" disabled={disabled} onClick={onClick} className="min-h-11 rounded-lg border border-accent px-3 py-2 text-[12px] font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-40">+ {label}</button>;
+  return <button type="button" disabled={disabled} onClick={onClick} className="min-h-11 lg:min-h-9 rounded-lg border border-accent px-3 py-1 text-[12px] font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-40">+ {label}</button>;
 }
 
 function RemoveButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }): ReactNode {
-  return <button type="button" aria-label={label} title={label} onClick={onClick} className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg border border-[oklch(85%_0.06_25)] px-2 text-[15px] font-bold text-error hover:bg-error-bg focus-visible:outline-2 focus-visible:outline-accent">×</button>;
+  return <button type="button" aria-label={label} title={label} onClick={onClick} className="inline-flex size-11 min-h-11 min-w-11 lg:size-9 lg:min-h-9 lg:min-w-9 items-center justify-center rounded-lg px-2 text-[15px] font-bold text-text-muted hover:bg-error-bg hover:text-error focus-visible:text-error focus-visible:outline-2 focus-visible:outline-accent">×</button>;
 }
 
 function EmptyText({ text }: { readonly text: string }): ReactNode {
