@@ -137,7 +137,7 @@ function CurrentBranchView({ membership, layout, layoutError, layoutStatus }: {
         <div className="flex gap-2"><Link href="/app/tables" prefetch className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-medium link-text">Volver a mesas</Link></div>
       </div>
       {layoutError !== undefined && <NoticeBanner text={layoutError === "update_failed" ? "No se guardó el cambio. El plano pudo cambiar en otro dispositivo; recarga e inténtalo de nuevo." : "No se pudo crear la mesa. Revisa los datos y que el nombre sea único."} />}
-      {layoutStatus !== undefined && <div role="status" className="rounded-[10px] border border-[oklch(84%_0.08_155)] bg-[oklch(96%_0.03_155)] px-3.5 py-2.5 text-[13px] text-[oklch(38%_0.1_155)]">{layoutStatus === "table_created" ? "Mesa creada." : "Layout guardado."}</div>}
+      {layoutStatus !== undefined && <div role="status" className="rounded-lg border border-[oklch(84%_0.08_155)] bg-[oklch(96%_0.03_155)] px-3.5 py-2.5 text-[13px] text-[oklch(38%_0.1_155)]">{layoutStatus === "table_created" ? "Mesa creada." : "Layout guardado."}</div>}
       {layout.zones.length === 0 ? (
         <NoticeState title="Aún no hay zonas" body="Crea primero una zona del restaurante para poder agregar y acomodar mesas." />
       ) : layout.zones.map((zone) => <DiningZone key={zone.zoneId} zone={zone} canManage={canManage} />)}
@@ -216,7 +216,7 @@ function BranchSelector({
           {memberships.map((membership, index) => (
             <label
               key={encodeScope(membership.scope)}
-              className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-border bg-surface p-3.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent has-[:checked]:border-accent"
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-3.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent has-[:checked]:border-accent"
             >
               <input
                 type="radio"
@@ -243,7 +243,7 @@ function BranchSelector({
 
 function NoticeBanner({ text }: { readonly text: string }): ReactNode {
   return (
-    <div role="alert" className="rounded-[10px] border border-[oklch(85%_0.06_25)] bg-error-bg px-3.5 py-2.5 text-[13px] text-[oklch(35%_0.1_25)]">
+    <div role="alert" className="rounded-lg border border-[oklch(85%_0.06_25)] bg-error-bg px-3.5 py-2.5 text-[13px] text-[oklch(35%_0.1_25)]">
       {text}
     </div>
   );
