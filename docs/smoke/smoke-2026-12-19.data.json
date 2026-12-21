@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Mesas: tablero, modal de cuentas y editor de plano rediseñados según imágenes de referencia",
+      "p": "Tablero `/app/tables` con cabecera «Mesas · {restaurante}», tarjeta de plano por zona con contadores de disponibles/ocupadas, controles de zoom `- 100% +` y «Ajustar al plano», y mesas pastel (verdes disponibles con insignia Disponible; azul petróleo ocupadas con nombre, capacidad, hora/mesero y total/cuentas). Modal de mesa con icono de cubiertos, estado, capacidad, hora de apertura, total abierto, tabla de cuentas con fila activa resaltada, pills con icono, botones Activa/Ver y pie con Mesero, Cambiar mesero, Editar nombre y Ver cuenta. Editor `/app/tables/edit`: barra superior con Volver a mesas, título, pill «N mesas movidas sin guardar», Cancelar y Guardar plano; tarjeta de zona con Nueva mesa, zoom/Ajustar y lienzo con zoom y pan; panel Propiedades de mesa con Nombre, Capacidad en stepper, Forma (Cuadrada/Redonda/Ovalada), Tamaño y guardado de cambios cuando hay cambios. Se conserva la lógica, contratos y aria-labels existentes; journey-14 actualizado a «Cambiar mesero»."
+    },
+    {
       "h": "Captura: sin footer de Atajos y secciones plegadas por default",
       "p": "Se retiró el bloque «Atajos» del footer de Captura y se eliminó el componente sin uso. Las secciones Entrega, Más y Confirmar ahora son <details> con estado controlado inicial cerrado, por lo que inician colapsadas por default y se expanden al pulsar su encabezado; Confirmar conserva dentro toda la lógica de conversión a orden y los e2e de confirmación la expanden antes de pulsar Convertir captura en orden."
     },
