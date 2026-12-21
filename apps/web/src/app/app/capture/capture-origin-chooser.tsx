@@ -33,7 +33,7 @@ export function CaptureOriginChooser({ busy, disabled, focusRef, onChoose }: {
           <span aria-hidden="true" className={`${badgeBase} bg-accent-soft text-accent`}>1</span>
           <CaptureOriginIcon channel="phone" size={64} />
           <span className={optionTitle}>Telefónica</span>
-          <span className={optionSubtitle}>Pedido por llamada</span>
+          <span className={optionSubtitle}>Pedido por llamada o WhatsApp</span>
         </button>
         <button type="button" className={counterCard} disabled={disabled} onClick={() => onChoose("counter")} data-testid="capture-origin-counter">
           <span aria-hidden="true" className={`${badgeBase} bg-[oklch(92%_0.025_155)] text-text`}>2</span>

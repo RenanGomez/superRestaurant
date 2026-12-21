@@ -85,29 +85,48 @@ export function CaptureOriginIcon({ channel, size = 24 }: {
   return <svg {...common}><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>;
 }
 
-/** Page header whose eyebrow follows the origin and whose title shows the selected customer. */
+function SwapIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4" /></svg>;
+}
+
+function originTileTone(origin: CaptureSourceChannelV1): string {
+  if (origin === "phone") return "bg-[oklch(93%_0.025_205)] text-[oklch(38%_0.08_205)]";
+  if (origin === "counter") return "bg-[oklch(93%_0.04_155)] text-[oklch(36%_0.09_155)]";
+  if (origin === "table") return "bg-[oklch(94%_0.045_90)] text-[oklch(42%_0.09_80)]";
+  return "bg-accent-soft text-accent";
+}
+
+/** Page header whose tile and pill follow the origin and whose title shows the selected customer. */
 export function CaptureHeader({ restaurantName, branchName }: {
   readonly restaurantName: string;
   readonly branchName: string;
 }): ReactNode {
-  const { origin, customer, chooserOpen } = useCaptureOrigin();
+  const { origin, customer, chooserOpen, setChooserOpen } = useCaptureOrigin();
   if (chooserOpen) return null;
-  return <header className="flex min-w-0 items-start gap-3">
-    <span aria-hidden="true" className="flex min-h-[72px] w-16 shrink-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-border bg-surface px-1.5 py-2 text-center text-[10px] font-medium leading-tight text-text-muted sm:w-20 sm:text-xs">
-      <CaptureOriginIcon channel={origin} size={26} />
-      <span className="break-words">{captureOriginTileLabel(origin)}</span>
-    </span>
-    <div className="min-w-0 flex-1">
-      <p className="text-xs font-semibold uppercase tracking-widest text-accent">Captura {captureOriginTitleLabel(origin)}</p>
-      <h1 className="flex flex-wrap items-baseline gap-x-2 gap-y-1 break-words font-heading text-2xl font-bold">
-        <span>Nueva captura ·</span>
-        {customer === undefined ? <span>{restaurantName}</span> : <>
-          <span className="break-words">{customer.name}</span>
-          <span className="break-all font-sans text-sm font-normal text-text sm:text-base">{customer.phone}</span>
-          {customer.phoneLabel !== undefined && <span className="rounded bg-accent px-1.5 py-0.5 font-sans text-[11px] font-semibold text-white">{customer.phoneLabel}</span>}
-        </>}
-      </h1>
-      <p className="mt-1 break-words text-sm text-text-muted">{branchName} · conexión requerida · el borrador aún no es una orden</p>
+  return <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+    <div className="flex min-w-0 items-start gap-3 sm:gap-4">
+      <span aria-hidden="true" className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl ${originTileTone(origin)}`}>
+        <CaptureOriginIcon channel={origin} size={34} />
+      </span>
+      <div className="min-w-0">
+        <h1 className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 break-words font-heading text-2xl font-bold leading-tight text-text sm:text-[30px]">
+          <span>Nueva captura ·</span>
+          {customer === undefined ? <span>{restaurantName}</span> : <>
+            <span className="break-words">{customer.name}</span>
+            <span className="break-all font-sans text-sm font-normal text-text sm:text-base">{customer.phone}</span>
+            {customer.phoneLabel !== undefined && <span className="rounded bg-accent px-1.5 py-0.5 font-sans text-[11px] font-semibold text-white">{customer.phoneLabel}</span>}
+          </>}
+        </h1>
+        <p className="mt-1 break-words text-sm text-text-muted sm:text-base">{branchName} · Conexión requerida</p>
+        <p className="break-words text-xs text-text-muted sm:text-sm">El borrador aún no es una orden.</p>
+      </div>
+    </div>
+    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3">
+      <span className="inline-flex min-h-11 items-center rounded-full bg-[oklch(92%_0.03_205)] px-4 text-sm font-semibold text-[oklch(35%_0.075_205)]">{captureOriginTileLabel(origin)}</span>
+      <button type="button" onClick={() => setChooserOpen(true)}
+        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text shadow-sm transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        <SwapIcon />Cambiar origen
+      </button>
     </div>
   </header>;
 }

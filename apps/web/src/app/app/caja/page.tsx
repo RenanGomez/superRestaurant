@@ -94,7 +94,7 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
   const printHeader = { restaurantName: membership.restaurantName, branchName: membership.branchName };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-5 lg:p-8">
+    <div className="flex min-w-0 flex-1 flex-col gap-4 px-4 pb-4 pt-1 sm:px-5 sm:pb-5 sm:pt-1 lg:px-8 lg:pb-8 lg:pt-2">
       <CajaHeader
         active="cobrar"
         membership={membership}

@@ -291,7 +291,8 @@ export async function payExactCash(page: Page): Promise<void> {
 
 export async function searchCustomer(page: Page, customerName: string): Promise<void> {
   const search = page.getByRole("combobox", { name: "Buscar cliente" });
-  await page.getByLabel("Buscar por", { exact: true }).selectOption("name");
+  const nameMode = page.getByRole("button", { name: "Nombre", exact: true });
+  if (await nameMode.isVisible().catch(() => false)) await nameMode.click();
   await search.fill(customerName);
   const option = page.getByRole("option", { name: new RegExp(`^${escapeRegExp(customerName)}`) }).first();
   await expect(option).toBeVisible({ timeout: 15_000 });

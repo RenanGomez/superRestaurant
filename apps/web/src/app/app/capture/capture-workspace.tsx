@@ -74,8 +74,12 @@ import type { PizzaLineV2 } from "../../../lib/pizza-capture";
 import { uiButton } from "../../../lib/ui-classes";
 
 const panel = "rounded-xl border border-border bg-surface p-4 sm:p-5";
+const landingPanel = "min-w-0 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6";
 const button = uiButton();
 const input = "min-h-11 rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const modalityBase = "inline-flex min-h-20 w-full items-center justify-center gap-3 rounded-2xl border-2 px-4 text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+const modalitySelected = `${modalityBase} border-[oklch(42%_0.09_205)] bg-[oklch(96%_0.02_205)] text-text shadow-sm`;
+const modalityIdle = `${modalityBase} border-border bg-surface text-text hover:bg-bg`;
 const messages = {
   invalid: "Revisa la selección. La dirección debe estar completa y validada para esta sucursal.",
   denied: "Tu sesión o permisos ya no permiten operar esta captura.",
@@ -124,6 +128,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const kitchenInFlight = useRef(false);
   const [leaseClock, setLeaseClock] = useState(() => Date.now());
   const [tray, setTray] = useState<readonly (CaptureDraftSummaryV1 | CaptureTrayItemV2)[]>([]);
+  const [showAllDrafts, setShowAllDrafts] = useState(false);
   const [linkedDraft, setLinkedDraft] = useState<RehydratedCaptureWorkspace>();
   const initialLoadStarted = useRef(false);
   const lastInteractionAt = useRef(0);
@@ -817,6 +822,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       })();
       return;
     }
+    if (capture !== undefined && capture.attentionLeaseId !== null && chosen !== sourceChannel) autosave(chosen, fulfillmentChannel);
     setOriginChooserOpen(false);
   }
 
@@ -927,19 +933,16 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     void run("autosave", command);
   }
 
-  function changeSource(event: ChangeEvent<HTMLSelectElement>): void {
-    const next = event.target.value as CaptureSourceChannelV1;
-    setSourceChannel(next);
-    autosave(next, fulfillmentChannel);
-  }
-
-  function changeFulfillment(event: ChangeEvent<HTMLSelectElement>): void {
-    const next = event.target.value === "" ? null : event.target.value as CaptureFulfillmentChannelV1;
+  function chooseFulfillment(next: CaptureFulfillmentChannelV1 | null): void {
     setFulfillmentChannel(next);
     if (next !== "delivery") setDeliveryInstructions("");
     if (next !== "delivery") setDeliveryInstructionSuggestions([]);
     invalidateQuote();
     autosave(sourceChannel, next);
+  }
+
+  function changeFulfillment(event: ChangeEvent<HTMLSelectElement>): void {
+    chooseFulfillment(event.target.value === "" ? null : event.target.value as CaptureFulfillmentChannelV1);
   }
 
   function changeDeliveryInstructions(text: string): void {
@@ -1254,6 +1257,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   // Mobile shows one step at a time; `contents` keeps desktop exactly as it was (all sections visible).
   const stepVisible = (step: CaptureStep): string =>
     capture?.status !== "draft" || mobileStep === step ? "contents" : "hidden sm:contents";
+  const recoverableDrafts = tray.filter(isRecoverableCaptureDraft);
+  const visibleDrafts = showAllDrafts ? recoverableDrafts : recoverableDrafts.slice(0, 4);
   useEffect(() => {
     const shortcuts: ShortcutTable = busy || kitchenSending ? { dismiss: ariaKeyShortcut("dismiss") }
       : { reset: ariaKeyShortcut("reset"), dismiss: ariaKeyShortcut("dismiss"),
@@ -1356,69 +1361,89 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <button type="button" className={`${button} ml-3`} disabled={busy}
         onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>Retomar</button>
     </div>}
-    {(capture === undefined || (customerSnapshot === null && customer === undefined)) && <section className={panel} aria-label="Cliente y canal de la captura">
-      {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
-        onNewCapture={capture === undefined ? (customerId) => void createFromSearchResult(customerId) : undefined}
-        onSelect={capture === undefined ? selectLandingCustomer : read} />}
-      {capture === undefined && landingCustomer !== undefined && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm">Cliente: <strong>{landingCustomer.customer.displayName}</strong></p>
-            {landingCustomer.customer.phones.length > 1
-              ? <Field className="mt-2 grid gap-1 text-sm" hint="Teléfono con el que se contactará a este cliente en la captura." label="Teléfono de contacto">{(id) => <select id={id} className={input} value={landingContactId}
-                  disabled={busy} onChange={(event) => setLandingContactId(event.target.value)}>
-                  {landingCustomer.customer.phones.map((phone) => <option key={phone.contactId} value={phone.contactId}>
-                    {phone.label} · {phone.displayValue}
-                  </option>)}
-                </select>}</Field>
-              : landingCustomer.customer.phones.length === 1
-                ? <p className="mt-1 text-xs text-text-muted">{landingCustomer.customer.phones[0]?.label} · {landingCustomer.customer.phones[0]?.displayValue}</p>
-                : <p role="alert" className="mt-1 text-sm">Este cliente no tiene teléfono; agrégalo en el directorio antes de capturar un domicilio.</p>}
+    <div className={capture === undefined ? "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "contents"}>
+    {(capture === undefined || (customerSnapshot === null && customer === undefined)) && <section className={capture === undefined ? landingPanel : panel} aria-label="Cliente y canal de la captura">
+      {capture === undefined ? (
+        <>
+          {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={busy} inputRef={searchInputRef}
+            onNewCapture={(customerId) => void createFromSearchResult(customerId)}
+            onSelect={selectLandingCustomer} />}
+          {landingCustomer !== undefined && <div className="mt-4 rounded-xl border border-border bg-bg p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm">Cliente: <strong>{landingCustomer.customer.displayName}</strong></p>
+                {landingCustomer.customer.phones.length > 1
+                  ? <Field className="mt-2 grid gap-1 text-sm" hint="Teléfono con el que se contactará a este cliente en la captura." label="Teléfono de contacto">{(id) => <select id={id} className={input} value={landingContactId}
+                      disabled={busy} onChange={(event) => setLandingContactId(event.target.value)}>
+                      {landingCustomer.customer.phones.map((phone) => <option key={phone.contactId} value={phone.contactId}>
+                        {phone.label} · {phone.displayValue}
+                      </option>)}
+                    </select>}</Field>
+                  : landingCustomer.customer.phones.length === 1
+                    ? <p className="mt-1 text-xs text-text-muted">{landingCustomer.customer.phones[0]?.label} · {landingCustomer.customer.phones[0]?.displayValue}</p>
+                    : <p role="alert" className="mt-1 text-sm">Este cliente no tiene teléfono; agrégalo en el directorio antes de capturar un domicilio.</p>}
+              </div>
+              <button type="button" className={button} onClick={() => void createFromLanding()}
+                disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
+                Nueva captura
+              </button>
+            </div>
+          </div>}
+          {landingCustomerError && <p role="alert" className="mt-2 text-sm">
+            {hideCustomerSearch ? "No se pudo cargar el cliente." : "No se pudo cargar el cliente. Reintenta la búsqueda."}
+          </p>}
+          <div className={hideCustomerSearch ? "mt-4" : "mt-5 border-t border-border pt-5"}>
+            <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">Modalidad de pedido</h2>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" role="group" aria-label="Modalidad de pedido">
+              <button type="button" aria-pressed={fulfillmentChannel === "delivery"} disabled={busy} onClick={() => chooseFulfillment("delivery")}
+                className={fulfillmentChannel === "delivery" ? modalitySelected : modalityIdle}>
+                <TruckIcon />Domicilio
+              </button>
+              <button type="button" aria-pressed={fulfillmentChannel === "pickup"} disabled={busy} onClick={() => chooseFulfillment("pickup")}
+                className={fulfillmentChannel === "pickup" ? modalitySelected : modalityIdle}>
+                <TakeoutBagIcon />Para llevar
+              </button>
+            </div>
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+              <span>Otra modalidad</span>
+              <select aria-label="Cumplimiento" value={fulfillmentChannel ?? ""} onChange={changeFulfillment}
+                disabled={busy} className="min-h-11 rounded-xl border border-border bg-surface px-3 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent">
+                <option value="">Sin definir</option><option value="delivery">Domicilio</option>
+                <option value="pickup">Para llevar</option><option value="counter">Mostrador</option>
+                <option value="dine_in">Mesa</option>
+              </select>
+            </label>
+            {fulfillmentChannel !== null && fulfillmentChannel !== "delivery" && <div className="mt-4 grid gap-3 border-t border-border pt-4">
+              {fulfillmentChannel === "pickup" && <div className="grid gap-3 sm:grid-cols-2">
+                <Field className="grid gap-1 text-sm" hint="Nombre de quien recogerá el pedido; se usa para llamarle al entregarlo." id="capture-pickup-name" label="Nombre de quien recoge">{() => <input id="capture-pickup-name" required maxLength={120} autoComplete="off" className={input}
+                  value={pickupName} onChange={(event) => setPickupName(event.target.value)} disabled={busy} />}</Field>
+                <Field className="grid gap-1 text-sm" hint="Teléfono para avisarle cuando el pedido esté listo. Opcional." id="capture-pickup-phone" label="Teléfono (opcional)">{() => <input id="capture-pickup-phone" type="tel" maxLength={80} autoComplete="off" className={input}
+                  value={pickupPhone} onChange={(event) => setPickupPhone(event.target.value)} disabled={busy} />}</Field>
+              </div>}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-text-muted">
+                  {fulfillmentChannel === "pickup" ? "Para llevar: escribe el nombre de quien recoge el pedido."
+                    : fulfillmentChannel === "counter" ? "Mostrador: abre la captura y agrega los productos."
+                      : "Mesa: abre la captura y elige la mesa al confirmar."}
+                </p>
+                {landingCustomer === undefined && <button type="button" className={button} onClick={() => void createFromLanding()}
+                  disabled={busy || !canStartCapture(fulfillmentChannel, false, pickupName)}>
+                  Nueva captura
+                </button>}
+              </div>
+            </div>}
           </div>
-          <button type="button" className={button} onClick={() => void createFromLanding()}
-            disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
-            Nueva captura
-          </button>
-        </div>
-      </div>}
-      {capture === undefined && landingCustomerError && <p role="alert" className="mt-2 text-sm">
-        {hideCustomerSearch ? "No se pudo cargar el cliente." : "No se pudo cargar el cliente. Reintenta la búsqueda."}
-      </p>}
-      {capture === undefined && <div className={hideCustomerSearch ? "flex flex-wrap gap-3" : "mt-4 flex flex-wrap gap-3 border-t border-border pt-4"}>
-        <Field className="text-sm" hint="Por dónde llegó el pedido: teléfono, WhatsApp, mostrador, mesa o autoservicio. Sirve para reportes." label="Origen">{(id) => <><select id={id} value={sourceChannel} onChange={changeSource}
-          className={`${input} ml-2`} disabled={busy}><option value="phone">Teléfono</option><option value="whatsapp_manual">WhatsApp manual</option>
-          <option value="counter">Mostrador</option><option value="table">Mesa</option><option value="self_service">Autoservicio</option></select></>}</Field>
-        <Field className="text-sm" hint="Cómo se entrega el pedido: a domicilio, para recoger o en mostrador. Domicilio pide cliente y dirección." label="Cumplimiento">{(id) => <><select id={id} value={fulfillmentChannel ?? ""} onChange={changeFulfillment}
-          className={`${input} ml-2`} disabled={busy}><option value="">Sin definir</option><option value="delivery">Domicilio</option>
-          <option value="pickup">Recoger</option><option value="counter">Mostrador</option>
-          <option value="dine_in">Mesa</option></select></>}</Field>
-      </div>}
-      {capture === undefined && fulfillmentChannel !== null && fulfillmentChannel !== "delivery" && <div className="mt-4 grid gap-3 border-t border-border pt-4">
-        {fulfillmentChannel === "pickup" && <div className="grid gap-3 sm:grid-cols-2">
-          <Field className="grid gap-1 text-sm" hint="Nombre de quien recogerá el pedido; se usa para llamarle al entregarlo." id="capture-pickup-name" label="Nombre de quien recoge">{() => <input id="capture-pickup-name" required maxLength={120} autoComplete="off" className={input}
-            value={pickupName} onChange={(event) => setPickupName(event.target.value)} disabled={busy} />}</Field>
-          <Field className="grid gap-1 text-sm" hint="Teléfono para avisarle cuando el pedido esté listo. Opcional." id="capture-pickup-phone" label="Teléfono (opcional)">{() => <input id="capture-pickup-phone" type="tel" maxLength={80} autoComplete="off" className={input}
-            value={pickupPhone} onChange={(event) => setPickupPhone(event.target.value)} disabled={busy} />}</Field>
-        </div>}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-sm text-text-muted">
-            {fulfillmentChannel === "pickup" ? "Recoger: escribe el nombre de quien recoge el pedido."
-              : fulfillmentChannel === "counter" ? "Mostrador: abre la captura y agrega los productos."
-                : "Mesa: abre la captura y elige la mesa al confirmar."}
-          </p>
-          {landingCustomer === undefined && <button type="button" className={button} onClick={() => void createFromLanding()}
-            disabled={busy || !canStartCapture(fulfillmentChannel, false, pickupName)}>
-            Nueva captura
-          </button>}
-        </div>
-      </div>}
+        </>
+      ) : (
+        !hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={locked} inputRef={searchInputRef} onSelect={read} />
+      )}
     </section>}
-    {capture === undefined ? <>
+    {capture === undefined && <div className="grid min-w-0 content-start gap-4">
       {holdNotice && <div role="status" className="rounded-lg border border-border bg-surface p-3 text-sm">Captura guardada para después.</div>}
       {noSaleNotice && <div role="status" className="rounded-lg border border-border bg-surface p-3 text-sm">
         Captura cancelada.
       </div>}
-      {linkedDraft !== undefined && <section className={panel} aria-labelledby="capture-linked-draft-title" data-testid="linked-capture-draft">
+      {linkedDraft !== undefined && <section className={landingPanel} aria-labelledby="capture-linked-draft-title" data-testid="linked-capture-draft">
         <h2 id="capture-linked-draft-title" className="font-heading text-lg font-semibold">Borrador seleccionado · {linkedDraft.detail.folio}</h2>
         <p className="mt-1 text-sm text-text-muted">
           {linkedDraft.detail.status === "draft"
@@ -1447,17 +1472,41 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           <button type="button" className={button} disabled={busy} onClick={() => setLinkedDraft(undefined)}>Ocultar borrador</button>
         </div>
       </section>}
-      {tray.length > 0 && <section className={panel}><h2 className="font-heading text-lg font-semibold">Borradores recuperables</h2>
-        <p className="my-2 text-sm text-text-muted">Retoma una captura de esta sucursal para seguir atendiéndola.</p>
-        <div className="grid gap-2">{tray.filter(isRecoverableCaptureDraft).map((item) => <button key={item.captureDraftId} className={`${button} min-w-0 text-left`}
-          disabled={busy} onClick={() => recover(item)}><strong className="block break-words">{"customer" in item && item.customer !== null ? item.customer.displayName : "Sin cliente"}</strong>
-           {"customer" in item && item.customer !== null && <span className="block break-all text-sm">{item.customer.phone}</span>}
-           <span className="block text-xs text-text-muted">{sourceLabel(item.sourceChannel)} · {item.fulfillmentChannel ? fulfillmentLabel(item.fulfillmentChannel) : "Sin entrega"} · {formatDate(item.updatedAt, confirmationContext?.timeZone)}</span>
-           {"totalMinor" in item && item.totalMinor !== null && item.currency !== null && <span className="block text-sm">Ítems: {formatMinorUnits(item.totalMinor, item.currency)}</span>}
-          {item.ownerMembershipId !== null && <span className="block text-xs text-text-muted">Asignada a {assignmentCandidates.find((candidate) => candidate.membershipId === item.ownerMembershipId)?.displayLabel ?? "otro operador"}</span>}
-        </button>)}</div>
-        {canManageAssignment && tray.some((item) => item.attentionStatus === "claimed") && <div className="mt-5 border-t border-border pt-4">
-          <h3 className="font-heading font-semibold">Apropiación supervisada</h3>
+      <section className={landingPanel} aria-labelledby="capture-recoverable-drafts-title">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="text-text"><DraftsHeadingIcon /></span>
+          <div className="min-w-0">
+            <h2 id="capture-recoverable-drafts-title" className="font-heading text-xl font-bold text-text sm:text-2xl">Borradores recuperables</h2>
+            <p className="text-sm text-text-muted">De esta sucursal.</p>
+          </div>
+        </div>
+        {recoverableDrafts.length === 0 ? <p role="status" className="mt-4 text-sm text-text-muted">No hay borradores recuperables en esta sucursal.</p> : <div className="mt-3">
+          {visibleDrafts.map((item) => {
+            const customer = "customer" in item && item.customer !== null ? item.customer : undefined;
+            return <button key={item.captureDraftId} type="button" disabled={busy} onClick={() => recover(item)}
+              className="flex min-h-16 w-full min-w-0 items-start justify-between gap-3 border-b border-border/70 py-3 text-left transition-colors last:border-b-0 hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60">
+              <span className="min-w-0 flex-1">
+                <strong className="block break-words font-heading text-[15px] font-bold leading-tight text-text">{formatDate(item.updatedAt, confirmationContext?.timeZone)}</strong>
+                <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-text">
+                  <span className="break-words">{customer?.displayName ?? "Sin cliente"}</span>
+                  {customer !== undefined && customer.phone.trim() !== "" && <>
+                    <span aria-hidden="true" className="text-text-muted">·</span>
+                    <span className="inline-flex min-w-0 items-center gap-1 text-text-muted"><PhoneSmallIcon /><span className="break-all">{formatDraftPhone(customer.phone)}</span></span>
+                  </>}
+                </span>
+              </span>
+              {item.ownerMembershipId !== null && <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg bg-bg px-2 py-1 text-[11px] font-semibold text-text-muted"><LockBadgeIcon />Otro operador</span>}
+            </button>;
+          })}
+        </div>}
+        {recoverableDrafts.length > 4 && <div className="mt-3 flex justify-end">
+          <button type="button" onClick={() => setShowAllDrafts((current) => !current)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            {showAllDrafts ? "Ver menos borradores" : "Ver todos los borradores"}<ArrowRightIcon />
+          </button>
+        </div>}
+        {canManageAssignment && tray.some((item) => item.attentionStatus === "claimed") && <details className="mt-4 border-t border-border pt-3">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-heading text-sm font-semibold text-text">Apropiación supervisada</summary>
           <p className="mt-1 text-sm text-text-muted">Úsala sólo cuando otro operador no pueda continuar. El motivo queda auditado y la captura pasa a tu atención.</p>
           <div className="mt-3 grid gap-3">
             <Field className="grid gap-1 text-sm" hint="Captura de otro operador que vas a tomar para continuarla tú." id="capture-takeover-draft" label="Captura asignada">{() => <><select id="capture-takeover-draft" className={input} value={takeoverDraftId}
@@ -1479,9 +1528,11 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
               Tomar control de la captura
             </button>
           </div>
-        </div>}
-      </section>}
-    </> : <>
+        </details>}
+      </section>
+    </div>}
+    </div>
+    {capture !== undefined && <>
       {capture.status === "confirmed" && <CaptureConfirmed orderId={capture.confirmedOrderId}
         kitchenLoading={kitchenLoading} kitchenNotice={kitchenNotice} kitchenSent={kitchenSent} kitchenDetail={kitchenDetail}
         kitchenSending={kitchenSending} busy={busy} onSend={() => void sendConfirmedOrder()}
@@ -1676,6 +1727,35 @@ function sameProjectionModifiers(
   const requestedKeys = canonical(requested.flatMap((group) => group.selections.map((selection) =>
     ({ groupId: group.groupId, optionId: selection.optionId, quantity: selection.quantity }))));
   return projectedKeys.length === requestedKeys.length && projectedKeys.every((key, index) => key === requestedKeys[index]);
+}
+
+function TruckIcon(): ReactNode {
+  return <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM2 9h3M2 12h2" /></svg>;
+}
+
+function TakeoutBagIcon(): ReactNode {
+  return <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8h14l1 13H4L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></svg>;
+}
+
+function DraftsHeadingIcon(): ReactNode {
+  return <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M15 3v4h4" /><circle cx="10" cy="14" r="3" /><path d="M10 12.5V14l1 .8" /></svg>;
+}
+
+function PhoneSmallIcon(): ReactNode {
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>;
+}
+
+function LockBadgeIcon(): ReactNode {
+  return <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+}
+
+function ArrowRightIcon(): ReactNode {
+  return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+}
+
+function formatDraftPhone(value: string): string {
+  const digits = value.replace(/\D/gu, "");
+  return digits.length === 10 ? `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}` : value;
 }
 
 function formatDate(value: string, timeZone?: string): string {

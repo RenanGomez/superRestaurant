@@ -162,6 +162,19 @@ export function PaymentPanel({
     quote, remainingMinor: checkout.remainingBalanceMinor, amountMinor, method, receivedMinor, tipMinor, terminalId, reference, busy,
   }) && !serverRejected;
   const submitAmountLabel = formatMinorUnits(validAmount ? amountMinor : checkout.remainingBalanceMinor, checkout.currency);
+  const tipField = (
+    <Field
+      className="grid w-56 max-w-full gap-1.5 text-xs font-semibold text-text"
+      hint="Propina voluntaria que deja el cliente además de la cuenta. Se registra aparte y no cambia el total de la orden."
+      label="Propina (opcional)"
+    >
+      {(id) => (
+        <input id={id} name="tipPesos" value={tipPesos}
+          onChange={(event) => setTipPesos(event.target.value)}
+          inputMode="decimal" placeholder="0.00" className={moneyInputEditable} />
+      )}
+    </Field>
+  );
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -273,6 +286,7 @@ export function PaymentPanel({
                     onClick={() => setReceivedPesos(formatMinorForMoneyInput(amount, checkout.currency) ?? "")} />
                 ))}
               </div>
+              {tipField}
             </div>
             {missingCashMinor !== null && (
               <p role="status" className="font-heading text-sm font-semibold text-error">
@@ -322,27 +336,16 @@ export function PaymentPanel({
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] sm:items-end">
-          <Field
-            className="grid gap-1.5 text-xs font-semibold text-text"
-            hint="Propina voluntaria que deja el cliente además de la cuenta. Se registra aparte y no cambia el total de la orden."
-            label="Propina (opcional)"
-          >
-            {(id) => (
-              <input id={id} name="tipPesos" value={tipPesos}
-                onChange={(event) => setTipPesos(event.target.value)}
-                inputMode="decimal" placeholder="0.00" className={moneyInputEditable} />
-            )}
-          </Field>
-          {method === "cash" && !serverRejected && quote !== null ? (
-            <div role="status" className="flex min-h-14 items-center justify-between gap-2 rounded-xl bg-success-bg px-4 font-heading text-sm font-bold text-success">
-              <span className="whitespace-nowrap">Cambio después de propina</span>
-              <span className="shrink-0 text-xl tabular-nums">{formatMinorUnits(quote.changeMinor ?? 0, checkout.currency)}</span>
-            </div>
-          ) : method === "cash" && receivedMinor !== null && receivedMinor > 0 && quote === null && quoteError === "" && !serverRejected ? (
-            <p role="status" className="text-sm text-text-muted">Calculando cambio…</p>
-          ) : null}
-        </div>
+        {method !== "cash" && <div className="max-w-[14rem]">{tipField}</div>}
+
+        {method === "cash" && !serverRejected && quote !== null ? (
+          <div role="status" className="flex min-h-14 items-center justify-between gap-2 rounded-xl bg-success-bg px-4 font-heading text-sm font-bold text-success">
+            Cambio después de propina
+            <span className="shrink-0 text-xl tabular-nums">{formatMinorUnits(quote.changeMinor ?? 0, checkout.currency)}</span>
+          </div>
+        ) : method === "cash" && receivedMinor !== null && receivedMinor > 0 && quote === null && quoteError === "" && !serverRejected ? (
+          <p role="status" className="text-sm text-text-muted">Calculando cambio…</p>
+        ) : null}
 
         {quoteError && <p role="alert" className="rounded-xl bg-error-bg px-3 py-2 text-sm text-error">{quoteError}</p>}
         {collectError && <p role="alert" className="rounded-xl bg-error-bg px-3 py-2 text-sm text-error">{collectError}</p>}
