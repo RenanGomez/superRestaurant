@@ -89,6 +89,7 @@ export function PayableOrders({ initial, scope, selectedOrderId, tableNames }: P
   const [error, setError] = useState(initial === undefined || !initial.ok);
   const [busy, setBusy] = useState(false);
   const [selectedId, setSelectedId] = useState<string | undefined>(initialSelectedId);
+  const [notice, setNotice] = useState<string | null>(null);
   const [details, setDetails] = useState<Record<string, OrderDetailV1>>({});
   const [detailErrors, setDetailErrors] = useState<ReadonlySet<string>>(() => new Set());
   const [loadingId, setLoadingId] = useState<string | null>(null);
@@ -123,6 +124,8 @@ export function PayableOrders({ initial, scope, selectedOrderId, tableNames }: P
     finally { if (request === latestRequest.current) setBusy(false); }
   }
 
+  useEffect(() => { setNotice(null); }, [activeId]);
+
   useEffect(() => {
     if (activeId === undefined || details[activeId] !== undefined) return;
     setLoadingId(activeId);
@@ -150,6 +153,11 @@ export function PayableOrders({ initial, scope, selectedOrderId, tableNames }: P
       return `${channelLabel(item.channel)} · ${trimmed}`;
     }
     return item.customerLabel ?? channelLabel(item.channel);
+  }
+
+  function selectOrder(orderId: string): void {
+    setSelectedId(orderId);
+    setNotice(null);
   }
 
   const activeLines = activeDetail === undefined ? [] : activeDetail.items.filter((line) => line.status !== "cancelled");
@@ -186,11 +194,11 @@ export function PayableOrders({ initial, scope, selectedOrderId, tableNames }: P
                   const isSelected = item.orderId === activeId;
                   const title = getTitle(item);
                   return <tr key={item.orderId} tabIndex={0}
-                    onClick={() => setSelectedId(item.orderId)}
+                    onClick={() => selectOrder(item.orderId)}
                     onKeyDown={(event) => {
                       if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
                       event.preventDefault();
-                      setSelectedId(item.orderId);
+                      selectOrder(item.orderId);
                     }}
                     aria-current={isSelected ? "true" : undefined}
                     className={`grid cursor-pointer grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:table-row sm:h-14 sm:py-0 ${isSelected ? "bg-[oklch(96%_0.018_220)]" : "hover:bg-bg"}`}>
@@ -288,9 +296,14 @@ export function PayableOrders({ initial, scope, selectedOrderId, tableNames }: P
             </div>
             <p className="mt-1 text-xs text-text-muted">Consultar saldo antes de cobrar.</p>
           </div>
-          <Link href={cobrarHref(activeItem.orderId)} className="link-white mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[oklch(36%_0.075_205)] bg-[oklch(38%_0.08_205)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[oklch(33%_0.08_205)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-            <CashIcon />Continuar al cobro
-          </Link>
+          {activeItem.totals.totalMinor > 0
+            ? <Link href={cobrarHref(activeItem.orderId)} className="link-white mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[oklch(36%_0.075_205)] bg-[oklch(38%_0.08_205)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[oklch(33%_0.08_205)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <CashIcon />Continuar al cobro
+            </Link>
+            : <button type="button" onClick={() => setNotice("Esta cuenta no tiene total. Agrega productos o envía la cuenta antes de cobrar.")} className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-border bg-bg px-4 text-sm font-semibold text-text-muted transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+              <CashIcon />Continuar al cobro
+            </button>}
+          {notice !== null && <p role="alert" className="mt-3 rounded-xl bg-error-bg px-3 py-2 text-sm text-error">{notice}</p>}
         </>}
       </section>
     </div>
