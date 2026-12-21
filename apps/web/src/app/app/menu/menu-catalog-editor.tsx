@@ -11,7 +11,7 @@ import type {
   MenuSizePresetV1,
   MenuProductFractionV1,
 } from "@super-restaurant/shared-types";
-import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import { useFormStatus } from "react-dom";
 import { CheckField, FieldHint } from "../../../components/field-hint";
 import { MENU_DEFAULT_UNIT, MENU_FIELD_AUXILIARY_CLASS, MENU_FIELD_CONTROL_CLASS, MENU_FIELD_LABEL_CLASS, MENU_OTHER_STATION, MENU_STATION_MAX_LENGTH, stationValues, unitOptions } from "../../../lib/menu-fields";
@@ -31,7 +31,11 @@ import { MENU_CATEGORY_COLOR_LABELS, menuCategoryColorClasses } from "../../../l
 import { DEFAULT_MENU_TAB, MENU_TAB_LABELS, MENU_TABS, menuTabHref, parseMenuTab, readStoredMenuTab, writeStoredMenuTab, type MenuTab } from "../../../lib/menu-tabs";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { collectUsedImagePaths, imagePathsOfEntity, retainImagePaths } from "../../../lib/menu-used-images";
-import { DragReorderList, ReorderButtons, ReorderHandle, reorderRowProps } from "./reorder-controls";
+import { DragReorderList, ReorderHandle, reorderRowProps } from "./reorder-controls";
+import {
+  MenuIconArrowDown, MenuIconArrowUp, MenuIconCamera, MenuIconChecklist, MenuIconChevron, MenuIconLayers,
+  MenuIconPizza, MenuIconPlus, MenuIconReceipt, MenuIconRuler, MenuIconSearch, MenuIconSliders, MenuIconTrash,
+} from "./menu-icons";
 import { PhotoCropDialog, type CroppedMenuPhoto } from "./photo-crop-dialog";
 import { PizzaV2Editor } from "./pizza-v2-editor";
 import { ProductActionsMenu } from "./product-actions-menu";
@@ -47,6 +51,8 @@ interface Draft {
   readonly products: readonly MenuProductV1[];
   readonly sizePresets: readonly MenuSizePresetV1[];
 }
+
+type ProductDetailTab = "tamanos" | "grupos" | "receta" | "impuesto";
 
 export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantId, state, supabaseUrl }: {
   readonly branchId: string;
@@ -73,6 +79,15 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       options: group.options.map((option) => ({ ...option })),
     })) ?? [],
   );
+  const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const [productFilter, setProductFilter] = useState("");
+  const [collapsedProductCategories, setCollapsedProductCategories] = useState<readonly string[]>([]);
+  const [productDetailTab, setProductDetailTab] = useState<ProductDetailTab>("tamanos");
+  const productEditorRef = useRef<HTMLElement>(null);
+  const pendingProductEditorScroll = useRef(false);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const groupEditorRef = useRef<HTMLElement>(null);
+  const pendingGroupEditorScroll = useRef(false);
   const publishedSizePresets = state.catalog?.sizePresets;
   const [removal, setRemoval] = useState<Removal | null>(null);
   // Legacy per-size halves move to the product on save (the server rejects both at once); validate and send that shape.
@@ -204,6 +219,27 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   useEffect(() => { setRetainedImagePaths((previous) => retainImagePaths(previous, currentImagePaths)); }, [currentImagePaths]);
   const usedImagePaths = useMemo(() => retainImagePaths(retainedImagePaths, currentImagePaths), [retainedImagePaths, currentImagePaths]);
   const { active: activeProducts, archived: archivedProducts } = useMemo(() => splitArchivedProducts(products), [products]);
+  const normalizedProductFilter = productFilter.trim().toLocaleLowerCase("es-MX");
+  const visibleActiveProducts = useMemo(() => normalizedProductFilter === "" ? activeProducts : activeProducts.filter((product) => product.name.toLocaleLowerCase("es-MX").includes(normalizedProductFilter)), [activeProducts, normalizedProductFilter]);
+  const visibleArchivedProducts = useMemo(() => normalizedProductFilter === "" ? archivedProducts : archivedProducts.filter((product) => product.name.toLocaleLowerCase("es-MX").includes(normalizedProductFilter)), [archivedProducts, normalizedProductFilter]);
+  const selectedProduct = products.find((product) => product.productId === selectedProductId) ?? activeProducts[0] ?? archivedProducts[0] ?? products[0] ?? null;
+  const selectedGroup = filteredGroups.find((group) => group.groupId === selectedGroupId) ?? filteredGroups[0] ?? groups[0] ?? null;
+  useEffect(() => {
+    if (!pendingProductEditorScroll.current || activeTab !== "productos" || selectedProduct === null) return;
+    pendingProductEditorScroll.current = false;
+    const frame = window.requestAnimationFrame(() => {
+      productEditorRef.current?.scrollIntoView({ behavior: "smooth", block: window.matchMedia("(max-width: 1023px)").matches ? "start" : "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeTab, selectedProduct]);
+  useEffect(() => {
+    if (!pendingGroupEditorScroll.current || activeTab !== "modificadores" || selectedGroup === null) return;
+    pendingGroupEditorScroll.current = false;
+    const frame = window.requestAnimationFrame(() => {
+      groupEditorRef.current?.scrollIntoView({ behavior: "smooth", block: window.matchMedia("(max-width: 1023px)").matches ? "start" : "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeTab, selectedGroup]);
 
   const [copiedProductIds, setCopiedProductIds] = useState<readonly string[]>([]);
   const [pizzaSnapshots, setPizzaSnapshots] = useState<Readonly<Record<string, MenuProductV1>>>({});
@@ -249,6 +285,10 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
     const copy = duplicateProduct(source, () => crypto.randomUUID(), nextDisplayOrder(products.filter((entry) => entry.categoryId === source.categoryId)));
     focusAfterCopy.current = copy.product.productId;
     setProducts((current) => [...current, copy.product]);
+    setSelectedProductId(copy.product.productId);
+    setProductFilter("");
+    setCollapsedProductCategories((current) => current.filter((categoryId) => categoryId !== copy.product.categoryId));
+    pendingProductEditorScroll.current = true;
     if (source.imagePath === null) return;
     onUploadPendingChange(true);
     try {
@@ -266,7 +306,18 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const copyGroup = (groupId: string): void => {
     const source = groups.find((entry) => entry.groupId === groupId);
     if (source === undefined) return;
-    setGroups((current) => [...current, duplicateGroup(source, () => crypto.randomUUID(), nextDisplayOrder(current))]);
+    const copy = duplicateGroup(source, () => crypto.randomUUID(), nextDisplayOrder(groups));
+    setGroups((current) => [...current, copy]);
+    setSelectedGroupId(copy.groupId);
+    setGroupFilter("");
+    pendingGroupEditorScroll.current = true;
+  };
+  const selectProduct = (productId: string): void => {
+    setSelectedProductId(productId);
+  };
+  const selectGroup = (groupId: string): void => {
+    setSelectedGroupId(groupId);
+    pendingGroupEditorScroll.current = true;
   };
   const archiveProduct = (productId: string): void => {
     focusArchivedAfterArchive.current = true;
@@ -293,6 +344,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const addProduct = (): void => {
     const category = categories[0];
     if (category === undefined) return;
+    const productId = crypto.randomUUID();
     setProducts((current) => [...current, {
       active: true,
       categoryId: category.categoryId,
@@ -300,7 +352,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       imagePath: null,
       modifierGroupIds: [],
       name: "Nuevo producto",
-      productId: crypto.randomUUID(),
+      productId,
       sku: null,
       stationId: "general",
       tax: null,
@@ -308,18 +360,27 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       unitPriceMinor: 0,
       variants: [],
     }]);
+    setSelectedProductId(productId);
+    setProductFilter("");
+    setCollapsedProductCategories((current) => current.filter((categoryId) => categoryId !== category.categoryId));
+    setProductDetailTab("tamanos");
+    pendingProductEditorScroll.current = true;
   };
   const addGroup = (): void => {
+    const groupId = crypto.randomUUID();
     setGroups((current) => [...current, {
       active: true,
       displayOrder: nextDisplayOrder(current),
-      groupId: crypto.randomUUID(),
+      groupId,
       maximumQuantity: 1,
       minimumQuantity: 0,
       name: "Nuevo grupo",
       options: [{ active: true, imagePath: null, maximumQuantity: null, name: "Nueva opción", optionId: crypto.randomUUID(), unitPriceMinor: 0 }],
       productId: null,
     }]);
+    setSelectedGroupId(groupId);
+    setGroupFilter("");
+    pendingGroupEditorScroll.current = true;
   };
   const addOption = (groupId: string): void => {
     setGroups((current) => current.map((group) => group.groupId === groupId ? {
@@ -381,25 +442,6 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
       return next;
     });
   };
-
-  const productEditor = (product: MenuProductV1, handle: ReactNode): ReactNode => (
-    <ProductEditor canManage={canManage} categories={categories} catalogGroups={groups}
-      copyNotice={copiedProductIds.includes(product.productId)} currency={currency} groups={groupsForProduct(product, groups)} handle={handle}
-      product={product} supabaseUrl={supabaseUrl} usedImagePaths={usedImagePaths} usedStations={products.map((entry) => entry.stationId)}
-      variantInvalid={variantIssue?.productId === product.productId}
-      onArchive={() => archiveProduct(product.productId)}
-      onCancelPizzaConfig={pizzaSnapshots[product.productId] === undefined ? undefined : () => cancelPizzaConfig(product.productId)}
-      onDuplicate={() => { void copyProduct(product.productId); }}
-      onManageGroups={() => selectTab("modificadores")}
-      onProductChange={(changed) => setProducts((current) => current.map((entry) => entry.productId === changed.productId ? changed : entry))}
-      onProductImageChange={(imagePath) => setProducts((current) => current.map((entry) => entry.productId === product.productId ? { ...entry, imagePath } : entry))}
-      onRemove={requestRemoval}
-      onRemoveProduct={() => { void requestProductRemoval(product); }}
-      onStartPizzaConfig={() => startPizzaConfig(product)}
-      onUnarchive={() => unarchiveProduct(product.productId)}
-      onUploadPendingChange={onUploadPendingChange}
-    />
-  );
 
   return (
     <form action={saveMenuCatalogAction} onSubmit={(event) => { if (publishDisabledReason(pendingUploads, false) !== null || publishBlocker !== null) event.preventDefault(); }} className="flex min-w-0 flex-col gap-5">
@@ -525,42 +567,99 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
         aria-labelledby="menu-tab-productos"
         tabIndex={0}
         hidden={!tabResolved || activeTab !== "productos"}
-        className={tabResolved && activeTab === "productos" ? "flex flex-col gap-5 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" : "hidden"}
+        className={tabResolved && activeTab === "productos" ? "flex flex-col gap-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" : "hidden"}
       >
         {tabResolved && (
-          <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-            <SectionHeader title="Productos" description="Precios y grupos de cada producto.">
-              {canManage && <AddButton disabled={categories.length === 0} label="Agregar producto" onClick={addProduct} />}
-            </SectionHeader>
-            {products.length === 0 ? <EmptyText text="No hay productos en este borrador." /> : (
-              <div className="mt-4 flex flex-col gap-5">
-                {categories.map((category) => {
-                  const inCategory = activeProducts.filter((entry) => entry.categoryId === category.categoryId);
-                  if (inCategory.length === 0) return null;
-                  return (
-                    <div key={category.categoryId} className="flex min-w-0 flex-col gap-2">
-                      <h3 className="font-heading text-[13px] font-semibold text-text-muted">{category.name.trim() === "" ? "Categoría sin nombre" : category.name} <span className="font-normal">({inCategory.length})</span></h3>
-                      <DragReorderList className="flex flex-col gap-2" disabled={!canManage} getKey={(entry) => entry.productId} items={inCategory} itemLabel={(entry) => entry.name}
-                        label={`Productos de ${category.name}`}
-                        onMove={(from, to) => setProducts((current) => reorderSubset(current, (entry) => entry.active && entry.categoryId === category.categoryId, from, to))}
-                        renderRow={(product, _index, handle) => productEditor(product, handle)} />
-                    </div>
-                  );
-                })}
-                {archivedProducts.length > 0 && (
-                  <details open={archivedOpen} onToggle={(event) => setArchivedOpen(event.currentTarget.open)} className="rounded-xl border border-border bg-bg/40">
-                    <summary ref={archivedSummaryRef} className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-[13px] font-semibold text-text-muted focus-visible:outline-2 focus-visible:outline-accent">
-                      Archivados <span className="text-[12px] font-normal">({archivedProducts.length})</span>
-                    </summary>
-                    <div className="flex flex-col gap-4 border-t border-border p-3">
-                      <p className="text-[12px] text-text-muted">Estos productos no aparecen en la captura de pedidos. Marca «Activo» para volver a ofrecerlos.</p>
-                      {archivedProducts.map((product) => <div key={product.productId}>{productEditor(product, null)}</div>)}
-                    </div>
-                  </details>
+          <>
+            <MenuTabHeader description="Precios y grupos de cada producto." icon={<MenuIconPizza size={44} />} title="Productos" />
+            <div className="grid min-w-0 gap-5 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)]">
+              <aside className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-[oklch(98.2%_0.006_230)] p-4 shadow-sm sm:p-5" aria-label="Lista de productos">
+                <h2 className="font-heading text-[20px] font-bold text-text">Productos</h2>
+                {canManage && (
+                  <button type="button" disabled={categories.length === 0} onClick={addProduct}
+                    className={uiButton("primary", "flex min-h-12 w-full items-center justify-center gap-2 text-[14px]")}>
+                    <MenuIconPlus size={20} /> Agregar producto
+                  </button>
                 )}
+                <div className="relative">
+                  <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"><MenuIconSearch size={20} /></span>
+                  <input type="search" aria-label="Buscar producto" placeholder="Buscar producto..." value={productFilter}
+                    onChange={(event) => setProductFilter(event.target.value)}
+                    className="h-11 min-h-11 w-full rounded-lg border border-border bg-surface pl-10 pr-3 text-[14px] text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-accent" />
+                </div>
+                {products.length === 0 ? <p className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">No hay productos en este borrador. Agrega uno para comenzar.</p> : (
+                  <div className="flex min-w-0 flex-col gap-3">
+                    {categories.map((category) => {
+                      const inCategory = visibleActiveProducts.filter((entry) => entry.categoryId === category.categoryId);
+                      if (inCategory.length === 0) return null;
+                      const collapsed = normalizedProductFilter === "" && collapsedProductCategories.includes(category.categoryId);
+                      const categoryName = category.name.trim() === "" ? "Categoría sin nombre" : category.name;
+                      return (
+                        <div key={category.categoryId} className="flex min-w-0 flex-col gap-1">
+                          <button type="button" aria-expanded={!collapsed} onClick={() => setCollapsedProductCategories((current) => current.includes(category.categoryId) ? current.filter((id) => id !== category.categoryId) : [...current, category.categoryId])}
+                            className="flex min-h-11 items-center gap-2 rounded-lg px-1 text-left font-heading text-[14px] font-bold text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent">
+                            <MenuIconChevron direction={collapsed ? "right" : "down"} size={18} className="text-text-muted" />
+                            <span className="min-w-0 truncate">{categoryName} <span className="font-semibold">({inCategory.length})</span></span>
+                          </button>
+                          {!collapsed && (
+                            <DragReorderList className="flex flex-col gap-1" disabled={!canManage || normalizedProductFilter !== ""} getKey={(entry) => entry.productId}
+                              items={inCategory} itemLabel={(entry) => entry.name} label={`Productos de ${categoryName}`}
+                              onMove={(from, to) => setProducts((current) => reorderSubset(current, (entry) => entry.active && entry.categoryId === category.categoryId, from, to))}
+                              renderRow={(product, _index, handle) => (
+                                <ProductListRow currency={currency} groupCount={groupsForProduct(product, groups).length} handle={handle}
+                                  product={product} selected={selectedProduct?.productId === product.productId} supabaseUrl={supabaseUrl}
+                                  onSelect={() => selectProduct(product.productId)} />
+                              )} />
+                          )}
+                        </div>
+                      );
+                    })}
+                    {visibleActiveProducts.length === 0 && normalizedProductFilter !== "" && (
+                      <p role="status" className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">No hay productos que coincidan con la búsqueda.</p>
+                    )}
+                    {visibleArchivedProducts.length > 0 && (
+                      <details open={archivedOpen} onToggle={(event) => setArchivedOpen(event.currentTarget.open)} className="rounded-xl border border-border bg-surface/60">
+                        <summary ref={archivedSummaryRef} className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-[13px] font-semibold text-text-muted focus-visible:outline-2 focus-visible:outline-accent">
+                          Archivados <span className="text-[12px] font-normal">({visibleArchivedProducts.length})</span>
+                        </summary>
+                        <div className="flex flex-col gap-1 border-t border-border p-2">
+                          <p className="px-1 pb-1 text-[12px] text-text-muted">No aparecen en la captura. Usa el menú del producto para desarchivarlo.</p>
+                          {visibleArchivedProducts.map((product) => (
+                            <ProductListRow key={product.productId} currency={currency} groupCount={groupsForProduct(product, groups).length} handle={null}
+                              product={product} selected={selectedProduct?.productId === product.productId} supabaseUrl={supabaseUrl}
+                              onSelect={() => selectProduct(product.productId)} />
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                )}
+              </aside>
+              <div className="min-w-0">
+                {selectedProduct === null
+                  ? <section className="rounded-2xl border border-dashed border-border bg-surface p-6"><EmptyText text="Selecciona un producto o agrega uno para editarlo." /></section>
+                  : (
+                    <ProductEditor canManage={canManage} categories={categories} catalogGroups={groups}
+                      copyNotice={copiedProductIds.includes(selectedProduct.productId)} currency={currency} editorRef={productEditorRef}
+                      groups={groupsForProduct(selectedProduct, groups)} product={selectedProduct} productTab={productDetailTab}
+                      supabaseUrl={supabaseUrl} usedImagePaths={usedImagePaths} usedStations={products.map((entry) => entry.stationId)}
+                      variantInvalid={variantIssue?.productId === selectedProduct.productId}
+                      onArchive={() => archiveProduct(selectedProduct.productId)}
+                      onCancelPizzaConfig={pizzaSnapshots[selectedProduct.productId] === undefined ? undefined : () => cancelPizzaConfig(selectedProduct.productId)}
+                      onDuplicate={() => { void copyProduct(selectedProduct.productId); }}
+                      onManageGroups={() => selectTab("modificadores")}
+                      onProductChange={(changed) => setProducts((current) => current.map((entry) => entry.productId === changed.productId ? changed : entry))}
+                      onProductImageChange={(imagePath) => setProducts((current) => current.map((entry) => entry.productId === selectedProduct.productId ? { ...entry, imagePath } : entry))}
+                      onRemove={requestRemoval}
+                      onRemoveProduct={() => { void requestProductRemoval(selectedProduct); }}
+                      onStartPizzaConfig={() => startPizzaConfig(selectedProduct)}
+                      onTabChange={setProductDetailTab}
+                      onUnarchive={() => unarchiveProduct(selectedProduct.productId)}
+                      onUploadPendingChange={onUploadPendingChange} />
+                  )}
               </div>
-            )}
-          </section>
+            </div>
+          </>
         )}
       </div>
 
@@ -570,49 +669,61 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
         aria-labelledby="menu-tab-modificadores"
         tabIndex={0}
         hidden={!tabResolved || activeTab !== "modificadores"}
-        className={tabResolved && activeTab === "modificadores" ? "flex flex-col gap-5 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" : "hidden"}
+        className={tabResolved && activeTab === "modificadores" ? "flex flex-col gap-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" : "hidden"}
       >
         {tabResolved && (
-          <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
-            <SectionHeader title="Modificadores" description="Grupos y opciones para tus productos.">
-              {canManage && <AddButton label="Agregar grupo" onClick={addGroup} />}
-            </SectionHeader>
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <input
-                  type="search"
-                  aria-label="Buscar grupo por nombre"
-                  placeholder="Buscar grupo por nombre…"
-                  value={groupFilter}
-                  onChange={(event) => setGroupFilter(event.target.value)}
-                  className="h-11 min-h-11 w-full max-w-sm rounded-lg border border-border bg-surface px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-accent"
-                />
-              </div>
-              {normalizedGroupFilter !== "" && (
-                <p className="text-[12px] text-text-muted">
-                  Mostrando {filteredGroups.length} de {groups.length} grupos
-                </p>
-              )}
-            </div>
-            {groups.length === 0 ? <EmptyText text="Aún no hay grupos de modificadores. Crea uno y asígnalo a tus productos." /> : (
-              filteredGroups.length === 0 ? <EmptyText text="No hay grupos que coincidan con la búsqueda." /> : (
-                <div className="mt-4 flex flex-col gap-1">
-                  {filteredGroups.map((group, groupIndex) => (
-                    <ModifierGroupEditor key={group.groupId} siblingCount={filteredGroups.length} siblingIndex={groupIndex} usedImagePaths={usedImagePaths}
-                      assignedCount={groupAssignmentCount(products, group)}
-                      onMoveGroup={(from, to) => setGroups((current) => reorder(current, from, to))} canManage={canManage} currency={currency} group={group} supabaseUrl={supabaseUrl}
-                      onAddOption={() => addOption(group.groupId)} onChange={(changed) => setGroups((current) => current.map((entry) => entry.groupId === changed.groupId ? changed : entry))}
-                      onDuplicate={() => copyGroup(group.groupId)}
-                      onOptionImageChange={(optionId, imagePath) => setGroups((current) => current.map((entry) => entry.groupId === group.groupId ? { ...entry, options: entry.options.map((option) => option.optionId === optionId ? { ...option, imagePath } : option) } : entry))}
-                      onRemove={requestRemoval} onUploadPendingChange={onUploadPendingChange} />
-                  ))}
+          <>
+            <MenuTabHeader description="Grupos y opciones para tus productos." icon={<MenuIconSliders size={44} />} title="Modificadores" />
+            <div className="grid min-w-0 gap-5 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)]">
+              <aside className="flex min-w-0 flex-col gap-4 rounded-2xl border border-border bg-[oklch(98.2%_0.006_230)] p-4 shadow-sm sm:p-5" aria-label="Grupos de modificadores">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="font-heading text-[20px] font-bold text-text">Grupos</h2>
+                  {normalizedGroupFilter !== "" && <span className="text-[12px] text-text-muted">{filteredGroups.length} de {groups.length}</span>}
                 </div>
-              )
-            )}
-          </section>
+                {canManage && (
+                  <button type="button" onClick={addGroup}
+                    className={uiButton("primary", "flex min-h-12 w-full items-center justify-center gap-2 text-[14px]")}>
+                    <MenuIconPlus size={20} /> Agregar grupo
+                  </button>
+                )}
+                <div className="relative">
+                  <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-muted"><MenuIconSearch size={20} /></span>
+                  <input type="search" aria-label="Buscar grupo por nombre" placeholder="Buscar grupo por nombre..." value={groupFilter}
+                    onChange={(event) => setGroupFilter(event.target.value)}
+                    className="h-11 min-h-11 w-full rounded-lg border border-border bg-surface pl-10 pr-3 text-[14px] text-text placeholder:text-text-muted focus-visible:outline-2 focus-visible:outline-accent" />
+                </div>
+                {groups.length === 0 ? <p className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">Aún no hay grupos de modificadores. Crea uno y asígnalo a tus productos.</p>
+                  : filteredGroups.length === 0 ? <p role="status" className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">No hay grupos que coincidan con la búsqueda.</p>
+                  : (
+                    <DragReorderList className="flex flex-col gap-1" disabled={!canManage || normalizedGroupFilter !== ""} getKey={(group) => group.groupId}
+                      items={filteredGroups} itemLabel={(group) => group.name} label="Grupos de modificadores"
+                      onMove={(from, to) => setGroups((current) => reorder(current, from, to))}
+                      renderRow={(group, _index, handle) => (
+                        <ModifierGroupListRow assignedCount={groupAssignmentCount(products, group)} group={group} handle={handle}
+                          selected={selectedGroup?.groupId === group.groupId} onSelect={() => selectGroup(group.groupId)} />
+                      )} />
+                  )}
+              </aside>
+              <div className="min-w-0">
+                {selectedGroup === null
+                  ? <section className="rounded-2xl border border-dashed border-border bg-surface p-6"><EmptyText text="Selecciona un grupo o agrega uno para editarlo." /></section>
+                  : (
+                    <ModifierGroupEditor key={selectedGroup.groupId}
+                      canManage={canManage} currency={currency} editorRef={groupEditorRef} group={selectedGroup}
+                      groupCount={groups.length} groupIndex={groups.findIndex((entry) => entry.groupId === selectedGroup.groupId)}
+                      supabaseUrl={supabaseUrl} usedImagePaths={usedImagePaths}
+                      onAddOption={() => addOption(selectedGroup.groupId)}
+                      onChange={(changed) => setGroups((current) => current.map((entry) => entry.groupId === changed.groupId ? changed : entry))}
+                      onDuplicate={() => copyGroup(selectedGroup.groupId)}
+                      onMoveGroup={(from, to) => setGroups((current) => reorder(current, from, to))}
+                      onOptionImageChange={(optionId, imagePath) => setGroups((current) => current.map((entry) => entry.groupId === selectedGroup.groupId ? { ...entry, options: entry.options.map((option) => option.optionId === optionId ? { ...option, imagePath } : option) } : entry))}
+                      onRemove={requestRemoval} onUploadPendingChange={onUploadPendingChange} />
+                  )}
+              </div>
+            </div>
+          </>
         )}
       </div>
-
     </form>
   );
 }
@@ -652,23 +763,14 @@ function PublishButton({ dirty, pendingUploads, variantError }: { readonly dirty
   </span>;
 }
 
-function taxNote(tax: MenuProductV1["tax"], formattedPrice: string): string | undefined {
-  if (tax === null) return undefined;
-  const percent = (tax.rateNumerator * 100) / tax.rateDenominator;
-  const rate = Number.isInteger(percent) ? `${percent} %` : `${percent.toFixed(2)} %`;
-  const name = tax.name.trim() === "" ? "Impuesto" : tax.name.trim();
-  // Display only: the server computes taxes and totals when the order is charged.
-  return tax.inclusion === "included" ? `Total con ${name} (${rate}) incluido: ${formattedPrice}` : `${formattedPrice} + ${name} ${rate}; se calcula al cobrar`;
-}
-
 /**
- * Product card in three rows: (1) photo, name, price, unit, actions; (2) category, internal key, station;
- * (3) switches for modifier groups, halves and tax plus «+ Añadir tamaño». Each section shows only while its
- * switch is on (or it already has data), so a plain product takes three rows.
+ * Selected product editor: header with photo and actions, compact main fields and tabs for
+ * sizes, modifier groups, recipe and tax. Mirrors the reference layout while keeping every
+ * existing menu capability.
  */
-function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, variantInvalid, canManage, categories, currency, catalogGroups, groups, product, supabaseUrl, onArchive, onCancelPizzaConfig, onDuplicate, onManageGroups, onProductChange, onProductImageChange, onRemove, onRemoveProduct, onStartPizzaConfig, onUnarchive, onUploadPendingChange }: {
+function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, variantInvalid, canManage, categories, currency, catalogGroups, groups, product, productTab, supabaseUrl, onArchive, onCancelPizzaConfig, onDuplicate, onManageGroups, onProductChange, onProductImageChange, onRemove, onRemoveProduct, onStartPizzaConfig, onTabChange, onUnarchive, onUploadPendingChange }: {
   readonly copyNotice: boolean;
-  readonly handle: ReactNode;
+  readonly editorRef: RefObject<HTMLElement | null>;
   readonly usedStations: readonly string[];
   readonly usedImagePaths: readonly string[];
   readonly variantInvalid: boolean;
@@ -680,6 +782,7 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
   /** The groups this product currently offers. */
   readonly groups: readonly MenuModifierGroupV1[];
   readonly product: MenuProductV1;
+  readonly productTab: ProductDetailTab;
   readonly supabaseUrl: string;
   readonly onArchive: () => void;
   readonly onCancelPizzaConfig?: (() => void) | undefined;
@@ -690,6 +793,7 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
   readonly onRemove: (removal: Removal) => void;
   readonly onRemoveProduct: () => void;
   readonly onStartPizzaConfig: () => void;
+  readonly onTabChange: (tab: ProductDetailTab) => void;
   readonly onUnarchive: () => void;
   readonly onUploadPendingChange: (pending: boolean) => void;
 }): ReactNode {
@@ -699,135 +803,198 @@ function ProductEditor({ copyNotice, handle, usedStations, usedImagePaths, varia
   const fraction = editorProductFraction(product);
   const changeVariant = (variantId: string, patch: Partial<MenuProductVariantV1>): void =>
     change({ variants: variants.map((variant) => variant.variantId === variantId ? { ...variant, ...patch } : variant) });
-  const switchClass = "inline-flex min-h-11 items-center gap-2 text-[12px] font-semibold";
+  const addVariant = (): void => change({ variants: [...variants, {
+    active: true, displayOrder: nextDisplayOrder(variants), name: "", sku: null,
+    unitPriceMinor: 0, variantId: crypto.randomUUID(),
+  }] });
+  const moveVariant = (from: number, to: number): void => change({ variants: reorder(variants, from, to) });
+  const activeTab = productTab === "impuesto" && tax === null ? "tamanos" : productTab;
+  const productLabel = product.name.trim() || "este producto";
+  const tabs: readonly { readonly id: ProductDetailTab; readonly icon: ReactNode; readonly label: string }[] = [
+    { id: "tamanos", icon: <MenuIconRuler size={20} />, label: `Tamaños (${variants.length})` },
+    { id: "grupos", icon: <MenuIconLayers size={20} />, label: `Grupos (${groups.length})` },
+    { id: "receta", icon: <MenuIconPizza size={20} />, label: "Receta" },
+    ...(tax !== null ? [{ id: "impuesto" as const, icon: <MenuIconReceipt size={20} />, label: "Impuesto" }] : []),
+  ];
   return (
-    <article data-product-id={product.productId} className="flex min-w-0 items-start gap-3 rounded-2xl border border-border bg-bg/40 p-3 sm:p-4">
-      {handle !== null && (
-        <EditorRowActions>
-          {handle}
-        </EditorRowActions>
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_7.5rem_9rem] lg:grid-cols-[auto_minmax(0,1fr)_7rem_8rem_11rem_10rem_auto]">
-          <div className="flex flex-col items-center">
-            <div className="sm:mt-5 flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
-              <MenuPhoto canManage={canManage} imagePath={product.imagePath} name={product.name} supabaseUrl={supabaseUrl} target="product" targetId={product.productId} usedImagePaths={usedImagePaths} onChange={onProductImageChange} onUploadPendingChange={onUploadPendingChange} />
-            </div>
+    <article ref={editorRef} data-product-id={product.productId} className="flex min-w-0 scroll-mt-32 flex-col gap-5 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5 lg:p-6">
+      <header className="flex min-w-0 flex-wrap items-start gap-3">
+        <MenuPhoto variant="hero" heading={
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="break-words font-heading text-[22px] font-bold leading-tight text-text">{product.name.trim() || "Producto sin nombre"}</h2>
+            {!product.active && <span className="rounded-full bg-bg px-2.5 py-1 text-[11px] font-semibold text-text-muted">Archivado</span>}
           </div>
-          <TextInput disabled={!canManage} label="Producto" maxLength={120} value={product.name} onChange={(name) => change({ name })} />
-          <MoneyInput width="w-full lg:w-28" hint="Precio de venta por unidad en la moneda del restaurante. Si el producto tiene tamaños, cada tamaño usa su propio precio." disabled={!canManage} currency={currency} note={variants.length > 0 ? "Los tamaños definen el precio" : taxNote(tax, formatMinorUnits(product.unitPriceMinor, currency))} value={product.unitPriceMinor} onChange={(unitPriceMinor) => change({ unitPriceMinor })} />
-          <EditorField className="w-full lg:w-32" label="Unidad">
-            {(id) => (
-              <select id={id} disabled={!canManage} value={product.unit} onChange={(event) => change({ unit: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
-                {unitOptions(product.unit).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-            )}
-          </EditorField>
-          <EditorField hint="Sección de la carta donde aparece este producto; el operador navega por categorías." label="Categoría">
-            {(id) => (
-              <select id={id} disabled={!canManage} value={product.categoryId} onChange={(event) => change({ categoryId: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
-                {categories.map((category) => <option key={category.categoryId} value={category.categoryId}>{category.name}</option>)}
-              </select>
-            )}
-          </EditorField>
-          <StationSelect width="w-full lg:w-40" disabled={!canManage} usedStations={usedStations} value={product.stationId} onChange={(stationId) => change({ stationId })} />
-          <EditorRowActions className="sm:col-span-full lg:col-span-1">
-            {canManage && <ProductActionsMenu label={`Opciones de ${product.name.trim() || "este producto"}`} actions={[
-              { label: product.active ? "Archivar" : "Desarchivar", onSelect: product.active ? onArchive : onUnarchive },
-              { danger: true, label: "Remover", onSelect: onRemoveProduct },
-              { label: "Duplicar", onSelect: onDuplicate },
-            ]} />}
-          </EditorRowActions>
+        } canManage={canManage} imagePath={product.imagePath} name={product.name} supabaseUrl={supabaseUrl} target="product" targetId={product.productId} usedImagePaths={usedImagePaths}
+          onChange={onProductImageChange} onUploadPendingChange={onUploadPendingChange} />
+        {canManage && <div className="ml-auto shrink-0"><ProductActionsMenu label={`Opciones de ${productLabel}`} actions={[
+          { label: product.active ? "Archivar" : "Desarchivar", onSelect: product.active ? onArchive : onUnarchive },
+          { danger: true, label: "Remover", onSelect: onRemoveProduct },
+          { label: "Duplicar", onSelect: onDuplicate },
+        ]} /></div>}
+      </header>
+
+      {copyNotice && <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-[12px]">Copia de otro producto. La foto no se copia; súbela de nuevo.</p>}
+      {!product.active && <p role="status" className="rounded-lg bg-bg px-3 py-2 text-[12px] text-text-muted">Producto archivado: no aparece en la captura de pedidos. Usa el menú ⋮ para desarchivarlo.</p>}
+
+      <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,0.9fr)_minmax(0,1.05fr)_minmax(0,1fr)_minmax(0,1fr)]">
+        <TextInput disabled={!canManage} label="Nombre del producto" inputAriaLabel="Producto" maxLength={120} value={product.name} onChange={(name) => change({ name })} />
+        <div className="flex min-w-0 flex-col gap-1">
+          <MoneyInput hint="Precio de venta por unidad en la moneda del restaurante. Si el producto tiene tamaños, cada tamaño usa su propio precio." disabled={!canManage} currency={currency}
+            value={product.unitPriceMinor} onChange={(unitPriceMinor) => change({ unitPriceMinor })} />
+          <CheckField className="flex min-h-11 items-center gap-1.5 text-[13px] font-medium text-text" labelClassName="cursor-pointer whitespace-nowrap"
+            hint="Marca si este producto causa IVA u otro impuesto. El impuesto se calcula siempre en el servidor con la regla indicada aquí." label="Aplicar impuesto">{(id) =>
+            <input id={id} disabled={!canManage} type="checkbox" className="size-5 shrink-0 accent-accent" checked={tax !== null}
+              onChange={(event) => change({ tax: event.target.checked ? { inclusion: "included", name: "IVA", rateDenominator: 100, rateNumerator: 16, taxId: "iva", taxRuleVersion: "1" } : null })} />}
+          </CheckField>
+        </div>
+        <EditorField hint="Unidad con la que se vende este producto; se muestra en la captura y la comanda." label="Unidad">
+          {(id) => (
+            <select id={id} disabled={!canManage} value={product.unit} onChange={(event) => change({ unit: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
+              {unitOptions(product.unit).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+            </select>
+          )}
+        </EditorField>
+        <EditorField hint="Sección de la carta donde aparece este producto; el operador navega por categorías." label="Categoría">
+          {(id) => (
+            <select id={id} disabled={!canManage} value={product.categoryId} onChange={(event) => change({ categoryId: event.target.value })} className={MENU_FIELD_CONTROL_CLASS}>
+              {categories.map((category) => <option key={category.categoryId} value={category.categoryId}>{category.name}</option>)}
+            </select>
+          )}
+        </EditorField>
+        <StationSelect width="w-full" disabled={!canManage} usedStations={usedStations} value={product.stationId} onChange={(stationId) => change({ stationId })} />
+      </div>
+
+      <div className="border-t border-border pt-1">
+        <div role="tablist" aria-label={`Configuración de ${productLabel}`} className="flex flex-wrap items-center gap-x-2 border-b border-border">
+          {tabs.map((tab) => {
+            const selected = activeTab === tab.id;
+            return (
+              <button key={tab.id} type="button" role="tab" id={`product-tab-${product.productId}-${tab.id}`} aria-selected={selected}
+                aria-controls={`product-panel-${product.productId}-${tab.id}`} tabIndex={selected ? 0 : -1} onClick={() => onTabChange(tab.id)}
+                className={`inline-flex min-h-11 items-center gap-2 rounded-t-lg border-b-2 px-3 text-[14px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${selected ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}>
+                {tab.icon}{tab.label}
+              </button>
+            );
+          })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <GroupMultiSelect canManage={canManage} catalogGroups={catalogGroups} product={product} onManageGroups={onManageGroups}
-            onChange={(groupId, assigned) => onProductChange(assigned
-              ? toggleGroupAssignment(product, groupId, true, catalogGroups)
-              // Unassigning a group that the halves setup points at must not leave a dangling reference.
-              : unassignGroup(product, groupId))} />
-          {fraction.enabled && <div className="flex flex-wrap items-center gap-2 text-[12px] text-text-muted">
-            <span>Mitades por sabores (modelo anterior)</span>
-            {canManage && <button type="button" className={uiButton("secondary")}
-              onClick={() => change({ fraction: { ...fraction, enabled: false } })}>Desactivar</button>}
-          </div>}
-          {canManage && product.pizzaMode === undefined && <button type="button" className={uiButton("secondary")}
-            onClick={onStartPizzaConfig}>Configurar especialidades</button>}
-          <CheckField labelClassName="flex min-h-11 items-center" className={switchClass} hint="Marca si este producto causa IVA u otro impuesto. El impuesto se calcula siempre en el servidor con la regla indicada aquí." label="Aplicar impuesto">{(id) =>
-            <input id={id} disabled={!canManage} type="checkbox" className="size-5" checked={tax !== null} onChange={(event) => change({ tax: event.target.checked ? { inclusion: "included", name: "IVA", rateDenominator: 100, rateNumerator: 16, taxId: "iva", taxRuleVersion: "1" } : null })} />}</CheckField>
-          {canManage && <AddButton label="Añadir tamaño" disabled={variants.length >= MENU_PRODUCT_MAX_VARIANTS} onClick={() => change({ variants: [...variants, {
-            active: true, displayOrder: nextDisplayOrder(variants), name: "", sku: null,
-            unitPriceMinor: 0, variantId: crypto.randomUUID(),
-          }] })} />}
-        </div>
-
-        {copyNotice && <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-[12px]">Copia de otro producto. La foto no se copia; súbela de nuevo.</p>}
-
-        {variants.length > 0 && <section className="rounded-xl border border-border bg-surface p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="flex items-center gap-1.5 font-heading text-[13px] font-semibold">Tamaños<FieldHint text="Presentaciones del mismo producto (chica, mediana, grande), cada una con su precio. Si no hay tamaños se cobra el precio del producto." /></h3>
+        <div className="pt-4" role="tabpanel" id={`product-panel-${product.productId}-${activeTab}`} aria-labelledby={`product-tab-${product.productId}-${activeTab}`}>
+          {activeTab === "tamanos" && (
+            <div className="flex flex-col gap-3">
+              <div className="flex justify-end">
+                {canManage && <AddButton label="Añadir tamaño" disabled={variants.length >= MENU_PRODUCT_MAX_VARIANTS} onClick={addVariant} />}
               </div>
-          </div>
-          <div className="mt-3 grid gap-3">{variants.map((variant, variantIndex) => <div key={variant.variantId} {...reorderRowProps(`variants-${product.productId}`, variantIndex)}
-              className="flex min-w-0 items-start gap-2 border-b border-border py-1">
-              <EditorRowActions>
-                <ReorderHandle count={variants.length} disabled={!canManage} index={variantIndex} listKey={`variants-${product.productId}`}
-                  onMove={(from, to) => change({ variants: reorder(variants, from, to) })} />
-              </EditorRowActions>
-              <div className="grid min-w-0 flex-1 grid-cols-1 gap-3 sm:grid-cols-[minmax(0,12rem)_7rem_auto_auto]">
-              <TextInput disabled={!canManage} hint="Cómo se llama esta presentación, por ejemplo Chica, Mediana o Familiar. No se puede repetir en el mismo producto." invalid={variantInvalid} label="Nombre del tamaño" maxLength={80} value={variant.name}
-                onChange={(name) => changeVariant(variant.variantId, { name })} />
-              <MoneyInput width="w-full lg:w-28" key={variant.variantId} label="Precio del tamaño" disabled={!canManage} currency={currency}
-                value={variant.unitPriceMinor} onChange={(unitPriceMinor) => changeVariant(variant.variantId, { unitPriceMinor })} />
-              <EditorRowActions>
-                <ReorderButtons count={variants.length} disabled={!canManage} index={variantIndex} label={variant.name || "tamaño nuevo"}
-                  onMove={(from, to) => change({ variants: reorder(variants, from, to) })} />
-              </EditorRowActions>
-              <EditorRowActions>
-                <div className="flex items-center justify-end gap-2">
-                  <ActiveInput disabled={!canManage} checked={variant.active}
-                    onChange={(active) => changeVariant(variant.variantId, { active })} />
-                  {canManage && <RemoveButton label={`Quitar tamaño ${variant.name || "nuevo"}`}
-                    onClick={() => onRemove({ id: variant.variantId, groupId: product.productId, kind: "variant", label: variant.name || "tamaño nuevo", unnamed: variant.name.trim() === "" })} />}
+              {variants.length === 0 ? (
+                <p role="status" className="rounded-xl border border-dashed border-border p-5 text-center text-[13px] text-text-muted">Sin tamaños. Se cobra el precio del producto.</p>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-border">
+                  <div className="hidden items-center gap-3 bg-accent-soft/60 px-4 py-3 text-[13px] font-semibold text-text lg:grid lg:grid-cols-[2.5rem_minmax(0,1fr)_minmax(9rem,14rem)_5rem_3rem]">
+                    <span aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5">Nombre del tamaño <FieldHint label="Nombre del tamaño" text="Cómo se llama esta presentación, por ejemplo Chica, Mediana o Familiar. No se puede repetir en el mismo producto." /></span>
+                    <span className="inline-flex items-center gap-1.5">Precio del tamaño <FieldHint label="Precio del tamaño" text="Precio de venta de esta presentación en la moneda del restaurante." /></span>
+                    <span>Activo</span>
+                    <span className="sr-only">Eliminar</span>
+                  </div>
+                  {variants.map((variant, variantIndex) => (
+                    <div key={variant.variantId} {...reorderRowProps(`variants-${product.productId}`, variantIndex)}
+                      className="group grid grid-cols-1 gap-3 border-t border-border bg-surface px-4 py-3 first:border-t-0 lg:grid-cols-[2.5rem_minmax(0,1fr)_minmax(9rem,14rem)_5rem_3rem] lg:items-center">
+                      <span className="inline-flex items-center lg:opacity-40 lg:focus-within:opacity-100 lg:group-hover:opacity-100">
+                        {canManage && <ReorderHandle count={variants.length} disabled={!canManage} index={variantIndex} listKey={`variants-${product.productId}`} onMove={moveVariant} />}
+                      </span>
+                      <TextInput disabled={!canManage} label="Nombre del tamaño" labelClassName="lg:sr-only" invalid={variantInvalid} maxLength={80} value={variant.name}
+                        onChange={(name) => changeVariant(variant.variantId, { name })} />
+                      <MoneyInput key={variant.variantId} disabled={!canManage} label="Precio del tamaño" labelClassName="lg:sr-only" currency={currency}
+                        value={variant.unitPriceMinor} onChange={(unitPriceMinor) => changeVariant(variant.variantId, { unitPriceMinor })} />
+                      <div className="flex min-h-11 items-center lg:justify-center">
+                        <TableCheckbox ariaLabel={`Activo: ${variant.name || "tamaño"}`} disabled={!canManage} checked={variant.active}
+                          onChange={(active) => changeVariant(variant.variantId, { active })} />
+                      </div>
+                      <div className="flex min-h-11 items-center justify-end lg:justify-center">
+                        {canManage && <IconTrashButton label={`Quitar tamaño ${variant.name || "nuevo"}`}
+                          onClick={() => onRemove({ id: variant.variantId, groupId: product.productId, kind: "variant", label: variant.name || "tamaño nuevo", unnamed: variant.name.trim() === "" })} />}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-              </EditorRowActions>
+              )}
+            </div>
+          )}
+
+          {activeTab === "grupos" && (
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h3 className="font-heading text-[16px] font-bold text-text">Grupos de modificadores</h3>
+                  <p className="mt-1 text-[13px] text-text-muted">Elige los grupos que se ofrecerán al capturar este producto.</p>
+                </div>
+                <GroupMultiSelect canManage={canManage} catalogGroups={catalogGroups} product={product} onManageGroups={onManageGroups}
+                  onChange={(groupId, assigned) => onProductChange(assigned
+                    ? toggleGroupAssignment(product, groupId, true, catalogGroups)
+                    : unassignGroup(product, groupId))} />
               </div>
-            </div>)}</div>
-        </section>}
+              {groups.length === 0 ? (
+                <p role="status" className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">Sin grupos asignados. Usa el botón de grupos para agregar los que necesite este producto.</p>
+              ) : (
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {groups.map((group) => {
+                    const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
+                    return <li key={group.groupId} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5">
+                      <span aria-hidden="true" className="flex size-9 min-h-9 min-w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-hover">{initial}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13px] font-semibold text-text">{group.name.trim() || "Grupo sin nombre"}</span>
+                        <span className="block truncate text-[12px] text-text-muted">{group.options.length} {group.options.length === 1 ? "opción" : "opciones"}</span>
+                      </span>
+                      <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
+                    </li>;
+                  })}
+                </ul>
+              )}
+              {fraction.enabled && (
+                <section className="rounded-xl border border-border bg-bg/30 p-4">
+                  <FractionEditor canManage={canManage} groups={groups} notice={legacyFractionNotice(product)} productName={product.name}
+                    fraction={fraction} onChange={(next) => change({ fraction: next })} />
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] text-text-muted">Mitades por sabores (modelo anterior)</span>
+                    {canManage && <button type="button" className={uiButton("secondary")}
+                      onClick={() => change({ fraction: { ...fraction, enabled: false } })}>Desactivar</button>}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
 
-        {fraction.enabled && <section className="rounded-xl border border-border bg-surface p-3">
-          <FractionEditor canManage={canManage} groups={groups} notice={legacyFractionNotice(product)} productName={product.name}
-            fraction={fraction} onChange={(next) => change({ fraction: next })} />
-        </section>}
+          {activeTab === "receta" && (product.pizzaMode !== undefined
+            ? <PizzaV2Editor canManage={canManage} groups={groups} product={product} supabaseUrl={supabaseUrl}
+                onCancel={onCancelPizzaConfig}
+                onChange={(next) => onProductChange(next.pizzaMode !== undefined && fraction.enabled ? { ...next, fraction: { ...fraction, enabled: false } } : next)} />
+            : <div className="flex flex-col items-start gap-3">
+                <h3 className="font-heading text-[18px] font-bold text-text">Receta de la especialidad</h3>
+                <p className="text-[13px] text-text-muted">Este producto todavía no usa el modelo de especialidades de pizza. Configúralo para marcar ingredientes de la receta y extras cobrados.</p>
+                {canManage && <button type="button" className={uiButton("secondary")} onClick={onStartPizzaConfig}>Configurar especialidades</button>}
+              </div>)}
 
-        {product.pizzaMode !== undefined && <section className="rounded-xl border border-border bg-surface p-3">
-          <h3 className="mb-2 font-heading text-[13px] font-semibold">Especialidades de pizza</h3>
-          <PizzaV2Editor canManage={canManage} groups={groups} product={product} supabaseUrl={supabaseUrl}
-            onCancel={onCancelPizzaConfig}
-            onChange={(next) => onProductChange(next.pizzaMode !== undefined && fraction.enabled ? { ...next, fraction: { ...fraction, enabled: false } } : next)} />
-        </section>}
-
-        {tax !== null && <section className="rounded-xl border border-border bg-surface p-3">
-          <h3 className="mb-2 font-heading text-[13px] font-semibold">Impuesto</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <TextInput disabled={!canManage} hint="Nombre que se imprime en el ticket, por ejemplo IVA." label="Nombre fiscal" maxLength={80} value={tax.name} onChange={(name) => change({ tax: { ...tax, name } })} />
-            <p className="self-end py-2 text-[12px] text-text-muted">Tasa: {tax.rateDenominator === 0 ? "--" : `${tax.rateNumerator / tax.rateDenominator * 100} %`}</p>
-          </div>
-          <details className="mt-2" onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
-            <summary className="min-h-11 cursor-pointer py-3 text-[12px] font-semibold lg:min-h-9 lg:py-2">Avanzado</summary>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-            <TextInput disabled={!canManage} hint="Identificador corto del impuesto, por ejemplo iva. Sirve para agrupar impuestos en reportes." label="Clave" maxLength={64} value={tax.taxId} onChange={(taxId) => change({ tax: { ...tax, taxId } })} />
-            <TextInput disabled={!canManage} hint="Versión de la regla de cálculo. Cámbiala sólo si el impuesto cambia; las ventas anteriores conservan la suya." label="Versión regla" maxLength={64} value={tax.taxRuleVersion} onChange={(taxRuleVersion) => change({ tax: { ...tax, taxRuleVersion } })} />
-            <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Parte de arriba de la tasa como fracción. Para 16 % escribe 16." label="Numerador" min={0} max={1_000_000} value={tax.rateNumerator} onChange={(rateNumerator) => change({ tax: { ...tax, rateNumerator } })} />
-            <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Parte de abajo de la tasa como fracción. Para 16 % escribe 100." label="Denominador" min={1} max={1_000_000} value={tax.rateDenominator} onChange={(rateDenominator) => change({ tax: { ...tax, rateDenominator } })} />
-            <EditorField hint="Incluido: el precio ya trae el impuesto. Adicional: el impuesto se suma al precio al cobrar." label="Tratamiento">{(id) =>
-              <select id={id} disabled={!canManage} value={tax.inclusion} onChange={(event) => change({ tax: { ...tax, inclusion: event.target.value as "excluded" | "included" } })} className={MENU_FIELD_CONTROL_CLASS}>
-                <option value="included">Incluido</option><option value="excluded">Adicional</option>
-              </select>}</EditorField>
-          </div>
-          </details>
-        </section>}
-
+          {activeTab === "impuesto" && tax !== null && (
+            <div className="flex flex-col gap-2">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <TextInput disabled={!canManage} hint="Nombre que se imprime en el ticket, por ejemplo IVA." label="Nombre fiscal" maxLength={80} value={tax.name} onChange={(name) => change({ tax: { ...tax, name } })} />
+                <p className="self-end py-2 text-[12px] text-text-muted">Tasa: {tax.rateDenominator === 0 ? "--" : `${tax.rateNumerator / tax.rateDenominator * 100} %`}</p>
+              </div>
+              <details className="mt-2" onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
+                <summary className="min-h-11 cursor-pointer py-3 text-[12px] font-semibold lg:min-h-9 lg:py-2">Avanzado</summary>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                  <TextInput disabled={!canManage} hint="Identificador corto del impuesto, por ejemplo iva. Sirve para agrupar impuestos en reportes." label="Clave" maxLength={64} value={tax.taxId} onChange={(taxId) => change({ tax: { ...tax, taxId } })} />
+                  <TextInput disabled={!canManage} hint="Versión de la regla de cálculo. Cámbiala sólo si el impuesto cambia; las ventas anteriores conservan la suya." label="Versión regla" maxLength={64} value={tax.taxRuleVersion} onChange={(taxRuleVersion) => change({ tax: { ...tax, taxRuleVersion } })} />
+                  <NumberInput disabled={!canManage} hint="Parte de arriba de la tasa como fracción. Para 16 % escribe 16." label="Numerador" min={0} max={1_000_000} value={tax.rateNumerator} onChange={(rateNumerator) => change({ tax: { ...tax, rateNumerator } })} />
+                  <NumberInput disabled={!canManage} hint="Parte de abajo de la tasa como fracción. Para 16 % escribe 100." label="Denominador" min={1} max={1_000_000} value={tax.rateDenominator} onChange={(rateDenominator) => change({ tax: { ...tax, rateDenominator } })} />
+                  <EditorField hint="Incluido: el precio ya trae el impuesto. Adicional: el impuesto se suma al precio al cobrar." label="Tratamiento">{(id) =>
+                    <select id={id} disabled={!canManage} value={tax.inclusion} onChange={(event) => change({ tax: { ...tax, inclusion: event.target.value as "excluded" | "included" } })} className={MENU_FIELD_CONTROL_CLASS}>
+                      <option value="included">Incluido</option><option value="excluded">Adicional</option>
+                    </select>}</EditorField>
+                </div>
+              </details>
+            </div>
+          )}
+        </div>
       </div>
     </article>
   );
@@ -973,80 +1140,119 @@ function GroupMultiSelect({ canManage, catalogGroups, onManageGroups, product, o
   );
 }
 
-function ModifierGroupEditor({ assignedCount, siblingCount, siblingIndex, usedImagePaths, onMoveGroup, canManage, currency, group, supabaseUrl, onAddOption, onChange, onDuplicate, onOptionImageChange, onRemove, onUploadPendingChange }: {
-  readonly assignedCount: number;
-  readonly onDuplicate: () => void;
-  readonly siblingCount: number;
-  readonly siblingIndex: number;
-  readonly usedImagePaths: readonly string[];
-  readonly onMoveGroup: (from: number, to: number) => void;
+function ModifierGroupEditor({ canManage, currency, editorRef, group, groupCount, groupIndex, supabaseUrl, usedImagePaths, onAddOption, onChange, onDuplicate, onMoveGroup, onOptionImageChange, onRemove, onUploadPendingChange }: {
   readonly canManage: boolean;
   readonly currency: string;
+  readonly editorRef: RefObject<HTMLElement | null>;
   readonly group: MenuModifierGroupV1;
+  readonly groupCount: number;
+  readonly groupIndex: number;
   readonly supabaseUrl: string;
+  readonly usedImagePaths: readonly string[];
   readonly onAddOption: () => void;
   readonly onChange: (group: MenuModifierGroupV1) => void;
+  readonly onDuplicate: () => void;
+  readonly onMoveGroup: (from: number, to: number) => void;
   readonly onOptionImageChange: (optionId: string, imagePath: string | null) => void;
   readonly onRemove: (removal: Removal) => void;
   readonly onUploadPendingChange: (pending: boolean) => void;
 }): ReactNode {
   const change = (patch: Partial<MenuModifierGroupV1>): void => onChange({ ...group, ...patch });
-  const initiallyOpen = useRef(siblingCount <= 3 || group.name.trim() === "");
+  const changeOption = (optionId: string, patch: Partial<MenuModifierOptionV1>): void =>
+    onChange({ ...group, options: group.options.map((option) => option.optionId === optionId ? { ...option, ...patch } : option) });
+  const moveOption = (fromIndex: number, toIndex: number): void => {
+    const next = [...group.options];
+    if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || fromIndex < 0 || fromIndex >= next.length || toIndex < 0 || toIndex >= next.length || fromIndex === toIndex) return;
+    const [moved] = next.splice(fromIndex, 1);
+    if (moved !== undefined) next.splice(toIndex, 0, moved);
+    onChange({ ...group, options: next });
+  };
+  const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
   return (
-    <section {...reorderRowProps("groups-catalog", siblingIndex)} className="mt-3 flex min-w-0 items-start gap-3 rounded-xl border border-border bg-bg/40 p-3">
-      <EditorRowActions>
-        <ReorderHandle align="start" count={siblingCount} disabled={!canManage} index={siblingIndex} listKey="groups-catalog" onMove={onMoveGroup} />
-      </EditorRowActions>
-      <div className="min-w-0 flex-1">
-      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_7.5rem_7.5rem_auto_auto]">
-        <TextInput disabled={!canManage} label="Grupo" maxLength={80} value={group.name} onChange={(name) => change({ name })} />
-        <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Cuántas opciones debe elegir el operador como mínimo en este grupo. 0 = la elección es opcional." label="Mínimo total" min={0} max={1_000} value={group.minimumQuantity} onChange={(minimumQuantity) => change({ minimumQuantity })} />
-        <NumberInput width="w-full lg:w-24" disabled={!canManage} hint="Cuántas opciones puede elegir como máximo en total, contando repeticiones de una misma opción." label="Máximo total" min={0} max={1_000} value={group.maximumQuantity} onChange={(maximumQuantity) => change({ maximumQuantity })} />
-        <EditorRowActions>
-          <ReorderButtons count={siblingCount} disabled={!canManage} index={siblingIndex} label={group.name} onMove={onMoveGroup} />
-        </EditorRowActions>
-        <EditorRowActions className="sm:ml-auto">
-          <div className="flex items-center justify-end gap-2">
-            {canManage && <button type="button" onClick={onDuplicate} aria-label={`Duplicar ${group.name}`} title={`Crear una copia de ${group.name}`}
-              className="min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-[12px] font-semibold hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">Duplicar</button>}
-            <ActiveInput disabled={!canManage} checked={group.active} onChange={(active) => change({ active })} />
-            {canManage && <RemoveButton label={`Quitar ${group.name}`} onClick={() => onRemove({ id: group.groupId, kind: "group", label: group.name })} />}
-          </div>
-        </EditorRowActions>
-      </div>
-      <div className="mt-2 flex gap-2 text-[12px] text-text-muted"><span aria-label={assignedCount === 0 ? "Sin asignar" : `Asignado a ${assignedCount} producto${assignedCount === 1 ? "" : "s"}`} className="rounded-full bg-surface px-2 py-1">{assignedCount} productos</span><span className="rounded-full bg-surface px-2 py-1">{group.options.length} opciones</span></div>
-      <details open={initiallyOpen.current} onInvalidCapture={(event) => { event.currentTarget.open = true; }}>
-      <summary className="min-h-11 cursor-pointer py-3 text-[12px] font-semibold lg:min-h-9 lg:py-2">Opciones</summary>
-      <div className="mt-3 flex items-center justify-between gap-3"><p className="text-[11px] font-semibold uppercase tracking-wide text-text-muted"><span className="inline-flex flex-wrap items-center gap-1.5">Opciones<FieldHint label="Opciones" text="Cada opción es una alternativa del grupo (por ejemplo Pepperoni) con su precio extra, que puede ser 0." /></span></p>{canManage && <AddButton label="Agregar opción" onClick={onAddOption} />}</div>
-      <div className="mt-2 hidden grid-cols-[3rem_minmax(0,1fr)_6rem_5rem_auto] gap-2 text-[11px] font-semibold text-text-muted lg:grid"><span></span><span>Opción</span><span>Precio</span><span>Máximo opcional</span><span>Activo</span></div>
-      <div className="mt-2 grid gap-1 lg:[&>div>div>span:has(>label)]:sr-only">
-        {group.options.map((option) => (
-          <div key={option.optionId} className="grid grid-cols-1 items-start gap-2 border-b border-border py-1 lg:grid-cols-[3rem_minmax(0,1fr)_6rem_5rem_auto]">
-            <div className="flex flex-col items-center">
-              <div className="flex h-11 min-h-11 w-12 items-center justify-center lg:h-9 lg:min-h-9">
-                <MenuPhoto canManage={canManage} imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} target="option" targetId={option.optionId} usedImagePaths={usedImagePaths} onChange={(imagePath) => onOptionImageChange(option.optionId, imagePath)} onUploadPendingChange={onUploadPendingChange} />
-              </div>
-              </div>
-            <TextInput disabled={!canManage} label="Opción" maxLength={80} value={option.name} onChange={(name) => changeOption(group, option.optionId, { name }, onChange)} />
-            <MoneyInput width="w-full lg:w-24" disabled={!canManage} currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(group, option.optionId, { unitPriceMinor }, onChange)} />
-            <NullableNumberInput width="w-full lg:w-20" disabled={!canManage} label="Máximo opcional" min={1} max={1_000} value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(group, option.optionId, { maximumQuantity }, onChange)} />
-            <EditorRowActions className="sm:mt-0">
-              <div className="flex items-center justify-end gap-2">
-                <ActiveInput disabled={!canManage} checked={option.active} onChange={(active) => changeOption(group, option.optionId, { active }, onChange)} />
-                {canManage && group.options.length > 1 && <RemoveButton label={`Quitar ${option.name}`} onClick={() => onRemove({ groupId: group.groupId, id: option.optionId, kind: "option", label: option.name })} />}
-              </div>
-            </EditorRowActions>
-          </div>
-        ))}
-      </div>
-      </details>
-      </div>
-    </section>
-  );
-}
+    <article ref={editorRef} data-modifier-group-id={group.groupId} className="flex min-w-0 scroll-mt-32 flex-col rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5 lg:p-6">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="break-words font-heading text-[22px] font-bold leading-tight text-text">{group.name.trim() || "Grupo sin nombre"}</h2>
+          <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" aria-label={`Subir ${group.name || "grupo"}`} title="Mover arriba" disabled={!canManage || groupIndex <= 0}
+            onClick={() => onMoveGroup(groupIndex, groupIndex - 1)}
+            className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface text-text hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40">
+            <MenuIconArrowUp size={18} />
+          </button>
+          <button type="button" aria-label={`Bajar ${group.name || "grupo"}`} title="Mover abajo" disabled={!canManage || groupIndex < 0 || groupIndex >= groupCount - 1}
+            onClick={() => onMoveGroup(groupIndex, groupIndex + 1)}
+            className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface text-text hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40">
+            <MenuIconArrowDown size={18} />
+          </button>
+          {canManage && <button type="button" onClick={onDuplicate} aria-label={`Duplicar ${group.name}`} title={`Crear una copia de ${group.name}`}
+            className="min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-[13px] font-semibold text-text hover:border-accent focus-visible:outline-2 focus-visible:outline-accent">Duplicar</button>}
+          {canManage && <IconTrashButton label={`Quitar ${group.name}`} onClick={() => onRemove({ id: group.groupId, kind: "group", label: group.name })} />}
+        </div>
+      </header>
 
-function changeOption(group: MenuModifierGroupV1, optionId: string, patch: Partial<MenuModifierOptionV1>, onChange: (group: MenuModifierGroupV1) => void): void {
-  onChange({ ...group, options: group.options.map((option) => option.optionId === optionId ? { ...option, ...patch } : option) });
+      <div className="mt-5 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-[auto_minmax(0,1.6fr)_7.5rem_7.5rem_auto]">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="text-[13px] font-medium text-text">Imagen del grupo</span>
+          <div className="flex min-h-11 items-center gap-3">
+            <span className="relative inline-flex size-12 min-h-12 min-w-12 items-center justify-center rounded-full border border-border bg-accent-soft text-[16px] font-bold text-accent-hover" aria-hidden="true">
+              {initial}
+              <span className="absolute -bottom-0.5 -right-0.5 inline-flex size-6 items-center justify-center rounded-full border border-border bg-surface text-accent shadow-sm"><MenuIconCamera size={14} /></span>
+            </span>
+            <span className="text-[13px] font-semibold text-text-muted" title="La imagen se configura en cada opción del grupo.">Agregar imagen</span>
+          </div>
+        </div>
+        <TextInput disabled={!canManage} label="Nombre del grupo" maxLength={80} value={group.name} onChange={(name) => change({ name })} />
+        <NumberInput disabled={!canManage} hint="Cuántas opciones debe elegir el operador como mínimo en este grupo. 0 = la elección es opcional." label="Mínimo total" min={0} max={1_000} value={group.minimumQuantity} onChange={(minimumQuantity) => change({ minimumQuantity })} />
+        <NumberInput disabled={!canManage} hint="Cuántas opciones puede elegir como máximo en total, contando repeticiones de una misma opción. 0 = sin máximo." label="Máximo total" min={0} max={1_000} value={group.maximumQuantity} onChange={(maximumQuantity) => change({ maximumQuantity })} help="0 = sin máximo" />
+        <div className="flex min-h-11 items-center pb-1"><ActiveInput disabled={!canManage} checked={group.active} onChange={(active) => change({ active })} /></div>
+      </div>
+
+      <section className="mt-6 border-t border-border pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="flex items-center gap-2 font-heading text-[18px] font-bold text-text"><MenuIconChecklist size={22} className="text-accent" /> Opciones ({group.options.length})</h3>
+          {canManage && <AddButton label="Agregar opción" onClick={onAddOption} />}
+        </div>
+        {group.options.length === 0 ? (
+          <p role="status" className="mt-3 rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">Agrega al menos una opción para este grupo.</p>
+        ) : (
+          <div className="mt-3 overflow-hidden rounded-xl border border-border">
+            <div className="hidden grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_7rem_8.5rem_4.5rem_3rem] items-center gap-3 bg-accent-soft/60 px-3 py-3 text-[13px] font-semibold text-text lg:grid">
+              <span aria-hidden="true" />
+              <span>Imagen</span>
+              <span>Opción</span>
+              <span>Precio</span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">Máximo opcional <FieldHint label="Máximo opcional" text="Cuántas veces puede repetirse esta opción. Déjalo vacío para usar el máximo total del grupo." /></span>
+              <span>Activo</span>
+              <span className="sr-only">Eliminar</span>
+            </div>
+            {group.options.map((option, optionIndex) => (
+              <div key={option.optionId} {...reorderRowProps(`options-${group.groupId}`, optionIndex)}
+                className="grid grid-cols-1 gap-3 border-t border-border px-3 py-3 first:border-t-0 lg:grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_7rem_8.5rem_4.5rem_3rem] lg:items-center">
+                <span className="inline-flex items-center">
+                  {canManage && <ReorderHandle count={group.options.length} disabled={!canManage} index={optionIndex} listKey={`options-${group.groupId}`} onMove={moveOption} />}
+                </span>
+                <div className="flex min-h-11 items-center gap-2">
+                  <MenuPhoto variant="option" canManage={canManage} imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} target="option" targetId={option.optionId} usedImagePaths={usedImagePaths}
+                    onChange={(imagePath) => onOptionImageChange(option.optionId, imagePath)} onUploadPendingChange={onUploadPendingChange} />
+                </div>
+                <TextInput disabled={!canManage} label="Opción" labelClassName="lg:sr-only" maxLength={80} value={option.name} onChange={(name) => changeOption(option.optionId, { name })} />
+                <MoneyInput disabled={!canManage} label="Precio" labelClassName="lg:sr-only" currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(option.optionId, { unitPriceMinor })} />
+                <NullableNumberInput disabled={!canManage} label="Máximo opcional" labelClassName="lg:sr-only" min={1} max={1_000} placeholder="—" value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(option.optionId, { maximumQuantity })} />
+                <div className="flex min-h-11 items-center lg:justify-center">
+                  <TableCheckbox ariaLabel={`Activo: ${option.name || "opción"}`} disabled={!canManage} checked={option.active} onChange={(active) => changeOption(option.optionId, { active })} />
+                </div>
+                <div className="flex min-h-11 items-center justify-end lg:justify-center">
+                  {canManage && group.options.length > 1 && <IconTrashButton label={`Quitar ${option.name}`} onClick={() => onRemove({ groupId: group.groupId, id: option.optionId, kind: "option", label: option.name })} />}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </article>
+  );
 }
 
 /**
@@ -1063,6 +1269,7 @@ function EditorField({
   hint,
   id: fixedId,
   label,
+  labelClassName = "",
 }: {
   readonly children: (id: string) => ReactNode;
   readonly className?: string;
@@ -1070,12 +1277,13 @@ function EditorField({
   readonly hint?: string | undefined;
   readonly id?: string | undefined;
   readonly label: string;
+  readonly labelClassName?: string | undefined;
 }): ReactNode {
   const generatedId = useId();
   const id = fixedId ?? generatedId;
   return (
-    <div className={`flex min-w-0 flex-col gap-1 text-[11px] font-medium ${className}`}>
-      <span className={MENU_FIELD_LABEL_CLASS}>
+    <div className={`flex min-w-0 flex-col gap-1.5 text-[13px] font-medium text-text ${className}`}>
+      <span className={`${MENU_FIELD_LABEL_CLASS} ${labelClassName}`}>
         <label htmlFor={id} className="truncate">{label}</label>
         {hint !== undefined && <FieldHint label={label} text={hint} />}
       </span>
@@ -1097,20 +1305,22 @@ function EditorRowActions({
   readonly className?: string;
 }): ReactNode {
   return (
-    <div className={`flex min-h-11 items-center gap-2 sm:mt-5 lg:min-h-9 ${className}`}>
+    <div className={`flex min-h-11 items-center gap-2 ${className}`}>
       {children}
     </div>
   );
 }
 
-function MenuPhoto({ canManage, imagePath, name, supabaseUrl, target, targetId, usedImagePaths, onChange, onUploadPendingChange }: {
+function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, targetId, usedImagePaths, variant = "default", onChange, onUploadPendingChange }: {
   readonly canManage: boolean;
+  readonly heading?: ReactNode;
   readonly imagePath: string | null;
   readonly name: string;
   readonly supabaseUrl: string;
   readonly target: "category" | "option" | "product";
   readonly targetId: string;
   readonly usedImagePaths: readonly string[];
+  readonly variant?: "default" | "hero" | "option";
   readonly onChange: (imagePath: string | null) => void;
   readonly onUploadPendingChange: (pending: boolean) => void;
 }): ReactNode {
@@ -1127,6 +1337,7 @@ function MenuPhoto({ canManage, imagePath, name, supabaseUrl, target, targetId, 
   const entityWord = target === "product" ? "producto" : target === "category" ? "categoría" : "opción";
   const label = `Foto de ${name.trim() === "" ? `${entityWord} sin nombre` : name}`;
   const showsPhoto = url !== null && failedPath !== imagePath && imagePath !== null;
+  const initial = name.trim() === "" ? "+" : name.trim().charAt(0).toLocaleUpperCase("es-MX");
 
   // A success note fades after a few seconds; errors stay until the next action.
   useEffect(() => {
@@ -1239,16 +1450,35 @@ function MenuPhoto({ canManage, imagePath, name, supabaseUrl, target, targetId, 
       onUploadPendingChange(false);
     }
   };
-  const thumb = "inline-flex size-11 min-h-11 min-w-11 lg:size-8 lg:min-h-8 lg:min-w-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border";
 
-  return <div className="relative flex min-w-0 flex-col items-start gap-1">
+  const thumbSize = variant === "hero"
+    ? "size-[72px] min-h-[72px] min-w-[72px]"
+    : variant === "option"
+      ? "size-11 min-h-11 min-w-11"
+      : "size-11 min-h-11 min-w-11 lg:size-8 lg:min-h-8 lg:min-w-8";
+  const badgeSize = variant === "hero" ? "size-7 min-h-7 min-w-7" : "size-5 min-h-5 min-w-5";
+  const trigger = (
     <button type="button" disabled={!canManage || busy} aria-label={label} title={imagePath === null ? "Tocar para cargar una foto" : "Tocar para ver o cambiar la foto"} onClick={onThumbnail}
-      className={`${thumb} bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-70 ${canManage ? "hover:border-accent" : ""}`}>
-      {showsPhoto
-        ? <img key={url} src={url} alt="" loading="lazy" onError={() => setFailedPath(imagePath)} className="size-full object-cover" />
-        : busy ? <span aria-hidden="true" className="text-[10px] font-semibold text-accent-hover">…</span>
-          : <span aria-hidden="true" className="text-sm font-bold text-accent-hover">{name.trim() === "" ? "+" : name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
+      className={`relative inline-flex shrink-0 items-center justify-center rounded-full border border-border bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default disabled:opacity-70 ${thumbSize} ${canManage ? "hover:border-accent" : ""}`}>
+      <span className="flex size-full items-center justify-center overflow-hidden rounded-full">
+        {showsPhoto
+          ? <img key={url} src={url} alt="" loading="lazy" onError={() => setFailedPath(imagePath)} className="size-full object-cover" />
+          : busy ? <span aria-hidden="true" className="text-[10px] font-semibold text-accent-hover">…</span>
+            : <span aria-hidden="true" className={variant === "hero" ? "text-[24px] font-bold text-accent-hover" : "text-sm font-bold text-accent-hover"}>{initial}</span>}
+      </span>
+      {variant !== "default" && <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 inline-flex items-center justify-center rounded-full border border-border bg-surface text-accent shadow-sm ${badgeSize}`}><MenuIconCamera size={variant === "hero" ? 15 : 11} /></span>}
     </button>
+  );
+  const rootClass = variant === "hero" ? "relative flex min-w-0 flex-1 items-start gap-3" : variant === "option" ? "relative inline-flex" : "relative flex min-w-0 flex-col items-start gap-1";
+  return <div className={rootClass}>
+    {variant === "hero" ? <>
+      {trigger}
+      <div className="flex min-w-0 flex-1 flex-col items-start gap-0.5">
+        {heading}
+        {canManage && <button type="button" disabled={busy} onClick={onThumbnail}
+          className="min-h-11 text-[13px] font-semibold text-accent underline decoration-accent/40 underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">Cambiar imagen</button>}
+      </div>
+    </> : trigger}
     {canManage && <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" tabIndex={-1} aria-hidden="true" className="sr-only" onChange={(event) => { void choose(event); }} />}
     {message !== null && <div role="status" className="absolute left-0 top-full z-30 mt-1 w-56 rounded-lg border border-border bg-surface p-2 text-[12px] text-text-muted shadow-lg">
       <p>{message}</p>
@@ -1399,6 +1629,90 @@ function SectionHeader({ children, description, title }: { readonly children?: R
   return <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex flex-wrap items-baseline gap-x-3"><h2 className="font-heading text-[16px] font-semibold">{title}</h2><p className="text-[12px] text-text-muted">{description}</p></div>{children}</div>;
 }
 
+function MenuTabHeader({ description, icon, title }: { readonly description: string; readonly icon: ReactNode; readonly title: string }): ReactNode {
+  return <header className="flex items-center gap-4 rounded-2xl border border-border bg-surface px-4 py-3.5 shadow-sm sm:px-6">
+    <span className="shrink-0 text-accent" aria-hidden="true">{icon}</span>
+    <span aria-hidden="true" className="h-8 w-px shrink-0 bg-border" />
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-4 gap-y-0.5">
+      <h2 className="font-heading text-[22px] font-bold leading-tight text-text">{title}</h2>
+      <p className="text-[13px] text-text-muted sm:text-[14px]">{description}</p>
+    </div>
+  </header>;
+}
+
+function ProductListRow({ currency, groupCount, handle, product, selected, supabaseUrl, onSelect }: {
+  readonly currency: string;
+  readonly groupCount: number;
+  readonly handle: ReactNode;
+  readonly product: MenuProductV1;
+  readonly selected: boolean;
+  readonly supabaseUrl: string;
+  readonly onSelect: () => void;
+}): ReactNode {
+  const [failed, setFailed] = useState(false);
+  const url = menuImagePublicUrl(supabaseUrl, product.imagePath);
+  const showImage = url !== null && !failed && product.imagePath !== null;
+  const initial = product.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "+";
+  const groupsLabel = groupCount === 1 ? "1 grupo" : `${groupCount} grupos`;
+  return <div className={`group flex min-w-0 items-center gap-1 rounded-xl border-l-4 pr-1 transition-colors ${selected ? "border-l-accent bg-accent-soft" : "border-l-transparent hover:bg-surface"}`}>
+    {handle !== null && <span className="shrink-0 opacity-40 transition-opacity focus-within:opacity-100 group-hover:opacity-100 lg:opacity-0">{handle}</span>}
+    <button type="button" onClick={onSelect} aria-pressed={selected} data-product-row={product.productId}
+      className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-r-xl px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <span className="flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface">
+        {showImage
+          ? <img key={url} src={url} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
+          : <span aria-hidden="true" className="flex size-full items-center justify-center bg-accent-soft text-[15px] font-bold text-accent-hover">{initial}</span>}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold text-text">{product.name.trim() || "Producto sin nombre"}</span>
+        <span className="block truncate text-[12px] text-text-muted">{formatMinorUnits(product.unitPriceMinor, currency)} · {groupsLabel}{!product.active ? " · Archivado" : ""}</span>
+      </span>
+    </button>
+  </div>;
+}
+
+function ModifierGroupListRow({ assignedCount, group, handle, selected, onSelect }: {
+  readonly assignedCount: number;
+  readonly group: MenuModifierGroupV1;
+  readonly handle: ReactNode;
+  readonly selected: boolean;
+  readonly onSelect: () => void;
+}): ReactNode {
+  const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
+  const optionsLabel = `${group.options.length} ${group.options.length === 1 ? "opción" : "opciones"}`;
+  const productsLabel = `${assignedCount} ${assignedCount === 1 ? "producto" : "productos"}`;
+  return <div className={`group flex min-w-0 items-center gap-1 rounded-xl border-l-4 pr-1 transition-colors ${selected ? "border-l-accent bg-accent-soft" : "border-l-transparent hover:bg-surface"}`}>
+    {handle !== null && <span className="shrink-0 focus-within:opacity-100 group-hover:opacity-100">{handle}</span>}
+    <button type="button" onClick={onSelect} aria-pressed={selected} data-modifier-group-row={group.groupId}
+      className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-r-xl px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
+      <span aria-hidden="true" className="flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-border bg-accent-soft text-[15px] font-bold text-accent-hover">{initial}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold text-text">{group.name.trim() || "Grupo sin nombre"}</span>
+        <span className="block truncate text-[12px] text-text-muted">{optionsLabel} · {productsLabel}</span>
+      </span>
+      <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
+    </button>
+  </div>;
+}
+
+function TableCheckbox({ ariaLabel, checked, disabled, onChange }: {
+  readonly ariaLabel: string;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (checked: boolean) => void;
+}): ReactNode {
+  return <label className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center">
+    <input type="checkbox" aria-label={ariaLabel} className="size-5 accent-accent" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} />
+  </label>;
+}
+
+function IconTrashButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }): ReactNode {
+  return <button type="button" aria-label={label} title={label} onClick={onClick}
+    className="inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg text-text-muted hover:bg-error-bg hover:text-error focus-visible:outline-2 focus-visible:outline-accent">
+    <MenuIconTrash size={20} />
+  </button>;
+}
+
 function StationSelect({ disabled, onChange, usedStations, value, width = "w-full" }: { readonly disabled: boolean; readonly onChange: (value: string) => void; readonly usedStations: readonly string[]; readonly value: string; readonly width?: string }): ReactNode {
   const [other, setOther] = useState(false);
   const [draft, setDraft] = useState("");
@@ -1444,13 +1758,27 @@ function StationSelect({ disabled, onChange, usedStations, value, width = "w-ful
   );
 }
 
-function TextInput({ disabled, help, hint, invalid = false, label, maxLength, onChange, required = true, value, width = "w-full" }: { readonly disabled: boolean; readonly help?: string; readonly hint?: string; readonly invalid?: boolean; readonly label: string; readonly maxLength: number; readonly onChange: (value: string) => void; readonly required?: boolean; readonly value: string; readonly width?: string }): ReactNode {
+function TextInput({ disabled, help, hint, inputAriaLabel, invalid = false, label, labelClassName, maxLength, onChange, required = true, value, width = "w-full" }: {
+  readonly disabled: boolean;
+  readonly help?: string;
+  readonly hint?: string;
+  readonly inputAriaLabel?: string | undefined;
+  readonly invalid?: boolean;
+  readonly label: string;
+  readonly labelClassName?: string | undefined;
+  readonly maxLength: number;
+  readonly onChange: (value: string) => void;
+  readonly required?: boolean;
+  readonly value: string;
+  readonly width?: string;
+}): ReactNode {
   return (
-    <EditorField className={width} help={help} hint={hint} label={label}>
+    <EditorField className={width} help={help} hint={hint} label={label} labelClassName={labelClassName}>
       {(id) => (
         <input
           id={id}
           required={required}
+          aria-label={inputAriaLabel}
           aria-invalid={invalid || undefined}
           disabled={disabled}
           maxLength={maxLength}
@@ -1463,11 +1791,12 @@ function TextInput({ disabled, help, hint, invalid = false, label, maxLength, on
   );
 }
 
-function MoneyInput({ currency, disabled, hint, label = "Precio", note, onChange, value, width = "w-full" }: {
+function MoneyInput({ currency, disabled, hint, label = "Precio", labelClassName, note, onChange, value, width = "w-full" }: {
   readonly currency: string;
   readonly disabled: boolean;
   readonly hint?: string;
   readonly label?: string;
+  readonly labelClassName?: string | undefined;
   /** Optional note shown under the field (for example the tax treatment). */
   readonly note?: string | undefined;
   readonly onChange: (value: number) => void;
@@ -1488,37 +1817,53 @@ function MoneyInput({ currency, disabled, hint, label = "Precio", note, onChange
     </span>
   ) : null;
 
+  const prefix = currency === "MXN" ? "$" : currency === "USD" ? "US$" : null;
+  const inputClass = prefix === null ? MENU_FIELD_CONTROL_CLASS : MENU_FIELD_CONTROL_CLASS.replace("px-3", "pl-6 pr-3");
   return (
-    <EditorField className={width} help={helpElement} hint={hint} label={label}>
+    <EditorField className={width} help={helpElement} hint={hint} label={label} labelClassName={labelClassName}>
       {(id) => (
-        <input
-          id={id}
-          required
-          disabled={disabled}
-          type="text"
-          inputMode="decimal"
-          pattern={pattern}
-          value={text}
-          aria-invalid={parsed === null}
-          aria-describedby={helpElement === null ? undefined : hintId}
-          onChange={(event) => {
-            const next = event.target.value;
-            setText(next);
-            const amount = parseMoneyInputToMinor(next, currency);
-            event.target.setCustomValidity(amount === null ? errorText : "");
-            if (amount !== null) onChange(amount);
-          }}
-          onBlur={() => { if (parsed !== null) setText(formatMinorForMoneyInput(parsed, currency) ?? ""); }}
-          className={MENU_FIELD_CONTROL_CLASS}
-        />
+        <div className="relative min-w-0">
+          {prefix !== null && <span aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[14px] text-text">{prefix}</span>}
+          <input
+            id={id}
+            required
+            disabled={disabled}
+            type="text"
+            inputMode="decimal"
+            pattern={pattern}
+            value={text}
+            aria-invalid={parsed === null}
+            aria-describedby={helpElement === null ? undefined : hintId}
+            onChange={(event) => {
+              const next = event.target.value;
+              setText(next);
+              const amount = parseMoneyInputToMinor(next, currency);
+              event.target.setCustomValidity(amount === null ? errorText : "");
+              if (amount !== null) onChange(amount);
+            }}
+            onBlur={() => { if (parsed !== null) setText(formatMinorForMoneyInput(parsed, currency) ?? ""); }}
+            className={inputClass}
+          />
+        </div>
       )}
     </EditorField>
   );
 }
 
-function NumberInput({ disabled, help, hint, label, max, min, onChange, value, width = "w-full" }: { readonly disabled: boolean; readonly help?: string; readonly hint?: string; readonly label: string; readonly max: number; readonly min: number; readonly onChange: (value: number) => void; readonly value: number; readonly width?: string }): ReactNode {
+function NumberInput({ disabled, help, hint, label, labelClassName, max, min, onChange, value, width = "w-full" }: {
+  readonly disabled: boolean;
+  readonly help?: string;
+  readonly hint?: string;
+  readonly label: string;
+  readonly labelClassName?: string | undefined;
+  readonly max: number;
+  readonly min: number;
+  readonly onChange: (value: number) => void;
+  readonly value: number;
+  readonly width?: string;
+}): ReactNode {
   return (
-    <EditorField className={width} help={help} hint={hint} label={label}>
+    <EditorField className={width} help={help} hint={hint} label={label} labelClassName={labelClassName}>
       {(id) => (
         <input
           id={id}
@@ -1537,9 +1882,21 @@ function NumberInput({ disabled, help, hint, label, max, min, onChange, value, w
   );
 }
 
-function NullableNumberInput({ disabled, help, hint, label, max, min, onChange, value, width = "w-full" }: { readonly disabled: boolean; readonly help?: string; readonly hint?: string; readonly label: string; readonly max: number; readonly min: number; readonly onChange: (value: number | null) => void; readonly value: number | null; readonly width?: string }): ReactNode {
+function NullableNumberInput({ disabled, help, hint, label, labelClassName, max, min, onChange, placeholder, value, width = "w-full" }: {
+  readonly disabled: boolean;
+  readonly help?: string;
+  readonly hint?: string;
+  readonly label: string;
+  readonly labelClassName?: string | undefined;
+  readonly max: number;
+  readonly min: number;
+  readonly onChange: (value: number | null) => void;
+  readonly placeholder?: string | undefined;
+  readonly value: number | null;
+  readonly width?: string;
+}): ReactNode {
   return (
-    <EditorField className={width} help={help} hint={hint} label={label}>
+    <EditorField className={width} help={help} hint={hint} label={label} labelClassName={labelClassName}>
       {(id) => (
         <input
           id={id}
@@ -1548,6 +1905,7 @@ function NullableNumberInput({ disabled, help, hint, label, max, min, onChange, 
           min={min}
           max={max}
           step="1"
+          placeholder={placeholder}
           value={value ?? ""}
           onChange={(event) => onChange(event.target.value === "" ? null : integerFrom(event.target.value, min, max))}
           className={MENU_FIELD_CONTROL_CLASS}
@@ -1558,11 +1916,11 @@ function NullableNumberInput({ disabled, help, hint, label, max, min, onChange, 
 }
 
 function ActiveInput({ checked, disabled, onChange }: { readonly checked: boolean; readonly disabled: boolean; readonly onChange: (value: boolean) => void }): ReactNode {
-  return <CheckField labelClassName="flex min-h-11 items-center lg:min-h-9" className="inline-flex min-h-11 items-center gap-1.5 lg:min-h-9 whitespace-nowrap text-[11px] font-medium" label="Activo">{(id) => <input id={id} type="checkbox" className="size-5" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} />}</CheckField>;
+  return <CheckField labelClassName="flex min-h-11 cursor-pointer items-center" className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap text-[13px] font-medium text-text" label="Activo">{(id) => <input id={id} type="checkbox" className="size-5 accent-accent" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} />}</CheckField>;
 }
 
 function AddButton({ disabled = false, label, onClick }: { readonly disabled?: boolean; readonly label: string; readonly onClick: () => void }): ReactNode {
-  return <button type="button" disabled={disabled} onClick={onClick} className="min-h-11 lg:min-h-9 rounded-lg border border-accent px-3 py-1 text-[12px] font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-40">+ {label}</button>;
+  return <button type="button" disabled={disabled} onClick={onClick} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-accent bg-surface px-4 py-2 text-[13px] font-semibold text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-40"><MenuIconPlus size={18} /> {label}</button>;
 }
 
 function RemoveButton({ label, onClick }: { readonly label: string; readonly onClick: () => void }): ReactNode {

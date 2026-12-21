@@ -220,6 +220,16 @@ test("validateModifierSelection enforces group min/max and per-option max", () =
   assert.equal(validateModifierSelection(group, [{ optionId, quantity: 1 }, { optionId: optionId2, quantity: 2 }]).reason, "max");
 });
 
+test("validateModifierSelection treats group maximum 0 as unlimited", () => {
+  const unlimited: MenuModifierGroupV1 = {
+    groupId, productId: "p1", name: "Aderezos", active: true, displayOrder: 1,
+    minimumQuantity: 0, maximumQuantity: 0,
+    options: [{ optionId: optionId2, name: "Mostaza", active: true, unitPriceMinor: 0, maximumQuantity: null, imagePath: null }],
+  };
+  assert.equal(validateModifierSelection(unlimited, [{ optionId: optionId2, quantity: 25 }]).valid, true);
+  assert.equal(validateModifierSelection({ ...unlimited, minimumQuantity: 2 }, [{ optionId: optionId2, quantity: 1 }]).reason, "min");
+});
+
 test("estimateSelectionMinor adds catalog modifier prices in integer minor units", () => {
   const product = { productId: productA, categoryId: "c1", name: "Pizza", active: true, displayOrder: 1,
     unit: "pieza", unitPriceMinor: 12550, sku: null, stationId: "s1", tax: null, imagePath: null };

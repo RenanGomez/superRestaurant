@@ -193,7 +193,7 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
     if (product.pizzaMode === "custom" && chosen < group.minimumQuantity) {
       return `${name}: elige al menos ${group.minimumQuantity} ingredientes de ${group.name || "Ingredientes"}.`;
     }
-    if (chosen > group.maximumQuantity) return `${group.name || name}: máximo ${group.maximumQuantity}.`;
+    if (group.maximumQuantity !== 0 && chosen > group.maximumQuantity) return `${group.name || name}: máximo ${group.maximumQuantity}.`;
     if (product.pizzaMode !== "custom" && chosen > 0) return `${name}: una especialidad no lleva ingredientes elegidos.`;
   }
   const recipeIds = new Set(setup.recipeOptions.map((option) => option.optionId));
@@ -208,7 +208,7 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
   for (const group of extraGroups.values()) {
     const offered = setup.extraOptions.filter(({ group: owner }) => owner.groupId === group.groupId).map(({ option }) => option.optionId);
     const chosen = half.extraOptionIds.filter((id) => offered.includes(id)).length;
-    if (chosen > group.maximumQuantity) return `${group.name || "Extras"}: máximo ${group.maximumQuantity}.`;
+    if (group.maximumQuantity !== 0 && chosen > group.maximumQuantity) return `${group.name || "Extras"}: máximo ${group.maximumQuantity}.`;
     if ((product.pizzaMode === "custom" || product.customizeAtOrder) && chosen < group.minimumQuantity) {
       return `${group.name || "Extras"}: elige al menos ${group.minimumQuantity}.`;
     }

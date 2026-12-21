@@ -122,7 +122,7 @@ function HalfPicks({ catalogGroups, currency, disabled, half, product, quantity,
       </div>
     </fieldset>}
     {setup.canAddExtras && extras.map(({ group, options }) => <fieldset key={group.groupId} className="grid gap-2">
-      <legend className="text-sm font-semibold">{group.name || "Extras"}{group.maximumQuantity > 1 ? ` · máx ${group.maximumQuantity}` : ""}</legend>
+      <legend className="text-sm font-semibold">{group.name || "Extras"}{group.maximumQuantity === 0 ? " · sin máximo" : group.maximumQuantity > 1 ? ` · máx ${group.maximumQuantity}` : ""}</legend>
       <OptionCheckTileGrid>
         {options.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl} currency={currency}
           disabled={disabled} checked={half.extraOptionIds.includes(option.optionId)}

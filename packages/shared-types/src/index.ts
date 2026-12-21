@@ -1758,7 +1758,7 @@ function parseMenuModifierGroupV1(value: unknown): MenuModifierGroupV1 | undefin
     || displayOrder === undefined
     || minimumQuantity === undefined
     || maximumQuantity === undefined
-    || minimumQuantity > maximumQuantity
+    || (maximumQuantity !== 0 && minimumQuantity > maximumQuantity)
     || rawOptions === undefined
     || rawOptions.length === 0
   ) return undefined;

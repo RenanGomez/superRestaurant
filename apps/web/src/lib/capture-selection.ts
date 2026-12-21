@@ -255,6 +255,6 @@ export function validateModifierSelection(
     }
   }
   if (total < group.minimumQuantity) return { valid: false, reason: "min" };
-  if (total > group.maximumQuantity) return { valid: false, reason: "max" };
+  if (group.maximumQuantity !== 0 && total > group.maximumQuantity) return { valid: false, reason: "max" };
   return { valid: true };
 }

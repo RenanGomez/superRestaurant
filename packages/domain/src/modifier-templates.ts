@@ -159,7 +159,7 @@ export function instantiateModifierGroupTemplate(
       });
     });
 
-    if (defaultTotal > binding.maximumQuantity) {
+    if (binding.maximumQuantity !== 0 && defaultTotal > binding.maximumQuantity) {
       throw new ModifierGroupMaximumExceededError(binding.groupId, binding.maximumQuantity, BigInt(defaultTotal));
     }
     if (defaultTotal < binding.minimumQuantity) {

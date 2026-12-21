@@ -222,7 +222,7 @@ function createModifierSelectionSnapshotCanonical(
   if (selectedQuantity < BigInt(catalog.minimumQuantity)) {
     throw new ModifierGroupMinimumNotMetError(catalog.id, catalog.minimumQuantity, selectedQuantity);
   }
-  if (selectedQuantity > BigInt(catalog.maximumQuantity)) {
+  if (catalog.maximumQuantity !== 0 && selectedQuantity > BigInt(catalog.maximumQuantity)) {
     throw new ModifierGroupMaximumExceededError(catalog.id, catalog.maximumQuantity, selectedQuantity);
   }
 
@@ -378,7 +378,7 @@ function assertBounds(group: ModifierGroupCatalog): void {
     || !Number.isSafeInteger(group.maximumQuantity)
     || group.minimumQuantity < 0
     || group.maximumQuantity < 0
-    || group.minimumQuantity > group.maximumQuantity
+    || (group.maximumQuantity !== 0 && group.minimumQuantity > group.maximumQuantity)
   ) {
     throw new InvalidModifierGroupBoundsError(group.id, group.minimumQuantity, group.maximumQuantity);
   }

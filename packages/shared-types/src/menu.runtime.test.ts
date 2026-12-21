@@ -134,6 +134,16 @@ invalidBounds.modifierGroups = [{
 }];
 expectRejected(invalidBounds, "invalid modifier bounds are rejected");
 
+const unlimitedBounds = command();
+unlimitedBounds.modifierGroups = [{
+  ...(unlimitedBounds.modifierGroups as readonly Record<string, unknown>[])[0],
+  minimumQuantity: 2,
+  maximumQuantity: 0,
+}];
+const parsedUnlimited = parseSaveMenuCatalogCommandV1(unlimitedBounds);
+expectDefined(parsedUnlimited, "maximum 0 is accepted as unlimited");
+expect(parsedUnlimited.modifierGroups[0]?.maximumQuantity === 0, "maximum 0 is preserved as unlimited");
+
 const groupTemplate = (command().modifierGroups as readonly Record<string, unknown>[])[0];
 if (groupTemplate === undefined) throw new Error("TEST_GROUP_TEMPLATE_MISSING");
 const requiredGroups = Array.from({ length: MAX_ORDER_ITEM_MODIFIER_GROUPS + 1 }, (_, index) => ({

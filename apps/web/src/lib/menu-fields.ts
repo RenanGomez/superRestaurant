@@ -8,8 +8,8 @@ export const MENU_STATION_MAX_LENGTH = 64;
 export const MENU_OTHER_STATION = "__other__";
 
 /** Shared compact field classes with touch-sized controls on smaller screens. */
-export const MENU_FIELD_LABEL_CLASS = "flex h-4 min-h-4 items-center gap-1.5 leading-tight";
-export const MENU_FIELD_CONTROL_CLASS = "h-11 min-h-11 lg:h-9 lg:min-h-9 min-w-0 w-full rounded-lg border border-border bg-surface px-2 text-[13px] disabled:opacity-70";
+export const MENU_FIELD_LABEL_CLASS = "flex min-h-5 items-center gap-1.5 leading-tight";
+export const MENU_FIELD_CONTROL_CLASS = "h-11 min-h-11 min-w-0 w-full rounded-lg border border-border bg-surface px-3 text-[14px] text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-70";
 export const MENU_FIELD_AUXILIARY_CLASS = "text-[11px] font-normal leading-4 text-text-muted truncate";
 
 const UNITS: readonly SelectOption[] = [

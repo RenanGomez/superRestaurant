@@ -209,7 +209,7 @@ export function CaptureCustomerSearch({ scope, disabled, inputRef, onSelect, onN
           </button>
           {onNewCapture !== undefined && <button type="button" disabled={disabled}
             title={`Nueva captura para ${candidate.displayName}`}
-            className="my-1 mr-1 ml-auto min-h-11 shrink-0 self-center whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
+            className="my-1 mr-1 ml-auto min-h-11 shrink-0 self-center whitespace-nowrap rounded-lg border border-accent bg-accent px-3 text-xs font-semibold text-white hover:border-accent-hover hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
             onMouseDown={event => event.preventDefault()} onPointerMove={() => setActive(index)}
             onClick={(event) => { event.stopPropagation(); chooseNewCapture(candidate.customerId); }}>
             Nueva captura

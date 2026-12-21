@@ -118,7 +118,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
         return { ...current, [group.groupId]: chosen.includes(optionId) ? [] : [optionId] };
       }
       const next = toggleOrStepOption(chosen, optionId, delta, maximumQuantity);
-      return next.length > group.maximumQuantity || next === chosen ? current : { ...current, [group.groupId]: next };
+      return (group.maximumQuantity !== 0 && next.length > group.maximumQuantity) || next === chosen ? current : { ...current, [group.groupId]: next };
     });
   }
 
@@ -266,14 +266,14 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
           <legend className="flex w-full items-center justify-between text-sm font-semibold">
             <span>{group.name}</span>
             <span className="text-xs font-normal text-text-muted">
-              {group.minimumQuantity > 0 ? "obligatorio" : "opcional"} · máx {group.maximumQuantity}
+              {group.minimumQuantity > 0 ? "obligatorio" : "opcional"} · {group.maximumQuantity === 0 ? "sin máximo" : `máx ${group.maximumQuantity}`}
             </span>
           </legend>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {group.options.map((option) => {
               const chosen = selections[group.groupId] ?? [];
               const selectedCount = chosen.filter((id) => id === option.optionId).length;
-              const repeatable = group.maximumQuantity > 1 && (option.maximumQuantity === null || option.maximumQuantity > 1);
+              const repeatable = (group.maximumQuantity === 0 || group.maximumQuantity > 1) && (option.maximumQuantity === null || option.maximumQuantity > 1);
               const label = <><span className="flex min-w-0 items-center gap-2">
                   <OptionPhoto imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} />
                   <span>{option.name}</span>
@@ -287,7 +287,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                     onClick={() => changeOption(group, option.optionId, option.maximumQuantity, -1)}>−</button>
                   <span className="min-w-6 text-center font-semibold" aria-label={`${selectedCount} unidades de ${option.name}`}>{selectedCount}</span>
                   <button type="button" className={button} aria-label={`Agregar una unidad de ${option.name}`}
-                    disabled={!option.active || busy || confirmed || lockSelection || chosen.length >= group.maximumQuantity
+                    disabled={!option.active || busy || confirmed || lockSelection || (group.maximumQuantity !== 0 && chosen.length >= group.maximumQuantity)
                       || (option.maximumQuantity !== null && selectedCount >= option.maximumQuantity)}
                     onClick={() => changeOption(group, option.optionId, option.maximumQuantity, 1)}>+</button>
                 </div>

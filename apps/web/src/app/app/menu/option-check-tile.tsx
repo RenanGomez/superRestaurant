@@ -4,9 +4,8 @@ import type { MenuModifierOptionV1 } from "@super-restaurant/shared-types";
 import { useState, type ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { menuImagePublicUrl } from "../../../lib/menu-images";
-import { uiOption } from "../../../lib/ui-classes";
 
-const thumb = "flex size-11 min-h-11 min-w-11 lg:size-8 lg:min-h-8 lg:min-w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-bg text-[12px] font-bold text-text-muted";
+const avatar = "flex size-8 min-h-8 min-w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[oklch(66%_0.035_230)] text-[12px] font-semibold text-white";
 
 /** One option of a pizza group: checkbox, photo (or initial placeholder), name and, when `currency` is given, its extra price. */
 export function OptionCheckTile({ option, supabaseUrl, checked, currency, disabled = false, onCheckedChange }: {
@@ -22,20 +21,21 @@ export function OptionCheckTile({ option, supabaseUrl, checked, currency, disabl
   const showPhoto = photoUrl !== null && failedUrl !== photoUrl;
   const price = currency !== undefined && option.unitPriceMinor > 0 ? formatMinorUnits(option.unitPriceMinor, currency) : null;
   const name = option.name || "Opción sin nombre";
-  return <label className={`${uiOption(checked, "flex w-full min-w-0 cursor-pointer items-center gap-2 px-2 py-2 text-left lg:py-0.5")} ${disabled ? "opacity-60" : ""}`}>
+  const tone = checked ? "border-accent bg-accent-soft" : "border-border bg-surface hover:border-accent";
+  return <label className={`flex min-h-11 w-full min-w-0 cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent ${tone} ${disabled ? "cursor-default opacity-60" : ""}`}>
     <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={checked} disabled={disabled}
       aria-label={name} onChange={(event) => onCheckedChange(event.target.checked)} />
     {showPhoto
-      ? <img src={photoUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(photoUrl)} className={`${thumb} object-cover`} />
-      : <span aria-hidden="true" className={thumb}>{name.trim().slice(0, 1).toLocaleUpperCase("es-MX")}</span>}
+      ? <img src={photoUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(photoUrl)} className={`${avatar} object-cover`} />
+      : <span aria-hidden="true" className={avatar}>{name.trim().slice(0, 1).toLocaleUpperCase("es-MX")}</span>}
     <span className="grid min-w-0 flex-1 gap-0.5">
-      <span className="truncate text-[13px] leading-snug">{name}</span>
-      {price !== null && <span className="text-[12px] font-normal opacity-80">{price}</span>}
+      <span className="truncate text-[14px] font-medium leading-snug text-text">{name}</span>
+      {price !== null && <span className="text-[12px] font-normal text-text-muted">{price}</span>}
     </span>
   </label>;
 }
 
 /** Options container: vertical list below `sm`, two-column grid from `sm` up. */
 export function OptionCheckTileGrid({ children }: { readonly children: ReactNode }): ReactNode {
-  return <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{children}</div>;
+  return <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{children}</div>;
 }

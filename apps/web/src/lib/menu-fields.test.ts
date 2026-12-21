@@ -3,9 +3,10 @@ import test from "node:test";
 import { MENU_FIELD_AUXILIARY_CLASS, MENU_FIELD_CONTROL_CLASS, MENU_FIELD_LABEL_CLASS, stationValues, unitOptions } from "./menu-fields.js";
 
 test("field layout constants define compact labels and responsive controls", () => {
-  assert.match(MENU_FIELD_LABEL_CLASS, /h-4/);
+  assert.match(MENU_FIELD_LABEL_CLASS, /min-h-5/);
   assert.match(MENU_FIELD_CONTROL_CLASS, /min-h-11/);
-  assert.match(MENU_FIELD_CONTROL_CLASS, /lg:h-9/);
+  assert.match(MENU_FIELD_CONTROL_CLASS, /h-11/);
+  assert.doesNotMatch(MENU_FIELD_CONTROL_CLASS, /lg:h-9/);
   assert.doesNotMatch(MENU_FIELD_AUXILIARY_CLASS, /min-h-4/);
 });
 

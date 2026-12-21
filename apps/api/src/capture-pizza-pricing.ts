@@ -82,7 +82,7 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
   });
   for (const group of baseGroups) {
     const chosen = ingredients.filter((ingredient) => ingredient.groupId === group.id).length;
-    if (chosen > group.maximumQuantity
+    if ((group.maximumQuantity !== 0 && chosen > group.maximumQuantity)
       || (product.pizzaMode === "custom" && chosen < group.minimumQuantity)) return fail("ingredient_quantity");
   }
   const removedNames = new Map(half.removedIngredientOptionIds.map((id) => {
@@ -106,7 +106,7 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
   }
   for (const group of extraGroups.values()) {
     const chosen = extras.filter((extra) => extra.groupId === group.id).length;
-    if (chosen > group.maximumQuantity || ((product.pizzaMode === "custom" || customizeAtOrder) && chosen < group.minimumQuantity)) {
+    if ((group.maximumQuantity !== 0 && chosen > group.maximumQuantity) || ((product.pizzaMode === "custom" || customizeAtOrder) && chosen < group.minimumQuantity)) {
       return fail("extra_quantity");
     }
   }
