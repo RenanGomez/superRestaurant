@@ -455,12 +455,13 @@ export interface MenuModifierOptionV1 {
 
 /** Shape asserted by the API and the catalog image CHECK constraints. */
 export const MENU_IMAGE_PATH_PATTERN =
-  /^[0-9a-f-]{36}\/(products|options|categories)\/[0-9a-f-]{36}\/[0-9a-f-]{32}\.(jpg|png|webp)$/u;
+  /^[0-9a-f-]{36}\/(products|options|groups|categories)\/[0-9a-f-]{36}\/[0-9a-f-]{32}\.(jpg|png|webp)$/u;
 
 export interface MenuModifierGroupV1 {
   readonly active: boolean;
   readonly displayOrder: number;
   readonly groupId: string;
+  readonly imagePath?: string | null;
   readonly maximumQuantity: number;
   readonly minimumQuantity: number;
   readonly name: string;
@@ -506,6 +507,42 @@ export interface SaveMenuCatalogCommandV1 extends MenuCatalogPayloadV1 {
   readonly scope: BranchScope;
 }
 
+/** Server-persisted work-in-progress menu; publishing is a separate step. */
+export interface MenuCatalogDraftV1 extends MenuCatalogPayloadV1 {
+  readonly baseCatalogVersion: string | null;
+  readonly baseVersion: number;
+  readonly revision: number;
+  readonly updatedAt: string;
+  readonly updatedBy: string;
+}
+
+export interface MenuCatalogDraftStateV1 {
+  readonly draft: MenuCatalogDraftV1 | null;
+  readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
+  readonly scope: BranchScope;
+}
+
+export interface SaveMenuCatalogDraftCommandV1 extends MenuCatalogPayloadV1 {
+  readonly deviceId: string;
+  readonly eventId: string;
+  readonly expectedRevision: number;
+  readonly idempotencyKey: string;
+  readonly occurredAt: string;
+  readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
+  readonly scope: BranchScope;
+}
+
+export interface PublishMenuCatalogDraftCommandV1 {
+  readonly catalogVersion: string;
+  readonly deviceId: string;
+  readonly eventId: string;
+  readonly expectedRevision: number;
+  readonly idempotencyKey: string;
+  readonly occurredAt: string;
+  readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
+  readonly scope: BranchScope;
+}
+
 export const MENU_IMAGE_MAX_DECODED_BYTES = 2_097_152;
 const MENU_IMAGE_MAX_BASE64_LENGTH = Math.ceil(MENU_IMAGE_MAX_DECODED_BYTES / 3) * 4;
 const MENU_IMAGE_CONTENT_TYPES = Object.freeze(["image/jpeg", "image/png", "image/webp"] as const);
@@ -520,7 +557,7 @@ export interface UploadMenuImageCommandV1 {
   readonly occurredAt: string;
   readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
   readonly scope: BranchScope;
-  readonly target: "category" | "option" | "product";
+  readonly target: "category" | "group" | "option" | "product";
   readonly targetId: string;
 }
 
@@ -532,7 +569,7 @@ export interface CopyMenuImageCommandV1 {
   readonly schemaVersion: typeof MENU_CATALOG_SCHEMA_VERSION;
   readonly scope: BranchScope;
   readonly sourceImagePath: string;
-  readonly target: "category" | "option" | "product";
+  readonly target: "category" | "group" | "option" | "product";
   readonly targetId: string;
 }
 
@@ -559,7 +596,7 @@ export function parseUploadMenuImageCommandV1(value: unknown): UploadMenuImageCo
   const occurredAt = parseCanonicalTimestamp(ownValue(record, "occurredAt"));
   if (
     scope === undefined
-    || (target !== "product" && target !== "option" && target !== "category")
+    || (target !== "product" && target !== "option" && target !== "category" && target !== "group")
     || targetId === undefined
     || typeof contentType !== "string"
     || !(MENU_IMAGE_CONTENT_TYPES as readonly string[]).includes(contentType)
@@ -602,7 +639,7 @@ export function parseCopyMenuImageCommandV1(value: unknown): CopyMenuImageComman
   const occurredAt = parseCanonicalTimestamp(ownValue(record, "occurredAt"));
   if (
     scope === undefined
-    || (target !== "product" && target !== "option" && target !== "category")
+    || (target !== "product" && target !== "option" && target !== "category" && target !== "group")
     || targetId === undefined
     || typeof sourceImagePath !== "string"
     || !MENU_IMAGE_PATH_PATTERN.test(sourceImagePath)
@@ -714,6 +751,110 @@ export function parseMenuCatalogStateV1(value: unknown): MenuCatalogStateV1 | un
   const catalog = rawCatalog === null ? null : parseMenuCatalogV1(rawCatalog);
   if (scope === undefined || catalog === undefined) return undefined;
   return Object.freeze({ catalog, schemaVersion: MENU_CATALOG_SCHEMA_VERSION, scope });
+}
+
+export function parseSaveMenuCatalogDraftCommandV1(value: unknown): SaveMenuCatalogDraftCommandV1 | undefined {
+  const requiredKeys = [
+    "schemaVersion", "scope", "eventId", "idempotencyKey", "deviceId", "occurredAt",
+    "expectedRevision", "catalogVersion", "currency", "categories", "products", "modifierGroups",
+  ];
+  const record = parseExactPlainRecord(value, [...requiredKeys, "sizePresets"]) ?? parseExactPlainRecord(value, requiredKeys);
+  if (record === undefined || ownValue(record, "schemaVersion") !== MENU_CATALOG_SCHEMA_VERSION) return undefined;
+  const scope = parseUuidBranchScope(ownValue(record, "scope"));
+  const eventId = parseUuid(ownValue(record, "eventId"));
+  const idempotencyKey = parseUuid(ownValue(record, "idempotencyKey"));
+  const deviceId = parseUuid(ownValue(record, "deviceId"));
+  const occurredAt = parseCanonicalTimestamp(ownValue(record, "occurredAt"));
+  const expectedRevision = parseBoundedInteger(ownValue(record, "expectedRevision"), 0, Number.MAX_SAFE_INTEGER);
+  const payload = parseMenuCatalogPayload(record);
+  if (
+    scope === undefined
+    || eventId === undefined
+    || idempotencyKey === undefined
+    || deviceId === undefined
+    || occurredAt === undefined
+    || expectedRevision === undefined
+    || payload === undefined
+  ) return undefined;
+  return Object.freeze({
+    ...payload,
+    deviceId,
+    eventId,
+    expectedRevision,
+    idempotencyKey,
+    occurredAt,
+    schemaVersion: MENU_CATALOG_SCHEMA_VERSION,
+    scope,
+  });
+}
+
+export function parseMenuCatalogDraftV1(value: unknown): MenuCatalogDraftV1 | undefined {
+  const requiredKeys = [
+    "catalogVersion", "currency", "categories", "products", "modifierGroups",
+    "baseCatalogVersion", "baseVersion", "revision", "updatedAt", "updatedBy",
+  ];
+  const record = parseExactPlainRecord(value, [...requiredKeys, "sizePresets"]) ?? parseExactPlainRecord(value, requiredKeys);
+  if (record === undefined) return undefined;
+  const payload = parseMenuCatalogPayload(record);
+  const rawBaseCatalogVersion = ownValue(record, "baseCatalogVersion");
+  const baseCatalogVersion = rawBaseCatalogVersion === null ? null : parseUuid(rawBaseCatalogVersion);
+  const baseVersion = parseBoundedInteger(ownValue(record, "baseVersion"), 0, Number.MAX_SAFE_INTEGER);
+  const revision = parseBoundedInteger(ownValue(record, "revision"), 1, Number.MAX_SAFE_INTEGER);
+  const updatedAt = parseCanonicalTimestamp(ownValue(record, "updatedAt"));
+  const updatedBy = parseUuid(ownValue(record, "updatedBy"));
+  if (
+    payload === undefined
+    || baseCatalogVersion === undefined
+    || baseVersion === undefined
+    || revision === undefined
+    || updatedAt === undefined
+    || updatedBy === undefined
+  ) return undefined;
+  return Object.freeze({ ...payload, baseCatalogVersion, baseVersion, revision, updatedAt, updatedBy });
+}
+
+export function parseMenuCatalogDraftStateV1(value: unknown): MenuCatalogDraftStateV1 | undefined {
+  const record = parseExactPlainRecord(value, ["schemaVersion", "scope", "draft"]);
+  if (record === undefined || ownValue(record, "schemaVersion") !== MENU_CATALOG_SCHEMA_VERSION) return undefined;
+  const scope = parseUuidBranchScope(ownValue(record, "scope"));
+  const rawDraft = ownValue(record, "draft");
+  const draft = rawDraft === null ? null : parseMenuCatalogDraftV1(rawDraft);
+  if (scope === undefined || draft === undefined) return undefined;
+  return Object.freeze({ draft, schemaVersion: MENU_CATALOG_SCHEMA_VERSION, scope });
+}
+
+export function parsePublishMenuCatalogDraftCommandV1(value: unknown): PublishMenuCatalogDraftCommandV1 | undefined {
+  const record = parseExactPlainRecord(value, [
+    "schemaVersion", "scope", "eventId", "idempotencyKey", "deviceId", "occurredAt",
+    "expectedRevision", "catalogVersion",
+  ]);
+  if (record === undefined || ownValue(record, "schemaVersion") !== MENU_CATALOG_SCHEMA_VERSION) return undefined;
+  const scope = parseUuidBranchScope(ownValue(record, "scope"));
+  const eventId = parseUuid(ownValue(record, "eventId"));
+  const idempotencyKey = parseUuid(ownValue(record, "idempotencyKey"));
+  const deviceId = parseUuid(ownValue(record, "deviceId"));
+  const occurredAt = parseCanonicalTimestamp(ownValue(record, "occurredAt"));
+  const expectedRevision = parseBoundedInteger(ownValue(record, "expectedRevision"), 1, Number.MAX_SAFE_INTEGER);
+  const catalogVersion = parseUuid(ownValue(record, "catalogVersion"));
+  if (
+    scope === undefined
+    || eventId === undefined
+    || idempotencyKey === undefined
+    || deviceId === undefined
+    || occurredAt === undefined
+    || expectedRevision === undefined
+    || catalogVersion === undefined
+  ) return undefined;
+  return Object.freeze({
+    catalogVersion,
+    deviceId,
+    eventId,
+    expectedRevision,
+    idempotencyKey,
+    occurredAt,
+    schemaVersion: MENU_CATALOG_SCHEMA_VERSION,
+    scope,
+  });
 }
 
 export interface MenuProductsOrderUsageQueryV1 {
@@ -1702,7 +1843,7 @@ function parseExactRecordWithOptionalImagePath(value: unknown, keys: readonly st
   return parseExactPlainRecord(value, [...keys, "imagePath"]) ?? parseExactPlainRecord(value, keys);
 }
 
-function parseMenuImagePath(record: PlainRecord, segment: "options" | "products"): string | null | undefined {
+function parseMenuImagePath(record: PlainRecord, segment: "groups" | "options" | "products"): string | null | undefined {
   if (!Object.hasOwn(record, "imagePath")) return null;
   const value = ownValue(record, "imagePath");
   if (value === null) return null;
@@ -1739,7 +1880,7 @@ function parseMenuModifierGroupV1(value: unknown): MenuModifierGroupV1 | undefin
   const record = parseExactRecordWithOptionalKeys(value, [
     "groupId", "name", "active", "displayOrder", "minimumQuantity",
     "maximumQuantity", "options",
-  ], ["productId"]);
+  ], ["productId", "imagePath"]);
   if (record === undefined) return undefined;
   const groupId = parseUuid(ownValue(record, "groupId"));
   const rawProductId = Object.hasOwn(record, "productId") ? ownValue(record, "productId") : null;
@@ -1750,6 +1891,7 @@ function parseMenuModifierGroupV1(value: unknown): MenuModifierGroupV1 | undefin
   const minimumQuantity = parseBoundedInteger(ownValue(record, "minimumQuantity"), 0, 1_000);
   const maximumQuantity = parseBoundedInteger(ownValue(record, "maximumQuantity"), 0, 1_000);
   const rawOptions = parseExactArray(ownValue(record, "options"), 200);
+  const imagePath = parseMenuImagePath(record, "groups");
   if (
     groupId === undefined
     || productId === undefined
@@ -1761,6 +1903,7 @@ function parseMenuModifierGroupV1(value: unknown): MenuModifierGroupV1 | undefin
     || (maximumQuantity !== 0 && minimumQuantity > maximumQuantity)
     || rawOptions === undefined
     || rawOptions.length === 0
+    || imagePath === undefined
   ) return undefined;
   const options = rawOptions.map(parseMenuModifierOptionV1);
   if (options.some(isUndefined)) return undefined;
@@ -1772,6 +1915,7 @@ function parseMenuModifierGroupV1(value: unknown): MenuModifierGroupV1 | undefin
     active,
     displayOrder,
     groupId,
+    imagePath,
     maximumQuantity,
     minimumQuantity,
     name,

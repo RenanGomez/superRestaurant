@@ -23,7 +23,9 @@ test("journey 20: editor de menú publica un producto nuevo con su foto @desktop
   await card.getByLabel("Precio", { exact: true }).fill("99.00");
   await expect(card.getByLabel("Producto", { exact: true })).toHaveValue(name);
 
-  await page.getByRole("button", { name: "Publicar nueva versión", exact: true }).click();
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+  await expect(page.getByText("Cambios guardados en el servidor.", { exact: false })).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Publicar", exact: true }).click();
   await expect(page.getByText("Menú publicado correctamente.", { exact: false })).toBeVisible({ timeout: 40_000 });
 
   // El servidor devuelve la versión publicada con el producto y su precio en unidades menores.

@@ -539,3 +539,20 @@ const usageResult = parseMenuProductsOrderUsageResultV1({ schemaVersion: MENU_CA
 expectDefined(usageResult, "menu product usage result parses");
 expect(parseMenuProductsOrderUsageResultV1({ schemaVersion: MENU_CATALOG_SCHEMA_VERSION, usedProductIds: [] })?.usedProductIds.length === 0,
   "usage result accepts empty list");
+
+// Modifier group imagePath round-trips and rejects wrong segment.
+const groupImagePath = `${restaurantId}/groups/${groupId}/22222222222222222222222222222222.jpg`;
+const grouped = command();
+grouped.modifierGroups = [{
+  ...((grouped.modifierGroups as readonly Record<string, unknown>[])[0] ?? {}),
+  imagePath: groupImagePath,
+}];
+const parsedGroupImage = parseSaveMenuCatalogCommandV1(grouped);
+expectDefined(parsedGroupImage, "modifier group imagePath parses");
+expect(parsedGroupImage.modifierGroups[0]?.imagePath === groupImagePath, "modifier group imagePath round-trips");
+const wrongGroupImage = command();
+wrongGroupImage.modifierGroups = [{
+  ...((wrongGroupImage.modifierGroups as readonly Record<string, unknown>[])[0] ?? {}),
+  imagePath: `${restaurantId}/options/${groupId}/22222222222222222222222222222222.jpg`,
+}];
+expectRejected(wrongGroupImage, "a group imagePath must use the groups segment");

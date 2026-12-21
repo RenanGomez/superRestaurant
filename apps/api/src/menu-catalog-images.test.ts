@@ -240,3 +240,12 @@ test("copy applies catalog.manage before reading the source", async () => {
   await assert.rejects(serviceFor(["viewer"], storage).copy(principal, copyCommand()), code("authorization"));
   assert.equal(read, false);
 });
+
+test("uploads a modifier group image under the groups segment", async () => {
+  const storage: CatalogImageStoragePort = { get: async () => undefined, put: async () => "created" };
+  const service = serviceFor(["manager"], storage);
+  const result = await service.upload(principal, command({
+    target: "group", contentType: "image/png", dataBase64: PNG_MAGIC.toString("base64"),
+  }));
+  assert.match(result.imagePath, new RegExp(`^${scope.restaurantId}/groups/${targetId}/[0-9a-f]{32}\\.png$`));
+});

@@ -3,6 +3,7 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Header,
@@ -14,7 +15,7 @@ import {
   Req,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import type { MenuCatalogStateV1, MenuProductsOrderUsageResultV1 } from "@super-restaurant/shared-types";
+import type { MenuCatalogDraftStateV1, MenuCatalogStateV1, MenuProductsOrderUsageResultV1 } from "@super-restaurant/shared-types";
 
 import { getAuthenticatedPrincipal, RateLimited } from "./auth/authentication.js";
 import { MenuCatalogApplicationError, MenuCatalogService } from "./menu-catalog.js";
@@ -37,6 +38,35 @@ export class MenuCatalogController {
   @Header("Cache-Control", "private, no-store")
   public save(@Req() request: unknown, @Body() body: unknown): Promise<MenuCatalogStateV1> {
     return this.map(() => this.catalogs.save(getAuthenticatedPrincipal(request), body));
+  }
+
+  @Get("draft")
+  @Header("Cache-Control", "private, no-store")
+  public readDraft(
+    @Req() request: unknown,
+    @Query("restaurantId") restaurantId: unknown,
+    @Query("branchId") branchId: unknown,
+  ): Promise<MenuCatalogDraftStateV1> {
+    return this.map(() => this.catalogs.readDraft(getAuthenticatedPrincipal(request), { branchId, restaurantId }));
+  }
+
+  @RateLimited({ limit: 60, windowMs: 60_000 }) @Put("draft")
+  @Header("Cache-Control", "private, no-store")
+  public saveDraft(@Req() request: unknown, @Body() body: unknown): Promise<MenuCatalogDraftStateV1> {
+    return this.map(() => this.catalogs.saveDraft(getAuthenticatedPrincipal(request), body));
+  }
+
+  @RateLimited({ limit: 30, windowMs: 60_000 }) @Post("publish")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  public publishDraft(@Req() request: unknown, @Body() body: unknown): Promise<MenuCatalogStateV1> {
+    return this.map(() => this.catalogs.publishDraft(getAuthenticatedPrincipal(request), body));
+  }
+
+  @RateLimited({ limit: 30, windowMs: 60_000 }) @Delete("draft")
+  @Header("Cache-Control", "private, no-store")
+  public deleteDraft(@Req() request: unknown, @Body() body: unknown): Promise<MenuCatalogDraftStateV1> {
+    return this.map(() => this.catalogs.deleteDraft(getAuthenticatedPrincipal(request), body));
   }
 
   @Post("order-usage")

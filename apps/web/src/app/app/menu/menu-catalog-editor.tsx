@@ -3,6 +3,7 @@
 import { MENU_CATEGORY_COLORS, MENU_PRODUCT_MAX_VARIANTS } from "@super-restaurant/shared-types";
 import type {
   MenuCategoryV1,
+  MenuCatalogDraftV1,
   MenuCatalogStateV1,
   MenuModifierGroupV1,
   MenuModifierOptionV1,
@@ -12,21 +13,20 @@ import type {
   MenuProductFractionV1,
 } from "@super-restaurant/shared-types";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
-import { useFormStatus } from "react-dom";
 import { CheckField, FieldHint } from "../../../components/field-hint";
 import { MENU_DEFAULT_UNIT, MENU_FIELD_AUXILIARY_CLASS, MENU_FIELD_CONTROL_CLASS, MENU_FIELD_LABEL_CLASS, MENU_OTHER_STATION, MENU_STATION_MAX_LENGTH, stationValues, unitOptions } from "../../../lib/menu-fields";
 import { applyRemoval, removalNeedsConfirmation, unassignGroup, type Removal } from "../../../lib/menu-removal";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { DEFAULT_PESO_CURRENCY, formatMinorForMoneyInput, parseMoneyInputToMinor } from "../../../lib/capture-payment";
 import { currencyFractionDigits } from "../../../lib/money-scale";
-import { isMenuImageContentType, menuImageAttempt, menuImagePublicUrl, publishDisabledReason, validateMenuImageFile, type MenuImageAttempt } from "../../../lib/menu-images";
+import { isMenuImageContentType, menuImageAttempt, menuImagePublicUrl, validateMenuImageFile, type MenuImageAttempt } from "../../../lib/menu-images";
 import { editorProductFraction, legacyFractionNotice, migrateLegacyFraction } from "../../../lib/menu-fraction";
 import { variantValidationError } from "../../../lib/menu-variants";
 import { reorder, reorderSubset } from "../../../lib/menu-reorder";
 import { duplicateProduct } from "../../../lib/menu-duplicate";
 import { splitArchivedProducts } from "../../../lib/menu-archived";
 import { duplicateGroup, groupAssignmentCount, groupsForProduct, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "../../../lib/menu-groups";
-import { menuDraftKey, menuDraftSnapshot, parseMenuDraft, serializeMenuDraft, staleMenuDraftKeys, withoutSizePresetIds, type LocalMenuDraft } from "../../../lib/menu-draft-storage";
+import { menuDraftKey, menuDraftKeyPrefix, menuDraftSnapshot, parseMenuDraft, serializeMenuDraft, withoutSizePresetIds, type LocalMenuDraft } from "../../../lib/menu-draft-storage";
 import { MENU_CATEGORY_COLOR_LABELS, menuCategoryColorClasses } from "../../../lib/menu-category-color";
 import { DEFAULT_MENU_TAB, MENU_TAB_LABELS, MENU_TABS, menuTabHref, parseMenuTab, readStoredMenuTab, writeStoredMenuTab, type MenuTab } from "../../../lib/menu-tabs";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
@@ -41,7 +41,7 @@ import { PizzaV2Editor } from "./pizza-v2-editor";
 import { ProductActionsMenu } from "./product-actions-menu";
 import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig } from "../../../lib/menu-pizza";
 
-import { copyMenuImageAction, menuProductUsageAction, saveMenuCatalogAction, uploadMenuImageAction } from "./actions";
+import { copyMenuImageAction, menuProductUsageAction, publishMenuDraftAction, saveMenuDraftAction, uploadMenuImageAction } from "./actions";
 
 interface Draft {
   readonly categories: readonly MenuCategoryV1[];
@@ -54,27 +54,29 @@ interface Draft {
 
 type ProductDetailTab = "tamanos" | "grupos" | "receta" | "impuesto";
 
-export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantId, state, supabaseUrl }: {
+export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTab, restaurantId, state, supabaseUrl }: {
   readonly branchId: string;
   readonly canManage: boolean;
+  readonly initialDraft: MenuCatalogDraftV1 | null;
   readonly initialTab?: MenuTab | undefined;
   readonly restaurantId: string;
   readonly state: MenuCatalogStateV1;
   readonly supabaseUrl: string;
 }): ReactNode {
-  const currency = state.catalog?.currency ?? DEFAULT_PESO_CURRENCY;
+  const source = initialDraft ?? state.catalog;
+  const currency = source?.currency ?? state.catalog?.currency ?? DEFAULT_PESO_CURRENCY;
   const [activeTab, setActiveTab] = useState<MenuTab>(() => initialTab ?? DEFAULT_MENU_TAB);
   const [tabResolved, setTabResolved] = useState(() => initialTab !== undefined);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [groupFilter, setGroupFilter] = useState("");
   const [categories, setCategories] = useState<readonly MenuCategoryV1[]>(() =>
-    state.catalog?.categories.map((category) => ({ ...category })) ?? [],
+    source?.categories.map((category) => ({ ...category })) ?? [],
   );
   const [products, setProducts] = useState<readonly MenuProductV1[]>(() =>
-    withDerivedAssignments(state.catalog?.products ?? [], state.catalog?.modifierGroups ?? []).map((product) => ({ ...product, variants: product.variants?.map((variant) => ({ ...variant })) ?? [], tax: product.tax === null ? null : { ...product.tax } })) ?? [],
+    withDerivedAssignments(source?.products ?? [], source?.modifierGroups ?? []).map((product) => ({ ...product, variants: product.variants?.map((variant) => ({ ...variant })) ?? [], tax: product.tax === null ? null : { ...product.tax } })) ?? [],
   );
   const [groups, setGroups] = useState<readonly MenuModifierGroupV1[]>(() =>
-    state.catalog?.modifierGroups.map((group) => ({
+    source?.modifierGroups.map((group) => ({
       ...group,
       options: group.options.map((option) => ({ ...option })),
     })) ?? [],
@@ -88,7 +90,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const groupEditorRef = useRef<HTMLElement>(null);
   const pendingGroupEditorScroll = useRef(false);
-  const publishedSizePresets = state.catalog?.sizePresets;
+  const publishedSizePresets = initialDraft?.sizePresets ?? state.catalog?.sizePresets;
   const [removal, setRemoval] = useState<Removal | null>(null);
   // Legacy per-size halves move to the product on save (the server rejects both at once); validate and send that shape.
   const savedProducts = useMemo(() => withoutSizePresetIds(products.map((product) => withImplicitPizzaConfig(migrateLegacyFraction(product, groups), groups))), [products, groups]);
@@ -102,7 +104,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const [pendingUploads, setPendingUploads] = useState(0);
   const onUploadPendingChange = (pending: boolean): void => setPendingUploads((current) => current + (pending ? 1 : -1));
   const expectedVersion = state.catalog?.version ?? 0;
-  const draft = useMemo(() => JSON.stringify({ categories, currency, expectedVersion, modifierGroups: savedGroups, products: savedProducts, sizePresets: publishedSizePresets ?? [] } satisfies Draft), [categories, currency, expectedVersion, publishedSizePresets, savedGroups, savedProducts]);
+  const draftJson = useMemo(() => JSON.stringify({ categories, currency, expectedVersion, modifierGroups: savedGroups, products: savedProducts, sizePresets: publishedSizePresets ?? [] } satisfies Draft), [categories, currency, expectedVersion, publishedSizePresets, savedGroups, savedProducts]);
 
   // Tab sync with URL (?tab=) and localStorage
   useEffect(() => {
@@ -166,51 +168,106 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
   const normalizedGroupFilter = groupFilter.trim().toLocaleLowerCase("es-MX");
   const filteredGroups = useMemo(() => normalizedGroupFilter === "" ? groups : groups.filter((group) => group.name.toLocaleLowerCase("es-MX").includes(normalizedGroupFilter)), [groups, normalizedGroupFilter]);
 
-  // Local draft: edits are kept in this browser (never published automatically) and offered back after a reload.
-  const storageKey = menuDraftKey(restaurantId, branchId, expectedVersion);
+  // Server draft workflow: Guardar cambios persists the editable draft on the server,
+  // Publicar turns that saved draft into the next live immutable catalog version.
   const snapshot = useMemo(() => menuDraftSnapshot({ categories, groups, products }), [categories, groups, products]);
+  const initialSnapshotRef = useRef(snapshot);
   const [baseline, setBaseline] = useState(snapshot);
   const dirty = snapshot !== baseline;
-  const [recovery, setRecovery] = useState<LocalMenuDraft | null>(null);
-  const [storageReady, setStorageReady] = useState(false);
-  const [storageFailed, setStorageFailed] = useState(false);
-  const latest = useRef({ baseline, snapshot });
-  const knownVersion = useRef<number | null>(null);
-  useEffect(() => { latest.current = { baseline, snapshot }; }, [baseline, snapshot]);
+  const [legacyRecovery, setLegacyRecovery] = useState<{ readonly key: string; readonly draft: LocalMenuDraft } | null>(null);
   useEffect(() => {
-    const published = knownVersion.current !== null && knownVersion.current !== expectedVersion;
-    knownVersion.current = expectedVersion;
+    if (!canManage) return;
     try {
-      for (const key of staleMenuDraftKeys(Object.keys(window.localStorage), restaurantId, branchId, expectedVersion)) window.localStorage.removeItem(key);
-      const stored = published ? null : parseMenuDraft(window.localStorage.getItem(storageKey), expectedVersion);
-      if (stored !== null && menuDraftSnapshot(stored) !== latest.current.baseline) setRecovery(stored);
-      else if (stored !== null) window.localStorage.removeItem(storageKey);
-    } catch { setStorageFailed(true); }
-    // A new published version makes the current edits the new baseline.
-    if (published) setBaseline(latest.current.snapshot);
-    setStorageReady(true);
-  }, [branchId, expectedVersion, restaurantId, storageKey]);
+      const prefix = menuDraftKeyPrefix(restaurantId, branchId);
+      let best: { readonly key: string; readonly draft: LocalMenuDraft } | null = null;
+      for (const key of Object.keys(window.localStorage)) {
+        if (!key.startsWith(prefix)) continue;
+        const versionText = key.slice(prefix.length);
+        if (!/^\d+$/u.test(versionText)) continue;
+        const draft = parseMenuDraft(window.localStorage.getItem(key), Number(versionText));
+        if (draft !== null && (best === null || draft.expectedVersion > best.draft.expectedVersion)) best = { key, draft };
+      }
+      if (best !== null && menuDraftSnapshot(best.draft) !== initialSnapshotRef.current) setLegacyRecovery(best);
+    } catch { /* localStorage unavailable */ }
+  }, [branchId, canManage, restaurantId]);
+  const clearLegacyLocalDrafts = (): void => {
+    try {
+      const prefix = menuDraftKeyPrefix(restaurantId, branchId);
+      for (const key of Object.keys(window.localStorage)) if (key.startsWith(prefix)) window.localStorage.removeItem(key);
+    } catch { /* ignore */ }
+  };
+  const recoverLegacyDraft = (): void => {
+    if (legacyRecovery === null) return;
+    setCategories(legacyRecovery.draft.categories);
+    setProducts(withDerivedAssignments(legacyRecovery.draft.products, legacyRecovery.draft.groups));
+    setGroups(legacyRecovery.draft.groups);
+    setLegacyRecovery(null);
+    setActionNotice({ kind: "success", text: "Borrador local recuperado. Pulsa Guardar cambios para conservarlo en el servidor." });
+  };
+  const discardLegacyDraft = (): void => {
+    if (legacyRecovery !== null) {
+      try { window.localStorage.removeItem(legacyRecovery.key); } catch { /* ignore */ }
+    }
+    setLegacyRecovery(null);
+  };
+  // Emergency browser backup only: the server draft is the durable copy, and a successful
+  // "Guardar cambios" clears this key. If the page reloads with unsaved edits, the recovery
+  // banner above lets the operator bring them back and save them to the server.
   useEffect(() => {
-    if (!storageReady || recovery !== null || !canManage) return;
+    if (!canManage) return;
+    const key = menuDraftKey(restaurantId, branchId, expectedVersion);
     const timer = window.setTimeout(() => {
       try {
-        if (snapshot === baseline) window.localStorage.removeItem(storageKey);
-        else window.localStorage.setItem(storageKey, serializeMenuDraft({ categories, expectedVersion, groups, products }));
-        setStorageFailed(false);
-      } catch { setStorageFailed(true); }
+        if (snapshot === baseline) window.localStorage.removeItem(key);
+        else window.localStorage.setItem(key, serializeMenuDraft({ categories, expectedVersion, groups, products }));
+      } catch { /* localStorage unavailable */ }
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [baseline, canManage, categories, expectedVersion, groups, products, recovery, snapshot, storageKey, storageReady]);
-  const recoverDraft = (): void => {
-    if (recovery === null) return;
-    setCategories(recovery.categories);
-    setProducts(withDerivedAssignments(recovery.products, recovery.groups));
-    setGroups(recovery.groups);
-    setRecovery(null);
+  }, [baseline, branchId, canManage, categories, expectedVersion, groups, products, restaurantId, snapshot]);
+  const [hasServerDraft, setHasServerDraft] = useState(initialDraft !== null);
+  const [savedRevision, setSavedRevision] = useState(initialDraft?.revision ?? 0);
+  const [pendingAction, setPendingAction] = useState<"save" | "publish" | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ readonly kind: "error" | "success"; readonly text: string } | null>(null);
+  const handleSaveDraft = async (): Promise<void> => {
+    if (!canManage || pendingAction !== null || pendingUploads > 0) return;
+    const snapshotAtStart = snapshot;
+    setPendingAction("save");
+    setActionNotice(null);
+    try {
+      const result = await saveMenuDraftAction({
+        draft: draftJson,
+        expectedRevision: hasServerDraft ? savedRevision : 0,
+      });
+      if (!result.ok) {
+        setActionNotice({ kind: "error", text: result.message });
+        return;
+      }
+      setHasServerDraft(true);
+      setSavedRevision(result.draft.revision);
+      setBaseline(snapshotAtStart);
+      clearLegacyLocalDrafts();
+      setActionNotice({ kind: "success", text: "Cambios guardados en el servidor. Todavía no se publican; pulsa Publicar cuando quieras que queden live." });
+    } catch {
+      setActionNotice({ kind: "error", text: "No se pudo guardar en el servidor. Tus cambios siguen en esta pantalla; inténtalo de nuevo." });
+    } finally {
+      setPendingAction(null);
+    }
   };
-  const discardRecovery = (): void => {
-    try { window.localStorage.removeItem(storageKey); } catch { setStorageFailed(true); }
-    setRecovery(null);
+  const handlePublish = async (): Promise<void> => {
+    if (!canManage || pendingAction !== null || pendingUploads > 0 || dirty || !hasServerDraft || publishBlocker !== null) return;
+    setPendingAction("publish");
+    setActionNotice(null);
+    try {
+      const result = await publishMenuDraftAction(savedRevision);
+      if (!result.ok) {
+        setActionNotice({ kind: "error", text: result.message });
+        return;
+      }
+      window.location.assign(menuTabHref(activeTab, "?menuStatus=published"));
+    } catch {
+      setActionNotice({ kind: "error", text: "No se pudo publicar. Tus cambios guardados siguen intactos; vuelve a intentarlo." });
+      setPendingAction(null);
+    }
   };
 
   // Photos in use now plus the ones removed during this session, so a mistaken «Quitar» can be undone.
@@ -443,31 +500,65 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
     });
   };
 
+  const statusText = pendingUploads > 0
+    ? "Esperando fotos…"
+    : pendingAction === "save"
+      ? "Guardando cambios…"
+      : pendingAction === "publish"
+        ? "Publicando…"
+        : dirty
+          ? (hasServerDraft ? "Cambios sin guardar sobre tu borrador" : "Cambios sin guardar")
+          : hasServerDraft
+            ? "Borrador guardado en el servidor · pendiente de publicar"
+            : "Todo publicado";
+  const saveDisabled = pendingAction !== null || pendingUploads > 0 || !dirty;
+  const publishDisabled = pendingAction !== null || pendingUploads > 0 || dirty || !hasServerDraft || publishBlocker !== null;
   return (
-    <form action={saveMenuCatalogAction} onSubmit={(event) => { if (publishDisabledReason(pendingUploads, false) !== null || publishBlocker !== null) event.preventDefault(); }} className="flex min-w-0 flex-col gap-5">
-      <input type="hidden" name="draft" value={draft} />
+    <form onSubmit={(event) => { event.preventDefault(); void handleSaveDraft(); }} className="flex min-w-0 flex-col gap-5">
       <section className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-border bg-surface/95 px-3 py-1.5 shadow-sm backdrop-blur">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">Versión actual</p>
             <p className="font-heading text-[14px] font-bold">{expectedVersion === 0 ? "Sin publicar" : `v${expectedVersion}`}</p>
+            {hasServerDraft && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-hover">Borrador guardado</span>}
           </div>
           <p className="text-[12px] text-text-muted">
             {categories.length} categorías · {products.length} productos · {groups.length} grupos
           </p>
         </div>
         {canManage ? (
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            <p role="status" className={`text-[12px] ${dirty ? "font-semibold text-accent-hover" : "text-text-muted"}`}>
-              {dirty ? (storageFailed ? "Cambios sin publicar · no se pudieron guardar en este navegador" : "Cambios sin publicar · guardados localmente") : "Todo publicado"}
-            </p>
-            <PublishButton dirty={dirty} pendingUploads={pendingUploads} variantError={publishBlocker} />
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <p role="status" className={`mr-1 text-[12px] ${dirty ? "font-semibold text-accent-hover" : "text-text-muted"}`}>{statusText}</p>
+            <button type="submit" disabled={saveDisabled}
+              className="min-h-11 rounded-lg border border-accent bg-surface px-4 py-2 text-[13px] font-semibold text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+              {pendingAction === "save" ? "Guardando…" : "Guardar cambios"}
+            </button>
+            <button type="button" disabled={publishDisabled} onClick={() => { void handlePublish(); }}
+              title={dirty ? "Guarda los cambios antes de publicar" : !hasServerDraft ? "Guarda los cambios para crear un borrador" : publishBlocker ?? undefined}
+              className="min-h-11 rounded-xl bg-accent px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+              {pendingAction === "publish" ? "Publicando…" : "Publicar"}
+            </button>
           </div>
         ) : (
           <p className="rounded-lg bg-bg px-3 py-2 text-[12px] text-text-muted">Vista de solo lectura</p>
         )}
       </section>
       {publishBlocker !== null && <p role="alert" className="text-sm text-error">{publishBlocker}</p>}
+      {actionNotice !== null && (
+        <p role={actionNotice.kind === "error" ? "alert" : "status"}
+          className={`rounded-xl border px-3.5 py-2.5 text-[13px] ${actionNotice.kind === "error" ? "border-error bg-error-bg text-error" : "border-accent bg-accent-soft text-accent-hover"}`}>
+          {actionNotice.text}
+        </p>
+      )}
+      {legacyRecovery !== null && canManage && (
+        <section role="status" aria-label="Borrador local anterior" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent bg-accent-soft p-4">
+          <p className="min-w-0 text-[13px]">Hay un borrador local anterior guardado en este navegador. Recupéralo para guardarlo en el servidor antes de publicar.</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={recoverLegacyDraft} className="min-h-11 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Recuperar borrador local</button>
+            <button type="button" onClick={discardLegacyDraft} className="min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-accent">Descartar</button>
+          </div>
+        </section>
+      )}
       {removalNotice !== null && (
         <div role="alert" aria-live="assertive" aria-atomic="true" data-testid="menu-removal-notice"
           className="fixed bottom-20 right-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] items-start gap-3 rounded-xl border border-error bg-error-bg p-3 text-sm text-error shadow-xl sm:bottom-4">
@@ -478,16 +569,6 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
           </button>
         </div>
       )}
-      {recovery !== null && canManage && (
-        <section role="status" aria-label="Cambios sin publicar" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent bg-accent-soft p-4">
-          <p className="min-w-0 text-[13px]">Hay cambios sin publicar de una sesión anterior guardados en este navegador. Aún no se han publicado.</p>
-          <div className="flex gap-2">
-            <button type="button" onClick={recoverDraft} className="min-h-11 rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Recuperar cambios sin publicar</button>
-            <button type="button" onClick={discardRecovery} className="min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-accent">Descartar</button>
-          </div>
-        </section>
-      )}
-
       {removal !== null && <RemovalDialog removal={removal} onCancel={() => setRemoval(null)} onConfirm={confirmRemoval} />}
 
       <nav role="tablist" aria-label="Secciones del menú" className="flex flex-wrap items-center gap-2 border-b border-border pb-3">
@@ -699,7 +780,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialTab, restaurantI
                       items={filteredGroups} itemLabel={(group) => group.name} label="Grupos de modificadores"
                       onMove={(from, to) => setGroups((current) => reorder(current, from, to))}
                       renderRow={(group, _index, handle) => (
-                        <ModifierGroupListRow assignedCount={groupAssignmentCount(products, group)} group={group} handle={handle}
+                        <ModifierGroupListRow assignedCount={groupAssignmentCount(products, group)} group={group} handle={handle} supabaseUrl={supabaseUrl}
                           selected={selectedGroup?.groupId === group.groupId} onSelect={() => selectGroup(group.groupId)} />
                       )} />
                   )}
@@ -748,19 +829,6 @@ function RemovalDialog({ removal, onCancel, onConfirm }: { readonly removal: Rem
       </div>
     </section>
   );
-}
-
-function PublishButton({ dirty, pendingUploads, variantError }: { readonly dirty: boolean; readonly pendingUploads: number; readonly variantError: string | null }): ReactNode {
-  const { pending: saving } = useFormStatus();
-  const disabledReason = variantError ?? publishDisabledReason(pendingUploads, saving);
-  return <span className="relative inline-flex">
-    {/* Pulsing ring only while there are unpublished changes; it does not animate with reduced motion. */}
-    {dirty && <span aria-hidden="true" data-testid="publish-pulse" className="pointer-events-none absolute -inset-1 rounded-2xl ring-2 ring-accent/60 motion-safe:animate-pulse" />}
-    <button type="submit" disabled={disabledReason !== null}
-      className="relative min-h-11 rounded-xl bg-accent px-5 py-2.5 text-[13px] font-semibold text-white hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-60">
-      {disabledReason ?? "Publicar nueva versión"}
-    </button>
-  </span>;
 }
 
 /**
@@ -1167,7 +1235,6 @@ function ModifierGroupEditor({ canManage, currency, editorRef, group, groupCount
     if (moved !== undefined) next.splice(toIndex, 0, moved);
     onChange({ ...group, options: next });
   };
-  const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
   return (
     <article ref={editorRef} data-modifier-group-id={group.groupId} className="flex min-w-0 scroll-mt-32 flex-col rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5 lg:p-6">
       <header className="flex flex-wrap items-start justify-between gap-3">
@@ -1196,11 +1263,9 @@ function ModifierGroupEditor({ canManage, currency, editorRef, group, groupCount
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-[13px] font-medium text-text">Imagen del grupo</span>
           <div className="flex min-h-11 items-center gap-3">
-            <span className="relative inline-flex size-12 min-h-12 min-w-12 items-center justify-center rounded-full border border-border bg-accent-soft text-[16px] font-bold text-accent-hover" aria-hidden="true">
-              {initial}
-              <span className="absolute -bottom-0.5 -right-0.5 inline-flex size-6 items-center justify-center rounded-full border border-border bg-surface text-accent shadow-sm"><MenuIconCamera size={14} /></span>
-            </span>
-            <span className="text-[13px] font-semibold text-text-muted" title="La imagen se configura en cada opción del grupo.">Agregar imagen</span>
+            <MenuPhoto actionLabel="Agregar imagen" variant="option" canManage={canManage} imagePath={group.imagePath ?? null} name={group.name}
+              supabaseUrl={supabaseUrl} target="group" targetId={group.groupId} usedImagePaths={usedImagePaths}
+              onChange={(imagePath) => change({ imagePath })} onUploadPendingChange={onUploadPendingChange} />
           </div>
         </div>
         <TextInput disabled={!canManage} label="Nombre del grupo" maxLength={80} value={group.name} onChange={(name) => change({ name })} />
@@ -1311,13 +1376,14 @@ function EditorRowActions({
   );
 }
 
-function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, targetId, usedImagePaths, variant = "default", onChange, onUploadPendingChange }: {
+function MenuPhoto({ actionLabel, canManage, heading, imagePath, name, supabaseUrl, target, targetId, usedImagePaths, variant = "default", onChange, onUploadPendingChange }: {
+  readonly actionLabel?: string | undefined;
   readonly canManage: boolean;
   readonly heading?: ReactNode;
   readonly imagePath: string | null;
   readonly name: string;
   readonly supabaseUrl: string;
-  readonly target: "category" | "option" | "product";
+  readonly target: "category" | "group" | "option" | "product";
   readonly targetId: string;
   readonly usedImagePaths: readonly string[];
   readonly variant?: "default" | "hero" | "option";
@@ -1334,7 +1400,7 @@ function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, t
   // The change is already in the draft: tell the operator it is saved before they close.
   const [saved, setSaved] = useState(false);
   const url = menuImagePublicUrl(supabaseUrl, imagePath);
-  const entityWord = target === "product" ? "producto" : target === "category" ? "categoría" : "opción";
+  const entityWord = target === "product" ? "producto" : target === "category" ? "categoría" : target === "group" ? "grupo" : "opción";
   const label = `Foto de ${name.trim() === "" ? `${entityWord} sin nombre` : name}`;
   const showsPhoto = url !== null && failedPath !== imagePath && imagePath !== null;
   const initial = name.trim() === "" ? "+" : name.trim().charAt(0).toLocaleUpperCase("es-MX");
@@ -1354,7 +1420,7 @@ function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, t
       onChange(result.imagePath);
       setSaved(true);
       setFailedPath(null);
-      setMessage("Foto lista. Publica la nueva versión para mostrarla en captura.");
+      setMessage("Foto lista. Guarda los cambios y publica para mostrarla en captura.");
     } catch (error: unknown) {
       // The action itself never throws; reaching here means the request did not complete (offline, server restart, body too large).
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
@@ -1426,7 +1492,7 @@ function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, t
   const assign = (path: string | null, note: string): void => { onChange(path); setSaved(true); setFailedPath(null); setMessage(note); };
   const pickUsed = async (path: string): Promise<void> => {
     if (imagePathsOfEntity([path], targetId).length > 0) {
-      assign(path, "Foto elegida. Publica la nueva versión para mostrarla en captura.");
+      assign(path, "Foto elegida. Guarda los cambios y publica para mostrarla en captura.");
       return;
     }
     setBusy(true);
@@ -1438,7 +1504,7 @@ function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, t
         setMessage(result.error ?? "No se pudo copiar la foto.");
         return;
       }
-      assign(result.imagePath, "Foto copiada. Publica la nueva versión para mostrarla en captura.");
+      assign(result.imagePath, "Foto copiada. Guarda los cambios y publica para mostrarla en captura.");
     } catch (error: unknown) {
       const offline = typeof navigator !== "undefined" && !navigator.onLine;
       const detail = error instanceof Error && error.message.length > 0 ? ` (${error.message.slice(0, 120)})` : "";
@@ -1469,7 +1535,7 @@ function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, t
       {variant !== "default" && <span aria-hidden="true" className={`absolute -bottom-0.5 -right-0.5 inline-flex items-center justify-center rounded-full border border-border bg-surface text-accent shadow-sm ${badgeSize}`}><MenuIconCamera size={variant === "hero" ? 15 : 11} /></span>}
     </button>
   );
-  const rootClass = variant === "hero" ? "relative flex min-w-0 flex-1 items-start gap-3" : variant === "option" ? "relative inline-flex" : "relative flex min-w-0 flex-col items-start gap-1";
+  const rootClass = variant === "hero" ? "relative flex min-w-0 flex-1 items-start gap-3" : variant === "option" ? "relative inline-flex items-center gap-2" : "relative flex min-w-0 flex-col items-start gap-1";
   return <div className={rootClass}>
     {variant === "hero" ? <>
       {trigger}
@@ -1478,7 +1544,13 @@ function MenuPhoto({ canManage, heading, imagePath, name, supabaseUrl, target, t
         {canManage && <button type="button" disabled={busy} onClick={onThumbnail}
           className="min-h-11 text-[13px] font-semibold text-accent underline decoration-accent/40 underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">Cambiar imagen</button>}
       </div>
-    </> : trigger}
+    </> : <>
+      {trigger}
+      {canManage && actionLabel !== undefined && <button type="button" disabled={busy} onClick={onThumbnail}
+        className="min-h-11 text-left text-[13px] font-semibold text-accent underline decoration-accent/40 underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
+        {imagePath === null ? actionLabel : "Cambiar imagen"}
+      </button>}
+    </>}
     {canManage && <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" tabIndex={-1} aria-hidden="true" className="sr-only" onChange={(event) => { void choose(event); }} />}
     {message !== null && <div role="status" className="absolute left-0 top-full z-30 mt-1 w-56 rounded-lg border border-border bg-surface p-2 text-[12px] text-text-muted shadow-lg">
       <p>{message}</p>
@@ -1671,13 +1743,17 @@ function ProductListRow({ currency, groupCount, handle, product, selected, supab
   </div>;
 }
 
-function ModifierGroupListRow({ assignedCount, group, handle, selected, onSelect }: {
+function ModifierGroupListRow({ assignedCount, group, handle, selected, supabaseUrl, onSelect }: {
   readonly assignedCount: number;
   readonly group: MenuModifierGroupV1;
   readonly handle: ReactNode;
   readonly selected: boolean;
+  readonly supabaseUrl: string;
   readonly onSelect: () => void;
 }): ReactNode {
+  const [failed, setFailed] = useState(false);
+  const imageUrl = menuImagePublicUrl(supabaseUrl, group.imagePath ?? null);
+  const showImage = imageUrl !== null && !failed;
   const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
   const optionsLabel = `${group.options.length} ${group.options.length === 1 ? "opción" : "opciones"}`;
   const productsLabel = `${assignedCount} ${assignedCount === 1 ? "producto" : "productos"}`;
@@ -1685,7 +1761,11 @@ function ModifierGroupListRow({ assignedCount, group, handle, selected, onSelect
     {handle !== null && <span className="shrink-0 focus-within:opacity-100 group-hover:opacity-100">{handle}</span>}
     <button type="button" onClick={onSelect} aria-pressed={selected} data-modifier-group-row={group.groupId}
       className="flex min-h-14 min-w-0 flex-1 items-center gap-3 rounded-r-xl px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent">
-      <span aria-hidden="true" className="flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full border border-border bg-accent-soft text-[15px] font-bold text-accent-hover">{initial}</span>
+      <span className="flex size-11 min-h-11 min-w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-accent-soft text-[15px] font-bold text-accent-hover">
+        {showImage
+          ? <img key={imageUrl} src={imageUrl} alt="" loading="lazy" onError={() => setFailed(true)} className="size-full object-cover" />
+          : <span aria-hidden="true">{initial}</span>}
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[14px] font-semibold text-text">{group.name.trim() || "Grupo sin nombre"}</span>
         <span className="block truncate text-[12px] text-text-muted">{optionsLabel} · {productsLabel}</span>

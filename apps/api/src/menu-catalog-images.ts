@@ -64,7 +64,7 @@ export class MenuCatalogImageService {
 
     const extension = EXTENSION_BY_CONTENT_TYPE[command.contentType];
     if (extension === undefined) throw new MenuCatalogImageApplicationError("request");
-    const segment = command.target === "product" ? "products" : command.target === "category" ? "categories" : "options";
+    const segment = command.target === "product" ? "products" : command.target === "category" ? "categories" : command.target === "group" ? "groups" : "options";
     // Deterministic object name: a retry of the same command (same actor, key, target, type and
     // bytes) lands on the same path, Storage answers "exists", and we replay the same result
     // instead of leaving a second orphan. Any difference in those inputs yields a different object.
@@ -151,7 +151,7 @@ export class MenuCatalogImageService {
       || !matchesMagicBytes(bytes, contentType)
     ) throw new MenuCatalogImageApplicationError("request");
 
-    const segment = command.target === "product" ? "products" : command.target === "category" ? "categories" : "options";
+    const segment = command.target === "product" ? "products" : command.target === "category" ? "categories" : command.target === "group" ? "groups" : "options";
     const contentHash = createHash("sha256").update(bytes).digest("hex");
     const name = createHash("sha256")
       .update([
@@ -193,7 +193,7 @@ function crossRestaurantCopyScope(input: unknown): ReturnType<typeof parseBranch
     if (
       scope !== undefined
       && typeof sourceImagePath === "string"
-      && /^[0-9a-f-]{36}\/(products|options|categories)\//u.test(sourceImagePath)
+      && /^[0-9a-f-]{36}\/(products|options|groups|categories)\//u.test(sourceImagePath)
       && sourceImagePath.split("/", 1)[0] !== scope.restaurantId
     ) return scope;
     return undefined;
