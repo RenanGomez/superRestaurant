@@ -86,7 +86,6 @@ const messages = {
 interface CaptureWorkspaceParameters {
   readonly initialDraftId?: string;
   readonly initialCustomerId?: string;
-  readonly initialCustomerName?: string;
   readonly scope: BranchScope;
   readonly action: (operation: CaptureWorkspaceOperation, input: unknown) => Promise<CaptureWorkspaceResult>;
   readonly quoteLine: (input: unknown) => Promise<CaptureRequestResult<CaptureLineQuoteResultV1>>;
@@ -102,7 +101,7 @@ type ActionReply = Awaited<ReturnType<CaptureWorkspaceParameters["action"]>>;
 type CaptureStep = "order" | "customer" | "delivery";
 
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
-  reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId, initialCustomerName }: CaptureWorkspaceParameters): ReactNode {
+  reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId }: CaptureWorkspaceParameters): ReactNode {
   const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer, chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen } = useCaptureOrigin();
   const { pushWithTrail, collapseTrailToCurrent } = useNavigationTrail();
   const [catalog, setCatalog] = useState(initialCatalog);
@@ -153,7 +152,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [landingContactId, setLandingContactId] = useState("");
   const [landingCustomerError, setLandingCustomerError] = useState(false);
   const [preparingDirectCustomer, setPreparingDirectCustomer] = useState(false);
-  const [originCustomerName, setOriginCustomerName] = useState<string | undefined>(initialCustomerName);
   const [hideCustomerSearch, setHideCustomerSearch] = useState(false);
   const [chooserAfterConfirm, setChooserAfterConfirm] = useState(false);
   const pendingCustomerRef = useRef<string | undefined>(initialCustomerId);
@@ -451,9 +449,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       if (handoffDetail !== undefined) {
         cachedCustomerRef.current = handoffDetail;
         setCustomer(handoffDetail);
-        setOriginCustomerName(handoffDetail.customer.displayName);
-      } else if (initialCustomerName === undefined && remembered?.customerId === pendingCustomerId
-        && remembered.displayName !== undefined) setOriginCustomerName(remembered.displayName);
+      }
     }
     const loadLandingSupport = (): void => {
       void action("tray", { schemaVersion: 2, scope, limit: 20 })
@@ -500,7 +496,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             const detail = reply.value as CustomerDirectoryDetailV1;
             cachedCustomerRef.current = detail;
             setCustomer(detail);
-            setOriginCustomerName(detail.customer.displayName);
             return detail;
           })
           .catch(() => undefined);
@@ -708,7 +703,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       detail = reply.value as CustomerDirectoryDetailV1;
       cachedCustomerRef.current = detail;
     }
-    setOriginCustomerName(detail.customer.displayName);
     const contactId = detail.customer.phones[0]?.contactId ?? "";
     if (contactId === "") {
       setLandingCustomer(detail);
@@ -1302,7 +1296,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     return () => window.removeEventListener("keydown", onKeyDown);
   });
   if (originChooserOpen) {
-    return <CaptureOriginChooser busy={busy} customerName={originCustomerName} disabled={busy}
+    return <CaptureOriginChooser busy={busy} disabled={busy}
       focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
   }
   if (preparingDirectCustomer) {

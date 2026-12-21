@@ -1,3 +1,14 @@
+## Captura 2026-12-20 — modal de origen con 3 tarjetas numeradas según imagen de referencia
+
+- **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
+- **Modal de origen:** `capture-origin-chooser.tsx` se rediseñó según la imagen adjunta: tarjeta blanca centrada sobre overlay oscuro, título centrado «Nueva captura», subtítulo «Selecciona el origen del pedido.» y tres tarjetas pastel seleccionables (Telefónica azul, Mostrador verde, Mesa crema) con insignia numérica 1/2/3, icono de 64 px y descripciones «Pedido por llamada» / «Atención en mostrador» / «Servicio en mesa». Al pie hay divisor y acción alineada a la derecha «Saltar por ahora →» con área táctil de 44 px. La tarjeta tiene `max-h-full overflow-y-auto` para admitir scroll en pantallas bajas.
+- **Comportamiento conservado:** sigue siendo modal (`role="dialog"`, `aria-modal="true"`, centrado), con los `data-testid` `capture-origin-chooser`, `capture-origin-phone`, `capture-origin-counter`, `capture-origin-table` y `capture-origin-skip`; al elegir origen o saltar se cierra, aparece `CaptureHeader` y se muestra el landing con búsqueda. El encabezado permanece oculto mientras el modal está abierto.
+- **Limpieza:** al retirar el nombre de cliente del título del modal quedó sin uso `originCustomerName` en `capture-workspace.tsx` y la prop/parseo `initialCustomerName`/`customerName` en `capture-workspace.tsx` y `page.tsx`; se eliminaron para mantener lint y tipos limpios. El handoff del cliente por `customerId`/`sessionStorage` sigue intacto.
+- **Verificación:** web `typecheck`, `lint`, `test` y `tsc -p tsconfig.e2e.json` en verde; `git diff --check` limpio. Verificación visual real en `localhost:8082` (Playwright, `tmp/verify-origin-modal.mjs`): escritorio 1366×900 con tarjeta 896×517 centrada (450/450), 3 tarjetas de 263×250 con fondos pastel distintos, badges 1/2/3, iconos, descripciones y pie «Saltar por ahora» (164.5×44) con flecha; móvil 390×844 con tarjeta 358×807 centrada (422/422), sin overflow horizontal. Con el modal abierto el heading del encabezado `Nueva captura ·` no existe; tras Saltar desaparecen diálogo/overlay y se ven encabezado, landing y búsqueda; tras elegir Mesa se cierra el diálogo, aparece el encabezado con «Captura mesa» y el landing. 0 errores de consola y 0 respuestas 5xx.
+- **Archivos:** `apps/web/src/app/app/capture/capture-origin-chooser.tsx`, `capture-workspace.tsx`, `page.tsx`, `docs/smoke/smoke-2026-12-19.data.json`/`.html`, `HANDOFF.md`.
+- **CodeGraph:** no usado; cambio acotado a componentes de Captura ya localizados. Subagentes: ninguno.
+- **Riesgos / pendientes:** sin cambios de API, SQL, contratos ni lógica de negocio; no se corrieron E2E completas en esta iteración, solo verificación Playwright dirigida al modal.
+
 ## Captura 2026-12-20 — sin footer de Atajos y secciones plegadas por default
 
 - **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).

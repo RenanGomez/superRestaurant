@@ -161,8 +161,8 @@
       "p": "En Menú › Productos el aviso rojo de «no se puede remover» pasó a una notificación flotante fixed (esquina inferior derecha, sin mover el layout) con botón X y cierre automático a los 6 segundos; el contador numérico de las pestañas usa texto oscuro sobre el badge gris; la sección «Archivados» inicia colapsada por default con estado controlado."
     },
     {
-      "h": "Captura: selector de origen grande con iconos y Nueva captura en resultados",
-      "p": "Al abrir Captura sin borrador se muestra el selector de origen como modal centrado verticalmente (role=dialog, aria-modal, overlay), con tarjetas grandes e iconos para Telefónica/Mostrador/Mesa/Saltar; el encabezado de la captura permanece oculto mientras el modal está abierto. Al elegir un origen o pulsar Saltar, el modal se cierra, aparece el encabezado y se muestra el landing de búsqueda/datos. Los resultados del autocompletado de cliente en Captura incluyen un botón «Nueva captura» que crea el borrador directamente para ese cliente con el origen y cumplimiento seleccionados."
+      "h": "Captura: modal de origen con 3 tarjetas numeradas según imagen de referencia",
+      "p": "El modal «Nueva captura» se alinea con la imagen de referencia: tarjeta blanca centrada sobre overlay oscuro con título «Nueva captura», subtítulo «Selecciona el origen del pedido.» y tres tarjetas pastel (Telefónica azul, Mostrador verde, Mesa crema) con insignia numérica 1/2/3, icono y descripción; pie con divisor y acción alineada a la derecha «Saltar por ahora →». Se conservan los data-testid, el cierre al elegir/saltar, el encabezado oculto mientras el modal está abierto y el landing posterior; en móvil la tarjeta admite scroll si la altura no alcanza. Se retiró el nombre de cliente del título del modal y el estado asociado. Los resultados del autocompletado de cliente en Captura conservan el botón «Nueva captura» que crea el borrador directamente."
     },
     {
       "h": "Rediseño UX/UI de todas las secciones de apps/web (excepto Clientes)",
@@ -188,7 +188,7 @@
     },
     {
       "h": "Deuda de diseño pendiente",
-      "p": "`capture-workspace.tsx` sigue en unas 1660 líneas (objetivo ≲900) y `capture-origin-chooser.tsx` quedó sin uso; los P3 de la revisión van a `docs/agentic/debt.md`."
+      "p": "`capture-workspace.tsx` sigue en unas 1660 líneas (objetivo ≲900); los P3 de la revisión van a `docs/agentic/debt.md`."
     }
   ]
 }
