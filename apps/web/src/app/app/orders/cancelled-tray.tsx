@@ -77,7 +77,7 @@ export function CancelledTray({ scope, action, onOpenDetail, selectedOrderId }: 
           </div>
           : <p role="status" className="mt-4 text-[13px] text-text-muted">No hay órdenes ni capturas canceladas.</p>
         : <div className="mt-4 min-w-0 overflow-hidden rounded-lg border border-border"><table className="block w-full border-collapse text-left text-[13px] sm:table">
-          <thead className="hidden sm:table-header-group"><tr>{["Folio / hora", "Estado y motivo", "Artículos", "Total", "Acción"].map((heading) => <th key={heading} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{heading}</th>)}</tr></thead>
+          <thead className="hidden sm:table-header-group"><tr>{["Folio / hora", "Estado y motivo", "Artículos", "Total"].map((heading) => <th key={heading} className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">{heading}</th>)}</tr></thead>
           <tbody className="block sm:table-row-group">{items.slice((currentPage - 1) * pageSize, currentPage * pageSize).map((item) => <CancelledCard key={cancelledItemKey(item)}
           item={item} timeZone={timeZone} onOpenDetail={onOpenDetail} selected={item.kind === "order" && item.orderId === selectedOrderId} />)}</tbody></table></div>}
     {items.length > 10 && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs" aria-live="polite">
@@ -102,11 +102,18 @@ function CancelledCard({ item, timeZone, onOpenDetail, selected }: {
   const refund = cancelledItemRefundLabel(item);
   const total = cancelledItemTotalLabel(item);
   const cell = "flex min-w-0 items-center justify-between gap-2 px-3 sm:table-cell sm:py-2";
-  return <tr className={`grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0 ${selected ? "bg-selected" : ""}`} aria-current={selected ? "true" : undefined}>
+  const openDetail = item.kind === "order" ? () => onOpenDetail(item.orderId) : undefined;
+  return <tr tabIndex={openDetail === undefined ? undefined : 0}
+    onClick={openDetail}
+    onKeyDown={(event) => {
+      if (openDetail === undefined || event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      openDetail();
+    }}
+    className={`grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:table-row sm:h-11 sm:py-0 ${selected ? "bg-selected" : ""} ${openDetail === undefined ? "" : "cursor-pointer hover:bg-bg"}`} aria-current={selected ? "true" : undefined}>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Folio / hora</span><div><strong>{item.kind === "capture" ? cancelledItemTitle(item).replace(/^Captura .*? · /u, "Captura · ") : cancelledItemTitle(item)}</strong><p className="text-xs text-text-muted">{cancelledItemTime(item, timeZone)}</p>{item.kind === "order" && item.customerLabel !== null && <p>{item.customerLabel}</p>}</div></td>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Estado y motivo</span><div><span className="inline-flex h-7 items-center rounded-full bg-error-bg px-2.5 text-xs font-semibold">Cancelada</span><p>Motivo: {item.reason}</p><p className="text-xs text-text-muted">{cancelledItemActorLabel(item)}</p>{refund !== undefined && <p role="status">{refund}</p>}</div></td>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Artículos</span><span>{item.kind === "order" ? `${item.lineCount} ${item.lineCount === 1 ? "línea" : "líneas"}` : "—"}</span></td>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Total</span><span className="font-semibold tabular-nums">{total ?? "—"}</span></td>
-    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Acción</span>{item.kind === "order" && <button type="button" className={button} onClick={() => onOpenDetail(item.orderId)}>Detalle</button>}</td>
   </tr>;
 }

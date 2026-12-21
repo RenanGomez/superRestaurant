@@ -10,6 +10,7 @@ import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { watchTabReturn } from "../../../lib/revalidate-on-return";
 import { PlanZoomControls } from "../../../components/plan-zoom-controls";
 import { cobrarHref } from "../caja/caja-view";
+import { useNavigationTrail } from "../navigation-trail";
 import { planCanvasStyle, planPlacement, planViewBox } from "../../../lib/floor-plan";
 import { tableShapeClass } from "../../../lib/table-shape";
 import { accountTabLabel, groupBoardByZone, orderStatusLabel, tableOpenAccountsCount, tableStatusLabel, waiterCardState, waiterLabel, waiterOptions } from "../../../lib/tables-board";
@@ -177,6 +178,7 @@ function WaiterPicker({ members, actorId, current, disabled, allowNone, onPick }
 }
 
 export function TablesBoard({ scope, branchName, restaurantName, actorId, canManage, canOpenShift, actions }: Props) {
+  const { markPushNavigation } = useNavigationTrail();
   const [waiters, setWaiters] = useState<readonly BranchMemberV1[] | null>(null);
   const [pickOrder, setPickOrder] = useState<string | null>(null);
   const [editingAccountOrderId, setEditingAccountOrderId] = useState<string | null>(null);
@@ -665,8 +667,8 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
               </button>
             </div>
             <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
-              <Link className={`${compactPrimary} link-white`} href={`/app/orders?orderId=${activeOrder.orderId}`}><ReceiptArrowIcon />Ver cuenta</Link>
-              <Link className={`${compactPay} link-white`} href={cobrarHref(activeOrder.orderId)}><CashIcon />Pagar cuenta</Link>
+              <Link className={`${compactPrimary} link-white`} href={`/app/orders?orderId=${activeOrder.orderId}`} onClick={() => markPushNavigation()}><ReceiptArrowIcon />Ver cuenta</Link>
+              <Link className={`${compactPay} link-white`} href={cobrarHref(activeOrder.orderId)} onClick={() => markPushNavigation()}><CashIcon />Pagar cuenta</Link>
             </div>
           </div>;
         })()}

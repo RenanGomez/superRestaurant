@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Órdenes: selección por fila sin botón Detalle; breadcrumb Mesas > Caja",
+      "p": "En `/app/orders` las tablas de órdenes activas y canceladas seleccionan la orden al hacer clic en cualquier fila (con soporte de Enter/Espacio); se retiraron los botones «Detalle» de activas y la columna Acción de canceladas, conservando «Cobrar en caja» sin disparar la selección de fila. El botón «Pagar cuenta» del modal de Mesas y «Ver cuenta» marcan navegación push en `navigation-trail`, de modo que Caja conserva el origen `Mesas > Caja` y Órdenes `Mesas > Órdenes` en lugar de reiniciar a `Inicio > Caja`; el enlace «Mesas» del breadcrumb regresa a `/app/tables`."
+    },
+    {
       "h": "Mesas: modal con selección por fila y pago directo a Caja; breadcrumb en secciones",
       "p": "En el modal de una mesa se eliminó la columna «Acción»: la tabla queda con Cuenta y hora, Estado y Total, y un clic en cualquier fila de la cuenta la selecciona (resaltado activo y actualización de los enlaces del pie). Junto a «Ver cuenta» se agregó el botón verde «Pagar cuenta», que navega a `/app/caja?orderId=<cuenta>#cobrar` para abrir Caja con esa cuenta seleccionada. El breadcrumb global ahora también muestra «Inicio > {sección}» en secciones con una sola entrada de ruta (Caja, Corte de caja, Mesas, Editar plano, Órdenes, Menú, etc.), conservando el breadcrumb embebido de Clientes y las rutas profundas existentes; se añadió la etiqueta «Editar plano»."
     },

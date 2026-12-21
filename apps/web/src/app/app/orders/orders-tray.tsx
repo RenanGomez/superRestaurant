@@ -310,17 +310,21 @@ function OrderCard({ order, canCheckout, tableNames, selected, compact, onOpenDe
   const prepColor = order.preparation === "cancelled" ? "bg-error-bg text-error" : order.preparation === "ready" ? "bg-success-bg text-success" : order.preparation === "queued" ? "bg-accent-soft text-accent" : warning;
   const actionClass = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold lg:min-h-8";
   const unavailableReason = isPayableBranchOrderWorkStatus(order.status) ? "Cuenta abierta" : "Aún en borrador, sin cuenta que cobrar";
-  return <tr className={`grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0 ${selected ? "bg-selected" : ""}`} aria-current={selected ? "true" : undefined}>
+  return <tr tabIndex={0}
+    onClick={onOpenDetail}
+    onKeyDown={(event) => {
+      if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      onOpenDetail();
+    }}
+    className={`grid cursor-pointer grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent sm:table-row sm:h-11 sm:py-0 ${selected ? "bg-selected" : "hover:bg-bg"}`} aria-current={selected ? "true" : undefined}>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Hora</span><span className="tabular-nums">{formatOrderWorkTime(order.createdAt, order.timeZone)}</span></td>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Origen / mesa</span><div className="flex min-w-0 items-start gap-2"><Icon name={order.channel === "counter" ? "store" : order.channel} size={18} /><div><strong>{headline}</strong>{order.customerLabel !== null && <p className="text-xs text-text-muted">{order.customerLabel}</p>}{order.addressLabel !== null && <p className="text-xs text-text-muted">{order.addressLabel}</p>}</div></div></td>
     <td className={cell}><span className="text-xs text-text-muted sm:hidden">Estado</span><span className={`${badge} ${statusColor}`}>{orderStatusLabel(order.status)}</span></td>
     <td className={compact ? "hidden" : cell}><span className="text-xs text-text-muted sm:hidden">Envío</span><span className={order.preparation === "not_sent" ? "inline-flex items-center gap-1.5 text-xs text-text-muted" : `${badge} ${prepColor}`}><Icon name={order.preparation === "not_sent" ? "clock" : "layers"} size={16} />{preparationLabel(order.preparation)}</span></td>
     <td className={compact ? "hidden" : `${cell} sm:text-center`}><span className="text-xs text-text-muted sm:hidden">Líneas</span><span>{order.lineCount}{(order.hasNotes || order.paymentIntent !== null) && <span className="block text-xs text-text-muted">{order.hasNotes && "con nota"}{order.hasNotes && order.paymentIntent !== null && " · "}{order.paymentIntent !== null && `pago ${order.paymentIntent.method === "cash" ? "efectivo" : order.paymentIntent.method === "card_manual" ? "tarjeta" : "transferencia"}`}</span>}</span></td>
     <td className={`${cell} sm:text-right`}><span className="text-xs text-text-muted sm:hidden">Total</span><strong className="tabular-nums">{formatMinorUnits(order.totals.totalMinor, order.totals.currency)}</strong></td>
-    <td className={cell}><span className="text-xs text-text-muted sm:hidden">Acciones</span><div className={compact ? "flex flex-col items-stretch gap-2" : "flex flex-wrap gap-2"}>
-      <button type="button" className={`${actionClass} border-accent bg-surface text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`} onClick={onOpenDetail}>
-        <Icon name="eye" size={16} />Detalle
-      </button>
+    <td className={cell} onClick={(event) => event.stopPropagation()}><span className="text-xs text-text-muted sm:hidden">Acciones</span><div className={compact ? "flex flex-col items-stretch gap-2" : "flex flex-wrap gap-2"}>
       {canCheckout && isPayableBranchOrderWorkStatus(order.status)
         ? <Link href={`/app/caja?orderId=${order.orderId}`} className={`${actionClass} border-accent bg-accent text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`}>
           Cobrar en caja
