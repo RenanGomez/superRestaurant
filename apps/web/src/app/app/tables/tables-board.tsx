@@ -9,6 +9,7 @@ import { captureDeviceId } from "../../../lib/capture-workspace";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { watchTabReturn } from "../../../lib/revalidate-on-return";
 import { PlanZoomControls } from "../../../components/plan-zoom-controls";
+import { cobrarHref } from "../caja/caja-view";
 import { planCanvasStyle, planPlacement, planViewBox } from "../../../lib/floor-plan";
 import { tableShapeClass } from "../../../lib/table-shape";
 import { accountTabLabel, groupBoardByZone, orderStatusLabel, tableOpenAccountsCount, tableStatusLabel, waiterCardState, waiterLabel, waiterOptions } from "../../../lib/tables-board";
@@ -23,6 +24,7 @@ type BoardZone = ReturnType<typeof groupBoardByZone>[number];
 const buttonBase = "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
 const compactSecondary = `${buttonBase} border-border bg-surface text-text hover:bg-bg`;
 const compactPrimary = `${buttonBase} border-[oklch(36%_0.075_205)] bg-[oklch(38%_0.08_205)] text-white hover:bg-[oklch(33%_0.08_205)]`;
+const compactPay = `${buttonBase} border-[oklch(44%_0.12_155)] bg-[oklch(44%_0.12_155)] text-white hover:bg-[oklch(39%_0.115_155)]`;
 const chipBase = "inline-flex min-h-11 min-w-24 items-center justify-center whitespace-nowrap rounded-full border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
 const chipSelected = `${chipBase} border-[oklch(36%_0.075_205)] bg-[oklch(38%_0.08_205)] text-white hover:bg-[oklch(33%_0.08_205)]`;
 const chipIdle = `${chipBase} border-border bg-surface text-text hover:bg-bg`;
@@ -40,9 +42,6 @@ const boardCardBase = "relative z-10 flex min-h-11 min-w-11 flex-col items-cente
 const boardCardFree = `${boardCardBase} border-2 border-success bg-[oklch(97.5%_0.045_150)] text-text hover:border-[oklch(55%_0.14_155)] hover:bg-[oklch(96%_0.05_150)]`;
 const boardCardOccupied = `${boardCardBase} border-2 border-[oklch(36%_0.075_205)] bg-[oklch(38%_0.08_205)] text-white hover:bg-[oklch(35%_0.08_205)]`;
 const boardCardIdle = `${boardCardBase} border-2 border-border bg-bg text-text-muted`;
-const actionButtonBase = "inline-flex min-h-11 min-w-[104px] items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
-const actionActive = `${actionButtonBase} border-accent-soft bg-accent-soft text-accent`;
-const actionIdle = `${actionButtonBase} border-border bg-surface text-text hover:bg-bg`;
 const statusIconClass = "inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-current/15";
 
 function statusBadgeClass(status: TableBoardActiveOrderV1["status"]): string {
@@ -73,10 +72,6 @@ function CheckCircleIcon({ size = 14 }: { readonly size?: number }): ReactNode {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm4.7 7.7-5.4 5.4a1 1 0 0 1-1.4 0L7.3 12.5a1 1 0 0 1 1.4-1.4l1.9 1.9 4.7-4.7a1 1 0 0 1 1.4 1.4Z" /></svg>;
 }
 
-function CheckIcon(): ReactNode {
-  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6" /></svg>;
-}
-
 function ClockIcon({ size = 16 }: { readonly size?: number }): ReactNode {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
 }
@@ -101,8 +96,8 @@ function PlusIcon(): ReactNode {
   return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
 }
 
-function EyeIcon(): ReactNode {
-  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>;
+function CashIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 10v4M18 10v4" /></svg>;
 }
 
 function ReceiptArrowIcon(): ReactNode {
@@ -454,6 +449,12 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
   const closeDialog = (): void => {
     if (!busy && busyOrderId === null) { selectedRef.current = null; setSelected(null); setActiveOrderId(null); }
   };
+  const selectAccount = (orderId: string): void => {
+    if (busy || busyOrderId !== null) return;
+    setActiveOrderId(orderId);
+    setEditingAccountOrderId(null);
+    setPickOrder(null);
+  };
 
   return <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-5 lg:p-6">
     <header className="flex flex-wrap items-center justify-between gap-3">
@@ -562,8 +563,7 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
                 <tr>
                   <th scope="col" className={`${tableHeaderClass} rounded-l-lg`}>Cuenta y hora</th>
                   <th scope="col" className={`${tableHeaderClass} w-[150px]`}>Estado</th>
-                  <th scope="col" className={`${tableHeaderClass} w-[130px] text-right`}>Total</th>
-                  <th scope="col" className={`${tableHeaderClass} w-[132px] rounded-r-lg text-right`}>Acción</th>
+                  <th scope="col" className={`${tableHeaderClass} w-[130px] rounded-r-lg text-right`}>Total</th>
                 </tr>
               </thead>
               <tbody className="block sm:table-row-group">
@@ -571,32 +571,24 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
                   const isActive = activeOrder?.orderId === order.orderId;
                   const label = accountTabLabel(index, { accountLabel: order.accountLabel });
                   const total = tabTotal(details[order.orderId]);
-                  return <tr key={order.orderId} className={`${rowClass} ${isActive ? "bg-accent-soft/70" : ""}`}>
+                  return <tr key={order.orderId} onClick={() => selectAccount(order.orderId)} className={`${rowClass} ${isActive ? "bg-accent-soft/70" : "cursor-pointer hover:bg-bg"}`}>
                     <td className={`${cellClass} ${isActive ? "border-l-4 border-l-accent sm:pl-2.5" : ""}`}>
                       <span className="text-xs text-text-muted sm:hidden">Cuenta y hora</span>
-                      <span className="flex min-w-0 flex-col items-end sm:items-start">
+                      <button ref={(el) => { tabRefs.current[order.orderId] = el; }} type="button" className="flex min-h-11 min-w-0 flex-col items-end rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed sm:items-start"
+                        aria-pressed={isActive} disabled={busy || busyOrderId !== null}
+                        onClick={(event) => { event.stopPropagation(); selectAccount(order.orderId); }}
+                        onKeyDown={(event) => onTabKeyDown(event, index)}>
                         <span className="break-words font-semibold text-text">{label}</span>
                         <span className="text-xs tabular-nums text-text-muted">{time(order.openedAt, snapshot?.timeZone)}</span>
-                      </span>
+                      </button>
                     </td>
                     <td className={cellClass}>
                       <span className="text-xs text-text-muted sm:hidden">Estado</span>
                       <span className={statusBadgeClass(order.status)}><OrderStatusIcon status={order.status} />{orderStatusLabel(order.status)}</span>
                     </td>
-                    <td className={cellClass}>
+                    <td className={`${cellClass} sm:justify-end`}>
                       <span className="text-xs text-text-muted sm:hidden">Total</span>
                       <span className="whitespace-nowrap text-[15px] font-semibold tabular-nums text-text">{total ?? "No disponible"}</span>
-                    </td>
-                    <td className="min-w-0 sm:table-cell sm:w-[132px] sm:px-3 sm:py-1.5 sm:text-right">
-                      <div className="flex justify-end">
-                        <button ref={(el) => { tabRefs.current[order.orderId] = el; }} type="button" className={isActive ? actionActive : actionIdle}
-                          aria-pressed={isActive} disabled={busy || busyOrderId !== null}
-                          onClick={() => { setActiveOrderId(order.orderId); setEditingAccountOrderId(null); setPickOrder(null); }}
-                          onKeyDown={(e) => onTabKeyDown(e, index)}>
-                          {isActive ? <CheckIcon /> : <EyeIcon />}
-                          {isActive ? "Activa" : "Ver"}
-                        </button>
-                      </div>
                     </td>
                   </tr>;
                 })}
@@ -672,8 +664,9 @@ export function TablesBoard({ scope, branchName, restaurantName, actorId, canMan
                 <PencilIcon />Editar nombre
               </button>
             </div>
-            <div className="flex w-full justify-end sm:w-auto">
+            <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
               <Link className={`${compactPrimary} link-white`} href={`/app/orders?orderId=${activeOrder.orderId}`}><ReceiptArrowIcon />Ver cuenta</Link>
+              <Link className={`${compactPay} link-white`} href={cobrarHref(activeOrder.orderId)}><CashIcon />Pagar cuenta</Link>
             </div>
           </div>;
         })()}

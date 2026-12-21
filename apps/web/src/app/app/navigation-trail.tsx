@@ -32,6 +32,7 @@ const ROUTE_LABELS: readonly (readonly [string, string])[] = [
   ["/app/capture", "Nueva captura"],
   ["/app/orders", "Órdenes"],
   ["/app/deliveries", "Entregas"],
+  ["/app/tables/edit", "Editar plano"],
   ["/app/tables", "Mesas"],
   ["/app/menu", "Menú"],
   ["/app/caja/corte", "Corte de caja"],
@@ -256,11 +257,17 @@ export function AppBreadcrumb({ global = false, embedded = false }: {
   useEffect(() => { setMounted(true); }, []);
   if (!mounted) return null;
   if (global && (pathname === "/app/customers" || pathname.startsWith("/app/customers/"))) return null;
-  if (trail.length < 2) return null;
+  const first = trail[0];
+  const entries: readonly TrailEntry[] = trail.length >= 2
+    ? trail
+    : pathname !== "/app" && first !== undefined && first.label !== "Inicio"
+      ? [{ id: "root:/app", label: "Inicio", href: "/app", basePath: "/app" }, first]
+      : [];
+  if (entries.length < 2) return null;
   return <nav aria-label="Ruta de navegación" className={embedded ? "min-w-0" : "min-w-0 px-4 sm:px-5 lg:px-8"}>
     <ol className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-1 gap-y-0 text-sm">
-      {trail.map((entry, index) => {
-        const current = index === trail.length - 1;
+      {entries.map((entry, index) => {
+        const current = index === entries.length - 1;
         return <li key={entry.id} className="flex min-w-0 items-center gap-1">
           {index > 0 && <span aria-hidden="true" className="text-text-muted">&gt;</span>}
           {current

@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Mesas: modal con selección por fila y pago directo a Caja; breadcrumb en secciones",
+      "p": "En el modal de una mesa se eliminó la columna «Acción»: la tabla queda con Cuenta y hora, Estado y Total, y un clic en cualquier fila de la cuenta la selecciona (resaltado activo y actualización de los enlaces del pie). Junto a «Ver cuenta» se agregó el botón verde «Pagar cuenta», que navega a `/app/caja?orderId=<cuenta>#cobrar` para abrir Caja con esa cuenta seleccionada. El breadcrumb global ahora también muestra «Inicio > {sección}» en secciones con una sola entrada de ruta (Caja, Corte de caja, Mesas, Editar plano, Órdenes, Menú, etc.), conservando el breadcrumb embebido de Clientes y las rutas profundas existentes; se añadió la etiqueta «Editar plano»."
+    },
+    {
       "h": "Mesas: tablero, modal de cuentas y editor de plano rediseñados según imágenes de referencia",
       "p": "Tablero `/app/tables` con cabecera «Mesas · {restaurante}», tarjeta de plano por zona con contadores de disponibles/ocupadas, controles de zoom `- 100% +` y «Ajustar al plano», y mesas pastel (verdes disponibles con insignia Disponible; azul petróleo ocupadas con nombre, capacidad, hora/mesero y total/cuentas). Modal de mesa con icono de cubiertos, estado, capacidad, hora de apertura, total abierto, tabla de cuentas con fila activa resaltada, pills con icono, botones Activa/Ver y pie con Mesero, Cambiar mesero, Editar nombre y Ver cuenta. Editor `/app/tables/edit`: barra superior con Volver a mesas, título, pill «N mesas movidas sin guardar», Cancelar y Guardar plano; tarjeta de zona con Nueva mesa, zoom/Ajustar y lienzo con zoom y pan; panel Propiedades de mesa con Nombre, Capacidad en stepper, Forma (Cuadrada/Redonda/Ovalada), Tamaño y guardado de cambios cuando hay cambios. Se conserva la lógica, contratos y aria-labels existentes; journey-14 actualizado a «Cambiar mesero»."
     },
