@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Caja: cabecera y vista Cobrar rediseñadas según imagen de referencia",
+      "p": "La cabecera de Caja muestra icono de caja registradora, «Caja · {sucursal}», restaurante e «Importes en pesos»; a la derecha el estado «Caja abierta/cerrada/Sin caja», «Desde {hora}» con divisor y «Cambiar sucursal» con icono. Las pestañas Cobrar y Corte de caja llevan iconos (el enlace a Corte conserva el nombre accesible «Ver corte de caja»). La vista Cobrar presenta dos paneles: «Órdenes por cobrar (N)» con botón «Actualizar» y tabla (Hora, Mesa / canal, Total, Estado y columna de selección) donde las filas son clicables, la seleccionada se resalta con barra lateral e insignia de check y las demás muestran chevron; y «Cuenta a cobrar» con estado, cuenta y hora, productos, «Total de la orden», bloque «Saldo pendiente — Consultar saldo antes de cobrar.» y botón «Continuar al cobro» que abre `/app/caja?orderId=<cuenta>#cobrar`. Se retiraron «Ver líneas» y «Cobrar» de la lista; la vista de cobro y sus contratos no cambian."
+    },
+    {
       "h": "Órdenes: selección por fila sin botón Detalle; breadcrumb Mesas > Caja",
       "p": "En `/app/orders` las tablas de órdenes activas y canceladas seleccionan la orden al hacer clic en cualquier fila (con soporte de Enter/Espacio); se retiraron los botones «Detalle» de activas y la columna Acción de canceladas, conservando «Cobrar en caja» sin disparar la selección de fila. El botón «Pagar cuenta» del modal de Mesas y «Ver cuenta» marcan navegación push en `navigation-trail`, de modo que Caja conserva el origen `Mesas > Caja` y Órdenes `Mesas > Órdenes` en lugar de reiniciar a `Inicio > Caja`; el enlace «Mesas» del breadcrumb regresa a `/app/tables`."
     },

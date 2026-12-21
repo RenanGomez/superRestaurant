@@ -1,3 +1,13 @@
+## Caja 2026-12-20 — cabecera y vista Cobrar según imagen de referencia
+
+- **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).
+- **Cabecera (`caja-shared.tsx`):** icono de caja registradora, divisor, «Caja · {sucursal}», restaurante e «Importes en pesos»; a la derecha estado (`Caja abierta`/`Caja cerrada`/`Sin caja`), texto `Desde {hora}` con divisor cuando hay caja abierta y botón «Cambiar sucursal» con icono de tienda. Las pestañas Cobrar/Corte de caja llevan iconos; el enlace a Corte conserva `aria-label="Ver corte de caja"` cuando está activo Cobrar para no romper `journey-1`.
+- **Vista Cobrar (`payable-orders.tsx`, `page.tsx`):** dos paneles. Izquierdo «Órdenes por cobrar (N)» con icono de lista, botón «Actualizar», tabla con encabezado redondeado (Hora, Mesa / canal, Total, Estado y columna de selección), filas clicables con teclado (Enter/Espacio), fila seleccionada con barra lateral, fondo suave y check, filas no seleccionadas con chevron; se retiraron «Ver líneas» y el enlace «Cobrar». Derecho «Cuenta a cobrar» con insignia de estado, cuenta y hora, productos activos desde `orderDetailAction`, «Total de la orden» del item, bloque «Saldo pendiente — Consultar saldo antes de cobrar.» y botón «Continuar al cobro» hacia `/app/caja?orderId=<cuenta>#cobrar`. La primera orden cobrable se selecciona automáticamente; al cambiar de fila se actualiza la vista previa y su detalle se carga en segundo plano. La vista con `orderId`/`PaymentPanel` no cambió.
+- **Verificación:** web `typecheck`, `lint`, `test` y `tsc -p tsconfig.e2e.json` en verde; `git diff --check` limpio. Playwright en `localhost:8082` usando la sesión de caja abierta existente en solo lectura (cookies temporales del contexto de prueba, sin mutar caja): 4 filas en «Órdenes por cobrar (4)», encabezados Hora/Mesa / canal/Total/Estado/Selección, primera fila seleccionada, clic en la segunda actualiza `aria-current`, vista previa y `href` de «Continuar al cobro»; el botón navega a `/app/caja?orderId=…#cobrar` y muestra «Cobrar cuenta» y «Saldo pendiente»; móvil 390×844 sin overflow horizontal; 0 errores de consola y 0 respuestas 5xx.
+- **Archivos:** `apps/web/src/app/app/caja/caja-shared.tsx`, `apps/web/src/app/app/caja/payable-orders.tsx`, `apps/web/src/app/app/caja/page.tsx`, `docs/smoke/smoke-2026-12-19.data.json`/`.html`, `HANDOFF.md`.
+- **CodeGraph:** no usado; cambios acotados a Caja y ya localizados. Subagentes: ninguno.
+- **Riesgos / pendientes:** sin cambios de API, SQL, contratos ni lógica de cobro; no se ejecutaron los journeys E2E completos en esta sesión.
+
 ## Órdenes 2026-12-20 — selección por fila sin botón Detalle y breadcrumb Mesas > Caja
 
 - **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).

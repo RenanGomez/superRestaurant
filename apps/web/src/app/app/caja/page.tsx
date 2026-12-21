@@ -95,17 +95,7 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
       ) : view === "open_register" ? (
         <OpenRegisterPanel closed={register === "closed"} />
       ) : view === "list" ? (
-        <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(300px,0.75fr)]">
-          <section className={PANEL}>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">Cobro</p>
-            <h2 className="mt-0.5 font-heading text-[17px] font-semibold">Órdenes por cobrar</h2>
-            <PayableOrders scope={scope} initial={tray} selectedOrderId={undefined} tableNames={tableNamesRecord} />
-          </section>
-          <section className={`self-start ${PANEL}`}>
-            <h2 className="font-heading text-[17px] font-semibold">Cuenta a cobrar</h2>
-            <p className="mt-3 rounded-lg bg-bg p-3 text-[13px] text-text-muted">Elige una orden de la lista para ver su cuenta y cobrarla.</p>
-          </section>
-        </div>
+        <PayableOrders scope={scope} initial={tray} selectedOrderId={undefined} tableNames={tableNamesRecord} />
       ) : (
         <OrderView
           checkout={checkout}

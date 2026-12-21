@@ -17,7 +17,6 @@ import { getCashRegisterReport, type FinancialApiResult } from "../../../lib/fin
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../lib/memberships";
 import { currencyFractionDigits } from "../../../lib/money-scale";
 import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../lib/request-context";
-import { uiButton } from "../../../lib/ui-classes";
 import { COBRAR_PATH, CORTE_PATH } from "./caja-view";
 import { CASH_REGISTER_COOKIE, CASH_REGISTER_SESSION_COOKIE, DEVICE_COOKIE } from "./context";
 
@@ -76,7 +75,23 @@ export async function loadCajaContext(searchParams: SearchParams): Promise<CajaC
   return { accessToken: session.access_token, canOperate, cookieStore, deviceId, env, membership, params, registerId, report, scope, userId: session.user.id };
 }
 
-const tabBase = "inline-flex min-h-11 items-center border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const tabBase = "inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+function CashRegisterIcon(): ReactNode {
+  return <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16l1 4H3l1-4Z" /><path d="M5 11v8h14v-8M8 7V4h8v3M8 15h8M10 15v2M14 15v2" /></svg>;
+}
+
+function StoreIcon(): ReactNode {
+  return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h16M5 10v10h14V10M4 10l1.5-6h13L20 10M9 20v-6h6v6" /></svg>;
+}
+
+function WalletIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a2 2 0 0 1 2 2v2" /><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9H6.5A2.5 2.5 0 0 1 4 7.5Z" /><path d="M16 14h2" /></svg>;
+}
+
+function ReceiptListIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h14v18l-2.5-1.7L14 21l-2-1.7L10 21l-2.5-1.7L5 21V3Z" /><path d="M9 8h6M9 12h4M9 16h3" /></svg>;
+}
 
 export function CajaHeader({ active, membership, registerStatus, openedAt }: {
   readonly active: "cobrar" | "corte";
@@ -85,34 +100,37 @@ export function CajaHeader({ active, membership, registerStatus, openedAt }: {
   readonly openedAt?: string | undefined;
 }): ReactNode {
   const statusLabel = registerStatus === "open" ? "Caja abierta" : registerStatus === "closed" ? "Caja cerrada" : "Sin caja";
-  const statusTone = registerStatus === "open" ? "bg-success-bg text-text" : "bg-bg text-text-muted";
+  const statusTone = registerStatus === "open" ? "bg-success-bg text-success" : "bg-bg text-text-muted";
   return (
     <header className="flex min-w-0 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h1 className="break-words font-heading text-[18px] font-bold text-text">Caja · {membership.branchName}</h1>
-            <span className="text-[12px] text-text-muted">{membership.restaurantName} · Importes en pesos.</span>
-          </div>
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <span className={`inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ${statusTone}`}>
-              <span className={registerStatus === "open" ? "h-1.5 w-1.5 rounded-full bg-success" : "h-1.5 w-1.5 rounded-full bg-text-muted"} />
-              <span>{statusLabel}</span>
-            </span>
-            {registerStatus === "open" && openedAt !== undefined && (
-              <span className="whitespace-nowrap text-xs tabular-nums text-text-muted">Abierta desde {formatTime(openedAt)}</span>
-            )}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-4 shadow-sm sm:px-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
+          <span aria-hidden="true" className="shrink-0 text-[oklch(38%_0.08_205)]"><CashRegisterIcon /></span>
+          <span aria-hidden="true" className="hidden h-10 w-px bg-border sm:block" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h1 className="break-words font-heading text-xl font-bold leading-tight text-text sm:text-2xl">Caja · {membership.branchName}</h1>
+              <span className="text-sm text-text-muted">{membership.restaurantName} · Importes en pesos.</span>
+            </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <Link href="/app?change=1" className={uiButton("secondary", "inline-flex min-h-11 items-center px-3 text-xs lg:min-h-8")}>Cambiar sucursal</Link>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <span className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full px-3 text-xs font-semibold ${statusTone}`}>
+            <span className={registerStatus === "open" ? "h-2 w-2 rounded-full bg-success" : "h-2 w-2 rounded-full bg-text-muted"} />
+            <span>{statusLabel}</span>
+          </span>
+          {registerStatus === "open" && openedAt !== undefined && <>
+            <span aria-hidden="true" className="hidden h-6 w-px bg-border sm:block" />
+            <span className="whitespace-nowrap text-sm tabular-nums text-text-muted">Desde {formatTime(openedAt)}</span>
+          </>}
+          <Link href="/app?change=1" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><StoreIcon />Cambiar sucursal</Link>
         </div>
       </div>
-      <nav aria-label="Secciones de caja" className="flex min-w-0 gap-1 border-b border-border">
+      <nav aria-label="Secciones de caja" className="flex min-w-0 gap-2 border-b border-border">
         <Link href={COBRAR_PATH} aria-current={active === "cobrar" ? "page" : undefined}
-          className={`${tabBase} ${active === "cobrar" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}>Cobrar</Link>
-        <Link href={CORTE_PATH} aria-current={active === "corte" ? "page" : undefined}
-          className={`${tabBase} ${active === "corte" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}>{active === "cobrar" ? "Ver corte de caja" : "Corte de caja"}</Link>
+          className={`${tabBase} ${active === "cobrar" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}><WalletIcon />Cobrar</Link>
+        <Link href={CORTE_PATH} aria-current={active === "corte" ? "page" : undefined} aria-label={active === "cobrar" ? "Ver corte de caja" : undefined}
+          className={`${tabBase} ${active === "corte" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}><ReceiptListIcon />Corte de caja</Link>
       </nav>
     </header>
   );
