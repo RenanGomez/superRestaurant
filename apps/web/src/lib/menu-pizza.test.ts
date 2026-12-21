@@ -10,6 +10,7 @@ import {
   togglePizzaExtraOption,
   togglePizzaRecipeOption,
   withImplicitPizzaConfig,
+  withoutLegacyFractionForPizza,
 } from "./menu-pizza.js";
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -117,4 +118,28 @@ test("withImplicitPizzaConfig derives base groups, recipe and implicit extras fr
   assert.deepEqual(normalizedCustom.defaultIngredientOptionIds, []);
   assert.deepEqual(normalizedCustom.extraOptionIds, []);
   assert.equal(withImplicitPizzaConfig(legacy, groups), legacy);
+});
+
+test("pizza V2 clears stale legacy fraction setup so publishing does not conflict", () => {
+  const fraction = { enabled: false, excludableIngredientIds: [], extraGroupId: G2, flavorGroupId: G1, lockedIngredientOptionIds: [] };
+  const variantFraction = { ...fraction, enabled: true };
+  const stale = {
+    ...legacy,
+    fraction,
+    variants: [{ active: true, displayOrder: 0, fraction: variantFraction, name: "Grande", sku: null, unitPriceMinor: 0, variantId: id(10) }],
+  } as unknown as MenuProductV1;
+  const converted = setPizzaMode(stale, "specialty");
+  assert.equal(converted.pizzaMode, "specialty");
+  assert.equal(converted.fraction, null);
+  assert.equal(converted.variants?.[0]?.fraction, null);
+
+  // Legacy server drafts saved before the fix may already carry both setups.
+  const staleCustom = { ...stale, pizzaMode: "custom" } as MenuProductV1;
+  const normalized = withoutLegacyFractionForPizza(staleCustom);
+  assert.equal(normalized.fraction, null);
+  assert.equal(normalized.variants?.[0]?.fraction, null);
+  const normalizedForSave = withImplicitPizzaConfig(staleCustom, groups);
+  assert.equal(normalizedForSave.fraction, null);
+  assert.equal(normalizedForSave.variants?.[0]?.fraction, null);
+  assert.deepEqual(normalizedForSave.baseGroupIds, [G1, G2]);
 });

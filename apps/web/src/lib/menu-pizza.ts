@@ -18,11 +18,32 @@ function withoutPizza(product: MenuProductV1): MenuProductV1 {
   return copy as unknown as MenuProductV1;
 }
 
+/**
+ * Pizza V2 and the legacy halves setup are mutually exclusive: the server rejects a V2 product
+ * that still carries a legacy fraction setup (even switched off) on the product or its sizes.
+ * Clearing the stale fraction while keeping the V2 fields is idempotent and safe for old drafts.
+ */
+export function withoutLegacyFractionForPizza(product: MenuProductV1): MenuProductV1 {
+  if (product.pizzaMode === undefined) return product;
+  const hasLegacyProductFraction = product.fraction !== null && product.fraction !== undefined;
+  const hasLegacyVariantFraction = (product.variants ?? []).some((variant) => variant.fraction !== null && variant.fraction !== undefined);
+  if (!hasLegacyProductFraction && !hasLegacyVariantFraction) return product;
+  let normalized: MenuProductV1 = product;
+  if (hasLegacyProductFraction) normalized = { ...normalized, fraction: null };
+  if (hasLegacyVariantFraction) {
+    normalized = {
+      ...normalized,
+      variants: (product.variants ?? []).map((variant) => variant.fraction === null || variant.fraction === undefined ? variant : { ...variant, fraction: null }),
+    };
+  }
+  return normalized;
+}
+
 /** Switches a product to a pizza V2 mode (with empty defaults) or back to a legacy product (`null`). */
 export function setPizzaMode(product: MenuProductV1, mode: MenuPizzaModeV1 | null): MenuProductV1 {
   if (mode === null) return withoutPizza(product);
-  if (product.pizzaMode === mode) return product;
-  return {
+  if (product.pizzaMode === mode) return withoutLegacyFractionForPizza(product);
+  return withoutLegacyFractionForPizza({
     ...withoutPizza(product),
     baseGroupIds: product.baseGroupIds ?? (product.baseGroupId == null ? [] : [product.baseGroupId]),
     customizeAtOrder: mode === "custom",
@@ -30,7 +51,7 @@ export function setPizzaMode(product: MenuProductV1, mode: MenuPizzaModeV1 | nul
     extraOptionIds: product.extraOptionIds ?? [],
     freeIngredientCount: mode === "custom" ? (product.freeIngredientCount ?? 0) : 0,
     pizzaMode: mode,
-  };
+  });
 }
 
 /** The unified block: a specialty is a marked recipe, a custom pizza is chosen while taking the order. */
@@ -90,22 +111,23 @@ export function withImplicitPizzaConfig(
   catalogGroups: readonly MenuModifierGroupV1[],
 ): MenuProductV1 {
   if (product.pizzaMode === undefined) return product;
-  const assigned = product.modifierGroupIds ?? catalogGroups
-    .filter((group) => group.productId === product.productId)
+  const normalized = withoutLegacyFractionForPizza(product);
+  const assigned = normalized.modifierGroupIds ?? catalogGroups
+    .filter((group) => group.productId === normalized.productId)
     .map((group) => group.groupId);
   const assignedSet = new Set(assigned);
   const baseGroupIds = [...assignedSet];
-  if (product.pizzaMode === "custom") {
-    return { ...product, baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] };
+  if (normalized.pizzaMode === "custom") {
+    return { ...normalized, baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] };
   }
   const groups = catalogGroups.filter((group) => assignedSet.has(group.groupId));
   const optionIds = new Set(groups.flatMap((group) => group.options.map((option) => option.optionId)));
-  const recipe = [...new Set(product.defaultIngredientOptionIds ?? [])].filter((id) => optionIds.has(id));
+  const recipe = [...new Set(normalized.defaultIngredientOptionIds ?? [])].filter((id) => optionIds.has(id));
   const recipeSet = new Set(recipe);
   const extras = [...new Set(groups.flatMap((group) => group.options
     .filter((option) => option.active && !recipeSet.has(option.optionId))
     .map((option) => option.optionId)))];
-  return { ...product, baseGroupIds, defaultIngredientOptionIds: recipe, extraOptionIds: extras };
+  return { ...normalized, baseGroupIds, defaultIngredientOptionIds: recipe, extraOptionIds: extras };
 }
 
 /** Clamps a typed free-ingredient count into the contract range (integers only, never NaN). */

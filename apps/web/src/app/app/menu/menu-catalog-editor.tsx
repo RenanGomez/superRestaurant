@@ -39,7 +39,7 @@ import {
 import { PhotoCropDialog, type CroppedMenuPhoto } from "./photo-crop-dialog";
 import { PizzaV2Editor } from "./pizza-v2-editor";
 import { ProductActionsMenu } from "./product-actions-menu";
-import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig } from "../../../lib/menu-pizza";
+import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig, withoutLegacyFractionForPizza } from "../../../lib/menu-pizza";
 
 import { copyMenuImageAction, menuProductUsageAction, publishMenuDraftAction, saveMenuDraftAction, uploadMenuImageAction } from "./actions";
 
@@ -73,7 +73,9 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
     source?.categories.map((category) => ({ ...category })) ?? [],
   );
   const [products, setProducts] = useState<readonly MenuProductV1[]>(() =>
-    withDerivedAssignments(source?.products ?? [], source?.modifierGroups ?? []).map((product) => ({ ...product, variants: product.variants?.map((variant) => ({ ...variant })) ?? [], tax: product.tax === null ? null : { ...product.tax } })) ?? [],
+    withDerivedAssignments(source?.products ?? [], source?.modifierGroups ?? []).map((product) =>
+      withoutLegacyFractionForPizza({ ...product, variants: product.variants?.map((variant) => ({ ...variant })) ?? [], tax: product.tax === null ? null : { ...product.tax } }),
+    ) ?? [],
   );
   const [groups, setGroups] = useState<readonly MenuModifierGroupV1[]>(() =>
     source?.modifierGroups.map((group) => ({
@@ -484,10 +486,9 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
     requestRemoval({ id: product.productId, kind: "product", label: product.name });
   };
   const startPizzaConfig = (product: MenuProductV1): void => {
-    const fraction = editorProductFraction(product);
     setPizzaSnapshots((current) => ({ ...current, [product.productId]: product }));
     setProducts((current) => current.map((entry) => entry.productId === product.productId
-      ? { ...setPizzaMode(entry, "specialty"), fraction: { ...fraction, enabled: false } } : entry));
+      ? setPizzaMode(entry, "specialty") : entry));
   };
   const cancelPizzaConfig = (productId: string): void => {
     const snapshot = pizzaSnapshots[productId];
@@ -1034,7 +1035,7 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
           {activeTab === "receta" && (product.pizzaMode !== undefined
             ? <PizzaV2Editor canManage={canManage} groups={groups} product={product} supabaseUrl={supabaseUrl}
                 onCancel={onCancelPizzaConfig}
-                onChange={(next) => onProductChange(next.pizzaMode !== undefined && fraction.enabled ? { ...next, fraction: { ...fraction, enabled: false } } : next)} />
+                onChange={onProductChange} />
             : <div className="flex flex-col items-start gap-3">
                 <h3 className="font-heading text-[18px] font-bold text-text">Receta de la especialidad</h3>
                 <p className="text-[13px] text-text-muted">Este producto todavía no usa el modelo de especialidades de pizza. Configúralo para marcar ingredientes de la receta y extras cobrados.</p>
