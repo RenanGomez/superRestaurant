@@ -153,6 +153,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Menú: zoom out hasta ajustar la foto completa en el encuadre",
+      "p": "El diálogo de encuadre de fotos de Menú ahora permite alejar el zoom por debajo del 100% (cobertura) hasta un mínimo de ajuste calculado según la proporción de cada imagen: la foto completa queda visible dentro del marco 16:9 con relleno blanco en el eje corto, sin recortar. El botón − se deshabilita al llegar al ajuste, la rueda/teclado/slider respetan ese mínimo y la imagen JPEG exportada conserva el encuadre completo. Verificado en Playwright local con un PNG cuadrado de cuatro cuadrantes en escritorio 1440×1000 y móvil 390×844: al 100% cubre el marco y al 56% muestra los cuatro cuadrantes y bordes con barras blancas; la imagen subida resultante (711×400, 16:9) conserva los cuatro cuadrantes y bordes, sin errores de consola ni overflow horizontal."
+    },
+    {
       "h": "Menú: corregida la publicación de borradores con Pizza V2 y fracción legacy",
       "p": "Un borrador que convertía «Pizza Personalizada» al modelo de especialidades/pizza personalizada (pizzaMode) conservaba referencias de la configuración anterior de mitades (fraction.flavorGroupId) aunque estuviera desactivada; la validación SQL de mutua exclusividad devolvía conflicto y la UI mostraba «No se pudo publicar el borrador. Tus cambios guardados siguen intactos; vuelve a intentarlo.». El editor ahora limpia la fracción legacy del producto y de sus tamaños al activar Pizza V2 y al normalizar borradores guardados (withoutLegacyFractionForPizza), con prueba unitaria de regresión. Se reparó el borrador dev existente en sitio (revision 1, sin tocar live v26, respaldo en tmp/), y un probe rollback-only de publicación confirmó status saved y estado parseable en v27 con las opciones de Aderezos conservadas; el borrador queda listo para que el usuario reintente Publicar."
     },

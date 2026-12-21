@@ -648,3 +648,5 @@ Mejoras principales:
 - 2026-12-21: Menú usa borradores persistidos en servidor además de la publicación; «Guardar cambios» escribe app.menu_catalog_drafts y «Publicar» aplica el borrador como nueva versión live. La publicación no depende de expectedVersion del cliente (se calcula la versión vigente en SQL) y los errores conservan la pantalla. Los grupos de modificadores tienen imagePath propio bajo el segmento groups de catalog-images.
 
 - 2026-12-21: Un producto Pizza V2 (`pizzaMode`) no puede conservar la configuración legacy de mitades (`fraction`) en el producto ni en sus tamaños, ni desactivada; el editor web la limpia al convertir a V2 y al normalizar borradores, porque `save_menu_catalog` rechaza esa combinación como conflicto.
+
+- 2026-12-21: El diálogo de foto de Menú admite zoom out por debajo de 100% (cobertura) hasta un zoom mínimo de ajuste calculado por la proporción de la imagen; en ese mínimo la foto completa cabe en el marco 16:9 con relleno blanco en el eje corto y sin recorte, y el JPEG exportado conserva ese encuadre.
