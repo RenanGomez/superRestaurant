@@ -145,7 +145,7 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
   const timing = projection?.timing ?? "now";
 
   return <section className={panel} data-testid="capture-payment">
-    <h2 className="font-heading text-lg font-semibold">4. Cobro</h2>
+    <h2 className="font-heading text-lg font-semibold">Cobro</h2>
     <p className="mt-1 text-sm text-text-muted">Es una intención de pago, no un cobro; el dinero entra a caja al liquidar.</p>
     {!currencySupported && <p role="alert" className="mt-2 rounded-lg bg-error-bg p-3 text-sm">Moneda no admitida; avisa al administrador.</p>}
     {projection?.status === "stale" && <div role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">
@@ -157,7 +157,7 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
     {projection?.status === "insufficient" && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">
       El monto no cubre el total.
     </p>}
-    <div className="mt-3 grid gap-2 sm:grid-cols-3">
+    <div className="mt-3 grid gap-1 rounded-lg border border-border bg-bg p-1 sm:grid-cols-3">
       {methods.map((candidate) => {
         const label = describePaymentMethod(candidate, timing);
         return <button key={candidate} type="button" disabled={busy || !currencySupported}
@@ -182,7 +182,7 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
       <div className="grid gap-1 text-sm">
         <FieldLabel htmlFor="capture-cash-with" hint="Billete o monto exacto con el que paga el cliente, para calcular el cambio que lleva el repartidor." label="Otro monto" />
         <div className="flex flex-wrap gap-2">
-          <input id="capture-cash-with" inputMode="decimal" className={input} value={customTender}
+          <input id="capture-cash-with" inputMode="decimal" className={`${input} max-w-xs`} value={customTender}
             disabled={busy || !currencySupported} placeholder={formatMinorForMoneyInput(0, summaryCurrency) ?? ""} onChange={handleCustomTenderChange}
             onBlur={applyCustomTender} onKeyDown={handleCustomTenderKeyDown}
             aria-invalid={customTenderInvalid} aria-describedby={customTenderInvalid ? "capture-cash-with-error" : undefined} />

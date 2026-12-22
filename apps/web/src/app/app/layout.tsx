@@ -1,5 +1,4 @@
 import { cookies } from "next/headers";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
@@ -8,8 +7,9 @@ import { SyncStatusBar } from "../../components/sync-status-bar";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../lib/memberships";
 import { getRequestMemberships, getRequestSession, getRequestSystemAdminAccess, getRequestUser } from "../../lib/request-context";
 
-import { AppNav } from "./app-nav";
+import { AppNav, UserMenu } from "./app-nav";
 import { GlobalShortcuts } from "./global-shortcuts";
+import { AppBreadcrumb, NavigationTrailProvider } from "./navigation-trail";
 import { logoutAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -52,44 +52,27 @@ export default async function AppLayout({ children }: { readonly children: React
   const canSwitchBranch = (memberships?.memberships.length ?? 0) > 1;
 
   return (
-    <div className="flex min-h-screen bg-bg">
-      <GlobalShortcuts />
-      <OfflineRuntimeMount scope={membership?.scope} actorId={user.id} />
-      <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
+    <NavigationTrailProvider>
+      <div className="flex min-h-screen bg-bg">
+        <GlobalShortcuts />
+        <OfflineRuntimeMount scope={membership?.scope} actorId={user.id} />
+        <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
 
-      <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
-        <header className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-surface px-3 py-2 sm:px-8">
+        <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
+        <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 border-b border-border bg-surface px-3 sm:px-8">
           <span className="text-sm font-semibold text-text-muted">superRestaurant</span>
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-5">
-            {membership !== undefined && (
-              <span className="flex min-w-0 items-center gap-2 text-[13px] text-text">
-                <span className="min-w-0 truncate"><span className="sr-only">Sucursal activa: </span>{membership.branchName}</span>
-                {canSwitchBranch && (
-                  <Link href="/app?change=1" className="inline-flex min-h-11 items-center rounded-[8px] border border-border px-3 text-[13px] font-medium link-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-                    Cambiar sucursal
-                  </Link>
-                )}
-              </span>
-            )}
-            <span className="hidden min-w-0 truncate text-[13px] text-text-muted md:inline">{user.email ?? "Cuenta"}</span>
-            <form action={logoutAction}>
-              <button
-                type="submit"
-                className="min-h-11 rounded-[8px] border border-border px-3 py-1.5 text-[13px] font-medium text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                Cerrar sesión
-              </button>
-            </form>
+          {membership !== undefined && <span className="min-w-0 max-w-40 truncate rounded-full bg-bg px-2 py-1 text-xs font-semibold text-text"><span className="sr-only">Sucursal activa: </span>{membership.branchName}</span>}
+          <div className="order-last -mx-3 w-[calc(100%+1.5rem)] lg:order-none lg:mx-0 lg:ml-auto lg:w-auto">
+            <SyncStatusBar scope={membership?.scope} initialServerReachable={memberships !== undefined ? true : null} initialConfirmedAt={null} />
           </div>
+          <div className="ml-auto lg:ml-0"><UserMenu email={user.email ?? "Cuenta"} canSwitchBranch={canSwitchBranch} logoutAction={logoutAction} /></div>
         </header>
-        <SyncStatusBar
-          branchName={membership?.branchName}
-          scope={membership?.scope}
-          initialServerReachable={memberships !== undefined ? true : null}
-          initialConfirmedAt={null}
-        />
-        <main className="flex min-w-0 flex-1">{children}</main>
+          <main className="flex min-w-0 flex-1 flex-col">
+            <AppBreadcrumb global />
+            <div className="flex min-w-0 flex-1">{children}</div>
+          </main>
+        </div>
       </div>
-    </div>
+    </NavigationTrailProvider>
   );
 }

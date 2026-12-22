@@ -4,16 +4,18 @@ import { cookies } from "next/headers";
 import {
   CUSTOMER_SEGMENTS_SCHEMA_VERSION,
   parseBranchScope,
+  parseCustomerDirectorySegmentQueryV1,
   parseCustomerSegmentsRequestV1,
   rolesGrantPermission,
   type BranchScope,
+  type CustomerDirectorySegmentPageV1,
   type CustomerSegmentCodeV1,
   type CustomerSegmentsV1,
 } from "@super-restaurant/shared-types";
 
 import { getServerEnv } from "../../../env";
 import { authorizeBranch } from "../../../lib/branch-selection";
-import { readCustomerSegments, segmentsQuery } from "../../../lib/customer-segments";
+import { directorySegmentsQuery, readCustomerDirectoryPage, readCustomerSegments, segmentsQuery } from "../../../lib/customer-segments";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, listMemberships, parseBranchPreference } from "../../../lib/memberships";
 import { createServerSupabaseClient } from "../../../lib/supabase-server";
 
@@ -112,5 +114,48 @@ export async function loadCustomerSegmentsAction(input: unknown): Promise<LoadCu
     validated.limit,
   );
   const result = await readCustomerSegments(session.access_token, env.apiBaseUrl, cookieScope, query);
+  return result.ok ? { ok: true, value: result.value } : { ok: false };
+}
+
+export type LoadCustomerDirectoryPageResult =
+  | Readonly<{ readonly ok: true; readonly value: CustomerDirectorySegmentPageV1 }>
+  | Readonly<{ readonly ok: false }>;
+
+export async function loadCustomerDirectoryPageAction(input: unknown): Promise<LoadCustomerDirectoryPageResult> {
+  if (input === null || typeof input !== "object" || Array.isArray(input)) return { ok: false };
+  const record = input as Record<string, unknown>;
+  const scope = parseBranchScope(record.scope);
+  if (scope === undefined) return { ok: false };
+  const parsed = parseCustomerDirectorySegmentQueryV1({
+    schemaVersion: CUSTOMER_SEGMENTS_SCHEMA_VERSION,
+    restaurantId: scope.restaurantId,
+    branchId: scope.branchId,
+    segment: record.segment ?? null,
+    page: record.page ?? 1,
+    pageSize: record.pageSize ?? 10,
+  });
+  if (parsed === undefined) return { ok: false };
+
+  const supabase = await createServerSupabaseClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session === null) return { ok: false };
+  const cookieScope = parseBranchPreference((await cookies()).get(BRANCH_PREFERENCE_COOKIE)?.value);
+  if (cookieScope === undefined || cookieScope.restaurantId !== scope.restaurantId || cookieScope.branchId !== scope.branchId) {
+    return { ok: false };
+  }
+  const env = getServerEnv();
+  const memberships = await listMemberships(session.access_token, env.apiBaseUrl);
+  const membership = memberships === undefined ? undefined : findMembership(memberships.memberships, cookieScope);
+  if (
+    membership === undefined || !rolesGrantPermission(membership.roles, "reports.read")
+    || await authorizeBranch(session.access_token, env.apiBaseUrl, cookieScope) === undefined
+  ) return { ok: false };
+
+  const result = await readCustomerDirectoryPage(
+    session.access_token,
+    env.apiBaseUrl,
+    cookieScope,
+    directorySegmentsQuery(cookieScope, parsed.segment ?? null, parsed.page, parsed.pageSize),
+  );
   return result.ok ? { ok: true, value: result.value } : { ok: false };
 }

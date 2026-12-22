@@ -91,6 +91,17 @@ test("modifier selections enforce group minimum and maximum over total quantitie
   );
 });
 
+test("modifier group maximum 0 means unlimited while minimum still applies", () => {
+  const unlimited = { ...toppings, minimumQuantity: 2, maximumQuantity: 0 };
+  const validated = validateModifierGroupCatalog(unlimited);
+  assert.equal(validated.minimumQuantity, 2);
+  assert.equal(validated.maximumQuantity, 0);
+  const snapshot = createModifierSelectionSnapshot(unlimited, selectionContext, [{ optionId: "jalapeno", quantity: 12 }]);
+  assert.equal(snapshot.modifiers[0]?.quantity, 12);
+  assert.equal(snapshot.total.amountMinor, 600);
+  assert.throws(() => createModifierSelectionSnapshot(unlimited, selectionContext, []), ModifierGroupMinimumNotMetError);
+});
+
 test("modifier selection rejects unknown, duplicated, invalid, and option-capped quantities", () => {
   assert.throws(
     () => createModifierSelectionSnapshot(toppings, selectionContext, [{ optionId: "unknown", quantity: 1 }]),

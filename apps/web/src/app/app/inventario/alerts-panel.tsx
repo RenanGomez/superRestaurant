@@ -12,6 +12,20 @@ import {
   stockAlertSummary,
 } from "../../../lib/inventory-ui";
 import { uiButton } from "../../../lib/ui-classes";
+import {
+  Badge,
+  MobileLabel,
+  compactButtonExtra,
+  compactSelectClass,
+  mobileLabelClass,
+  tableBodyClass,
+  tableClass,
+  tableContainerClass,
+  tableHeadClass,
+  tdClass,
+  thClass,
+  trClass,
+} from "./inventory-table";
 import type {
   AverageCostV1,
   InventoryActionResult,
@@ -26,6 +40,8 @@ import type {
 type CatalogStatus = "idle" | "loading" | "error" | "ready";
 
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+
+const ALERT_GRID = "sm:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,0.8fr)_minmax(0,1fr)]";
 
 const LOAD_ERRORS: Readonly<Record<InventoryError, string>> = {
   conflict: "Los datos cambiaron en otro dispositivo. Actualiza la consulta.",
@@ -180,28 +196,20 @@ export function AlertsPanel({
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="break-words font-heading text-lg font-semibold">Alertas y costos</h2>
-        <p className="text-sm text-text-muted">
-          Consulta el saldo bajo mínimo, el costo promedio por almacén y el costo y margen de un producto.
-        </p>
-      </div>
+      <h2 className="break-words font-heading text-base font-semibold">Alertas y costos</h2>
 
       {denied && (
-        <p role="status" className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text-muted">
+        <p role="status" className="rounded-lg border border-border bg-bg px-3 py-2 text-[13px] text-text-muted">
           Tu rol no permite consultar alertas ni costos. Pide a un encargado que revise tus permisos.
         </p>
       )}
 
       <section className="grid gap-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h3 className="break-words font-heading text-base font-semibold">Saldo bajo mínimo</h3>
-            <p className="text-sm text-text-muted">Insumos por debajo de su mínimo en algún almacén.</p>
-          </div>
+          <h3 className="break-words font-heading text-base font-semibold">Saldo bajo mínimo</h3>
           <button
             type="button"
-            className={uiButton("secondary", "w-full sm:w-auto")}
+            className={uiButton("secondary", `w-full sm:w-auto ${compactButtonExtra}`)}
             onClick={() => setAlertsReload((current) => current + 1)}
           >
             Actualizar
@@ -209,40 +217,62 @@ export function AlertsPanel({
         </div>
 
         {alerts === undefined && alertsError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Cargando alertas…</p>
+          <p role="status" className="text-[13px] text-text-muted">Cargando alertas…</p>
         )}
         {alertsError !== undefined && (
           <LoadError message={LOAD_ERRORS[alertsError]} onRetry={() => setAlertsReload((current) => current + 1)} />
         )}
         {alerts !== undefined && alerts.length === 0 && (
-          <p className="text-sm text-text-muted">Todo el inventario está por encima del mínimo.</p>
+          <p role="status" className="text-[13px] text-text-muted">Todo el inventario está por encima del mínimo.</p>
         )}
         {alerts !== undefined && alerts.length > 0 && (
-          <ul className="grid gap-2">
-            {alerts.map((alert) => (
-              <li key={`${alert.warehouseId}-${alert.itemId}`}>
-                <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="min-w-0">
-                    <strong className="break-words text-base">{alert.itemName}</strong>
-                    <span className="block break-words text-sm text-text-muted">{alert.warehouseName}</span>
-                    <span className="mt-1 block text-sm">
-                      Saldo: {formatInventoryNumber(alert.quantity)} {inventoryUnitLabel(alert.unitCode)}
-                      {" "}· Mínimo: {formatInventoryNumber(alert.minQuantity)} {inventoryUnitLabel(alert.unitCode)}
+          <div className={tableContainerClass}>
+            <div aria-hidden="true" className={`hidden bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text sm:grid sm:gap-2 ${ALERT_GRID}`}>
+              <span>Insumo</span>
+              <span>Almacén</span>
+              <span className="text-right">Saldo</span>
+              <span className="text-right">Mínimo</span>
+              <span>Faltante</span>
+            </div>
+            <ul className="block">
+              {alerts.map((alert) => (
+                <li
+                  key={`${alert.warehouseId}-${alert.itemId}`}
+                  className={`grid grid-cols-1 gap-2 border-b border-border/70 px-3 py-3 last:border-b-0 sm:min-h-11 sm:items-center sm:gap-2 sm:py-2 ${ALERT_GRID}`}
+                >
+                  <div className="flex min-w-0 items-center justify-between gap-2 sm:block">
+                    <span className={mobileLabelClass}>Insumo</span>
+                    <strong className="break-words font-semibold text-text">{alert.itemName}</strong>
+                  </div>
+                  <div className="flex min-w-0 items-center justify-between gap-2 sm:block">
+                    <span className={mobileLabelClass}>Almacén</span>
+                    <span className="break-words text-text">{alert.warehouseName}</span>
+                  </div>
+                  <div className="flex min-w-0 items-center justify-between gap-2 sm:block sm:text-right sm:tabular-nums">
+                    <span className={mobileLabelClass}>Saldo</span>
+                    <span className="whitespace-nowrap tabular-nums text-text">
+                      {formatInventoryNumber(alert.quantity)} {inventoryUnitLabel(alert.unitCode)}
                     </span>
                   </div>
-                  <span className="whitespace-nowrap rounded-full border border-error px-3 py-1 text-sm font-semibold text-error">
-                    {stockAlertSummary(alert)}
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ul>
+                  <div className="flex min-w-0 items-center justify-between gap-2 sm:block sm:text-right sm:tabular-nums">
+                    <span className={mobileLabelClass}>Mínimo</span>
+                    <span className="whitespace-nowrap tabular-nums text-text">
+                      {formatInventoryNumber(alert.minQuantity)} {inventoryUnitLabel(alert.unitCode)}
+                    </span>
+                  </div>
+                  <div className="flex min-w-0 items-center justify-between gap-2 sm:block">
+                    <span className={mobileLabelClass}>Faltante</span>
+                    <Badge tone={alert.deficit > 0 ? "error" : "neutral"}>{stockAlertSummary(alert)}</Badge>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </section>
 
       <section className="grid gap-3">
         <h3 className="break-words font-heading text-base font-semibold">Costo promedio</h3>
-        <p className="text-sm text-text-muted">Elige un insumo y un almacén para ver su costo medio.</p>
 
         {!catalogReady && (
           <CatalogNotice
@@ -252,10 +282,10 @@ export function AlertsPanel({
           />
         )}
 
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <Field className="grid flex-1 gap-1 text-sm" hint="Insumo cuyo costo quieres consultar." label="Insumo">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+          <Field className="grid gap-1 text-sm" hint="Insumo cuyo costo quieres consultar." label="Insumo">
             {(id) => (
-              <select id={id} className={inputClass} value={costItemId} disabled={itemsStatus !== "ready"}
+              <select id={id} className={`${inputClass} ${compactSelectClass}`} value={costItemId} disabled={itemsStatus !== "ready"}
                 onChange={(event) => setCostItemId(event.target.value)}>
                 <option value="">Elige un insumo</option>
                 {items.map((item) => (
@@ -264,9 +294,9 @@ export function AlertsPanel({
               </select>
             )}
           </Field>
-          <Field className="grid flex-1 gap-1 text-sm" hint="Almacén donde se calcula el costo medio." label="Almacén">
+          <Field className="grid gap-1 text-sm" hint="Almacén donde se calcula el costo medio." label="Almacén">
             {(id) => (
-              <select id={id} className={inputClass} value={costWarehouseId} disabled={warehousesStatus !== "ready"}
+              <select id={id} className={`${inputClass} ${compactSelectClass}`} value={costWarehouseId} disabled={warehousesStatus !== "ready"}
                 onChange={(event) => setCostWarehouseId(event.target.value)}>
                 <option value="">Elige un almacén</option>
                 {warehouses.map((warehouse) => (
@@ -278,7 +308,7 @@ export function AlertsPanel({
         </div>
 
         {costItemId !== "" && costWarehouseId !== "" && cost === undefined && costError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Consultando costo medio…</p>
+          <p role="status" className="text-[13px] text-text-muted">Consultando costo medio…</p>
         )}
         {costError !== undefined && (
           <LoadError message={LOAD_ERRORS[costError]} onRetry={() => setCostReload((current) => current + 1)} />
@@ -288,11 +318,10 @@ export function AlertsPanel({
 
       <section className="grid gap-3">
         <h3 className="break-words font-heading text-base font-semibold">Costo de receta y margen</h3>
-        <p className="text-sm text-text-muted">Elige un producto del menú para ver el costo de su receta y su margen.</p>
 
         <Field className="grid gap-1 text-sm" hint="Producto del menú cuyo costo y margen quieres consultar." label="Producto">
           {(id) => (
-            <select id={id} className={inputClass} value={productId}
+            <select id={id} className={`${inputClass} ${compactSelectClass}`} value={productId}
               disabled={products === undefined || productsError !== undefined}
               onChange={(event) => setProductId(event.target.value)}>
               <option value="">Elige un producto</option>
@@ -306,13 +335,13 @@ export function AlertsPanel({
         </Field>
 
         {products === undefined && productsError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Cargando productos del menú…</p>
+          <p role="status" className="text-[13px] text-text-muted">Cargando productos del menú…</p>
         )}
         {productsError !== undefined && (
           <LoadError message={LOAD_ERRORS[productsError]} onRetry={() => setProductsReload((current) => current + 1)} />
         )}
         {products !== undefined && products.length === 0 && (
-          <p className="text-sm text-text-muted">Aún no hay productos en el menú. Crea uno para consultar su costo.</p>
+          <p role="status" className="text-[13px] text-text-muted">Aún no hay productos en el menú. Crea uno para consultar su costo.</p>
         )}
 
         {productId !== "" && (
@@ -325,22 +354,58 @@ export function AlertsPanel({
             )}
             {(productCosts === undefined || margin === undefined)
               && productCostsError === undefined && marginError === undefined && (
-              <p role="status" className="text-sm text-text-muted">Consultando costo y margen…</p>
+              <p role="status" className="text-[13px] text-text-muted">Consultando costo y margen…</p>
             )}
 
             {margin !== undefined && <MarginCard margin={margin} />}
 
             {productCosts !== undefined && (
               productCosts.length === 0 ? (
-                <p className="text-sm text-text-muted">Este producto aún no tiene una receta con costo.</p>
+                <p role="status" className="text-[13px] text-text-muted">Este producto aún no tiene una receta con costo.</p>
               ) : (
-                <ul className="grid gap-2">
-                  {productCosts.map((line) => (
-                    <li key={line.itemId}>
-                      <RecipeLineCard line={line} />
-                    </li>
-                  ))}
-                </ul>
+                <div className={tableContainerClass}>
+                  <table className={tableClass}>
+                    <caption className="sr-only">Costo de la receta por insumo</caption>
+                    <thead className={tableHeadClass}>
+                      <tr>
+                        <th scope="col" className={thClass}>Insumo</th>
+                        <th scope="col" className={`${thClass} text-right`}>Cantidad</th>
+                        <th scope="col" className={`${thClass} text-right`}>Costo unitario</th>
+                        <th scope="col" className={`${thClass} text-right`}>Costo de línea</th>
+                      </tr>
+                    </thead>
+                    <tbody className={tableBodyClass}>
+                      {productCosts.map((line) => (
+                        <tr key={line.itemId} className={trClass}>
+                          <td className={tdClass}>
+                            <MobileLabel>Insumo</MobileLabel>
+                            <strong className="break-words font-semibold text-text">{line.itemName}</strong>
+                          </td>
+                          <td className={`${tdClass} sm:justify-end`}>
+                            <MobileLabel>Cantidad</MobileLabel>
+                            <span className="whitespace-nowrap tabular-nums text-text">
+                              {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
+                            </span>
+                          </td>
+                          <td className={`${tdClass} sm:justify-end`}>
+                            <MobileLabel>Costo unitario</MobileLabel>
+                            <span className="whitespace-nowrap tabular-nums text-text">
+                              {formatMoney(line.unitCostMinor, line.currency)}
+                            </span>
+                          </td>
+                          <td className={`${tdClass} sm:justify-end`}>
+                            <MobileLabel>Costo de línea</MobileLabel>
+                            <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+                              {line.lineCostMinor === 0 && line.currency === null
+                                ? "Sin costo registrado todavía"
+                                : formatMoney(line.lineCostMinor, line.currency)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )
             )}
           </div>
@@ -357,28 +422,28 @@ function CatalogNotice({ itemsStatus, warehousesStatus, onRetry }: {
 }): ReactNode {
   if (itemsStatus === "error" || warehousesStatus === "error") {
     return (
-      <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
+      <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-[13px]">
         <p>No se pudieron cargar los insumos o almacenes.</p>
-        <button type="button" className={`${uiButton()} mt-2`} onClick={onRetry}>Reintentar</button>
+        <button type="button" className={`${uiButton("secondary", compactButtonExtra)} mt-2`} onClick={onRetry}>Reintentar</button>
       </div>
     );
   }
   if (itemsStatus === "ready" && warehousesStatus === "ready") {
     return (
-      <p className="text-sm text-text-muted">
+      <p className="text-[13px] text-text-muted">
         Necesitas al menos un insumo y un almacén en esta sucursal para consultar el costo medio.
       </p>
     );
   }
-  return <p role="status" className="text-sm text-text-muted">Cargando insumos y almacenes…</p>;
+  return <p role="status" className="text-[13px] text-text-muted">Cargando insumos y almacenes…</p>;
 }
 
 function CostCard({ cost }: { readonly cost: AverageCostV1 }): ReactNode {
   return (
-    <div className="grid gap-1 rounded-xl border border-border bg-surface p-4 text-sm">
+    <div className="grid gap-1 rounded-lg border border-border bg-surface p-4 text-[13px]">
       <span className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="break-words text-base">Costo medio del insumo</strong>
-        <span className="whitespace-nowrap font-semibold">{formatMoney(cost.valueMinor, cost.currency)}</span>
+        <strong className="break-words font-heading text-base font-semibold">Costo medio del insumo</strong>
+        <span className="whitespace-nowrap font-semibold tabular-nums">{formatMoney(cost.valueMinor, cost.currency)}</span>
       </span>
       <span className="text-text-muted">
         Cantidad en existencia: {formatInventoryNumber(cost.quantity)}
@@ -395,36 +460,31 @@ function CostCard({ cost }: { readonly cost: AverageCostV1 }): ReactNode {
 function MarginCard({ margin }: { readonly margin: ProductMarginV1 }): ReactNode {
   const percent = formatPercentFromMinor(margin.marginMinor, margin.priceMinor);
   return (
-    <div className="grid gap-1 rounded-xl border border-border bg-surface p-4 text-sm">
+    <div className="grid gap-3 rounded-lg border border-border bg-surface p-4">
       <span className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="break-words text-base">Margen estimado</strong>
-        <span className="whitespace-nowrap font-semibold">{percent}</span>
+        <strong className="break-words font-heading text-base font-semibold">Margen estimado</strong>
+        <Badge tone={margin.marginMinor >= 0 ? "success" : "error"}>{percent}</Badge>
       </span>
-      <span>Precio: {formatMinorUnits(margin.priceMinor, margin.currency)}</span>
-      <span>Costo: {formatMinorUnits(margin.costMinor, margin.currency)}</span>
-      <span>Margen: {formatMinorUnits(margin.marginMinor, margin.currency)}</span>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        <div className="flex min-w-0 items-center rounded-lg border border-border bg-bg px-3 py-2 text-[13px]">
+          <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+            Precio: {formatMinorUnits(margin.priceMinor, margin.currency)}
+          </span>
+        </div>
+        <div className="flex min-w-0 items-center rounded-lg border border-border bg-bg px-3 py-2 text-[13px]">
+          <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+            Costo: {formatMinorUnits(margin.costMinor, margin.currency)}
+          </span>
+        </div>
+        <div className="flex min-w-0 items-center rounded-lg border border-border bg-bg px-3 py-2 text-[13px]">
+          <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+            Margen: {formatMinorUnits(margin.marginMinor, margin.currency)}
+          </span>
+        </div>
+      </div>
       {margin.costMinor === 0 && (
-        <p className="text-text-muted">Sin costo registrado todavía.</p>
+        <p className="text-[13px] text-text-muted">Sin costo registrado todavía.</p>
       )}
-    </div>
-  );
-}
-
-function RecipeLineCard({ line }: { readonly line: ProductCostV1 }): ReactNode {
-  return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <span className="min-w-0 break-words">
-        <strong>{line.itemName}</strong>
-        <span className="block text-text-muted">
-          {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
-          {" "}· Costo unitario: {formatMoney(line.unitCostMinor, line.currency)}
-        </span>
-      </span>
-      <span className="whitespace-nowrap font-semibold">
-        {line.lineCostMinor === 0 && line.currency === null
-          ? "Sin costo registrado todavía"
-          : formatMoney(line.lineCostMinor, line.currency)}
-      </span>
     </div>
   );
 }
@@ -436,9 +496,9 @@ function formatMoney(amountMinor: number, currency: string | null): string {
 
 function LoadError({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }): ReactNode {
   return (
-    <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
+    <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-[13px]">
       <p>{message}</p>
-      <button type="button" className={`${uiButton()} mt-2`} onClick={onRetry}>Reintentar</button>
+      <button type="button" className={`${uiButton("secondary", compactButtonExtra)} mt-2`} onClick={onRetry}>Reintentar</button>
     </div>
   );
 }

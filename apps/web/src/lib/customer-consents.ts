@@ -37,6 +37,7 @@ export interface CustomerConsentChannelView {
   readonly channel: CustomerConsentChannelV1["channel"];
   readonly label: string;
   readonly statusLabel: string;
+  readonly state: CustomerConsentEventV1["state"] | null;
   readonly contactable: boolean;
   readonly lastEventAt: string;
   readonly text: string;
@@ -44,7 +45,9 @@ export interface CustomerConsentChannelView {
 
 export interface CustomerConsentEventView {
   readonly id: string;
+  readonly channel: CustomerConsentChannelV1["channel"];
   readonly channelLabel: string;
+  readonly state: CustomerConsentEventV1["state"];
   readonly stateLabel: string;
   readonly registeredAt: string;
   readonly textLabel: string;
@@ -75,18 +78,23 @@ export function buildConsentView(page: CustomerConsentStateV1, timeZone?: string
       contactable: entry?.allowed === true,
       label: CONSENT_CHANNEL_LABELS[channel],
       lastEventAt: formatConsentDateTime(entry?.receivedAt ?? null, timeZone),
+      state,
       statusLabel: state === null ? "Sin consentimiento" : CONSENT_STATE_LABELS[state],
       text: CUSTOMER_CONSENT_TEXTS[channel].text,
     });
   });
-  const events = page.events.map((entry: CustomerConsentEventV1) => Object.freeze({
-    channelLabel: CONSENT_CHANNEL_LABELS[entry.channel],
-    id: entry.id,
-    reason: entry.reason,
-    registeredAt: formatConsentDateTime(entry.receivedAt, timeZone),
-    stateLabel: CONSENT_STATE_LABELS[entry.state],
-    textLabel: `Texto v${entry.textVersion}`,
-  }));
+  const events = [...page.events]
+    .sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt))
+    .map((entry: CustomerConsentEventV1) => Object.freeze({
+      channel: entry.channel,
+      channelLabel: CONSENT_CHANNEL_LABELS[entry.channel],
+      id: entry.id,
+      reason: entry.reason,
+      registeredAt: formatConsentDateTime(entry.receivedAt, timeZone),
+      state: entry.state,
+      stateLabel: CONSENT_STATE_LABELS[entry.state],
+      textLabel: `Texto v${entry.textVersion}`,
+    }));
   return Object.freeze({
     channels: Object.freeze(channels),
     empty: events.length === 0,

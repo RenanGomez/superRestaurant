@@ -89,8 +89,9 @@ export function isRecoverableCaptureDraft(item: CaptureDraftSummaryV1 | CaptureT
 }
 export function shouldRenewLease(now: number, lastInteractionAt: number, visible: boolean, expiresAt: string): boolean {
   const expiry = Date.parse(expiresAt);
-  return visible && Number.isFinite(expiry) && expiry > now && lastInteractionAt <= now
-    && now - lastInteractionAt <= 120_000;
+  // Keep the attention lease alive while the workspace is visible, even during idle pauses; an
+  // expired lease can still be renewed by its own holder if no other station took it over.
+  return visible && Number.isFinite(expiry) && lastInteractionAt <= now;
 }
 const deviceKey = "superrestaurant.capture.device.v1";
 const canonicalUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;

@@ -254,7 +254,7 @@ function reconcileModifierSelections(
       return Object.freeze({ optionId: modifierId, quantity });
     });
     const selectedQuantity = selections.reduce((total, { quantity }) => total + quantity, 0);
-    if (selectedQuantity < group.minimumQuantity || selectedQuantity > group.maximumQuantity) {
+    if (selectedQuantity < group.minimumQuantity || (group.maximumQuantity !== 0 && selectedQuantity > group.maximumQuantity)) {
       addIssue(issues, { code: "modifier_group_requirements_changed", severity: "blocking", groupId });
     }
     return deepFreeze({ groupId, selections });

@@ -3,12 +3,17 @@ import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import {
   clampFreeIngredientCount,
+  modifierGroupFreeQuantity,
   pizzaProductIssue,
+  setModifierGroupFreeQuantity,
   setPizzaCustomizeAtOrder,
   setPizzaMode,
   togglePizzaBaseGroup,
   togglePizzaExtraOption,
+  togglePizzaOrderChoiceGroup,
   togglePizzaRecipeOption,
+  withImplicitPizzaConfig,
+  withoutLegacyFractionForPizza,
 } from "./menu-pizza.js";
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -102,4 +107,68 @@ test("pizzaProductIssue reports what blocks publishing", () => {
   const specialty = { ...setPizzaMode(legacy, "specialty"), baseGroupIds: [G1] } as MenuProductV1;
   assert.match(pizzaProductIssue(specialty, groups) ?? "", /receta/u);
   assert.equal(pizzaProductIssue({ ...specialty, defaultIngredientOptionIds: [O1] } as MenuProductV1, groups), null);
+});
+
+test("withImplicitPizzaConfig derives base groups, recipe and implicit extras from assigned groups", () => {
+  const specialty = { ...setPizzaMode(legacy, "specialty"), defaultIngredientOptionIds: [O1, O4] } as MenuProductV1;
+  const normalized = withImplicitPizzaConfig(specialty, groups);
+  assert.deepEqual(normalized.baseGroupIds, [G1, G2]);
+  assert.deepEqual(normalized.defaultIngredientOptionIds, [O1]);
+  assert.deepEqual(normalized.extraOptionIds, [O2, O3]);
+  const custom = { ...setPizzaMode(legacy, "custom"), defaultIngredientOptionIds: [O1], extraOptionIds: [O2] } as MenuProductV1;
+  const normalizedCustom = withImplicitPizzaConfig(custom, groups);
+  assert.deepEqual(normalizedCustom.baseGroupIds, [G1, G2]);
+  assert.deepEqual(normalizedCustom.defaultIngredientOptionIds, []);
+  assert.deepEqual(normalizedCustom.extraOptionIds, []);
+  assert.equal(withImplicitPizzaConfig(legacy, groups), legacy);
+});
+
+test("pizza V2 clears stale legacy fraction setup so publishing does not conflict", () => {
+  const fraction = { enabled: false, excludableIngredientIds: [], extraGroupId: G2, flavorGroupId: G1, lockedIngredientOptionIds: [] };
+  const variantFraction = { ...fraction, enabled: true };
+  const stale = {
+    ...legacy,
+    fraction,
+    variants: [{ active: true, displayOrder: 0, fraction: variantFraction, name: "Grande", sku: null, unitPriceMinor: 0, variantId: id(10) }],
+  } as unknown as MenuProductV1;
+  const converted = setPizzaMode(stale, "specialty");
+  assert.equal(converted.pizzaMode, "specialty");
+  assert.equal(converted.fraction, null);
+  assert.equal(converted.variants?.[0]?.fraction, null);
+
+  // Legacy server drafts saved before the fix may already carry both setups.
+  const staleCustom = { ...stale, pizzaMode: "custom" } as MenuProductV1;
+  const normalized = withoutLegacyFractionForPizza(staleCustom);
+  assert.equal(normalized.fraction, null);
+  assert.equal(normalized.variants?.[0]?.fraction, null);
+  const normalizedForSave = withImplicitPizzaConfig(staleCustom, groups);
+  assert.equal(normalizedForSave.fraction, null);
+  assert.equal(normalizedForSave.variants?.[0]?.fraction, null);
+  assert.deepEqual(normalizedForSave.baseGroupIds, [G1, G2]);
+});
+
+test("specialty order-choice groups and per-group free quotas normalize and validate", () => {
+  const specialty = {
+    ...legacy,
+    baseGroupIds: [G1],
+    customizeAtOrder: false,
+    defaultIngredientOptionIds: [O1],
+    extraOptionIds: [O2, O3, O4],
+    freeIngredientCount: 0,
+    modifierGroupIds: [G1, G2, G3],
+    name: "Boneless",
+    pizzaMode: "specialty",
+  } as unknown as MenuProductV1;
+  const chosen = togglePizzaOrderChoiceGroup(specialty, G1, true);
+  assert.deepEqual(chosen.orderChoiceGroupIds, [G1]);
+  const free = setModifierGroupFreeQuantity(chosen, G1, 2);
+  assert.equal(modifierGroupFreeQuantity(free, G1), 2);
+  assert.equal(modifierGroupFreeQuantity(setModifierGroupFreeQuantity(free, G1, 0), G1), 0);
+  const normalized = withImplicitPizzaConfig(free, groups);
+  assert.deepEqual(normalized.orderChoiceGroupIds, [G1]);
+  // Options of an order-choice group are no longer implicit charged extras.
+  assert.deepEqual(normalized.extraOptionIds, [O3, O4]);
+  assert.equal(pizzaProductIssue(normalized, groups), null);
+  assert.match(pizzaProductIssue({ ...normalized, orderChoiceGroupIds: [id(99)] }, groups) ?? "", /ya no est/);
+  assert.match(pizzaProductIssue({ ...normalized, freeModifierGroupCounts: [{ freeQuantity: -1, groupId: G1 }] }, groups) ?? "", /gratis por grupo/);
 });

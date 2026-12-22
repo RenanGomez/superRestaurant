@@ -9,9 +9,9 @@ import {
   parseCustomerRepeatOrderPreviewV1,
   parseCustomerRepeatOrderCaptureResultV1,
   parseCaptureMutationResultV1,
-  parseCaptureWorkTrayResultV1,
+  parseCustomerOpenCaptureListV1,
   parseBranchScope,
-  type CaptureWorkTrayResultV1,
+  type CustomerOpenCaptureListV1,
   parseRepeatCustomerOrderIntoCaptureCommandV1,
   type BranchScope,
   type CustomerRepeatOrderCaptureResultV1,
@@ -188,7 +188,7 @@ export class CustomerOpenCapturesService {
     @Inject(DATABASE_CLIENT) private readonly database: DatabaseClientPort,
   ) {}
 
-  public async list(principal: AuthenticatedPrincipal, input: unknown): Promise<CaptureWorkTrayResultV1> {
+  public async list(principal: AuthenticatedPrincipal, input: unknown): Promise<CustomerOpenCaptureListV1> {
     const record = exactRecord(input, ["restaurantId", "branchId", "customerId"]);
     const restaurantId = record === undefined ? undefined : uuid(record.restaurantId);
     const branchId = record === undefined ? undefined : uuid(record.branchId);
@@ -209,7 +209,7 @@ export class CustomerOpenCapturesService {
     const statusOnly = exactRecord(row.result, ["status"]);
     if (statusOnly?.status === "denied") throw applicationError("authorization");
     if (statusOnly?.status === "rejected") throw applicationError("request");
-    const result = parseCaptureWorkTrayResultV1(row.result);
+    const result = parseCustomerOpenCaptureListV1(row.result);
     if (result === undefined || result.items.length > 50 || result.items.some((item) => item.status !== "draft"
       || !sameScope(item.scope, scope))) throw unavailable();
     return result;

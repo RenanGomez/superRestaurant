@@ -28,10 +28,6 @@ import type {
   DeliveryQuoteV1,
   DeliveryZoneMatchResultV1,
   CustomerDirectoryDetailV1,
-  CustomerRecentOrderListV1,
-  CustomerRepeatOrderCaptureResultV1,
-  CustomerRepeatOrderPreviewIssueV1,
-  CustomerRepeatOrderPreviewV1,
   LineFractionV1,
   MenuCatalogStateV1,
   MenuModifierGroupV1,
@@ -42,7 +38,7 @@ import type {
 import { canStartCapture, captureDeviceId, clearPendingCaptureAutosave, persistPendingCaptureAutosave, readPendingCaptureAutosave,
   rehydrateCaptureWorkspace, resolveLinkedCaptureDraft, isRecoverableCaptureDraft, shouldRenewLease,
   type CaptureRequestResult, type RehydratedCaptureWorkspace } from "../../../lib/capture-workspace";
-import { Field, FieldLabel } from "../../../components/field-hint";
+import { Field } from "../../../components/field-hint";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { captureKitchenResultText, captureKitchenSend, chunkOrderItemIds, type OrderDetailRequestResult, type OrderMutationRequestResult } from "../../../lib/order-detail";
 import { draftLinesFromProjection, splitLostMessage } from "../../../lib/line-halves";
@@ -51,7 +47,7 @@ import { applyLineChange, buildSelectionPlan, type SelectionPlanLineDraft,
   type SelectionPlanModifierGroupDraft } from "../../../lib/capture-selection";
 import type { CaptureConfirmationContext } from "../../../lib/capture-confirmation-context";
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../../lib/shortcut-dispatch";
-import { formatDeliveryMatch, formatDeliveryQuote } from "../../../lib/delivery-zones";
+import { takePendingCaptureCustomer } from "../../../lib/pending-capture";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { customerDirectoryAction } from "../customers/actions";
 import { CaptureCustomerCard } from "./capture-customer";
@@ -61,6 +57,13 @@ import {
   paymentIntentBlocksConfirm,
 } from "../../../lib/capture-payment";
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
+import { useCaptureOrigin } from "./capture-origin";
+import { CaptureOriginChooser } from "./capture-origin-chooser";
+import { CaptureTransfer } from "./capture-transfer";
+import { CaptureDeliveryInstructions } from "./capture-delivery-instructions";
+import { CaptureConfirmed } from "./capture-confirmed";
+import { CaptureDeliveryQuote } from "./capture-delivery-quote";
+import { useNavigationTrail } from "../navigation-trail";
 import { CaptureMenu } from "./capture-menu";
 import { CapturePayment } from "./capture-payment";
 import { CaptureTicket } from "./capture-ticket";
@@ -71,8 +74,12 @@ import type { PizzaLineV2 } from "../../../lib/pizza-capture";
 import { uiButton } from "../../../lib/ui-classes";
 
 const panel = "rounded-xl border border-border bg-surface p-4 sm:p-5";
+const landingPanel = "min-w-0 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6";
 const button = uiButton();
 const input = "min-h-11 rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const modalityBase = "inline-flex min-h-20 w-full items-center justify-center gap-3 rounded-2xl border-2 px-4 text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+const modalitySelected = `${modalityBase} border-[oklch(42%_0.09_205)] bg-[oklch(96%_0.02_205)] text-text shadow-sm`;
+const modalityIdle = `${modalityBase} border-border bg-surface text-text hover:bg-bg`;
 const messages = {
   invalid: "Revisa la selección. La dirección debe estar completa y validada para esta sucursal.",
   denied: "Tu sesión o permisos ya no permiten operar esta captura.",
@@ -80,25 +87,9 @@ const messages = {
   missing: "La captura o ficha ya no está disponible.",
   unavailable: "No se pudo confirmar el resultado. Tu selección local sigue visible; reintenta exactamente la misma operación.",
 } as const;
-const issueLabels: Record<CustomerRepeatOrderPreviewIssueV1["code"], string> = {
-  historical_item_cancelled: "La línea histórica estaba cancelada.",
-  product_removed: "El producto ya no existe en el catálogo.",
-  product_inactive: "El producto está inactivo.",
-  category_inactive: "La categoría del producto está inactiva.",
-  historical_modifier_unmapped: "Un modificador histórico no se puede relacionar con el catálogo actual.",
-  modifier_group_unavailable: "Un grupo de modificadores ya no está disponible para este producto.",
-  modifier_group_inactive: "Un grupo de modificadores está inactivo.",
-  modifier_option_removed: "Una opción de modificador ya no existe.",
-  modifier_option_inactive: "Una opción de modificador está inactiva.",
-  modifier_quantity_invalid: "La cantidad de un modificador ya no es válida.",
-  modifier_group_requirements_changed: "Cambiaron los requisitos de selección de modificadores.",
-  product_price_changed: "Cambió el precio del producto.",
-  modifier_price_changed: "Cambió el precio de un modificador.",
-  variant_required: "El producto ahora se vende por tamaño; agrégalo de nuevo eligiendo el tamaño.",
-};
-
 interface CaptureWorkspaceParameters {
   readonly initialDraftId?: string;
+  readonly initialCustomerId?: string;
   readonly scope: BranchScope;
   readonly action: (operation: CaptureWorkspaceOperation, input: unknown) => Promise<CaptureWorkspaceResult>;
   readonly quoteLine: (input: unknown) => Promise<CaptureRequestResult<CaptureLineQuoteResultV1>>;
@@ -114,7 +105,9 @@ type ActionReply = Awaited<ReturnType<CaptureWorkspaceParameters["action"]>>;
 type CaptureStep = "order" | "customer" | "delivery";
 
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
-  reloadCatalog, orderDetail, sendToKitchen, initialDraftId }: CaptureWorkspaceParameters): ReactNode {
+  reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId }: CaptureWorkspaceParameters): ReactNode {
+  const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer, chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen } = useCaptureOrigin();
+  const { pushWithTrail, collapseTrailToCurrent } = useNavigationTrail();
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -135,14 +128,19 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const kitchenInFlight = useRef(false);
   const [leaseClock, setLeaseClock] = useState(() => Date.now());
   const [tray, setTray] = useState<readonly (CaptureDraftSummaryV1 | CaptureTrayItemV2)[]>([]);
+  const [showAllDrafts, setShowAllDrafts] = useState(false);
   const [linkedDraft, setLinkedDraft] = useState<RehydratedCaptureWorkspace>();
   const initialLoadStarted = useRef(false);
   const lastInteractionAt = useRef(0);
+  const autoQuoteAttempt = useRef<string | null>(null);
   const [assignmentCandidates, setAssignmentCandidates] = useState<readonly CaptureAssignmentCandidateV1[]>([]);
   const [transferTarget, setTransferTarget] = useState("");
   const [transferConfirmed, setTransferConfirmed] = useState(false);
   const [noSaleOpen, setNoSaleOpen] = useState(false);
   const [noSaleReason, setNoSaleReason] = useState("");
+  const [deliveryDetailsOpen, setDeliveryDetailsOpen] = useState(false);
+  const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
+  const [confirmDetailsOpen, setConfirmDetailsOpen] = useState(false);
   const [noSaleNotice, setNoSaleNotice] = useState(false);
   const [holdNotice, setHoldNotice] = useState(false);
   const [takeoverDraftId, setTakeoverDraftId] = useState("");
@@ -153,13 +151,19 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [fulfillmentSnapshot, setFulfillmentSnapshot] = useState<CaptureFulfillmentSnapshotV1 | null>(null);
   const [addressMatch, setAddressMatch] = useState<{ snapshotRef: string; value: DeliveryZoneMatchResultV1 | null }>();
   const [repeatOrderPlan, setRepeatOrderPlan] = useState<CaptureRepeatOrderPlanSummaryV1 | null>(null);
-  const [recentOrders, setRecentOrders] = useState<CustomerRecentOrderListV1>();
-  const [repeatPreview, setRepeatPreview] = useState<CustomerRepeatOrderPreviewV1>();
+  const [addAddressRequest, setAddAddressRequest] = useState(0);
   const [selectedContact, setSelectedContact] = useState<string>();
   const [selectedAddress, setSelectedAddress] = useState<string>();
   const [landingCustomer, setLandingCustomer] = useState<CustomerDirectoryDetailV1>();
   const [landingContactId, setLandingContactId] = useState("");
   const [landingCustomerError, setLandingCustomerError] = useState(false);
+  const [preparingDirectCustomer, setPreparingDirectCustomer] = useState(false);
+  const [hideCustomerSearch, setHideCustomerSearch] = useState(false);
+  const [chooserAfterConfirm, setChooserAfterConfirm] = useState(false);
+  const pendingCustomerRef = useRef<string | undefined>(initialCustomerId);
+  const cachedCustomerRef = useRef<CustomerDirectoryDetailV1 | undefined>(undefined);
+  const detailPrefetchRef = useRef<Promise<CustomerDirectoryDetailV1 | undefined> | undefined>(undefined);
+  const phoneOriginRef = useRef<HTMLButtonElement>(null);
   // shortcut: the Capture draft contract has no pickup-name/phone fields yet. The name stays in
   // this landing's local state (it only gates "Nueva captura") until a separate API task can
   // carry it on the draft; it is never invented into a server command here.
@@ -216,6 +220,20 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     if (instructionsTimer.current) clearTimeout(instructionsTimer.current);
     if (instructionsDebounce.current) clearTimeout(instructionsDebounce.current);
   }, []);
+  useEffect(() => { setHeaderOrigin(sourceChannel); }, [setHeaderOrigin, sourceChannel]);
+  useEffect(() => {
+    if (capture === undefined || customer === undefined || capture.customerSnapshotRef === null) {
+      setHeaderCustomer(undefined);
+      return;
+    }
+    const selectedPhone = customer.customer.phones.find((item) => item.contactId === selectedContact)
+      ?? customer.customer.phones[0];
+    setHeaderCustomer({
+      name: customer.customer.displayName,
+      phone: selectedPhone?.displayValue ?? customerSnapshot?.phoneDisplayValue ?? "",
+      phoneLabel: selectedPhone?.label,
+    });
+  }, [capture, customer, customerSnapshot, selectedContact, setHeaderCustomer]);
   // Global Alt+N lands here as `/app/capture?focus=customer`; the search is the first thing the
   // operator wants to type in, so move the caret there once the landing is mounted.
   useEffect(() => {
@@ -271,13 +289,13 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     const captureDraftId = capture.captureDraftId;
     const attentionLeaseId = capture.attentionLeaseId;
     let expiresAt = capture.attentionLeaseExpiresAt;
-    let lastAttemptAt = Date.now();
+    let lastAttemptAt = 0;
     let inFlight = false;
     let active = true;
     let conflictSeen = false;
-    const timer = window.setInterval(() => {
+    const attemptRenew = (): void => {
       const now = Date.now();
-      if (inFlight || conflictSeen || now - lastAttemptAt < 90_000
+      if (inFlight || conflictSeen || now - lastAttemptAt < 60_000
         || !shouldRenewLease(now, lastInteractionAt.current, document.visibilityState === "visible", expiresAt)) return;
       lastAttemptAt = now;
       inFlight = true;
@@ -309,8 +327,19 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           }
         }
       })();
-    }, 10_000);
-    return () => { active = false; window.clearInterval(timer); };
+    };
+    const timer = window.setInterval(attemptRenew, 10_000);
+    document.addEventListener("visibilitychange", attemptRenew);
+    window.addEventListener("pointerdown", attemptRenew);
+    window.addEventListener("keydown", attemptRenew);
+    attemptRenew();
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", attemptRenew);
+      window.removeEventListener("pointerdown", attemptRenew);
+      window.removeEventListener("keydown", attemptRenew);
+    };
   }, [capture?.captureDraftId, capture?.attentionLeaseId, capture?.status, action, scope]);
 
   function invalidateQuote(): void {
@@ -345,13 +374,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     const value = reply.value;
     if (operation === "assignmentCandidates") {
       setAssignmentCandidates((value as { candidates: readonly CaptureAssignmentCandidateV1[] }).candidates);
-    }
-    else if (operation === "recentOrders") setRecentOrders(value as CustomerRecentOrderListV1);
-    else if (operation === "repeatPreview") setRepeatPreview(value as CustomerRepeatOrderPreviewV1);
-    else if (operation === "repeatOrder") {
-      const repeated = value as CustomerRepeatOrderCaptureResultV1;
-      setCapture(repeated.capture.detail);
-      setRepeatPreview(repeated.preview);
     }
     else if ("items" in value && "captureDraftId" in value) {
       setDeliveryInstructionSuggestions((value as CaptureDeliveryInstructionSuggestionsV1).items);
@@ -415,8 +437,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     setPaymentIntentState(hydrated.paymentIntent);
     setPaymentProjection(hydrated.paymentProjection);
     setPaymentBasis(hydrated.paymentBasis);
-    setRecentOrders((current) => current?.customerId === hydrated.customerSnapshot?.customerId ? current : undefined);
-    setRepeatPreview((current) => current?.customerId === hydrated.customerSnapshot?.customerId ? current : undefined);
     setSelectedContact(hydrated.customerSnapshot?.contactId);
     setSelectedAddress(hydrated.fulfillmentSnapshot?.addressId);
     setSourceChannel(hydrated.sourceChannel);
@@ -435,15 +455,40 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   useEffect(() => { void (async () => {
     if (initialLoadStarted.current) return;
     initialLoadStarted.current = true;
+    const remembered = takePendingCaptureCustomer();
     const pendingAutosave = readPendingCaptureAutosave(window.localStorage, scope);
+    const pendingCustomerId = initialDraftId !== undefined || pendingAutosave !== undefined
+      ? undefined : initialCustomerId ?? remembered?.customerId;
+    pendingCustomerRef.current = pendingCustomerId;
+    if (pendingCustomerId !== undefined) {
+      setHideCustomerSearch(true);
+      const handoffDetail = remembered?.customerId === pendingCustomerId ? remembered.detail : undefined;
+      if (handoffDetail !== undefined) {
+        cachedCustomerRef.current = handoffDetail;
+        setCustomer(handoffDetail);
+      }
+    }
+    const loadLandingSupport = (): void => {
+      void action("tray", { schemaVersion: 2, scope, limit: 20 })
+        .then((reply) => {
+          if (reply.ok && "items" in reply.value) setTray((reply.value as CaptureWorkTrayResultV1 | CaptureWorkTrayResultV2).items);
+        })
+        .catch(() => undefined);
+      if (canManageAssignment) {
+        void action("assignmentCandidates", { schemaVersion: 1, scope })
+          .then((reply) => {
+            if (reply.ok) setAssignmentCandidates((reply.value as { candidates: readonly CaptureAssignmentCandidateV1[] }).candidates);
+          })
+          .catch(() => undefined);
+      }
+    };
     if (pendingAutosave !== undefined) {
+      setOriginChooserOpen(false);
       const replay = await run("autosave", pendingAutosave);
       if (replay?.ok) await refreshWorkspace(pendingAutosave.captureDraftId);
-      if (replay === undefined || !replay.ok) return;
+      return;
     }
-    await run("tray", { schemaVersion: 2, scope, limit: 20 });
-    if (canManageAssignment) await run("assignmentCandidates", { schemaVersion: 1, scope });
-    if (initialDraftId !== undefined && pendingAutosave === undefined) {
+    if (initialDraftId !== undefined) {
       const workspace = await action("workspace", { schemaVersion: 3, scope, captureDraftId: initialDraftId })
         .catch(() => ({ ok: false as const, error: "unavailable" as const }));
       const resolved = resolveLinkedCaptureDraft(workspace);
@@ -454,7 +499,27 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         setError(resolved.error);
         setErrorOperation("workspace");
       }
+      loadLandingSupport();
+      return;
     }
+    if (pendingCustomerId !== undefined) {
+      window.history.replaceState({}, "", "/app/capture");
+      if (cachedCustomerRef.current !== undefined) {
+        detailPrefetchRef.current = Promise.resolve(cachedCustomerRef.current);
+      } else {
+        detailPrefetchRef.current = action("detail", { schemaVersion: 1, scope, customerId: pendingCustomerId })
+          .then((reply) => {
+            if (!reply.ok || !("customer" in reply.value)) return undefined;
+            const detail = reply.value as CustomerDirectoryDetailV1;
+            cachedCustomerRef.current = detail;
+            setCustomer(detail);
+            return detail;
+          })
+          .catch(() => undefined);
+      }
+      return;
+    }
+    loadLandingSupport();
   })(); }, []);
 
   function base(): Record<string, unknown> {
@@ -634,12 +699,72 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     setNoteSheetDraft("");
   }
 
+  /** Direct «Nueva orden» from the customer view: opens a delivery draft for that customer
+   * without stopping on the landing search step. Falls back to the landing card when the
+   * customer cannot be opened or has no phone so the operator sees the reason. */
+  async function startCaptureForCustomer(customerId: string, origin: CaptureSourceChannelV1): Promise<void> {
+    setSourceChannel(origin);
+    let detail = cachedCustomerRef.current?.customer.customerId === customerId ? cachedCustomerRef.current : undefined;
+    if (detail === undefined) {
+      const prefetched = detailPrefetchRef.current;
+      detail = prefetched !== undefined ? await prefetched : undefined;
+    }
+    if (detail === undefined) {
+      const reply = await action("detail", { schemaVersion: 1, scope, customerId }).catch(() => undefined);
+      if (!reply?.ok || !("customer" in reply.value)) {
+        setLandingCustomer(undefined);
+        setLandingContactId("");
+        setLandingCustomerError(true);
+        return;
+      }
+      detail = reply.value as CustomerDirectoryDetailV1;
+      cachedCustomerRef.current = detail;
+    }
+    const contactId = detail.customer.phones[0]?.contactId ?? "";
+    if (contactId === "") {
+      setLandingCustomer(detail);
+      setLandingContactId("");
+      return;
+    }
+    setNoSaleNotice(false);
+    setHoldNotice(false);
+    setLinkedDraft(undefined);
+    const created = await run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(),
+      expectedVersion: 0, sourceChannel: origin, fulfillmentChannel: "delivery", eventId: crypto.randomUUID(),
+      idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
+    if (created === undefined || !created.ok || !("replayed" in created.value)) {
+      setLandingCustomer(detail);
+      setLandingContactId(contactId);
+      return;
+    }
+    const drafted = created.value.detail;
+    if (drafted.attentionLeaseId === null) return;
+    setCustomer(detail);
+    setSelectedContact(contactId);
+    const linked = await run("customer", { schemaVersion: 1, scope, captureDraftId: drafted.captureDraftId,
+      expectedVersion: drafted.version, attentionLeaseId: drafted.attentionLeaseId,
+      customerId: detail.customer.customerId, contactId, expectedCustomerVersion: detail.customer.version,
+      eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
+    if (linked === undefined || !linked.ok) return;
+    setSelectedContact(contactId);
+    void action("deliveryInstructionSuggestions", { schemaVersion: 1, scope, captureDraftId: drafted.captureDraftId })
+      .then((reply) => {
+        if (reply.ok && "items" in reply.value) {
+          setDeliveryInstructionSuggestions((reply.value as CaptureDeliveryInstructionSuggestionsV1).items);
+        }
+      })
+      .catch(() => undefined);
+  }
+
   /** Opens a draft from the landing only when the chosen fulfillment has what it needs, then
    * links the customer selected on the landing before handing control to the draft. */
-  async function createFromLanding(): Promise<void> {
+  async function createFromLanding(target?: { readonly customer: CustomerDirectoryDetailV1; readonly contactId: string }): Promise<void> {
     if (busy) return;
-    const hasCustomer = fulfillmentChannel === "delivery" && landingCustomer !== undefined && landingContactId !== "";
+    const chosenCustomer = target?.customer ?? landingCustomer;
+    const chosenContactId = target?.contactId ?? landingContactId;
+    const hasCustomer = fulfillmentChannel === "delivery" && chosenCustomer !== undefined && chosenContactId !== "";
     if (!canStartCapture(fulfillmentChannel, hasCustomer, pickupName)) return;
+    setOriginChooserOpen(false);
     setNoSaleNotice(false);
     setHoldNotice(false);
     setLinkedDraft(undefined);
@@ -648,37 +773,81 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
     if (created === undefined || !created.ok || !("replayed" in created.value)) return;
     const detail = created.value.detail;
-    if (fulfillmentChannel !== "delivery" || landingCustomer === undefined || landingContactId === ""
+    if (fulfillmentChannel !== "delivery" || chosenCustomer === undefined || chosenContactId === ""
       || detail.attentionLeaseId === null) return;
     const linked = await run("customer", { schemaVersion: 1, scope, captureDraftId: detail.captureDraftId,
       expectedVersion: detail.version, attentionLeaseId: detail.attentionLeaseId,
-      customerId: landingCustomer.customer.customerId, contactId: landingContactId,
-      expectedCustomerVersion: landingCustomer.customer.version, eventId: crypto.randomUUID(),
+      customerId: chosenCustomer.customer.customerId, contactId: chosenContactId,
+      expectedCustomerVersion: chosenCustomer.customer.version, eventId: crypto.randomUUID(),
       idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
     if (linked?.ok) await refreshWorkspace(detail.captureDraftId);
   }
 
+  /** Creates the landing draft directly from a customer chosen in the search dropdown. */
+  async function createFromSearchResult(customerId: string): Promise<void> {
+    if (capture !== undefined || busy) return;
+    setLandingCustomerError(false);
+    const reply = await run("detail", { schemaVersion: 1, scope, customerId });
+    if (!reply?.ok || !("customer" in reply.value)) {
+      setLandingCustomer(undefined);
+      setLandingContactId("");
+      setLandingCustomerError(true);
+      return;
+    }
+    const detail = reply.value as CustomerDirectoryDetailV1;
+    const contactId = detail.customer.phones[0]?.contactId ?? "";
+    cachedCustomerRef.current = detail;
+    setLandingCustomer(detail);
+    setLandingContactId(contactId);
+    await createFromLanding({ contactId, customer: detail });
+  }
+
   function createAfterConfirmation(): void {
     if (kitchenSending) return;
-    reset();
-    void run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(), expectedVersion: 0,
-      sourceChannel: "phone", fulfillmentChannel: null, eventId: crypto.randomUUID(),
-      idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
+    collapseTrailToCurrent();
+    setHideCustomerSearch(false);
+    setChooserAfterConfirm(true);
+    setOriginChooserOpen(true);
+  }
+
+  function chooseCaptureOrigin(origin: CaptureSourceChannelV1 | null): void {
+    const chosen: CaptureSourceChannelV1 = origin ?? "phone";
+    setSourceChannel(chosen);
+    if (chooserAfterConfirm) {
+      setOriginChooserOpen(false);
+      setChooserAfterConfirm(false);
+      reset();
+      void run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(), expectedVersion: 0,
+        sourceChannel: chosen, fulfillmentChannel: null, eventId: crypto.randomUUID(),
+        idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
+      return;
+    }
+    const pendingCustomerId = pendingCustomerRef.current;
+    if (pendingCustomerId !== undefined) {
+      pendingCustomerRef.current = undefined;
+      setOriginChooserOpen(false);
+      setPreparingDirectCustomer(true);
+      void (async () => {
+        try { await startCaptureForCustomer(pendingCustomerId, chosen); }
+        catch { setError("unavailable"); }
+        finally { setPreparingDirectCustomer(false); }
+      })();
+      return;
+    }
+    if (capture !== undefined && capture.attentionLeaseId !== null && chosen !== sourceChannel) autosave(chosen, fulfillmentChannel);
+    setOriginChooserOpen(false);
   }
 
   async function refreshWorkspace(captureDraftId: string): Promise<void> {
     const reply = await run("workspace", { schemaVersion: 3, scope, captureDraftId });
     if (!reply?.ok || !("customerSnapshot" in reply.value) || reply.value.customerSnapshot === null) {
-      setRecentOrders(undefined);
-      setRepeatPreview(undefined);
       setDeliveryInstructionSuggestions([]);
       return;
     }
-    // Resuming a draft only rehydrates the frozen snapshot; re-reading the directory detail is what
-    // brings back the customer card (with its phones and addresses) for the operator.
-    await run("detail", { schemaVersion: 1, scope, customerId: reply.value.customerSnapshot.customerId });
-    await run("recentOrders", { schemaVersion: 1, scope,
-      customerId: reply.value.customerSnapshot.customerId, limit: 20 });
+    const knownCustomerId = customer?.customer.customerId;
+    if (knownCustomerId !== reply.value.customerSnapshot.customerId) {
+      await run("detail", { schemaVersion: 1, scope, customerId: reply.value.customerSnapshot.customerId });
+    }
     if (reply.value.detail.fulfillmentChannel === "delivery") {
       await run("deliveryInstructionSuggestions", { schemaVersion: 1, scope, captureDraftId });
     } else {
@@ -776,19 +945,16 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     void run("autosave", command);
   }
 
-  function changeSource(event: ChangeEvent<HTMLSelectElement>): void {
-    const next = event.target.value as CaptureSourceChannelV1;
-    setSourceChannel(next);
-    autosave(next, fulfillmentChannel);
-  }
-
-  function changeFulfillment(event: ChangeEvent<HTMLSelectElement>): void {
-    const next = event.target.value === "" ? null : event.target.value as CaptureFulfillmentChannelV1;
+  function chooseFulfillment(next: CaptureFulfillmentChannelV1 | null): void {
     setFulfillmentChannel(next);
     if (next !== "delivery") setDeliveryInstructions("");
     if (next !== "delivery") setDeliveryInstructionSuggestions([]);
     invalidateQuote();
     autosave(sourceChannel, next);
+  }
+
+  function changeFulfillment(event: ChangeEvent<HTMLSelectElement>): void {
+    chooseFulfillment(event.target.value === "" ? null : event.target.value as CaptureFulfillmentChannelV1);
   }
 
   function changeDeliveryInstructions(text: string): void {
@@ -992,8 +1158,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   function selectCustomer(contactId: string, loaded?: CustomerDirectoryDetailV1): void {
     const chosen = loaded ?? customer;
     if (chosen === undefined || capture === undefined) return;
-    setRecentOrders(undefined);
-    setRepeatPreview(undefined);
     setSelectedContact(contactId);
     setSelectedAddress(undefined);
     invalidateQuote();
@@ -1027,22 +1191,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
       target.focus({ preventScroll: true });
     });
-  }
-
-  function previewOrder(orderId: string): void {
-    if (customerSnapshot === null) return;
-    setRepeatPreview(undefined);
-    void run("repeatPreview", { schemaVersion: 1, scope, customerId: customerSnapshot.customerId, orderId });
-  }
-
-  function repeatOrder(): void {
-    if (capture === undefined || customerSnapshot === null || repeatPreview === undefined) return;
-    const captureDraftId = capture.captureDraftId;
-    void (async () => {
-      const reply = await run("repeatOrder", { ...base(), customerId: customerSnapshot.customerId,
-        sourceOrderId: repeatPreview.sourceOrderId });
-      if (reply?.ok) await refreshWorkspace(captureDraftId);
-    })();
   }
 
   function retryPending(): void {
@@ -1082,7 +1230,6 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     if (selectionFeedbackTimer.current) clearTimeout(selectionFeedbackTimer.current);
     setSelectionFeedback(undefined);
     setSheetConfirmedTotalMinor(undefined);
-    setRecentOrders(undefined); setRepeatPreview(undefined);
     setError(undefined); setErrorOperation(undefined); setErrorCode(undefined); setSourceChannel("phone"); setFulfillmentChannel("delivery");
     setLandingCustomer(undefined); setLandingContactId(""); setLandingCustomerError(false);
     setPickupName(""); setPickupPhone("");
@@ -1115,6 +1262,22 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const quoteBlockReason = deliveryQuoteBlocksConfirm(fulfillmentChannel, deliveryQuote, scheduledFor, new Date());
   const quoteBlocksConfirm = fulfillmentChannel === "delivery"
     && (quoteRequestedForDiffers || quoteBlockReason !== null);
+  useEffect(() => {
+    if (capture?.status !== "draft" || capture.attentionLeaseId === null || fulfillmentChannel !== "delivery"
+      || fulfillmentSnapshot === null || busy || quoteError !== undefined) return;
+    if ((selectionProjection?.lines.length ?? 0) === 0 && repeatOrderPlan === null) return;
+    const autoQuotable = quoteRequestedForDiffers || quoteBlockReason === "missing"
+      || quoteBlockReason === "expired" || quoteBlockReason === "time_mismatch";
+    if (!autoQuotable) return;
+    const key = [capture.captureDraftId, capture.attentionLeaseId, fulfillmentSnapshot.snapshotRef, scheduledFor,
+      quoteBlockReason ?? "", quoteRequestedForDiffers ? "differs" : "", deliveryQuote?.quoteId ?? "none",
+      deliveryQuote?.expiresAt ?? ""].join("|");
+    if (autoQuoteAttempt.current === key) return;
+    autoQuoteAttempt.current = key;
+    void requestDeliveryQuote();
+  }, [busy, capture?.attentionLeaseId, capture?.captureDraftId, capture?.status, deliveryQuote?.expiresAt,
+    deliveryQuote?.quoteId, fulfillmentChannel, fulfillmentSnapshot, quoteBlockReason, quoteError, quoteRequestedForDiffers,
+    repeatOrderPlan, scheduledFor, selectionProjection?.lines.length]);
   const canConfirm = confirmationContext !== undefined && activeShift !== undefined && fulfillmentChannel !== null
     && (fulfillmentChannel !== "dine_in" || selectedTableId !== "")
     && (fulfillmentChannel !== "delivery" || (customerSnapshot !== null && fulfillmentSnapshot !== null))
@@ -1122,6 +1285,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   // Mobile shows one step at a time; `contents` keeps desktop exactly as it was (all sections visible).
   const stepVisible = (step: CaptureStep): string =>
     capture?.status !== "draft" || mobileStep === step ? "contents" : "hidden sm:contents";
+  const recoverableDrafts = tray.filter(isRecoverableCaptureDraft);
+  const visibleDrafts = showAllDrafts ? recoverableDrafts : recoverableDrafts.slice(0, 4);
   useEffect(() => {
     const shortcuts: ShortcutTable = busy || kitchenSending ? { dismiss: ariaKeyShortcut("dismiss") }
       : { reset: ariaKeyShortcut("reset"), dismiss: ariaKeyShortcut("dismiss"),
@@ -1163,6 +1328,19 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+  if (originChooserOpen) {
+    return <CaptureOriginChooser busy={busy} disabled={busy}
+      focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;
+  }
+  if (preparingDirectCustomer) {
+    return <div className="flex flex-col gap-4" aria-busy="true">
+      <div role="status" className="text-sm text-text-muted">Preparando la captura…</div>
+      <section className={`${panel} flex min-h-[360px] flex-col`} aria-label="Pedido">
+        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
+        <p role="status" className="p-4 text-sm text-text-muted">Cargando la captura…</p>
+      </section>
+    </div>;
+  }
   const menuConflict = error === "conflict" && errorOperation === "selectionPlan";
   // H10: confirm_capture_draft_v3 refused to confirm a delivery order because the frozen quote is
   // missing, expired, or never covered the address; the fix is always the same -- re-quote.
@@ -1182,61 +1360,118 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         aria-hidden={mobileStep === "delivery"}
         onClick={() => setMobileStep(mobileStep === "order" ? "customer" : "delivery")}>Continuar</button>
     </nav>}
-    <div role={error === undefined ? "status" : "alert"} aria-live="polite"
-      className={error === undefined ? "text-sm text-text-muted" : "rounded-lg border border-border bg-error-bg p-4 text-sm"}>
-      {busy ? "Guardando en el servidor…" : error === undefined ? capture === undefined
-        ? linkedDraft === undefined ? "Crea o recupera un borrador para comenzar." : "Borrador cargado; pulsa Retomar para continuar."
-        : "Borrador abierto."
-        : menuConflict ? "El menú cambió; vuelve a cargar."
-        : confirmQuoteInvalid ? "La cotización de entrega falta, venció o no cubre la dirección"
-        : errorOperation === "renew" && errorCode === "CAPTURE_LEASE_TAKEN" ? "Otra estación tomó esta captura"
-        : messages[error]}
-      {menuConflict && <button className={`${button} ml-3`} disabled={busy || catalogReloading}
-        onClick={() => void reloadMenu()}>{catalogReloading ? "Recargando…" : "Recargar menú"}</button>}
-      {confirmQuoteInvalid && <button className={`${button} ml-3`} disabled={busy}
-        onClick={() => void requestDeliveryQuote()}>Cotizar entrega</button>}
-      {!menuConflict && !confirmQuoteInvalid && pending !== undefined && <button className={`${button} ml-3`} onClick={retryPending}>Reintentar misma operación</button>}
-      {!menuConflict && error === "conflict" && <button className={`${button} ml-3`} disabled={busy}
-        onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>{errorCode === "CAPTURE_LEASE_TAKEN" ? "Ver borradores" : "Retomar"}</button>}
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div role={error === undefined ? "status" : "alert"} aria-live="polite"
+        className={error === undefined ? "min-w-0 flex-1 text-sm text-text-muted" : "min-w-0 flex-1 rounded-lg border border-border bg-error-bg p-4 text-sm"}>
+        {busy ? "Guardando en el servidor…" : error === undefined ? capture === undefined
+          ? linkedDraft === undefined ? "Crea o recupera un borrador para comenzar." : "Borrador cargado; pulsa Retomar para continuar."
+          : "Borrador abierto."
+          : menuConflict ? "El menú cambió; vuelve a cargar."
+          : confirmQuoteInvalid ? "La cotización de entrega falta, venció o no cubre la dirección"
+          : errorOperation === "renew" && errorCode === "CAPTURE_LEASE_TAKEN" ? "Otra estación tomó esta captura"
+          : messages[error]}
+        {menuConflict && <button className={`${button} ml-3`} disabled={busy || catalogReloading}
+          onClick={() => void reloadMenu()}>{catalogReloading ? "Recargando…" : "Recargar menú"}</button>}
+        {confirmQuoteInvalid && <button className={`${button} ml-3`} disabled={busy}
+          onClick={() => void requestDeliveryQuote()}>Cotizar entrega</button>}
+        {!menuConflict && !confirmQuoteInvalid && pending !== undefined && <button className={`${button} ml-3`} onClick={retryPending}>Reintentar misma operación</button>}
+        {!menuConflict && error === "conflict" && <button className={`${button} ml-3`} disabled={busy}
+          onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>{errorCode === "CAPTURE_LEASE_TAKEN" ? "Ver borradores" : "Retomar"}</button>}
+      </div>
+      {customer !== undefined && capture !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <button type="button" onClick={() => pushWithTrail(`/app/customers?customerId=${encodeURIComponent(customer.customer.customerId)}`)}
+          className="min-h-11 text-sm text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Abrir el cliente en Directorio</button>
+        <button type="button" className={button} disabled={locked} onClick={() => setAddAddressRequest((current) => current + 1)}>Agregar dirección</button>
+      </div>}
     </div>
     {leaseExpired && error !== "conflict" && <div role="alert" className="rounded-lg border border-border bg-error-bg p-3 text-sm">
       Se venció tu tiempo de atención; vuelve a tomarla.
       <button type="button" className={`${button} ml-3`} disabled={busy}
         onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>Retomar</button>
     </div>}
-    <section className={panel} aria-label="Cliente y canal de la captura">
-      <CaptureCustomerSearch scope={scope} disabled={capture === undefined ? busy : locked} inputRef={searchInputRef}
-        onSelect={capture === undefined ? selectLandingCustomer : read} />
-      {capture === undefined && landingCustomer !== undefined && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
-        <p className="text-sm">Cliente: <strong>{landingCustomer.customer.displayName}</strong></p>
-        {landingCustomer.customer.phones.length > 1
-          ? <Field className="mt-2 grid gap-1 text-sm" hint="Teléfono con el que se contactará a este cliente en la captura." label="Teléfono de contacto">{(id) => <select id={id} className={input} value={landingContactId}
-              disabled={busy} onChange={(event) => setLandingContactId(event.target.value)}>
-              {landingCustomer.customer.phones.map((phone) => <option key={phone.contactId} value={phone.contactId}>
-                {phone.label} · {phone.displayValue}
-              </option>)}
-            </select>}</Field>
-          : landingCustomer.customer.phones.length === 1
-            ? <p className="mt-1 text-xs text-text-muted">{landingCustomer.customer.phones[0]?.label} · {landingCustomer.customer.phones[0]?.displayValue}</p>
-            : <p role="alert" className="mt-1 text-sm">Este cliente no tiene teléfono; agrégalo en el directorio antes de capturar un domicilio.</p>}
-      </div>}
-      {capture === undefined && landingCustomerError && <p role="alert" className="mt-2 text-sm">No se pudo cargar el cliente. Reintenta la búsqueda.</p>}
-      <div className="mt-4 flex flex-wrap gap-3 border-t border-border pt-4">
-        <Field className="text-sm" hint="Por dónde llegó el pedido: teléfono, WhatsApp, mostrador, mesa o autoservicio. Sirve para reportes." label="Origen">{(id) => <><select id={id} value={sourceChannel} onChange={changeSource}
-          className={`${input} ml-2`} disabled={capture === undefined ? busy : locked}><option value="phone">Teléfono</option><option value="whatsapp_manual">WhatsApp manual</option>
-          <option value="counter">Mostrador</option><option value="table">Mesa</option><option value="self_service">Autoservicio</option></select></>}</Field>
-        <Field className="text-sm" hint="Cómo se entrega el pedido: a domicilio, para recoger o en mostrador. Domicilio pide cliente y dirección." label="Cumplimiento">{(id) => <><select id={id} value={fulfillmentChannel ?? ""} onChange={changeFulfillment}
-          className={`${input} ml-2`} disabled={capture === undefined ? busy : locked || fulfillmentSnapshot !== null}><option value="">Sin definir</option><option value="delivery">Domicilio</option>
-          <option value="pickup" disabled={capture !== undefined && fulfillmentSnapshot !== null}>Recoger</option><option value="counter" disabled={capture !== undefined && fulfillmentSnapshot !== null}>Mostrador</option>
-          <option value="dine_in" disabled={capture !== undefined && fulfillmentSnapshot !== null}>Mesa</option></select></>}</Field>
-      </div>
-    </section>
-    {capture === undefined ? <>
+    <div className={capture === undefined ? "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "contents"}>
+    {(capture === undefined || (customerSnapshot === null && customer === undefined)) && <section className={capture === undefined ? landingPanel : panel} aria-label="Cliente y canal de la captura">
+      {capture === undefined ? (
+        <>
+          {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={busy} inputRef={searchInputRef}
+            onNewCapture={(customerId) => void createFromSearchResult(customerId)}
+            onSelect={selectLandingCustomer} />}
+          {landingCustomer !== undefined && <div className="mt-4 rounded-xl border border-border bg-bg p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm">Cliente: <strong>{landingCustomer.customer.displayName}</strong></p>
+                {landingCustomer.customer.phones.length > 1
+                  ? <Field className="mt-2 grid gap-1 text-sm" hint="Teléfono con el que se contactará a este cliente en la captura." label="Teléfono de contacto">{(id) => <select id={id} className={input} value={landingContactId}
+                      disabled={busy} onChange={(event) => setLandingContactId(event.target.value)}>
+                      {landingCustomer.customer.phones.map((phone) => <option key={phone.contactId} value={phone.contactId}>
+                        {phone.label} · {phone.displayValue}
+                      </option>)}
+                    </select>}</Field>
+                  : landingCustomer.customer.phones.length === 1
+                    ? <p className="mt-1 text-xs text-text-muted">{landingCustomer.customer.phones[0]?.label} · {landingCustomer.customer.phones[0]?.displayValue}</p>
+                    : <p role="alert" className="mt-1 text-sm">Este cliente no tiene teléfono; agrégalo en el directorio antes de capturar un domicilio.</p>}
+              </div>
+              <button type="button" className={button} onClick={() => void createFromLanding()}
+                disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
+                Nueva captura
+              </button>
+            </div>
+          </div>}
+          {landingCustomerError && <p role="alert" className="mt-2 text-sm">
+            {hideCustomerSearch ? "No se pudo cargar el cliente." : "No se pudo cargar el cliente. Reintenta la búsqueda."}
+          </p>}
+          <div className={hideCustomerSearch ? "mt-4" : "mt-5 border-t border-border pt-5"}>
+            <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">Modalidad de pedido</h2>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2" role="group" aria-label="Modalidad de pedido">
+              <button type="button" aria-pressed={fulfillmentChannel === "delivery"} disabled={busy} onClick={() => chooseFulfillment("delivery")}
+                className={fulfillmentChannel === "delivery" ? modalitySelected : modalityIdle}>
+                <TruckIcon />Domicilio
+              </button>
+              <button type="button" aria-pressed={fulfillmentChannel === "pickup"} disabled={busy} onClick={() => chooseFulfillment("pickup")}
+                className={fulfillmentChannel === "pickup" ? modalitySelected : modalityIdle}>
+                <TakeoutBagIcon />Para llevar
+              </button>
+            </div>
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-xs text-text-muted">
+              <span>Otra modalidad</span>
+              <select aria-label="Cumplimiento" value={fulfillmentChannel ?? ""} onChange={changeFulfillment}
+                disabled={busy} className="min-h-11 rounded-xl border border-border bg-surface px-3 text-xs text-text focus-visible:outline-2 focus-visible:outline-accent">
+                <option value="">Sin definir</option><option value="delivery">Domicilio</option>
+                <option value="pickup">Para llevar</option><option value="counter">Mostrador</option>
+                <option value="dine_in">Mesa</option>
+              </select>
+            </label>
+            {fulfillmentChannel !== null && fulfillmentChannel !== "delivery" && <div className="mt-4 grid gap-3 border-t border-border pt-4">
+              {fulfillmentChannel === "pickup" && <div className="grid gap-3 sm:grid-cols-2">
+                <Field className="grid gap-1 text-sm" hint="Nombre de quien recogerá el pedido; se usa para llamarle al entregarlo." id="capture-pickup-name" label="Nombre de quien recoge">{() => <input id="capture-pickup-name" required maxLength={120} autoComplete="off" className={input}
+                  value={pickupName} onChange={(event) => setPickupName(event.target.value)} disabled={busy} />}</Field>
+                <Field className="grid gap-1 text-sm" hint="Teléfono para avisarle cuando el pedido esté listo. Opcional." id="capture-pickup-phone" label="Teléfono (opcional)">{() => <input id="capture-pickup-phone" type="tel" maxLength={80} autoComplete="off" className={input}
+                  value={pickupPhone} onChange={(event) => setPickupPhone(event.target.value)} disabled={busy} />}</Field>
+              </div>}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-text-muted">
+                  {fulfillmentChannel === "pickup" ? "Para llevar: escribe el nombre de quien recoge el pedido."
+                    : fulfillmentChannel === "counter" ? "Mostrador: abre la captura y agrega los productos."
+                      : "Mesa: abre la captura y elige la mesa al confirmar."}
+                </p>
+                {landingCustomer === undefined && <button type="button" className={button} onClick={() => void createFromLanding()}
+                  disabled={busy || !canStartCapture(fulfillmentChannel, false, pickupName)}>
+                  Nueva captura
+                </button>}
+              </div>
+            </div>}
+          </div>
+        </>
+      ) : (
+        !hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={locked} inputRef={searchInputRef} onSelect={read} />
+      )}
+    </section>}
+    {capture === undefined && <div className="grid min-w-0 content-start gap-4">
       {holdNotice && <div role="status" className="rounded-lg border border-border bg-surface p-3 text-sm">Captura guardada para después.</div>}
       {noSaleNotice && <div role="status" className="rounded-lg border border-border bg-surface p-3 text-sm">
         Captura cancelada.
       </div>}
-      {linkedDraft !== undefined && <section className={panel} aria-labelledby="capture-linked-draft-title" data-testid="linked-capture-draft">
+      {linkedDraft !== undefined && <section className={landingPanel} aria-labelledby="capture-linked-draft-title" data-testid="linked-capture-draft">
         <h2 id="capture-linked-draft-title" className="font-heading text-lg font-semibold">Borrador seleccionado · {linkedDraft.detail.folio}</h2>
         <p className="mt-1 text-sm text-text-muted">
           {linkedDraft.detail.status === "draft"
@@ -1265,37 +1500,41 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           <button type="button" className={button} disabled={busy} onClick={() => setLinkedDraft(undefined)}>Ocultar borrador</button>
         </div>
       </section>}
-      <section className={panel} aria-labelledby="capture-start-title"><h2 id="capture-start-title" className="font-heading text-lg font-semibold">Nueva captura</h2>
-        <p className="my-2 text-sm text-text-muted">
-          {fulfillmentChannel === "delivery" ? "Domicilio: busca y elige al cliente arriba; el borrador nunca se abre sin él."
-            : fulfillmentChannel === "pickup" ? "Recoger: escribe el nombre de quien recoge el pedido."
-              : fulfillmentChannel === "counter" ? "Mostrador: abre la captura y agrega los productos."
-                : fulfillmentChannel === "dine_in" ? "Mesa: abre la captura y elige la mesa al confirmar."
-                  : "Elige el cumplimiento arriba para abrir una captura."}
-        </p>
-        {fulfillmentChannel === "pickup" && <div className="my-3 grid gap-3 sm:grid-cols-2">
-          <Field className="grid gap-1 text-sm" hint="Nombre de quien recogerá el pedido; se usa para llamarle al entregarlo." id="capture-pickup-name" label="Nombre de quien recoge">{() => <input id="capture-pickup-name" required maxLength={120} autoComplete="off" className={input}
-            value={pickupName} onChange={(event) => setPickupName(event.target.value)} disabled={busy} />}</Field>
-          <Field className="grid gap-1 text-sm" hint="Teléfono para avisarle cuando el pedido esté listo. Opcional." id="capture-pickup-phone" label="Teléfono (opcional)">{() => <input id="capture-pickup-phone" type="tel" maxLength={80} autoComplete="off" className={input}
-            value={pickupPhone} onChange={(event) => setPickupPhone(event.target.value)} disabled={busy} />}</Field>
+      <section className={landingPanel} aria-labelledby="capture-recoverable-drafts-title">
+        <div className="flex items-center gap-3">
+          <span aria-hidden="true" className="text-text"><DraftsHeadingIcon /></span>
+          <div className="min-w-0">
+            <h2 id="capture-recoverable-drafts-title" className="font-heading text-xl font-bold text-text sm:text-2xl">Borradores recuperables</h2>
+            <p className="text-sm text-text-muted">De esta sucursal.</p>
+          </div>
+        </div>
+        {recoverableDrafts.length === 0 ? <p role="status" className="mt-4 text-sm text-text-muted">No hay borradores recuperables en esta sucursal.</p> : <div className="mt-3">
+          {visibleDrafts.map((item) => {
+            const customer = "customer" in item && item.customer !== null ? item.customer : undefined;
+            return <button key={item.captureDraftId} type="button" disabled={busy} onClick={() => recover(item)}
+              className="flex min-h-16 w-full min-w-0 items-start justify-between gap-3 border-b border-border/70 py-3 text-left transition-colors last:border-b-0 hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60">
+              <span className="min-w-0 flex-1">
+                <strong className="block break-words font-heading text-[15px] font-bold leading-tight text-text">{formatDate(item.updatedAt, confirmationContext?.timeZone)}</strong>
+                <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-text">
+                  <span className="break-words">{customer?.displayName ?? "Sin cliente"}</span>
+                  {customer !== undefined && customer.phone.trim() !== "" && <>
+                    <span aria-hidden="true" className="text-text-muted">·</span>
+                    <span className="inline-flex min-w-0 items-center gap-1 text-text-muted"><PhoneSmallIcon /><span className="break-all">{formatDraftPhone(customer.phone)}</span></span>
+                  </>}
+                </span>
+              </span>
+              {item.ownerMembershipId !== null && <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg bg-bg px-2 py-1 text-[11px] font-semibold text-text-muted"><LockBadgeIcon />Otro operador</span>}
+            </button>;
+          })}
         </div>}
-        <button type="button" className={button} onClick={() => void createFromLanding()}
-          disabled={busy || !canStartCapture(fulfillmentChannel, landingCustomer !== undefined && landingContactId !== "", pickupName)}>
-          {fulfillmentChannel === "delivery" && landingCustomer !== undefined
-            ? `Nueva captura para ${landingCustomer.customer.displayName}` : "Nueva captura"}
-        </button>
-      </section>
-      {tray.length > 0 && <section className={panel}><h2 className="font-heading text-lg font-semibold">Borradores recuperables</h2>
-        <p className="my-2 text-sm text-text-muted">Retoma una captura de esta sucursal para seguir atendiéndola.</p>
-        <div className="grid gap-2">{tray.filter(isRecoverableCaptureDraft).map((item) => <button key={item.captureDraftId} className={`${button} min-w-0 text-left`}
-          disabled={busy} onClick={() => recover(item)}><strong className="block break-words">{"customer" in item && item.customer !== null ? item.customer.displayName : "Sin cliente"}</strong>
-           {"customer" in item && item.customer !== null && <span className="block break-all text-sm">{item.customer.phone}</span>}
-           <span className="block text-xs text-text-muted">{sourceLabel(item.sourceChannel)} · {item.fulfillmentChannel ? fulfillmentLabel(item.fulfillmentChannel) : "Sin entrega"} · {formatDate(item.updatedAt, confirmationContext?.timeZone)}</span>
-           {"totalMinor" in item && item.totalMinor !== null && item.currency !== null && <span className="block text-sm">Ítems: {formatMinorUnits(item.totalMinor, item.currency)}</span>}
-          {item.ownerMembershipId !== null && <span className="block text-xs text-text-muted">Asignada a {assignmentCandidates.find((candidate) => candidate.membershipId === item.ownerMembershipId)?.displayLabel ?? "otro operador"}</span>}
-        </button>)}</div>
-        {canManageAssignment && tray.some((item) => item.attentionStatus === "claimed") && <div className="mt-5 border-t border-border pt-4">
-          <h3 className="font-heading font-semibold">Apropiación supervisada</h3>
+        {recoverableDrafts.length > 4 && <div className="mt-3 flex justify-end">
+          <button type="button" onClick={() => setShowAllDrafts((current) => !current)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-xs font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            {showAllDrafts ? "Ver menos borradores" : "Ver todos los borradores"}<ArrowRightIcon />
+          </button>
+        </div>}
+        {canManageAssignment && tray.some((item) => item.attentionStatus === "claimed") && <details className="mt-4 border-t border-border pt-3">
+          <summary className="inline-flex min-h-11 cursor-pointer items-center font-heading text-sm font-semibold text-text">Apropiación supervisada</summary>
           <p className="mt-1 text-sm text-text-muted">Úsala sólo cuando otro operador no pueda continuar. El motivo queda auditado y la captura pasa a tu atención.</p>
           <div className="mt-3 grid gap-3">
             <Field className="grid gap-1 text-sm" hint="Captura de otro operador que vas a tomar para continuarla tú." id="capture-takeover-draft" label="Captura asignada">{() => <><select id="capture-takeover-draft" className={input} value={takeoverDraftId}
@@ -1317,31 +1556,38 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
               Tomar control de la captura
             </button>
           </div>
-        </div>}
-      </section>}
-    </> : <>
-      {capture.status === "confirmed" && <section className={panel} data-testid="confirmed-capture">
-        <h2 className="font-heading text-lg font-semibold">Captura convertida en orden</h2>
-        <p className="mt-2 text-sm">Orden creada. Envíala a cocina para que aparezca en preparación.</p>
-        {kitchenLoading && <p role="status" className="mt-3 text-sm">Preparando envío a cocina…</p>}
-        {kitchenNotice && <p role={kitchenSent ? "status" : "alert"} className={`mt-3 rounded-lg p-3 text-sm ${kitchenSent ? "bg-success-bg" : "bg-error-bg"}`}>{kitchenNotice}</p>}
-        {!kitchenLoading && !kitchenSent && kitchenDetail !== undefined && captureKitchenSend(kitchenDetail) !== undefined &&
-          <button type="button" className="mt-4 min-h-11 w-full rounded-lg bg-accent px-5 py-3 text-base font-bold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50 sm:w-auto"
-            disabled={kitchenSending} onClick={() => void sendConfirmedOrder()}>{kitchenSending ? "Enviando…" : "Enviar a cocina"}</button>}
-        {kitchenSent && kitchenDetail !== undefined && <button type="button" className={`${button} mt-3`} onClick={() => setPrintDocuments(buildKitchenDocuments(kitchenDetail))}>Imprimir comanda</button>}
-        {!kitchenLoading && kitchenNotice === undefined && kitchenDetail !== undefined && captureKitchenSend(kitchenDetail) === undefined &&
-          <p role="status" className="mt-3 text-sm">No hay líneas pendientes que puedas enviar a cocina.</p>}
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button type="button" className={button} disabled={kitchenSending || busy} onClick={createAfterConfirmation}>Nueva captura</button>
-          <a className={`${button} inline-flex items-center`} href={`/app/orders?orderId=${capture.confirmedOrderId}`}>Ver orden</a>
-        </div>
-      </section>}
+        </details>}
+      </section>
+    </div>}
+    </div>
+    {capture !== undefined && <>
+      {capture.status === "confirmed" && <CaptureConfirmed orderId={capture.confirmedOrderId}
+        kitchenLoading={kitchenLoading} kitchenNotice={kitchenNotice} kitchenSent={kitchenSent} kitchenDetail={kitchenDetail}
+        kitchenSending={kitchenSending} busy={busy} onSend={() => void sendConfirmedOrder()}
+        onPrint={(detail) => setPrintDocuments(buildKitchenDocuments(detail))} onCreate={createAfterConfirmation} />}
       {printDocuments !== undefined && <PrintPreview documents={printDocuments} onClose={() => setPrintDocuments(undefined)} />}
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,28rem)] lg:items-start">
+      <div className={stepVisible("order")}>
+      {capture.status === "draft" && <section className={`${panel} flex min-h-[520px] min-w-0 flex-col overflow-hidden p-0`} data-testid="capture-menu-section">
+        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
+        {selectionFeedback !== undefined && <p className="px-4 pb-2 text-sm" role={selectionFeedback === "saving" || selectionFeedback === "saved" ? "status" : "alert"}>
+          {selectionFeedback === "saving" ? "Guardando pedido…" : selectionFeedback === "saved" ? "Pedido guardado" : selectionFeedback}
+        </p>}
+        <CaptureMenu catalog={catalog.catalog} currency={catalog.catalog?.currency ?? "MXN"}
+          lineQuantities={(selectionProjection?.lines ?? []).reduce(
+            (map, line) => map.set(line.productId, (map.get(line.productId) ?? 0) + line.quantity),
+            new Map<string, number>())}
+          busy={selectionBusy || selectionBusyLineId !== undefined} searchInputRef={productSearchRef}
+          onSelectProduct={openProduct} />
+      </section>}
+      </div>
+      <div className="grid min-w-0 content-start gap-3">
       <div className={stepVisible("customer")}>
-      <section id="capture-customer-section" tabIndex={-1} className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}><h2 className="font-heading text-lg font-semibold">Cliente</h2>
-        {customer !== undefined && <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
-          selectedContact={selectedContact} selectedAddress={selectedAddress}
-          customerSaved={customerSnapshot !== null && customerSnapshot.customerId === customer.customer.customerId}
+      <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
+        {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
+          selectedContact={selectedContact} selectedAddress={fulfillmentSnapshot?.addressId} addAddressRequest={addAddressRequest}
+          customerSaved={capture?.customerSnapshotRef !== null && capture?.customerSnapshotRef !== undefined
+            && (customerSnapshot === null || customerSnapshot.customerId === customer.customer.customerId)}
           directoryAction={customerDirectoryAction} onDetail={setCustomer}
           onSelectPhone={(contactId) => selectCustomer(contactId)} onUseAddress={async (addressId, version) => {
             const saved = await selectAddress(addressId, version);
@@ -1349,82 +1595,9 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             return saved;
           }} />}
       </section>
-      {customerSnapshot !== null && <section className={panel} data-testid="rehydrated-customer-snapshot">
-        <h2 className="font-heading text-lg font-semibold">Cliente guardado</h2><p className="mt-2"><strong>{customerSnapshot.displayName}</strong><br />
-          {customerSnapshot.phoneDisplayValue}</p>{fulfillmentSnapshot !== null && <p className="mt-2 text-sm">
-          <strong>{fulfillmentSnapshot.label}</strong><br />{[fulfillmentSnapshot.streetLine, fulfillmentSnapshot.unit,
-            fulfillmentSnapshot.neighborhood, fulfillmentSnapshot.locality].filter(Boolean).join(", ")}</p>}
-        <p className="mt-2 text-xs text-text-muted">Datos congelados al guardar esta captura.</p></section>}
-      {customerSnapshot !== null && <section className={panel} data-testid="customer-recent-orders">
-        <h2 className="font-heading text-lg font-semibold">Pedidos recientes</h2>
-        <p className="mt-1 text-sm text-text-muted">Consulta lo que el cliente pidió antes en esta sucursal y revisa los cambios antes de repetirlo.</p>
-        {recentOrders === undefined ? <p className="mt-3 text-sm text-text-muted">Cargando historial…</p>
-          : recentOrders.orders.length === 0 ? <p className="mt-3 text-sm">Este cliente todavía no tiene pedidos confirmados en la sucursal.</p>
-            : <div className="mt-3 grid gap-3">{recentOrders.orders.map((order) => <article key={order.orderId}
-              className="rounded-lg border border-border bg-bg p-3">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div><strong className="block">{formatDate(order.confirmedAt)}</strong>
-                  <span className="text-xs text-text-muted">{fulfillmentLabel(order.fulfillmentChannel)} · {orderStatusLabel(order.status)}</span></div>
-                <button type="button" className={button} disabled={locked} onClick={() => previewOrder(order.orderId)}>
-                  Revisar para repetir
-                </button>
-              </div>
-              <ul className="mt-3 grid gap-2 text-sm">{order.items.map((item) => <li key={item.orderItemId}>
-                <span className={item.status === "cancelled" ? "line-through text-text-muted" : ""}>
-                  {item.quantity} × {item.productName} · {money(item.unitPriceMinor, order.currency)} c/u
-                </span>
-                {item.modifiers.length > 0 && <span className="block pl-4 text-xs text-text-muted">
-                  {item.modifiers.map((modifier) => `${modifier.quantity} × ${modifier.name}`).join(" · ")}
-                </span>}
-              </li>)}</ul>
-            </article>)}</div>}
-      </section>}
-      {repeatPreview !== undefined && <section className={panel} data-testid="repeat-order-preview">
-        <h2 className="font-heading text-lg font-semibold">Vista previa para repetir</h2>
-        <p className="mt-1 text-sm">
-          <strong>{repeatPreview.readyLineCount}</strong> {repeatPreview.readyLineCount === 1 ? "línea disponible" : "líneas disponibles"}
-          {repeatPreview.blockedLineCount > 0 && <> · <strong>{repeatPreview.blockedLineCount}</strong> {repeatPreview.blockedLineCount === 1 ? "línea bloqueada" : "líneas bloqueadas"}</>}
-        </p>
-        <p className="mt-1 text-xs text-text-muted">Los precios y las opciones se comparan con el catálogo vigente. Las líneas bloqueadas no se prepararán.</p>
-        <div className="mt-3 grid gap-3">{repeatPreview.lines.map((line) => <article key={line.sourceOrderItemId}
-          className={`rounded-lg border p-3 ${line.status === "blocked" ? "border-[oklch(75%_0.13_25)] bg-error-bg" : "border-border bg-bg"}`}>
-          <div className="flex flex-wrap justify-between gap-2"><strong>{line.quantity} × {line.currentName ?? line.historicalName}</strong>
-            <span className="text-sm">{line.currentUnitPriceMinor === null ? "No disponible" : `${money(line.currentUnitPriceMinor, repeatPreview.currency)} c/u`}</span></div>
-          {line.currentName !== null && line.currentName !== line.historicalName && <p className="mt-1 text-xs text-text-muted">Antes: {line.historicalName}</p>}
-          {line.issues.length > 0 && <ul className="mt-2 grid gap-1 text-xs">{line.issues.map((issue) => <li
-            key={`${issue.code}:${issue.groupId ?? ""}:${issue.modifierId ?? ""}`}
-            className={issue.severity === "blocking" ? "font-semibold" : "text-text-muted"}>
-            {issueLabels[issue.code]}{issue.historicalAmountMinor !== null && issue.currentAmountMinor !== null
-              ? ` ${money(issue.historicalAmountMinor, repeatPreview.currency)} → ${money(issue.currentAmountMinor, repeatPreview.currency)}` : ""}
-          </li>)}</ul>}
-        </article>)}</div>
-        {repeatPreview.blockedLineCount > 0 && <p role="alert" className="mt-3 text-sm">
-          Revisa las líneas bloqueadas: no se agregarán a la captura. El resto puede prepararse de forma segura.
-        </p>}
-        <button type="button" className={`${button} mt-4`} onClick={repeatOrder}
-          disabled={locked || repeatPreview.readyLineCount === 0}>
-          Preparar {repeatPreview.readyLineCount} {repeatPreview.readyLineCount === 1 ? "línea" : "líneas"} en la captura
-        </button>
-      </section>}
-      {repeatOrderPlan !== null && <section className={panel} data-testid="rehydrated-repeat-order-plan">
-        <h2 className="font-heading text-lg font-semibold">Pedido repetido preparado</h2>
-        <p className="mt-2 text-sm">{repeatOrderPlan.lineCount} {repeatOrderPlan.lineCount === 1 ? "línea lista" : "líneas listas"} para esta captura.</p>
-        <p className="mt-1 text-xs text-text-muted">La preparación se conserva al recargar. Al confirmar, el servidor validará nuevamente cada selección y usará los precios vigentes.</p>
-      </section>}
       </div>
       <div className={stepVisible("order")}>
-      {capture.status === "draft" && <section className={`${panel} flex min-h-[520px] flex-col overflow-hidden p-0`} data-testid="capture-menu-section">
-        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
-        {selectionFeedback !== undefined && <p className="px-4 pb-2 text-sm" role={selectionFeedback === "saving" || selectionFeedback === "saved" ? "status" : "alert"}>
-          {selectionFeedback === "saving" ? "Guardando pedido…" : selectionFeedback === "saved" ? "Pedido guardado" : selectionFeedback}
-        </p>}
-        <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
-          <CaptureMenu catalog={catalog.catalog} currency={catalog.catalog?.currency ?? "MXN"}
-            lineQuantities={(selectionProjection?.lines ?? []).reduce(
-              (map, line) => map.set(line.productId, (map.get(line.productId) ?? 0) + line.quantity),
-              new Map<string, number>())}
-            busy={selectionBusy || selectionBusyLineId !== undefined} searchInputRef={productSearchRef}
-            onSelectProduct={openProduct} />
+      {capture.status === "draft" && <div className="min-w-0 sm:overflow-hidden sm:rounded-xl sm:border sm:border-border sm:bg-surface">
           <CaptureTicket projection={selectionProjection} catalog={catalog.catalog} busyLineId={selectionBusyLineId} locked={locked}
             onEdit={openEditLine}
             onIncrement={(lineId) => void changeLineQuantity(lineId, 1)}
@@ -1433,8 +1606,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             onEditNote={openNoteSheet}
             onHold={holdCapture} onNoSale={openNoSale}
             onContinue={() => setMobileStep("customer")} />
-        </div>
-      </section>}
+      </div>}
       </div>
       {noteSheetLineId !== undefined && <div className="fixed inset-0 z-30 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
         role="dialog" aria-modal="true" aria-labelledby="capture-line-note-title"
@@ -1480,69 +1652,18 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClose={() => { setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined); setSheetEditLine(undefined); setSheetError(undefined); }}
         onAdd={(quantity, modifierGroups, note, variantId, fraction, pizza) => void addFromSheet(quantity, modifierGroups, note, variantId, fraction, pizza)} />}
       <div className={stepVisible("delivery")}>
-      {fulfillmentChannel === "delivery" && <section className={panel}>
-        <h2 className="font-heading text-lg font-semibold">Entrega · instrucciones</h2>
-        <p className="mt-1 text-sm text-text-muted">Se guardan en esta captura; nunca modifican la dirección del cliente ni se heredan automáticamente.</p>
-        {deliveryInstructionSuggestions.length > 0 && <div className="mt-3 rounded-lg border border-border bg-bg p-3">
-          <p className="text-sm font-semibold">Usadas antes por este cliente en esta sucursal</p>
-          <p className="mt-1 text-xs text-text-muted">Últimos 180 días, máximo cinco. Elige una para copiarla; no se aplica ni guarda sola.</p>
-          <ul className="mt-2 grid gap-2">{deliveryInstructionSuggestions.map((suggestion) => <li key={suggestion.deliveryInstructions}>
-            <button type="button" className={`${button} w-full text-left`} disabled={locked}
-              onClick={() => changeDeliveryInstructions(suggestion.deliveryInstructions)}>
-              <span className="block">{suggestion.deliveryInstructions}</span>
-              <span className="block text-xs text-text-muted">Usada {suggestion.usageCount} {suggestion.usageCount === 1 ? "vez" : "veces"} · última {suggestion.lastUsedAt.slice(0, 10)}</span>
-            </button>
-          </li>)}</ul>
-        </div>}
-        <div className="mt-3 grid gap-3">
-          <FieldLabel htmlFor="capture-delivery-instructions" hint="Notas para el repartidor: portón, timbre, a quién preguntar. Se imprimen en la hoja de entrega." label="Indicaciones opcionales" />
-          <textarea id="capture-delivery-instructions" maxLength={500} rows={3} className={`${input} min-h-24 resize-y`}
-            value={deliveryInstructions} onChange={(event) => changeDeliveryInstructions(event.target.value)}
-            onBlur={flushDeliveryInstructions} disabled={locked} placeholder="Ej. Tocar dos veces; no dejar con vigilancia" />
-          <div className="flex items-center justify-between gap-3"><span className="text-xs text-text-muted">{deliveryInstructions.length}/500</span>
-            <span role="status" className="text-sm text-text-muted">{instructionsFeedback === "saving" ? "Guardando…" : instructionsFeedback === "saved" ? "Guardado" : "Se guardan solas"}</span></div>
-          {instructionsFeedback !== undefined && instructionsFeedback !== "saving" && instructionsFeedback !== "saved" && <div className="flex flex-wrap items-center gap-2">
-            <p role="alert" className="text-sm">{instructionsFeedback}</p>
-            <button type="button" className={button} disabled={locked}
-              onClick={() => { void instructionsSaver.current(instructionsLatest.current); }}>Reintentar</button></div>}
-        </div>
-      </section>}
-      {fulfillmentChannel === "delivery" && fulfillmentSnapshot !== null && capture.status === "draft" && <section className={panel} data-testid="delivery-quote">
-        <h2 className="font-heading text-lg font-semibold">Entrega · cotización</h2>
-        <p className="mt-1 text-sm text-text-muted">La cobertura, tarifa y promesa se calculan en el servidor para la dirección guardada.</p>
-        <p role="status" className="mt-3 rounded-lg border border-border bg-bg p-3 text-sm">
-          {(selectedAddress !== undefined && selectedAddress !== fulfillmentSnapshot.addressId)
-            || addressMatch?.snapshotRef !== fulfillmentSnapshot.snapshotRef ? "Consultando cobertura para esta dirección…"
-            : addressMatch.value === null ? "No se pudo consultar la cobertura. Puedes cotizar sobre el borrador."
-              : `${formatDeliveryMatch(addressMatch.value, "es-MX")}. Consulta informativa; cotiza para confirmar.`}
-        </p>
-        <form className="mt-3 grid gap-3" onSubmit={(event) => { event.preventDefault(); void requestDeliveryQuote(); }}>
-          <Field className="grid gap-1 text-sm" hint="Fecha y hora en que el cliente quiere recibir el pedido. Vacío = lo antes posible." id="capture-scheduled-for" label="Programar entrega (opcional)">{() => <><input id="capture-scheduled-for" type="datetime-local" className={input} value={scheduledFor}
-              onChange={(event) => {
-                setScheduledFor(event.target.value);
-                invalidateQuote();
-                if (deliveryQuote !== null) setQuoteRequestedForDiffers(true);
-              }} disabled={busy} /></>}</Field>
-          <p className="text-xs text-text-muted">Entre 30 minutos y 7 días. La hora se convierte a ISO al solicitar la cotización.</p>
-          <button type="submit" className={button} disabled={busy}>{busy ? "Cotizando…" : "Cotizar entrega"}</button>
-        </form>
-        {quoteError && <p role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">{quoteError}</p>}
-        {quoteBlocksConfirm && <div role="alert" className="mt-3 rounded-lg bg-error-bg p-3 text-sm">
-          <p>{quoteBlockReason === "missing" ? "Aún no hay cotización de entrega: cotiza antes de convertir en orden."
-            : quoteBlockReason === "not_covered" ? "La dirección no tiene cobertura de entrega. Pide a un supervisor para autorizar la cuota manual."
-              : quoteBlockReason === "expired" ? "La cotización expiró: vuelve a cotizar antes de convertir en orden."
-                : "La cotización mostrada es de otra hora: vuelve a cotizar antes de convertir en orden."}</p>
-          <button type="button" className={`${button} mt-2`} disabled={busy} onClick={() => void requestDeliveryQuote()}>
-            Cotizar entrega
-          </button>
-        </div>}
-        {deliveryQuote && <div role="status" className="mt-3 grid gap-1 rounded-lg border border-border bg-bg p-3 text-sm">
-          <strong>{formatDeliveryQuote(deliveryQuote, "es-MX").status}</strong>
-          <p>Tarifa: {formatDeliveryQuote(deliveryQuote, "es-MX").fee}</p>
-          <p>Ventana prometida: {formatDeliveryQuote(deliveryQuote, "es-MX").window}</p>
-          <p>Expira: {formatDeliveryQuote(deliveryQuote, "es-MX").expiry}</p>
-        </div>}
-      </section>}
+      {fulfillmentChannel === "delivery" && <details open={deliveryDetailsOpen} onToggle={(event) => setDeliveryDetailsOpen(event.currentTarget.open)} className="rounded-xl border border-border bg-surface p-4">
+        <summary className="min-h-11 cursor-pointer font-heading font-semibold">Entrega</summary>
+      {fulfillmentChannel === "delivery" && <CaptureDeliveryInstructions suggestions={deliveryInstructionSuggestions}
+        locked={locked} instructions={deliveryInstructions} feedback={instructionsFeedback}
+        onChange={changeDeliveryInstructions} onBlur={flushDeliveryInstructions}
+        onRetry={() => { void instructionsSaver.current(instructionsLatest.current); }} />}
+      {fulfillmentChannel === "delivery" && fulfillmentSnapshot !== null && capture.status === "draft" && <CaptureDeliveryQuote
+        fulfillmentSnapshot={fulfillmentSnapshot} selectedAddress={selectedAddress} addressMatch={addressMatch}
+        scheduledFor={scheduledFor} busy={busy} quoteError={quoteError} quoteBlocksConfirm={quoteBlocksConfirm}
+        quoteBlockReason={quoteBlockReason} deliveryQuote={deliveryQuote} onQuote={() => void requestDeliveryQuote()}
+        onScheduleChange={(value) => { setScheduledFor(value); invalidateQuote(); if (deliveryQuote !== null) setQuoteRequestedForDiffers(true); }} />}
+      </details>}
       {capture.status === "draft" && (selectionProjection !== null && selectionProjection.lines.length > 0
         || repeatOrderPlan !== null) && <>
         {/* H28: keyed by captureDraftId so React remounts it (and resets its local
@@ -1557,35 +1678,16 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           errorNotice={paymentIntentNotice ?? (errorOperation === "paymentIntent" && error !== undefined ? messages[error] : undefined)} />
         {paymentIntentNotice !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{paymentIntentNotice}</p>}
       </>}
-      <details className={panel}><summary className="min-h-11 cursor-pointer font-semibold">Más</summary>
-      {capture.status === "draft" && canManageAssignment && <section className={panel} data-testid="capture-transfer">
-        <h2 className="font-heading text-lg font-semibold">Pasar la captura a otro operador</h2>
-        <p className="mt-1 text-sm text-text-muted">El otro operador la verá en su bandeja y podrá continuar donde la dejaste.</p>
-        {assignmentCandidates.length === 0 ? <div className="mt-3 flex flex-wrap items-center gap-3">
-            <p className="text-sm">Nadie más de esta sucursal tiene sesión activa ahora. Puedes dejarla en espera y otro operador la retomará desde la bandeja.</p>
-            <button type="button" className={button} disabled={locked} onClick={holdCapture}>Guardar para después</button>
-          </div>
-          : <div className="mt-3 grid gap-3">
-            <Field className="grid gap-1 text-sm" hint="Operador que continuará esta captura; tú dejarás de poder editarla." id="capture-transfer-target" label="Operador destino">{() => <><select id="capture-transfer-target" className={input} value={transferTarget}
-                onChange={(event) => { setTransferTarget(event.target.value); setTransferConfirmed(false); }} disabled={locked}>
-                <option value="">Selecciona un operador</option>
-                {assignmentCandidates.map((candidate) => <option key={candidate.membershipId} value={candidate.membershipId}>
-                  {candidate.displayLabel} · {candidate.roles.join(", ")}
-                </option>)}
-              </select>
-            </>}</Field>
-            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="min-h-5 min-w-5 shrink-0 focus-visible:outline-2 focus-visible:outline-accent"
-              checked={transferConfirmed} onChange={(event) => setTransferConfirmed(event.target.checked)} disabled={locked || transferTarget === ""} />
-              Confirmo que el operador seleccionado continuará esta captura y dejaré de poder editarla.
-            </label>
-            <button type="button" className={button} onClick={transferCapture}
-              disabled={locked || transferTarget === "" || !transferConfirmed}>Transferir de forma segura</button>
-          </div>}
-      </section>}
+      <details open={moreDetailsOpen} onToggle={(event) => setMoreDetailsOpen(event.currentTarget.open)} className={panel}><summary className="min-h-11 cursor-pointer font-semibold">Más</summary>
+      {capture.status === "draft" && canManageAssignment && <CaptureTransfer assignmentCandidates={assignmentCandidates}
+        locked={locked} transferTarget={transferTarget} transferConfirmed={transferConfirmed}
+        setTransferTarget={setTransferTarget} setTransferConfirmed={setTransferConfirmed}
+        holdCapture={holdCapture} transferCapture={transferCapture} />}
       </details>
-      {capture.status === "draft" && <section className={panel} data-testid="capture-confirmation">
-        <h2 className="font-heading text-lg font-semibold">Confirmar</h2>
-        {confirmationContext === undefined ? <p role="alert" className="mt-2 text-sm text-text-muted">
+      {capture.status === "draft" && <details open={confirmDetailsOpen} onToggle={(event) => setConfirmDetailsOpen(event.currentTarget.open)} className={panel} data-testid="capture-confirmation">
+        <summary className="min-h-11 cursor-pointer font-heading font-semibold">Confirmar</summary>
+        <div className="mt-2">
+        {confirmationContext === undefined ? <p role="alert" className="text-sm text-text-muted">
           No fue posible leer el turno, moneda o zona horaria de esta sucursal. Recarga antes de confirmar.
         </p> : <>
           <p className="mt-2 text-sm text-text-muted">
@@ -1621,29 +1723,56 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           {repeatOrderPlan !== null && <p role="status" className="mt-2 text-sm text-text-muted">
             El servidor volverá a cotizar este pedido con el catálogo vigente. Si algún producto o modificador ya no es válido, la confirmación se detendrá sin crear una orden parcial.
           </p>}
-          {paymentBlocksConfirm && <p role="alert" className="mt-2 text-sm text-text-muted">
-            {paymentProjection?.status === "stale"
-              ? "Cambió el pedido: confirma de nuevo el cobro antes de convertir la captura en orden."
-              : "El monto no cubre el total: ajusta el cobro antes de convertir la captura en orden."}
-          </p>}
+          {quoteBlocksConfirm && <div className="mt-2 grid gap-2">
+            <p role="alert" className="text-sm text-text-muted">
+              {quoteBlockReason === "not_covered"
+                ? "La dirección no tiene cobertura de entrega; revisa la dirección o solicita revisión."
+                : quoteBlockReason === "expired" || quoteBlockReason === "time_mismatch" || quoteRequestedForDiffers
+                  ? "La cotización de entrega cambió o venció; cotízala de nuevo."
+                  : "Falta cotizar la entrega antes de convertir la captura en orden."}
+            </p>
+            <button type="button" className={button} disabled={busy || locked} onClick={() => void requestDeliveryQuote()}>
+              Cotizar entrega
+            </button>
+          </div>}
+          {paymentBlocksConfirm && <div className="mt-2 grid gap-2">
+            <p role="alert" className="text-sm text-text-muted">
+              {paymentProjection === null || paymentProjection.status === "stale"
+                ? "Cambió el pedido: confirma de nuevo el cobro antes de convertir la captura en orden."
+                : "El monto no cubre el total: ajusta el cobro antes de convertir la captura en orden."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {paymentIntent !== null && (paymentProjection === null || paymentProjection.status === "stale") &&
+                <button type="button" className={button} disabled={busy || locked} onClick={refreshPaymentIntent}>
+                  {paymentProjection === null ? "Actualizar cobro" : "Confirmar cobro de nuevo"}
+                </button>}
+              {paymentProjection?.status === "insufficient" || (paymentProjection?.status === "stale"
+                && paymentProjection.tenderedAmountMinor !== null
+                && paymentProjection.tenderedAmountMinor < paymentProjection.orderTotalMinor) ? (
+                paymentIntent?.method === "cash" &&
+                  <button type="button" className={button} disabled={busy || locked}
+                    onClick={() => void setPaymentIntent("cash", paymentProjection.orderTotalMinor, paymentIntent.tipMinor)}>
+                    Cobrar exacto ({formatMinorUnits(paymentProjection.orderTotalMinor, paymentProjection.currency)})
+                  </button>
+              ) : null}
+              <button type="button" className={button} disabled={busy}
+                onClick={() => document.querySelector('[data-testid="capture-payment"]')?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+                Ir al cobro
+              </button>
+            </div>
+          </div>}
           <button type="button" className={`${button} mt-4`} onClick={confirmCapture} disabled={locked || !canConfirm}>
             {multipleShifts ? "Hay más de un turno abierto; avisa al administrador"
               : activeShift === undefined ? "No hay turno abierto" : "Convertir captura en orden"}
           </button>
         </>}
-      </section>}
+        </div>
+      </details>}
       {capture.status === "draft" && <aside className="rounded-xl border border-[oklch(80%_0.08_75)] bg-[oklch(96%_0.03_75)] p-4 text-sm"><strong>Captura abierta.</strong> Los cambios se guardan en el servidor. Si se vence tu tiempo de atención, vuelve a tomarla desde la bandeja.</aside>}
       </div>
+      </div>
+      </div>
     </>}
-    <details className={panel}>
-      <summary className="flex min-h-11 cursor-pointer items-center font-semibold focus-visible:outline-2 focus-visible:outline-accent">Atajos</summary>
-      <ul className="mt-2 grid gap-2 text-sm">
-        <li><kbd>Alt</kbd>+<kbd>N</kbd> — Ir a Captura y enfocar el buscador de cliente.</li>
-        <li><kbd>Ctrl</kbd>+<kbd>K</kbd> o <kbd>Alt</kbd>+<kbd>K</kbd> — Enfocar la búsqueda de cliente.</li>
-        <li><kbd>Esc</kbd> — Cerrar la lista, la hoja o el diálogo abierto; si no hay nada abierto, quitar el foco del campo.</li>
-        <li><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> — Volver a la bandeja.</li>
-      </ul>
-    </details>
     {capture !== undefined && <p className="text-xs text-text-muted">Borrador {capture.folio} · versión {capture.version}</p>}
   </div>;
 }
@@ -1661,8 +1790,33 @@ function sameProjectionModifiers(
   return projectedKeys.length === requestedKeys.length && projectedKeys.every((key, index) => key === requestedKeys[index]);
 }
 
-function money(amountMinor: number, currency: string): string {
-  return new Intl.NumberFormat("es-MX", { currency, style: "currency" }).format(amountMinor / 100);
+function TruckIcon(): ReactNode {
+  return <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7zM6 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM18 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM2 9h3M2 12h2" /></svg>;
+}
+
+function TakeoutBagIcon(): ReactNode {
+  return <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M5 8h14l1 13H4L5 8Z" /><path d="M9 8V6a3 3 0 0 1 6 0v2" /></svg>;
+}
+
+function DraftsHeadingIcon(): ReactNode {
+  return <svg aria-hidden="true" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M7 3h8l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" /><path d="M15 3v4h4" /><circle cx="10" cy="14" r="3" /><path d="M10 12.5V14l1 .8" /></svg>;
+}
+
+function PhoneSmallIcon(): ReactNode {
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 2 .7 2.9a2 2 0 0 1-.5 2.1L8 10a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.9.6 2.9.7a2 2 0 0 1 1.7 2Z" /></svg>;
+}
+
+function LockBadgeIcon(): ReactNode {
+  return <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>;
+}
+
+function ArrowRightIcon(): ReactNode {
+  return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+}
+
+function formatDraftPhone(value: string): string {
+  const digits = value.replace(/\D/gu, "");
+  return digits.length === 10 ? `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}` : value;
 }
 
 function formatDate(value: string, timeZone?: string): string {
@@ -1675,9 +1829,4 @@ function fulfillmentLabel(value: CaptureFulfillmentChannelV1): string {
 
 function sourceLabel(value: CaptureSourceChannelV1): string {
   return { phone: "Teléfono", whatsapp_manual: "WhatsApp", counter: "Mostrador", table: "Mesa", self_service: "Autoservicio", integration: "Integración" }[value];
-}
-
-function orderStatusLabel(value: CustomerRecentOrderListV1["orders"][number]["status"]): string {
-  return { cancelled: "Cancelado", closed: "Cerrado", draft: "Borrador", open: "Abierto", paid: "Pagado",
-    partially_paid: "Pago parcial" }[value];
 }

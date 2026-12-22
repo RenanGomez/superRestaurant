@@ -16,7 +16,7 @@ export function LoginSubmitButton(): ReactNode {
       type="submit"
       disabled={pending}
       aria-busy={pending}
-      className="mt-1.5 h-12 rounded-[10px] bg-accent text-[15px] font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
+      className="mt-1.5 h-11 rounded-lg bg-accent text-[14px] font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? "Iniciando sesión…" : "Iniciar sesión"}
     </button>

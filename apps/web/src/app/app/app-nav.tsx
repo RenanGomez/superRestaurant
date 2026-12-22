@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { BrandMark } from "../../components/brand-mark";
+import { hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { useNavigationTrail } from "./navigation-trail";
+import { uiButton } from "../../lib/ui-classes";
 
 const links = [
   { href: "/app/tables", label: "Mesas", icon: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M8 4v16M16 4v16M3 10h18" /></> },
@@ -31,13 +33,30 @@ const SHORT_LABELS: Readonly<Record<string, string>> = {
 const MOBILE_PRIMARY: readonly string[] = ["/app/tables", "/app/capture", "/app/orders", "/app/caja"];
 
 function NavIcon({ children }: { readonly children: ReactNode }): ReactNode {
-  return <svg aria-hidden="true" className="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+  return <svg aria-hidden="true" className="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
 }
 
-export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { readonly canAccessSystemAdmin: boolean; readonly canReadReports: boolean; readonly branchName?: string | undefined }): ReactNode {
+export function AppNav({ canAccessSystemAdmin, canReadReports }: { readonly canAccessSystemAdmin: boolean; readonly canReadReports: boolean; readonly branchName?: string | undefined }): ReactNode {
   const pathname = usePathname();
+  const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
-  const initial = branchName?.trim().charAt(0).toLocaleUpperCase("es-MX") ?? "";
+  const [pendingHref, setPendingHref] = useState<string>();
+  const stayRef = useRef<HTMLButtonElement>(null);
+  const buttonClass = uiButton();
+  const { markResetNavigation, collapseTrailToCurrent } = useNavigationTrail();
+  const guardNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (href === pathname) {
+      collapseTrailToCurrent();
+      return;
+    }
+    if (!hasUnsavedChanges()) {
+      markResetNavigation();
+      return;
+    }
+    event.preventDefault();
+    setMoreOpen(false);
+    setPendingHref(href);
+  };
   const visibleLinks = links.filter((link) => (canAccessSystemAdmin || link.href !== "/app/system-admin/restaurants") && (canReadReports || (link.href !== "/app/reports/day" && link.href !== "/app/reports/dashboard")));
   const mobilePrimary = MOBILE_PRIMARY.flatMap((href) => visibleLinks.filter((link) => link.href === href));
   const mobileMore = visibleLinks.filter((link) => !MOBILE_PRIMARY.includes(link.href));
@@ -51,26 +70,40 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [moreOpen]);
+  useEffect(() => { setPendingHref(undefined); }, [pathname]);
+  useEffect(() => {
+    if (pendingHref === undefined) return undefined;
+    stayRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === "Escape") { event.preventDefault(); setPendingHref(undefined); } };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingHref]);
 
   return (
     <>
       <nav aria-label="Navegación principal" className="hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-56 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto">
-        {branchName !== undefined && initial !== "" ? (
-          <div className="mb-3 flex flex-col items-center gap-1 lg:flex-row lg:gap-3" title={`Sucursal activa: ${branchName}`}>
-            <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-base font-bold text-white">{initial}</span>
-            <span className="line-clamp-2 break-words text-center text-[10px] font-semibold leading-tight text-white lg:text-left lg:text-sm"><span className="sr-only">Sucursal activa: </span>{branchName}</span>
-          </div>
-        ) : <div className="mb-3 flex justify-center lg:justify-start"><BrandMark size={36} /></div>}
-        {visibleLinks.map((link) => {
+        {[
+          { label: "Operación", hrefs: ["/app/tables", "/app/caja", "/app/orders", "/app/deliveries", "/app/customers", "/app/capture"] },
+          { label: "Catálogo", hrefs: ["/app/menu", "/app/inventario", "/app/delivery-zones"] },
+          { label: "Gestión", hrefs: ["/app/reports/dashboard", "/app/reports/day", "/app/sync", "/app/system-admin/restaurants"] },
+        ].map((group) => {
+          const groupLinks = group.hrefs.flatMap((href) => visibleLinks.filter((link) => link.href === href));
+          if (groupLinks.length === 0) return null;
+          return <div key={group.label}>
+            <div className="hidden px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-white/60 lg:block">{group.label}</div>
+            {groupLinks.map((link) => {
           const active = isActive(link.href);
           return (
             <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined}
+              onClick={(event) => guardNavigation(event, link.href)}
               className={`nav-link relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex-row lg:justify-start lg:gap-3 lg:px-3 ${active ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
               {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r bg-white" />}
               <NavIcon>{link.icon}</NavIcon>
               <span className="max-w-full truncate text-[10px] font-medium leading-tight lg:text-sm">{SHORT_LABELS[link.href] ?? link.label}</span>
             </Link>
           );
+            })}
+          </div>;
         })}
       </nav>
 
@@ -88,7 +121,8 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
               {mobileMore.map((link) => {
                 const active = isActive(link.href);
                 return (
-                  <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined} onClick={() => setMoreOpen(false)}
+                  <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined}
+                    onClick={(event) => { guardNavigation(event, link.href); setMoreOpen(false); }}
                     className={`flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${active ? "bg-white/15 font-semibold text-white" : "text-white/75 hover:bg-white/10"}`}>
                     <NavIcon>{link.icon}</NavIcon>
                     <span className="min-w-0 truncate text-[13px] font-medium">{SHORT_LABELS[link.href] ?? link.label}</span>
@@ -103,6 +137,7 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
             const active = isActive(link.href);
             return (
               <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined}
+                onClick={(event) => guardNavigation(event, link.href)}
                 className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${active ? "font-semibold text-white" : "text-white/70 hover:bg-white/10"}`}>
                 <NavIcon>{link.icon}</NavIcon>
                 <span className="max-w-full truncate text-[10px] font-medium leading-tight">{SHORT_LABELS[link.href] ?? link.label}</span>
@@ -118,6 +153,59 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
           )}
         </div>
       </nav>
+      {pendingHref !== undefined && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
+          role="dialog" aria-modal="true" aria-labelledby="nav-unsaved-title"
+          onClick={(event) => { if (event.target === event.currentTarget) setPendingHref(undefined); }}>
+          <div className="grid w-full max-w-md gap-3 rounded-t-2xl bg-surface p-4 sm:rounded-2xl">
+            <h2 id="nav-unsaved-title" className="font-heading text-lg font-semibold">Hay cambios sin guardar</h2>
+            <p className="text-sm text-text-muted">Si sales de esta página ahora, se perderán los cambios que no has guardado.</p>
+            <div className="flex justify-end gap-2">
+              <button ref={stayRef} type="button" className={buttonClass} onClick={() => setPendingHref(undefined)}>Quedarme</button>
+              <button type="button" className={buttonClass} onClick={() => {
+                const href = pendingHref;
+                setPendingHref(undefined);
+                if (href !== undefined) {
+                  markResetNavigation();
+                  router.push(href);
+                }
+              }}>Salir</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
+}
+
+export function UserMenu({ email, canSwitchBranch, logoutAction }: { readonly email: string; readonly canSwitchBranch: boolean; readonly logoutAction: () => Promise<void> }): ReactNode {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") { event.preventDefault(); setOpen(false); trigger.current?.focus(); }
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+        const index = items.indexOf(document.activeElement as HTMLElement);
+        items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+      }
+    };
+    const onPointer = (event: PointerEvent): void => { if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onPointer); };
+  }, [open]);
+  return <div className="relative">
+    <button ref={trigger} type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-medium text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent" aria-label={`Cuenta: ${email}`}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg><span aria-hidden="true">⌄</span>
+    </button>
+    {open && <div ref={menu} role="menu" className="absolute right-0 z-50 min-w-48 rounded-xl border border-border bg-surface p-1 shadow-lg">
+      {canSwitchBranch && <Link role="menuitem" href="/app?change=1" className="flex min-h-11 items-center rounded-lg px-3 text-sm hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">Cambiar sucursal</Link>}
+      <form action={logoutAction}><button role="menuitem" type="submit" className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent">Cerrar sesión</button></form>
+    </div>}
+  </div>;
 }

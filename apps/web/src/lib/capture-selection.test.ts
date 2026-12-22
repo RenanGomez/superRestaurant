@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  allocateGroupFreeQuota,
   applyLineChange,
   buildSelectionPlan,
   countModifierSelections,
@@ -220,6 +221,16 @@ test("validateModifierSelection enforces group min/max and per-option max", () =
   assert.equal(validateModifierSelection(group, [{ optionId, quantity: 1 }, { optionId: optionId2, quantity: 2 }]).reason, "max");
 });
 
+test("validateModifierSelection treats group maximum 0 as unlimited", () => {
+  const unlimited: MenuModifierGroupV1 = {
+    groupId, productId: "p1", name: "Aderezos", active: true, displayOrder: 1,
+    minimumQuantity: 0, maximumQuantity: 0,
+    options: [{ optionId: optionId2, name: "Mostaza", active: true, unitPriceMinor: 0, maximumQuantity: null, imagePath: null }],
+  };
+  assert.equal(validateModifierSelection(unlimited, [{ optionId: optionId2, quantity: 25 }]).valid, true);
+  assert.equal(validateModifierSelection({ ...unlimited, minimumQuantity: 2 }, [{ optionId: optionId2, quantity: 1 }]).reason, "min");
+});
+
 test("estimateSelectionMinor adds catalog modifier prices in integer minor units", () => {
   const product = { productId: productA, categoryId: "c1", name: "Pizza", active: true, displayOrder: 1,
     unit: "pieza", unitPriceMinor: 12550, sku: null, stationId: "s1", tax: null, imagePath: null };
@@ -231,4 +242,43 @@ test("estimateSelectionMinor adds catalog modifier prices in integer minor units
   assert.equal(estimateSelectionMinor(product, [group], { [groupId]: ["missing"] }, 1), null);
   const withoutModifierPrice = { ...group, options: [{ ...group.options[0], unitPriceMinor: undefined }] } as unknown as MenuModifierGroupV1;
   assert.equal(estimateSelectionMinor(product, [withoutModifierPrice], { [groupId]: [optionId] }, 1), null);
+});
+
+test("estimateSelectionMinor applies per-group free quotas to the cheapest selected units first", () => {
+  const product = { productId: productA, categoryId: "c1", name: "Paquete", active: true, displayOrder: 1,
+    unit: "paquete", unitPriceMinor: 9000, sku: null, stationId: "s1", tax: null, imagePath: null,
+    freeModifierGroupCounts: [{ freeQuantity: 2, groupId: "44444444-4444-4444-8444-444444444444" }] };
+  const group: MenuModifierGroupV1 = { groupId, productId: productA, name: "Ingredientes", active: true,
+    displayOrder: 1, minimumQuantity: 0, maximumQuantity: 10,
+    options: [
+      { optionId, name: "Tomate", active: true, unitPriceMinor: 1500, maximumQuantity: null, imagePath: null },
+      { optionId: optionId2, name: "Queso", active: true, unitPriceMinor: 2000, maximumQuantity: null, imagePath: null },
+    ] };
+  const chosen = { [groupId]: [optionId, optionId2, optionId2] };
+  assert.equal(estimateSelectionMinor(product, [group], chosen, 1), 11000, "two cheapest units free, third charged");
+  assert.equal(estimateSelectionMinor(product, [group], chosen, 2), 22000);
+  assert.equal(estimateSelectionMinor({ ...product, freeModifierGroupCounts: [] }, [group], chosen, 1), 14500);
+});
+
+test("allocateGroupFreeQuota marks all options free until the quota is exhausted, then keeps selected free lines free", () => {
+  const group: MenuModifierGroupV1 = {
+    groupId, productId: productA, name: "Ingredientes", active: true, displayOrder: 1, minimumQuantity: 0, maximumQuantity: 10,
+    options: [
+      { optionId, name: "Tomate", active: true, unitPriceMinor: 1500, maximumQuantity: null, imagePath: null },
+      { optionId: optionId2, name: "Queso", active: true, unitPriceMinor: 2000, maximumQuantity: null, imagePath: null },
+    ],
+  };
+  const none = allocateGroupFreeQuota(group, [], 2);
+  assert.equal(none.quotaExhausted, false);
+  assert.equal(none.freeUnitsByOption.size, 0);
+  const one = allocateGroupFreeQuota(group, [optionId], 2);
+  assert.equal(one.quotaExhausted, false);
+  assert.equal(one.freeUnitsByOption.get(optionId), 1);
+  const full = allocateGroupFreeQuota(group, [optionId, optionId2], 2);
+  assert.equal(full.quotaExhausted, true);
+  assert.equal(full.freeUnitsByOption.get(optionId), 1);
+  assert.equal(full.freeUnitsByOption.get(optionId2), 1);
+  const extra = allocateGroupFreeQuota(group, [optionId, optionId2, optionId2], 2);
+  assert.equal(extra.quotaExhausted, true);
+  assert.deepEqual([extra.freeUnitsByOption.get(optionId), extra.freeUnitsByOption.get(optionId2)], [1, 1]);
 });

@@ -65,7 +65,13 @@ test("journey 21: repartidor ve el pedido, entrega y se liquida la entrega @desk
     await expect(courierPage.getByText("Tus entregas asignadas.", { exact: false })).toBeVisible({ timeout: 20_000 });
 
     const courierCard = courierPage.locator("article", { has: courierPage.locator(`input[name="orderId"][value="${seeded.orderId}"]`) }).first();
-    await expect(courierCard).toBeVisible({ timeout: 25_000 });
+    try {
+      await expect(courierCard).toBeVisible({ timeout: 25_000 });
+    } catch (cause) {
+      const url = courierPage.url();
+      const text = (await courierPage.locator("main").innerText().catch(() => "sin main")).slice(0, 1500);
+      throw new Error(`Tablero del repartidor sin la entrega ${seeded.orderId}. URL: ${url} Texto: ${text}`, { cause });
+    }
     await courierCard.getByRole("button", { name: "Ver pedido", exact: true }).click();
     const detail = courierPage.getByRole("dialog", { name: "Detalle del pedido" });
     await expect(detail).toBeVisible({ timeout: 20_000 });

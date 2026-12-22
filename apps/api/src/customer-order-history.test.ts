@@ -67,10 +67,32 @@ test("open captures authorize customer access and reject invalid input", async (
   await assert.rejects(denied.list(principal, { restaurantId, branchId, customerId }), isError("authorization"));
   await assert.rejects(service.list(principal, { restaurantId, branchId, customerId: "invalid" }), isError("request"));
   assert.equal(calls, 1);
+  const openItem = {
+    schemaVersion: 1,
+    scope: { restaurantId, branchId },
+    captureDraftId,
+    folio: "A",
+    sourceChannel: "phone",
+    fulfillmentChannel: "delivery",
+    status: "draft",
+    attentionStatus: "unclaimed",
+    ownerMembershipId: null,
+    version: 1,
+    createdAt: confirmedAt,
+    updatedAt: confirmedAt,
+    phoneDisplayValue: "644 123 4567",
+    address: { label: "Casa", streetLine: "Calle 5 123", unit: "B", neighborhood: "Centro",
+      locality: "Navojoa", region: "Sonora", postalCode: "85800" },
+  };
+  const valid = new CustomerOpenCapturesService(authorization, { query: async () => ({ rows: [{ result: {
+    schemaVersion: 1, items: [openItem],
+  } }] }) });
+  const openResult = await valid.list(principal, { restaurantId, branchId, customerId });
+  assert.equal(openResult.items[0]?.phoneDisplayValue, "644 123 4567");
+  assert.equal(openResult.items[0]?.address?.neighborhood, "Centro");
+  assert.equal(openResult.items[0]?.createdAt, confirmedAt);
   const foreign = new CustomerOpenCapturesService(authorization, { query: async () => ({ rows: [{ result: {
-    schemaVersion: 1, items: [{ schemaVersion: 1, scope: { restaurantId, branchId: membershipId }, captureDraftId,
-      folio: "A", sourceChannel: "phone", fulfillmentChannel: "pickup", status: "draft", attentionStatus: "unclaimed",
-      ownerMembershipId: null, version: 1, updatedAt: confirmedAt }],
+    schemaVersion: 1, items: [{ ...openItem, scope: { restaurantId, branchId: membershipId } }],
   } }] }) });
   await assert.rejects(foreign.list(principal, { restaurantId, branchId, customerId }), isError("unavailable"));
   const sqlDenied = new CustomerOpenCapturesService(authorization, { query: async () => ({ rows: [{ result: { status: "denied" } }] }) });

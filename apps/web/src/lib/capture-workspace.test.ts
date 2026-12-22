@@ -38,13 +38,13 @@ test("drafts are kept unless the server explicitly reports zero lines", () => {
   assert.equal(isRecoverableCaptureDraft({ ...v2({}), lineCount: 0 } as CaptureTrayItemV2), false,
     "an explicit zero line count hides the row");
 });
-test("lease renewal requires a visible, recently active workspace with an unexpired lease", () => {
+test("lease renewal requires a visible, recently active workspace even after the old expiry", () => {
   const now = Date.parse("2026-10-03T12:00:00.000Z");
   const expiry = "2026-10-03T12:05:00.000Z";
   assert.equal(shouldRenewLease(now, now - 120_000, true, expiry), true);
-  assert.equal(shouldRenewLease(now, now - 120_001, true, expiry), false);
+  assert.equal(shouldRenewLease(now, now - 120_001, true, expiry), true);
   assert.equal(shouldRenewLease(now, now, false, expiry), false);
-  assert.equal(shouldRenewLease(now, now, true, "2026-10-03T12:00:00.000Z"), false);
+  assert.equal(shouldRenewLease(now, now, true, "2026-10-03T11:55:00.000Z"), true);
   assert.equal(shouldRenewLease(now, now + 1, true, expiry), false);
 });
 const mutation={schemaVersion:1,scope,captureDraftId,expectedVersion:0,sourceChannel:"phone",fulfillmentChannel:"delivery",eventId:"b2f98c08-e0cd-4819-a2ac-361662b33575",idempotencyKey:"75178249-d01e-4462-8f75-7fe1b777acaf",deviceId:"df0f904e-df39-4c4e-a619-924bc21e59cb",occurredAt:"2026-09-17T12:00:00.000Z"};

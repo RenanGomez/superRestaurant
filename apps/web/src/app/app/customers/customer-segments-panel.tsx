@@ -1,26 +1,27 @@
 "use client";
 
-import type { BranchScope, CustomerSegmentCodeV1, CustomerSegmentItemV1, CustomerSegmentsV1 } from "@super-restaurant/shared-types";
+import {
+  CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES,
+  type BranchScope,
+  type CustomerDirectorySegmentPageSizeV1,
+  type CustomerDirectorySegmentPageV1,
+  type CustomerSegmentCodeV1,
+} from "@super-restaurant/shared-types";
 import { useRef, useState, type ReactNode } from "react";
 
-import { buildSegmentsView } from "../../../lib/customer-segments";
-import { loadCustomerSegmentsAction } from "./segments-action";
+import { buildDirectoryPageView } from "../../../lib/customer-segments";
+import { customerInitials } from "../../../lib/customer-search-ui";
+import { loadCustomerDirectoryPageAction } from "./segments-action";
+import { ChevronLeftIcon, ChevronRightIcon, NewCaptureIcon, PersonIcon } from "./customer-ui-icons";
 
 export interface CustomerSegmentsPanelProps {
   readonly scope: BranchScope;
-  readonly apiFrom: string;
-  readonly apiTo: string;
-  readonly initial: CustomerSegmentsV1 | null;
-  readonly timeZone: string;
+  readonly initial: CustomerDirectorySegmentPageV1 | null;
+  readonly onOpenCustomer?: (customerId: string) => void;
+  readonly onNewCapture?: (customerId: string, customerName: string) => void;
 }
 
 type SegmentFilter = CustomerSegmentCodeV1 | null;
-
-interface FailedRequest {
-  readonly segment: SegmentFilter;
-  readonly cursor: string | null;
-  readonly append: boolean;
-}
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
@@ -31,171 +32,122 @@ const FILTER_OPTIONS: readonly { readonly value: SegmentFilter; readonly label: 
   { label: "Inactivos", value: "inactive" },
 ];
 
-function appendUniqueItems(
-  existing: readonly CustomerSegmentItemV1[],
-  incoming: readonly CustomerSegmentItemV1[],
-): readonly CustomerSegmentItemV1[] {
-  const seen = new Set(existing.map((item) => item.customerId));
-  const merged = [...existing];
-  for (const item of incoming) {
-    if (!seen.has(item.customerId)) {
-      seen.add(item.customerId);
-      merged.push(item);
-    }
-  }
-  return merged;
-}
-
-export function CustomerSegmentsPanel({
-  scope,
-  apiFrom,
-  apiTo,
-  initial,
-  timeZone,
-}: CustomerSegmentsPanelProps): ReactNode {
-  const [page, setPage] = useState<CustomerSegmentsV1 | null>(initial);
+export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer, onNewCapture }: CustomerSegmentsPanelProps): ReactNode {
+  const [page, setPage] = useState<CustomerDirectorySegmentPageV1 | null>(initial);
   const [activeSegment, setActiveSegment] = useState<SegmentFilter>(null);
+  const [pageSize, setPageSize] = useState<CustomerDirectorySegmentPageSizeV1>(initial?.pageSize ?? 10);
+  const [totalAll, setTotalAll] = useState<number | null>(initial?.totalItems ?? null);
   const [loading, setLoading] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(
     initial === null ? "No se pudieron cargar los segmentos de clientes." : null,
   );
-  const [lastFailed, setLastFailed] = useState<FailedRequest | null>(
-    initial === null ? { append: false, cursor: null, segment: null } : null,
-  );
   const requestSeqRef = useRef(0);
 
-  const fetchPage = async (segment: SegmentFilter, cursor: string | null, append: boolean): Promise<void> => {
+  const fetchPage = async (segment: SegmentFilter, nextPage: number, size: CustomerDirectorySegmentPageSizeV1): Promise<void> => {
     const seq = requestSeqRef.current + 1;
     requestSeqRef.current = seq;
     setError(null);
-    setLastFailed(null);
-    if (append) {
-      setLoadingMore(true);
-    } else {
-      setLoading(true);
-    }
-
+    setLoading(true);
     try {
-      const result = await loadCustomerSegmentsAction({
-        cursor,
-        from: apiFrom,
-        scope,
-        segment,
-        to: apiTo,
-      });
+      const result = await loadCustomerDirectoryPageAction({ scope, segment, page: nextPage, pageSize: size });
       if (requestSeqRef.current !== seq) return;
       if (!result.ok) {
         setError("No se pudieron cargar los segmentos de clientes. Intenta de nuevo.");
-        setLastFailed({ append, cursor, segment });
         return;
       }
-      setPage((previous) => {
-        if (!append || previous === null) return result.value;
-        return {
-          ...result.value,
-          items: appendUniqueItems(previous.items, result.value.items),
-        };
-      });
+      setPage(result.value);
+      if (segment === null) setTotalAll(result.value.totalItems);
     } catch {
       if (requestSeqRef.current !== seq) return;
       setError("No se pudieron cargar los segmentos de clientes. Intenta de nuevo.");
-      setLastFailed({ append, cursor, segment });
     } finally {
-      if (requestSeqRef.current === seq) {
-        setLoading(false);
-        setLoadingMore(false);
-      }
+      if (requestSeqRef.current === seq) setLoading(false);
     }
   };
 
   const handleSelectSegment = (nextSegment: SegmentFilter): void => {
     setActiveSegment(nextSegment);
-    void fetchPage(nextSegment, null, false);
+    void fetchPage(nextSegment, 1, pageSize);
+  };
+  const handlePageSize = (nextSize: CustomerDirectorySegmentPageSizeV1): void => {
+    setPageSize(nextSize);
+    void fetchPage(activeSegment, 1, nextSize);
+  };
+  const handlePage = (nextPage: number): void => {
+    if (page === null || nextPage < 1 || nextPage > page.totalPages || loading) return;
+    void fetchPage(activeSegment, nextPage, pageSize);
   };
 
-  const handleLoadMore = (): void => {
-    if (page === null || page.nextCursor === null || loading || loadingMore) return;
-    void fetchPage(activeSegment, page.nextCursor, true);
-  };
-
-  const handleRetry = (): void => {
-    const target = lastFailed ?? { append: false, cursor: null, segment: activeSegment };
-    void fetchPage(target.segment, target.cursor, target.append);
-  };
-
-  const view = page === null ? null : buildSegmentsView(page);
-  const isBusy = loading || loadingMore;
+  const view = page === null ? null : buildDirectoryPageView(page);
+  const totalForSegment = (segment: CustomerSegmentCodeV1): number =>
+    view?.totals.find((total) => total.segment === segment)?.customers ?? 0;
+  const countForFilter = (filter: SegmentFilter): number =>
+    filter === null ? (totalAll ?? page?.totalItems ?? 0) : totalForSegment(filter);
+  const firstRow = page === null || page.totalItems === 0 ? 0 : (page.page - 1) * page.pageSize + 1;
+  const lastRow = page === null ? 0 : Math.min(page.totalItems, page.page * page.pageSize);
 
   return (
     <section
       aria-labelledby="customer-segments-heading"
-      aria-busy={isBusy}
-      className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-surface p-4 sm:p-5"
+      aria-busy={loading}
+      className="flex min-w-0 flex-col border-t border-border"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-widest text-accent">Segmentación</p>
-          <h2 id="customer-segments-heading" className="font-heading text-lg font-bold">
-            Segmentos de clientes
-          </h2>
-          <p className="mt-1 text-sm text-text-muted">
-            Periodo: {apiFrom} a {apiTo} · Zona: {timeZone}
-          </p>
-        </div>
-
-        <div role="group" aria-label="Filtrar por segmento" className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-2 border-b border-border px-4 sm:px-5 lg:flex-row lg:items-center lg:justify-between">
+        <div role="group" aria-label="Filtrar por segmento" className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-0">
+          <h2 id="customer-segments-heading" className="sr-only">Clientes</h2>
           {FILTER_OPTIONS.map((option) => {
             const selected = activeSegment === option.value;
+            const count = countForFilter(option.value);
             return (
               <button
                 key={option.value ?? "all"}
                 type="button"
+                aria-label={option.label}
                 aria-pressed={selected}
                 disabled={loading}
                 onClick={() => handleSelectSegment(option.value)}
-                className={`min-h-11 rounded-lg border px-3 py-2 text-sm font-medium ${FOCUS} ${
-                  selected
-                    ? "border-accent bg-accent text-white"
-                    : "border-border bg-transparent hover:border-accent"
+                className={`inline-flex min-h-11 items-center gap-1.5 border-b-2 px-0.5 pt-1 text-sm font-semibold transition-colors disabled:opacity-60 ${FOCUS} ${
+                  selected ? "border-accent text-accent" : "border-transparent text-text hover:text-accent"
                 }`}
               >
-                {option.label}
+                <span>{option.label}</span>
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${selected ? "bg-accent-soft text-accent-hover" : "text-text-muted"}`}>{count}</span>
               </button>
             );
           })}
         </div>
+        <div className="flex flex-wrap items-center gap-3 pb-2 text-xs text-text-muted lg:justify-end lg:pb-0">
+          <span className="whitespace-nowrap">Todo el historial · Zona: {page?.timeZone ?? "—"}</span>
+          <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:inline-block" />
+          <label className="inline-flex min-h-11 items-center gap-2">
+            <span className="sr-only">Clientes por página</span>
+            <select
+              aria-label="Clientes por página"
+              className="min-h-11 rounded-lg border border-border bg-bg px-3 text-sm text-text focus-visible:outline-2 focus-visible:outline-accent"
+              value={pageSize}
+              disabled={loading}
+              onChange={(event) => handlePageSize(Number(event.target.value) as CustomerDirectorySegmentPageSizeV1)}
+            >
+              {CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES.map((size) => (
+                <option key={size} value={size}>{size} por página</option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
-      {view !== null ? (
-        <ul aria-label="Resumen de clientes por segmento" className="flex flex-wrap gap-2">
-          {view.totals.map((total) => (
-            <li
-              key={total.segment}
-              className="rounded-lg border border-border px-3 py-2 text-sm"
-            >
-              <span className="text-text-muted">{total.label}: </span>
-              <span className="font-semibold">{total.customers}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
       {page?.moneyVisible === false ? (
-        <p role="note" className="text-sm text-text-muted">Los importes no están disponibles para tu rol.</p>
+        <p role="note" className="px-4 pt-3 text-sm text-text-muted sm:px-5">Los importes no están disponibles para tu rol.</p>
       ) : null}
 
       {error !== null ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border p-4 text-sm"
-        >
+        <div role="alert" className="mx-4 my-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg/40 p-4 text-sm sm:mx-5">
           <p>{error}</p>
           <button
             type="button"
-            disabled={isBusy}
-            onClick={handleRetry}
-            className={`min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium ${FOCUS}`}
+            disabled={loading}
+            onClick={() => void fetchPage(activeSegment, page?.page ?? 1, pageSize)}
+            className={`min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold ${FOCUS}`}
           >
             Reintentar
           </button>
@@ -203,52 +155,75 @@ export function CustomerSegmentsPanel({
       ) : null}
 
       {loading ? (
-        <p className="py-4 text-sm text-text-muted" aria-live="polite">
-          Cargando segmentos…
-        </p>
+        <p className="px-4 py-8 text-sm text-text-muted sm:px-5" aria-live="polite">Cargando clientes…</p>
       ) : view === null ? null : view.empty ? (
-        <p className="rounded-lg border border-border p-4 text-sm text-text-muted">
-          No hay clientes en este segmento para el periodo
+        <p className="mx-4 my-4 rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-text-muted sm:mx-5">
+          No hay clientes para mostrar en este filtro.
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+        <div className="overflow-x-auto px-4 py-3 sm:px-5">
+          <table className="w-full min-w-[620px] border-separate border-spacing-0 text-left text-sm">
             <thead>
-              <tr className="border-b border-border text-xs uppercase tracking-wider text-text-muted">
-                <th scope="col" className="py-2 pr-3 font-semibold">Cliente</th>
-                <th scope="col" className="py-2 pr-3 font-semibold">Segmento</th>
-                <th scope="col" className="py-2 pr-3 font-semibold text-right">Pedidos</th>
-                <th scope="col" className="py-2 pr-3 font-semibold text-right">Gasto</th>
-                <th scope="col" className="py-2 pr-3 font-semibold">Última compra</th>
-                <th scope="col" className="py-2 font-semibold">Canal</th>
+              <tr className="bg-accent-soft/50">
+                <th scope="col" className="rounded-l-xl px-4 py-2.5 text-[12.5px] font-bold text-text">Cliente</th>
+                <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Pedidos</th>
+                <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Gasto</th>
+                <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Última compra</th>
+                <th scope="col" className="rounded-r-xl px-4 py-2.5 text-center text-[12.5px] font-bold text-text">Acción</th>
               </tr>
             </thead>
             <tbody>
-              {view.rows.map((row) => (
-                <tr key={row.customerId} className="border-b border-border/60 last:border-b-0">
-                  <td className="py-3 pr-3 font-medium">{row.name}</td>
-                  <td className="py-3 pr-3">{row.segment}</td>
-                  <td className="py-3 pr-3 text-right tabular-nums">{row.orders}</td>
-                  <td className="py-3 pr-3 text-right tabular-nums">{row.spent}</td>
-                  <td className="py-3 pr-3 whitespace-nowrap">{row.lastPurchase}</td>
-                  <td className="py-3">{row.channel}</td>
-                </tr>
-              ))}
+              {view.rows.map((row) => {
+                const initials = customerInitials(row.name, 1);
+                return (
+                  <tr key={row.customerId}
+                    onClick={onOpenCustomer === undefined ? undefined : () => onOpenCustomer(row.customerId)}
+                    className={`border-b border-border/60 last:border-b-0 ${onOpenCustomer === undefined ? "" : "cursor-pointer transition-colors hover:bg-bg/60"}`}>
+                    <td className="px-4 py-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span aria-hidden="true" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-hover">
+                          {initials === "" ? <PersonIcon size={17} /> : initials}
+                        </span>
+                        <span className="min-w-0 truncate font-semibold text-text">{row.name}</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-center tabular-nums text-text">{row.orders}</td>
+                    <td className="px-3 py-3 text-center tabular-nums text-text">{row.spent}</td>
+                    <td className="whitespace-nowrap px-3 py-3 text-center text-text-muted">{row.lastPurchase}</td>
+                    <td className="px-4 py-3 text-center">
+                      {onNewCapture !== undefined && (
+                        <button type="button" aria-label={`Nueva captura para ${row.name}`}
+                          onClick={(event) => { event.stopPropagation(); onNewCapture(row.customerId, row.name); }}
+                          className={`inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-accent bg-accent px-3 text-xs font-semibold text-white transition-colors hover:border-accent-hover hover:bg-accent-hover ${FOCUS}`}>
+                          <NewCaptureIcon size={15} />
+                          Nueva captura
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
 
-      {page !== null && page.nextCursor !== null ? (
-        <div className="flex justify-start pt-1">
-          <button
-            type="button"
-            disabled={isBusy}
-            onClick={handleLoadMore}
-            className={`min-h-11 rounded-lg border border-border px-4 py-2 text-sm font-medium ${FOCUS}`}
-          >
-            {loadingMore ? "Cargando más…" : "Cargar más"}
-          </button>
+      {page !== null ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-sm text-text-muted sm:px-5">
+          <p aria-live="polite">{firstRow}–{lastRow} de {page.totalItems} cliente{page.totalItems === 1 ? "" : "s"}</p>
+          <div className="flex items-center gap-3">
+            <span>Página {page.page} de {page.totalPages}</span>
+            <div className="flex items-center gap-1.5">
+              <button type="button" aria-label="Página anterior" title="Página anterior" disabled={loading || page.page <= 1} onClick={() => handlePage(page.page - 1)}
+                className={`inline-flex size-11 items-center justify-center rounded-lg border border-border bg-surface text-text-muted disabled:opacity-40 ${FOCUS}`}>
+                <ChevronLeftIcon size={18} />
+              </button>
+              <button type="button" aria-label="Página siguiente" title="Página siguiente" disabled={loading || page.page >= page.totalPages} onClick={() => handlePage(page.page + 1)}
+                className={`inline-flex size-11 items-center justify-center rounded-lg border border-border bg-surface text-text-muted disabled:opacity-40 ${FOCUS}`}>
+                <ChevronRightIcon size={18} />
+              </button>
+            </div>
+          </div>
         </div>
       ) : null}
     </section>

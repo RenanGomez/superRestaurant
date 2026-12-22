@@ -31,7 +31,6 @@ import { listCouriers, listDeliveries, quoteCashPayment, readBranchTimeZone } fr
 import { getCashRegisterReport } from "../../../lib/finance";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../lib/memberships";
 import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../lib/request-context";
-import { CashierSubmitButton } from "../caja/submit-button";
 import { CASH_REGISTER_COOKIE, CASH_REGISTER_SESSION_COOKIE, DEVICE_COOKIE } from "../caja/context";
 import { FocusRevalidate } from "../focus-revalidate";
 import {
@@ -43,6 +42,8 @@ import {
   settleDeliveryAction,
 } from "./actions";
 import { CourierOrderDetail } from "./courier-order-detail";
+import { DELIVERY_STATE_BADGES, splitCustomerContact } from "./delivery-display";
+import { DeliverySubmitButton } from "./submit-button";
 import { UnassignedDeliveries } from "./unassigned-deliveries";
 
 export const dynamic = "force-dynamic";
@@ -74,6 +75,26 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
   unavailable: "El servicio no respondió. No se registró nada; reintenta.",
 };
 
+const linkBase = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
+const primaryLink = `${linkBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
+const secondaryLink = `${linkBase} border-border bg-surface text-text hover:bg-bg`;
+const badgeBase = "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold";
+const selectClass = "min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-xs font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
+const iconButton = "inline-flex h-11 w-11 min-h-11 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-surface text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:h-9 lg:w-9 lg:min-h-9 [&::-webkit-details-marker]:hidden";
+const menuItem = "inline-flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
+
+function ClockIcon(): ReactNode {
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="shrink-0"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+}
+
+function MapPinIcon(): ReactNode {
+  return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>;
+}
+
+function MoreIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></svg>;
+}
+
 export default async function DeliveriesPage({ searchParams }: DeliveriesPageProps): Promise<ReactNode> {
   const session = await getRequestSession();
   if (session === null) redirect("/login");
@@ -101,7 +122,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
         <h1 className="break-words font-heading text-[22px] font-bold text-text">Entregas · {membership.branchName}</h1>
         <p className="mt-1 text-[13px] text-text-muted">{isCourier ? "Tus entregas asignadas." : "Asigna, despacha y liquida las entregas a domicilio."}</p>
       </div>
-      <Link href="/app/deliveries" className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Actualizar</Link>
+      <Link href="/app/deliveries" className={secondaryLink}>Actualizar</Link>
     </div>
   );
   const shell = (children: ReactNode): ReactNode => (
@@ -130,7 +151,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
     canManage ? listCouriers(session.access_token, env.apiBaseUrl, scope) : Promise.resolve(undefined),
   ]);
   if (list.status !== "ok" || timeZone === undefined) {
-    return shell(<Empty title="No se pudo cargar la lista" body="El estado no está disponible. No se registró ningún cambio." action={<Link href="/app/deliveries" className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white">Reintentar</Link>} />);
+    return shell(<Empty title="No se pudo cargar la lista" body="El estado no está disponible. No se registró ningún cambio." action={<Link href="/app/deliveries" className={primaryLink}>Reintentar</Link>} />);
   }
   const items = list.value.items;
   const columns = groupDeliveriesByState(items);
@@ -152,7 +173,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
       {canManage && couriers?.status !== "ok" && couriers !== undefined && (
         <p role="alert" className="rounded-xl border border-[oklch(85%_0.06_25)] bg-error-bg p-3 text-[13px]">No se pudo leer la lista de repartidores; no podrás asignar hasta actualizar.</p>
       )}
-      <div className="grid min-w-0 gap-5 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {canManage && (
           <UnassignedDeliveries key={validUuid(scalar(params.refresh)) ?? "initial"} action={unassignedDeliveriesAction} assignAction={assignDeliveryAction} couriers={courierList} scope={scope} />
         )}
@@ -160,7 +181,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
           {columns.assigned.length === 0 ? <ColumnEmpty /> : columns.assigned.map((item) => (
             <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
               <TransitionButton action={dispatchDeliveryAction} item={item} idle="Salió" pending="Guardando…" />
-              <FailLink orderId={item.delivery.orderId} />
+              <MoreMenu><FailLink orderId={item.delivery.orderId} /></MoreMenu>
             </DeliveryCard>
           ))}
         </Column>
@@ -168,7 +189,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
           {columns.en_route.length === 0 ? <ColumnEmpty /> : columns.en_route.map((item) => (
             <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
               <TransitionButton action={completeDeliveryAction} item={item} idle="Entregada" pending="Guardando…" />
-              <FailLink orderId={item.delivery.orderId} />
+              <MoreMenu><FailLink orderId={item.delivery.orderId} /></MoreMenu>
             </DeliveryCard>
           ))}
         </Column>
@@ -176,7 +197,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
           {columns.to_settle.length === 0 ? <ColumnEmpty /> : columns.to_settle.map((item) => (
             <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
               {canManage
-                ? <Link href={`/app/deliveries?settle=${item.delivery.orderId}`} className="inline-flex min-h-11 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Liquidar</Link>
+                ? <Link href={`/app/deliveries?settle=${item.delivery.orderId}`} className={primaryLink}>Liquidar</Link>
                 : <p className="text-[12px] text-text-muted">Pendiente de liquidar en caja.</p>}
             </DeliveryCard>
           ))}
@@ -184,7 +205,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
         <Column id="failed" count={columns.failed.length}>
           {columns.failed.length === 0 ? <ColumnEmpty /> : columns.failed.map((item) => (
             <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
-              {item.delivery.failedReason !== null && <p className="text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
+              {item.delivery.failedReason !== null && <p className="w-full break-words text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
               {canManage && canReassign(item, MAX_DELIVERY_ATTEMPTS)
                 ? <CourierPicker orderId={item.delivery.orderId} version={item.delivery.version} couriers={courierList} label="Reasignar a" />
                 : <p className="text-[12px] text-text-muted">{canManage ? "Sin más intentos: resuélvela desde Órdenes." : "Sin acciones."}</p>}
@@ -198,10 +219,10 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
 
 function Column({ children, count, id }: { readonly children: ReactNode; readonly count: number; readonly id: keyof typeof DELIVERY_COLUMN_LABELS }): ReactNode {
   return (
-    <section aria-labelledby={`col-${id}`} className="grid min-w-0 content-start gap-3 rounded-2xl border border-border bg-bg p-3">
-      <h2 id={`col-${id}`} className="flex items-center justify-between gap-2 px-1 font-heading text-[15px] font-semibold">
+    <section aria-labelledby={`col-${id}`} className="grid min-w-0 content-start gap-2 rounded-xl border border-border bg-bg p-3">
+      <h2 id={`col-${id}`} className="flex items-center justify-between gap-2 px-1 font-heading text-[14px] font-semibold text-text">
         {DELIVERY_COLUMN_LABELS[id]}
-        <span className="rounded-full bg-surface px-2.5 py-0.5 text-[12px] font-semibold text-text-muted">{count}</span>
+        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-surface px-2 text-[11px] font-semibold tabular-nums text-text-muted">{count}</span>
       </h2>
       {children}
     </section>
@@ -209,51 +230,38 @@ function Column({ children, count, id }: { readonly children: ReactNode; readonl
 }
 
 function ColumnEmpty(): ReactNode {
-  return <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-[13px] text-text-muted">Nada por aquí.</p>;
-}
-
-function Card({ children, courier, meta, payment, subtitle, title, total }: {
-  readonly children: ReactNode;
-  readonly courier: string | null;
-  readonly meta: string;
-  readonly payment: string | null;
-  readonly subtitle: string;
-  readonly title: string;
-  readonly total: string;
-}): ReactNode {
-  return (
-    <article className="grid min-w-0 gap-2 rounded-xl border border-border bg-surface p-3.5 shadow-[0_4px_16px_oklch(20%_0.02_250_/_0.04)]">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="break-words text-[14px] font-semibold">{title}</p>
-          <p className="break-words text-[12px] text-text-muted">{subtitle}</p>
-        </div>
-        {courier !== null && (
-          <span title={courier} aria-label={`Repartidor ${courier}`} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent text-[12px] font-bold text-white">{courierInitials(courier)}</span>
-        )}
-      </div>
-      <p className="text-[12px] text-text-muted">{meta} · <span className="font-semibold text-text">{total}</span></p>
-      {payment !== null && <p className="text-[12px]"><span className="font-semibold">Pagará con:</span> {payment}</p>}
-      {children !== null && <div className="mt-1 flex flex-wrap items-center gap-2">{children}</div>}
-    </article>
-  );
+  return <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[13px] text-text-muted">Nada por aquí.</p>;
 }
 
 function DeliveryCard({ children, item, timeZone, showCourierDetail }: { readonly children: ReactNode; readonly item: BranchDeliveryItemV1; readonly timeZone: string; readonly showCourierDetail: boolean }): ReactNode {
   const promise = item.promiseEnd ?? item.promiseStart;
   const intent = item.paymentIntent;
+  const contact = splitCustomerContact(item.customerLabel);
+  const badge = DELIVERY_STATE_BADGES[item.delivery.state];
+  const courier = item.courierLabel ?? "Repartidor";
+  const payment = item.orderStatus === "paid" ? "Ya pagada" : intent === null ? "Sin definir" : intentText(intent.method, intent.tenderedAmountMinor, item.currency);
   return (
-    <Card
-      title={item.customerLabel ?? "—"}
-      subtitle={item.addressLabel ?? "—"}
-      meta={promise === null ? "Sin hora prometida" : `Prometida ${formatOrderWorkTime(promise, timeZone)}`}
-      total={formatMinorUnits(item.totalMinor, item.currency)}
-      payment={item.orderStatus === "paid" ? "Ya pagada" : intent === null ? "Sin definir" : intentText(intent.method, intent.tenderedAmountMinor, item.currency)}
-      courier={item.courierLabel ?? "Repartidor"}>
-      {item.deliveryInstructions !== null && <p className="w-full break-words text-[12px] text-text-muted">Indicaciones: {item.deliveryInstructions}</p>}
+    <article className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-3 text-[13px] shadow-[0_2px_8px_oklch(20%_0.02_250_/_0.04)]">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="break-words font-semibold text-text">{contact.name}</p>
+          {contact.phone !== null && <p className="text-[12px] tabular-nums text-text-muted"><span>Tel. </span>{contact.phone}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {badge !== undefined && <span className={`${badgeBase} ${badge.tone}`}>{badge.label}</span>}
+          <span title={courier} aria-label={`Repartidor ${courier}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-white">{courierInitials(courier)}</span>
+        </div>
+      </div>
+      <p className="flex items-center gap-1.5 text-[12px] text-text-muted"><ClockIcon />{promise === null ? "Sin hora prometida" : `Prometida ${formatOrderWorkTime(promise, timeZone)}`}</p>
+      <p className="flex items-start gap-1.5 text-[12px] text-text-muted"><MapPinIcon /><span className="min-w-0 break-words">{item.addressLabel ?? "—"}</span></p>
+      {item.deliveryInstructions !== null && <p className="break-words text-[12px] text-text-muted">Indicaciones: {item.deliveryInstructions}</p>}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-[12px]">
+        <p className="min-w-0 text-text-muted"><span className="font-semibold text-text">Pagará con:</span> {payment}</p>
+        <p className="shrink-0 font-semibold tabular-nums text-text">{formatMinorUnits(item.totalMinor, item.currency)}</p>
+      </div>
       {showCourierDetail && <CourierOrderDetail orderId={item.delivery.orderId} />}
-      {children}
-    </Card>
+      {children !== null && <div className="flex flex-wrap items-center gap-1.5">{children}</div>}
+    </article>
   );
 }
 
@@ -261,6 +269,15 @@ function intentText(method: "cash" | "card_manual" | "transfer", tenderedMinor: 
   return method === "cash" && tenderedMinor !== null && tenderedMinor > 0
     ? `${paymentMethodLabel(method)} · Recibe ${formatMinorUnits(tenderedMinor, currency)}`
     : paymentMethodLabel(method);
+}
+
+function MoreMenu({ children, label = "Más acciones" }: { readonly children: ReactNode; readonly label?: string }): ReactNode {
+  return (
+    <details className="relative">
+      <summary aria-label={label} title={label} className={iconButton}><MoreIcon /></summary>
+      <div className="absolute right-0 top-full z-30 mt-1 grid min-w-44 gap-0.5 rounded-lg border border-border bg-surface p-1 shadow-lg">{children}</div>
+    </details>
+  );
 }
 
 function CourierPicker({ couriers, label = "Asignar a", orderId, version }: {
@@ -272,29 +289,24 @@ function CourierPicker({ couriers, label = "Asignar a", orderId, version }: {
   if (couriers.length === 0) {
     return <p className="text-[12px] text-text-muted">No hay repartidores activos; asigna el rol en Accesos.</p>;
   }
+  const selectId = `courier-${orderId}`;
   return (
-    <div className="grid w-full gap-1.5">
-      <p className="text-[12px] font-semibold text-text-muted">{label}</p>
-      <div className="flex flex-wrap gap-2">
-        {couriers.map((courier) => {
-          const name = courier.displayName?.trim() || "Repartidor sin nombre";
-          return (
-            <form key={courier.userId} action={assignDeliveryAction}>
-              <AuditFields />
-              <input type="hidden" name="orderId" value={orderId} />
-              <input type="hidden" name="expectedVersion" value={version} />
-              <input type="hidden" name="courierUserId" value={courier.userId} />
-              <PickerButton label={name} />
-            </form>
-          );
-        })}
+    <form action={assignDeliveryAction} className="grid w-full min-w-0 gap-1.5 sm:max-w-xs">
+      <AuditFields />
+      <input type="hidden" name="orderId" value={orderId} />
+      <input type="hidden" name="expectedVersion" value={version} />
+      <label htmlFor={selectId} className="text-[12px] font-semibold text-text-muted">{label}</label>
+      <div className="flex min-w-0 items-center gap-1.5">
+        <select id={selectId} name="courierUserId" defaultValue={couriers[0]?.userId} className={selectClass}>
+          {couriers.map((courier) => {
+            const name = courier.displayName?.trim() || "Repartidor sin nombre";
+            return <option key={courier.userId} value={courier.userId}>{name}</option>;
+          })}
+        </select>
+        <DeliverySubmitButton idle="Asignar" pending="Guardando…" />
       </div>
-    </div>
+    </form>
   );
-}
-
-function PickerButton({ label }: { readonly label: string }): ReactNode {
-  return <CashierSubmitButton idle={`${courierInitials(label)} · ${label}`} pending="Guardando…" tone="secondary" />;
 }
 
 function TransitionButton({ action, idle, item, pending }: {
@@ -308,27 +320,27 @@ function TransitionButton({ action, idle, item, pending }: {
       <AuditFields />
       <input type="hidden" name="orderId" value={item.delivery.orderId} />
       <input type="hidden" name="expectedVersion" value={item.delivery.version} />
-      <CashierSubmitButton idle={idle} pending={pending} />
+      <DeliverySubmitButton idle={idle} pending={pending} />
     </form>
   );
 }
 
 function FailLink({ orderId }: { readonly orderId: string }): ReactNode {
-  return <Link href={`/app/deliveries?fail=${orderId}`} className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">No se pudo</Link>;
+  return <Link href={`/app/deliveries?fail=${orderId}`} className={menuItem}>No se pudo</Link>;
 }
 
 function FailSheet({ item }: { readonly item: BranchDeliveryItemV1 }): ReactNode {
   return (
-    <section aria-labelledby="fail-title" className="grid gap-3 rounded-2xl border border-[oklch(85%_0.06_25)] bg-surface p-4">
+    <section aria-labelledby="fail-title" className="grid gap-3 rounded-xl border border-[oklch(85%_0.06_25)] bg-surface p-4">
       <h2 id="fail-title" className="font-heading text-[17px] font-semibold">No se pudo entregar · {item.customerLabel ?? "—"}</h2>
       <form action={failDeliveryAction} className="grid gap-3">
         <AuditFields />
         <input type="hidden" name="orderId" value={item.delivery.orderId} />
         <input type="hidden" name="expectedVersion" value={item.delivery.version} />
-        <Field id="delivery-action-reason" className="grid gap-1.5 text-[12px] font-semibold" hint="Por qué se registra esta acción sobre la entrega (no entregada, cliente ausente, etc.). Queda en la auditoría." label="Motivo"><textarea id="delivery-action-reason" required name="reason" maxLength={300} rows={3} className="rounded-xl border border-border bg-surface px-3 py-2.5 text-[14px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" /></Field>
+        <Field id="delivery-action-reason" className="grid gap-1.5 text-[12px] font-semibold" hint="Por qué se registra esta acción sobre la entrega (no entregada, cliente ausente, etc.). Queda en la auditoría." label="Motivo"><textarea id="delivery-action-reason" required name="reason" maxLength={300} rows={3} className="min-h-24 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" /></Field>
         <div className="flex flex-wrap gap-2">
-          <CashierSubmitButton idle="Marcar como no entregada" pending="Guardando…" tone="danger" />
-          <Link href="/app/deliveries" className="inline-flex min-h-12 items-center rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold">Cancelar</Link>
+          <DeliverySubmitButton idle="Marcar como no entregada" pending="Guardando…" tone="danger" />
+          <Link href="/app/deliveries" className={secondaryLink}>Cancelar</Link>
         </div>
       </form>
     </section>
@@ -353,12 +365,12 @@ async function SettleSheet({ item, params, scope, session }: {
   const heading = <h2 id="settle-title" className="font-heading text-[17px] font-semibold">Liquidar · {item.customerLabel ?? "—"}</h2>;
   if (caja) {
     return (
-      <section aria-labelledby="settle-title" className="grid gap-3 rounded-2xl border border-border bg-surface p-4">
+      <section aria-labelledby="settle-title" className="grid gap-3 rounded-xl border border-border bg-surface p-4">
         {heading}
         <p className="text-[14px]">Esta entrega se paga con {paymentMethodLabel(item.paymentIntent?.method ?? "card_manual").toLowerCase()}. Cóbrala en Caja.</p>
         <div className="flex flex-wrap gap-2">
-          <Link href={`/app/caja?orderId=${orderId}`} className="inline-flex min-h-12 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white">Cobrar en Caja</Link>
-          <Link href="/app/deliveries" className="inline-flex min-h-12 items-center rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold">Cerrar</Link>
+          <Link href={`/app/caja?orderId=${orderId}`} className={primaryLink}>Cobrar en Caja</Link>
+          <Link href="/app/deliveries" className={secondaryLink}>Cerrar</Link>
         </div>
       </section>
     );
@@ -371,12 +383,12 @@ async function SettleSheet({ item, params, scope, session }: {
   const registerOpen = report?.status === "ok" && report.value.register.status === "open";
   if (!registerOpen) {
     return (
-      <section aria-labelledby="settle-title" className="grid gap-3 rounded-2xl border border-border bg-surface p-4">
+      <section aria-labelledby="settle-title" className="grid gap-3 rounded-xl border border-border bg-surface p-4">
         {heading}
         <p className="text-[14px]">Abre la caja en este dispositivo para liquidar en efectivo.</p>
         <div className="flex flex-wrap gap-2">
-          <Link href="/app/caja" className="inline-flex min-h-12 items-center rounded-xl bg-accent px-4 text-[14px] font-semibold text-white">Ir a Caja</Link>
-          <Link href="/app/deliveries" className="inline-flex min-h-12 items-center rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold">Cerrar</Link>
+          <Link href="/app/caja" className={primaryLink}>Ir a Caja</Link>
+          <Link href="/app/deliveries" className={secondaryLink}>Cerrar</Link>
         </div>
       </section>
     );
@@ -400,9 +412,9 @@ async function SettleSheet({ item, params, scope, session }: {
   const quickAmounts = prepaid ? [] : suggestTenderAmounts(item.remainingMinor, item.currency);
   const audit = newAudit();
   return (
-    <section aria-labelledby="settle-title" className="grid gap-4 rounded-2xl border border-border bg-surface p-4 shadow-[0_8px_30px_oklch(20%_0.02_250_/_0.05)]">
+    <section aria-labelledby="settle-title" className="grid gap-4 rounded-xl border border-border bg-surface p-4 shadow-[0_8px_30px_oklch(20%_0.02_250_/_0.05)]">
       {heading}
-      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-bg p-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 rounded-lg border border-border bg-bg p-3 sm:grid-cols-3">
         <Metric label="Total" value={formatMinorUnits(item.totalMinor, item.currency)} />
         <Metric label="Saldo a cobrar" value={formatMinorUnits(item.remainingMinor, item.currency)} emphasis />
         <Metric label="Cambio" value={prepaid ? "—" : quote?.changeMinor === null || quote === undefined ? "Exacto" : formatMinorUnits(quote.changeMinor, item.currency)} />
@@ -416,7 +428,7 @@ async function SettleSheet({ item, params, scope, session }: {
             {quickAmounts.map((amount, index) => (
               <Link key={amount} href={`/app/deliveries?settle=${orderId}&tendered=${amount}&tip=${tipMinor}`}
                 aria-current={effectiveTendered === amount ? "true" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-xl border px-4 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${effectiveTendered === amount ? "border-accent bg-accent text-white" : "border-border bg-surface"}`}>
+                className={`inline-flex min-h-11 items-center rounded-lg border px-3 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9 ${effectiveTendered === amount ? "border-accent bg-accent text-white" : "border-border bg-surface"}`}>
                 {index === 0 ? "Exacto" : formatMinorUnits(amount, item.currency)}
               </Link>
             ))}
@@ -439,8 +451,8 @@ async function SettleSheet({ item, params, scope, session }: {
           </>
         )}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <CashierSubmitButton idle="Liquidar" pending="Guardando…" />
-          <Link href="/app/deliveries" className="inline-flex min-h-12 items-center rounded-xl border border-border bg-surface px-4 text-[14px] font-semibold">Cancelar</Link>
+          <DeliverySubmitButton idle="Liquidar" pending="Guardando…" />
+          <Link href="/app/deliveries" className={secondaryLink}>Cancelar</Link>
         </div>
       </form>
     </section>
@@ -457,7 +469,7 @@ function MoneyField({ currency, defaultValue, label, name, required }: {
   return (
     <Field id={`delivery-${name}`} className="grid gap-1.5 text-[12px] font-semibold" hint={name === "tipPesos" ? "Propina que deja el cliente al repartidor; se registra aparte del total." : "Efectivo que entrega el cliente. Si lo dejas vacío se toma el pago exacto y no hay cambio."} label={label}><input id={`delivery-${name}`} name={name} type="text" inputMode="decimal" required={required} defaultValue={defaultValue}
         pattern="[0-9]*([.,][0-9]+)?" aria-label={`${label} en ${currency}`}
-        className="min-h-12 min-w-0 rounded-xl border border-border bg-surface px-3 py-2.5 text-[14px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" /></Field>
+        className="min-h-11 min-w-0 w-full max-w-[12rem] rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9" /></Field>
   );
 }
 
@@ -472,7 +484,7 @@ function Metric({ emphasis = false, label, value }: { readonly emphasis?: boolea
 
 function Empty({ action, body, title }: { readonly action?: ReactNode; readonly body: string; readonly title: string }): ReactNode {
   return (
-    <section className="grid gap-2 rounded-2xl border border-border bg-surface p-5">
+    <section className="grid gap-2 rounded-xl border border-border bg-surface p-5">
       <h2 className="font-heading text-[17px] font-semibold">{title}</h2>
       <p className="text-[13px] text-text-muted">{body}</p>
       {action}

@@ -3,10 +3,12 @@ import {
   Header, HttpCode, Inject, NotFoundException, Post, Req, ServiceUnavailableException,
 } from "@nestjs/common";
 import type {
+  DeliveryCoverageSettingV1,
   DeliveryQuoteV1,
   DeliveryZoneListV1,
   DeliveryZoneMatchResultV1,
   SetCaptureDeliveryManualFeeResultV1,
+  SetDeliveryCoverageSettingResultV1,
   SettlementSearchResultV1,
   UpsertDeliveryZoneResultV1,
 } from "@super-restaurant/shared-types";
@@ -58,6 +60,22 @@ export class DeliveryZonesController {
   public async searchSettlements(@Req() request: unknown, @Body() body: unknown): Promise<SettlementSearchResultV1> {
     const principal = getAuthenticatedPrincipal(request);
     return this.execute(() => this.zones.searchSettlements(principal, body));
+  }
+
+  @Post("coverage-setting/read")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  public async readCoverageSetting(@Req() request: unknown, @Body() body: unknown): Promise<DeliveryCoverageSettingV1> {
+    const principal = getAuthenticatedPrincipal(request);
+    return this.execute(() => this.zones.readCoverageSetting(principal, body));
+  }
+
+  @RateLimited({ limit: 60, windowMs: 60_000 }) @Post("coverage-setting/set")
+  @HttpCode(200)
+  @Header("Cache-Control", "private, no-store")
+  public async setCoverageSetting(@Req() request: unknown, @Body() body: unknown): Promise<SetDeliveryCoverageSettingResultV1> {
+    const principal = getAuthenticatedPrincipal(request);
+    return this.execute(() => this.zones.setCoverageSetting(principal, body));
   }
 
   @RateLimited({ limit: 60, windowMs: 60_000 }) @Post("manual-fee")

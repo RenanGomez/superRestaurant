@@ -141,7 +141,9 @@ export async function assertAppPage(page: Page, path: string): Promise<void> {
 export async function openCapture(page: Page): Promise<void> {
   await page.goto("/app/capture");
   await assertAppPage(page, "/app/capture");
-  await expect(page.getByRole("heading", { name: "Nueva captura", exact: true })).toBeVisible();
+  const originChooser = page.getByTestId("capture-origin-chooser");
+  if (await originChooser.isVisible().catch(() => false)) await page.getByTestId("capture-origin-skip").click();
+  await expect(page.getByLabel("Cliente y canal de la captura")).toBeVisible();
   await expect(page.getByText("Crea o recupera un borrador para comenzar.")).toBeVisible();
 }
 
@@ -289,7 +291,8 @@ export async function payExactCash(page: Page): Promise<void> {
 
 export async function searchCustomer(page: Page, customerName: string): Promise<void> {
   const search = page.getByRole("combobox", { name: "Buscar cliente" });
-  await page.getByLabel("Buscar por", { exact: true }).selectOption("name");
+  const nameMode = page.getByRole("button", { name: "Nombre", exact: true });
+  if (await nameMode.isVisible().catch(() => false)) await nameMode.click();
   await search.fill(customerName);
   const option = page.getByRole("option", { name: new RegExp(`^${escapeRegExp(customerName)}`) }).first();
   await expect(option).toBeVisible({ timeout: 15_000 });
@@ -301,7 +304,7 @@ export async function searchCustomer(page: Page, customerName: string): Promise<
 export async function startDeliveryCapture(page: Page, customerName: string): Promise<void> {
   await searchCustomer(page, customerName);
   await page.getByLabel("Cumplimiento", { exact: true }).selectOption("delivery");
-  await page.getByRole("button", { name: `Nueva captura para ${customerName}`, exact: false }).click();
+  await page.getByLabel("Cliente y canal de la captura").getByRole("button", { name: "Nueva captura", exact: true }).click();
   await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId("capture-menu-section")).toBeVisible();
 }

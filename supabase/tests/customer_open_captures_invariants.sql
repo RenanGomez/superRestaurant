@@ -95,6 +95,11 @@ begin
   if jsonb_array_length(result->'items') <> 1 or result#>>'{items,0,captureDraftId}' <> draft::text then
     raise exception 'unexpected drafts (expired/other_branch/no_sale leak): %', result;
   end if;
+  if result#>>'{items,0,phoneDisplayValue}' is distinct from '123'
+    or result#>>'{items,0,createdAt}' is null
+    or jsonb_typeof(result->'items'->0->'address') is distinct from 'null' then
+    raise exception 'open capture snapshot details missing: %', result;
+  end if;
   -- A customerId belonging to another tenant must never return drafts from that tenant.
   result := app_private.list_customer_open_captures(actor, jsonb_set(request, '{customerId}', to_jsonb(foreign_customer)));
   if jsonb_array_length(result->'items') <> 0 then

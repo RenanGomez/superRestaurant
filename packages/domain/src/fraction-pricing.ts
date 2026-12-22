@@ -694,6 +694,11 @@ export interface PizzaHalfOptionPrice {
   readonly priceMinor: number;
 }
 
+export interface PizzaHalfFreeGroupQuantity {
+  readonly groupId: string;
+  readonly freeQuantity: number;
+}
+
 export interface PizzaHalfInputV2 {
   readonly fraction: PizzaHalfFraction;
   /** Stable product UUID; the deterministic tie-break between two equally priced custom halves. */
@@ -708,7 +713,9 @@ export interface PizzaHalfInputV2 {
   /** Whole-pizza price of this half's product at the chosen size. */
   readonly basePriceMinor: number;
   readonly freeIngredientCount: number;
-  /** Custom halves only: the chosen ingredients. A specialty's substitutes are charged `extras`. */
+  /** Per-group free quotas; when present they replace `freeIngredientCount` for the chosen ingredients. */
+  readonly freeModifierGroupCounts?: readonly PizzaHalfFreeGroupQuantity[];
+  /** Custom or order-choice ingredients: the chosen ingredients. */
   readonly ingredients: readonly PizzaHalfOptionPrice[];
   readonly extras: readonly PizzaHalfOptionPrice[];
   /** Specialty only: removed recipe ingredients; removal never discounts. */
@@ -819,9 +826,6 @@ function resolvePizzaHalvesPricingCanonical(
 
   const issues: PizzaHalvesPricingIssue[] = [];
   for (const half of halves) {
-    if (half.kind === "specialty" && half.ingredients.length > 0) {
-      issues.push({ code: "specialty_ingredients_not_allowed", fraction: half.fraction, detail: "a specialty adds charged extras, not free-count ingredients" });
-    }
     if (half.kind === "custom" && half.removedIngredientOptionIds.length > 0) {
       issues.push({ code: "removal_not_allowed", fraction: half.fraction, detail: "only a specialty can remove recipe ingredients" });
     }
@@ -867,15 +871,18 @@ function resolvePizzaHalvesPricingCanonical(
     halves.find((half) => half.fraction === "half-a")!,
   );
 
-  // N: from the most expensive custom half; equal prices fall to the smaller productId, then half-a.
-  const customHalves = halves.filter((half) => half.kind === "custom");
-  const nHalf = customHalves.length === 0
+  // N: from the most expensive free-rule half (custom or one choosing order ingredients); equal
+  // prices fall to the smaller productId, then half-a.
+  const freeRuleHalves = halves.filter((half) => half.kind === "custom" || half.ingredients.length > 0);
+  const nHalf = freeRuleHalves.length === 0
     ? null
-    : [...customHalves].sort((left, right) =>
+    : [...freeRuleHalves].sort((left, right) =>
       right.basePriceMinor - left.basePriceMinor
       || compareCodeUnits(left.productId, right.productId)
       || compareCodeUnits(left.fraction, right.fraction))[0]!;
   const freeCount = nHalf === null ? 0 : nHalf.freeIngredientCount;
+  const groupQuotas = new Map((nHalf?.freeModifierGroupCounts ?? []).map((entry) => [entry.groupId, entry.freeQuantity] as const));
+  const perGroupMode = groupQuotas.size > 0;
 
   const ordered = [...ingredients.values()].sort((left, right) =>
     left.option.priceMinor - right.option.priceMinor
@@ -883,6 +890,19 @@ function resolvePizzaHalvesPricingCanonical(
     || compareCodeUnits(left.option.optionId, right.option.optionId));
   const charges: PizzaHalvesChargeSnapshot[] = [];
   const freeAssignmentOrder: string[] = [];
+  const freeByGroup = new Map<string, number>();
+  const freeOptions = new Set<string>();
+  if (perGroupMode) {
+    for (const entry of ordered) {
+      const quota = groupQuotas.get(entry.option.groupId) ?? 0;
+      const used = freeByGroup.get(entry.option.groupId) ?? 0;
+      if (used >= quota) continue;
+      freeByGroup.set(entry.option.groupId, used + 1);
+      freeOptions.add(entry.option.optionId);
+    }
+  } else {
+    for (const entry of ordered.slice(0, freeCount)) freeOptions.add(entry.option.optionId);
+  }
   const charge = (role: "ingredient" | "extra", entry: MergedOption, free: boolean): void => {
     const full = new Money(entry.option.priceMinor, currency);
     const amount = free ? new Money(0, currency) : entry.fractions.length === 2 ? full : full.multiplyRatio(1n, 2n, "ceil");
@@ -896,8 +916,8 @@ function resolvePizzaHalvesPricingCanonical(
       role,
     });
   };
-  ordered.forEach((entry, index) => {
-    const free = index < freeCount;
+  ordered.forEach((entry) => {
+    const free = freeOptions.has(entry.option.optionId);
     if (free) freeAssignmentOrder.push(entry.option.optionId);
     charge("ingredient", entry, free);
   });
@@ -913,7 +933,7 @@ function resolvePizzaHalvesPricingCanonical(
     charges,
     currency,
     freeAssignmentOrder,
-    freeIngredientCount: freeCount,
+    freeIngredientCount: perGroupMode ? freeAssignmentOrder.length : freeCount,
     freeIngredientCountFraction: nHalf === null ? null : nHalf.fraction,
     halves: [...halves].sort((left, right) => compareCodeUnits(left.fraction, right.fraction)).map((half) => ({
       basePriceMinor: half.basePriceMinor,
@@ -959,11 +979,30 @@ function normalizePizzaHalf(value: unknown, currency: string): PizzaHalfInputV2 
   });
   const removedIngredientOptionIds = ownDataArray(record, "removedIngredientOptionIds", "pizza half removals")
     .map((id) => assertTextReturn(id, "pizza half removal"));
+  const freeModifierGroupCounts: PizzaHalfFreeGroupQuantity[] = Object.hasOwn(record, "freeModifierGroupCounts")
+    ? ownDataArray(record, "freeModifierGroupCounts", "pizza half freeModifierGroupCounts").map((entryValue) => {
+      const entry = asPlainRecord(entryValue, "pizza half freeModifierGroupCounts entry");
+      const keys = Object.keys(entry);
+      if (keys.length !== 2 || !keys.includes("groupId") || !keys.includes("freeQuantity")) {
+        throw new InvalidSnapshotError("pizza half freeModifierGroupCounts entry");
+      }
+      const groupId = assertTextReturn(ownData(entry, "groupId", "pizza half freeModifierGroupCounts groupId"), "pizza half freeModifierGroupCounts groupId");
+      const freeQuantity = ownData(entry, "freeQuantity", "pizza half freeModifierGroupCounts freeQuantity");
+      if (typeof freeQuantity !== "number" || !Number.isSafeInteger(freeQuantity) || freeQuantity < 0) {
+        throw new InvalidSnapshotError("pizza half freeModifierGroupCounts freeQuantity");
+      }
+      return { freeQuantity, groupId };
+    })
+    : [];
+  if (new Set(freeModifierGroupCounts.map((entry) => entry.groupId)).size !== freeModifierGroupCounts.length) {
+    throw new InvalidSnapshotError("pizza half freeModifierGroupCounts duplicate");
+  }
   return {
     basePriceMinor,
     extras: options("extras"),
     fraction,
     freeIngredientCount,
+    ...(freeModifierGroupCounts.length === 0 ? {} : { freeModifierGroupCounts }),
     ingredients: options("ingredients"),
     kind,
     productId,

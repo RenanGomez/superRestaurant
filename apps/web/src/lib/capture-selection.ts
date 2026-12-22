@@ -1,5 +1,6 @@
 import type { LineFractionV1, MenuCatalogV1, MenuCategoryV1, MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import { groupsForProduct } from "./menu-groups";
+import { freeGroupQuantityMap } from "./menu-packages";
 import { samePizzaLine, type PizzaLineV2 } from "./pizza-capture";
 
 /** One chosen modifier option and how many units of it apply to a draft line. */
@@ -12,6 +13,36 @@ export interface SelectionPlanModifierSelectionDraft {
 export interface SelectionPlanModifierGroupDraft {
   readonly groupId: string;
   readonly selections: readonly SelectionPlanModifierSelectionDraft[];
+}
+
+/** Selected units that consume a group's free quota (cheapest selected options first, like the server). */
+export interface GroupFreeQuotaAllocation {
+  readonly freeUnitsByOption: ReadonlyMap<string, number>;
+  readonly quotaExhausted: boolean;
+}
+
+export function allocateGroupFreeQuota(
+  group: MenuModifierGroupV1,
+  selectedOptionIds: readonly string[],
+  quota: number,
+): GroupFreeQuotaAllocation {
+  if (!Number.isFinite(quota) || quota <= 0) return { freeUnitsByOption: new Map(), quotaExhausted: true };
+  const counts = new Map<string, number>();
+  for (const optionId of selectedOptionIds) counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
+  let remaining = quota;
+  const ordered = [...counts].map(([optionId, quantity]) => ({
+    optionId,
+    price: group.options.find((option) => option.optionId === optionId)?.unitPriceMinor ?? 0,
+    quantity,
+  })).sort((left, right) =>
+    left.price - right.price || (left.optionId < right.optionId ? -1 : left.optionId > right.optionId ? 1 : 0));
+  const freeUnitsByOption = new Map<string, number>();
+  for (const entry of ordered) {
+    const free = Math.min(entry.quantity, remaining);
+    remaining -= free;
+    freeUnitsByOption.set(entry.optionId, free);
+  }
+  return { freeUnitsByOption, quotaExhausted: selectedOptionIds.length >= quota };
 }
 
 /** The sheet tracks one entry per tap; the API requires one entry per option with its count. */
@@ -66,16 +97,45 @@ export function estimateSelectionMinor(
   quantity: number,
   variantId: string | null = null,
 ): number | null {
+  return estimateSelectionWithQuotaMap(product, groupsForProduct(product, groups), freeGroupQuantityMap(product),
+    selections, quantity, variantId);
+}
+
+/** Same preview for an explicit effective group list and quota map (e.g. package component groups). */
+export function estimateSelectionWithQuotaMap(
+  product: MenuProductV1,
+  groups: readonly MenuModifierGroupV1[],
+  quotas: ReadonlyMap<string, number>,
+  selections: Readonly<Record<string, readonly string[]>>,
+  quantity: number,
+  variantId: string | null = null,
+): number | null {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(product.unitPriceMinor)) return null;
   const activeVariants = product.variants?.filter((variant) => variant.active) ?? [];
   const selectedVariant = activeVariants.find((variant) => variant.variantId === variantId);
   if ((activeVariants.length > 0 && selectedVariant === undefined) || (activeVariants.length === 0 && variantId !== null)) return null;
   let unit = selectedVariant?.unitPriceMinor ?? product.unitPriceMinor;
-  for (const group of groupsForProduct(product, groups)) {
-    for (const optionId of selections[group.groupId] ?? []) {
+  for (const group of groups) {
+    const chosen = selections[group.groupId] ?? [];
+    if (chosen.length === 0) continue;
+    const entries: { readonly optionId: string; readonly price: number }[] = [];
+    for (const optionId of chosen) {
       const option = group.options.find((candidate) => candidate.optionId === optionId);
       if (option === undefined || !Number.isSafeInteger(option.unitPriceMinor)) return null;
-      unit += option.unitPriceMinor;
+      entries.push({ optionId: option.optionId, price: option.unitPriceMinor });
+    }
+    const quota = quotas.get(group.groupId) ?? 0;
+    if (quota <= 0) {
+      for (const entry of entries) unit += entry.price;
+      continue;
+    }
+    // Local preview mirrors the server: the cheapest selected units of the group are free first.
+    const ordered = [...entries].sort((left, right) =>
+      left.price - right.price || (left.optionId < right.optionId ? -1 : left.optionId > right.optionId ? 1 : 0));
+    let remaining = quota;
+    for (const entry of ordered) {
+      if (remaining > 0) remaining -= 1;
+      else unit += entry.price;
     }
   }
   const total = unit * quantity;
@@ -255,6 +315,6 @@ export function validateModifierSelection(
     }
   }
   if (total < group.minimumQuantity) return { valid: false, reason: "min" };
-  if (total > group.maximumQuantity) return { valid: false, reason: "max" };
+  if (group.maximumQuantity !== 0 && total > group.maximumQuantity) return { valid: false, reason: "max" };
   return { valid: true };
 }

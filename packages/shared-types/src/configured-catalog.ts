@@ -302,11 +302,12 @@ function parseVariantGroup(value: unknown): ConfiguredVariantGroupV2 | undefined
   const options = parsedArray(own(record, "options"), 200, parseVariantOption);
   if (
     templateId === undefined || groupId === undefined || name === undefined || typeof active !== "boolean"
-    || minimumQuantity === undefined || maximumQuantity === undefined || minimumQuantity > maximumQuantity
+    || minimumQuantity === undefined || maximumQuantity === undefined
+    || (maximumQuantity !== 0 && minimumQuantity > maximumQuantity)
     || options === undefined || options.length === 0 || !unique(options.map(({ optionId }) => optionId))
   ) return undefined;
   const defaultTotal = options.reduce((sum, option) => sum + option.defaultQuantity, 0);
-  if (defaultTotal < minimumQuantity || defaultTotal > maximumQuantity) return undefined;
+  if (defaultTotal < minimumQuantity || (maximumQuantity !== 0 && defaultTotal > maximumQuantity)) return undefined;
   return Object.freeze({ active, groupId, maximumQuantity, minimumQuantity, name, options, templateId });
 }
 

@@ -67,7 +67,7 @@ test("journey 14: mesa, cuenta abierta, primera línea y mesero", async ({ page,
   const occupiedDialog = page.getByRole("dialog", { name: `${tableName}: cuentas` });
   await expect(occupiedDialog).toBeVisible({ timeout: 15_000 });
   await expect(occupiedDialog.getByText("Mesero: Sin mesero", { exact: false })).toBeVisible();
-  await occupiedDialog.getByRole("button", { name: "Mesero", exact: true }).click();
+  await occupiedDialog.getByRole("button", { name: "Cambiar mesero", exact: true }).click();
   const picker = occupiedDialog.getByRole("group", { name: "Elegir mesero" });
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Yo", exact: true }).click();

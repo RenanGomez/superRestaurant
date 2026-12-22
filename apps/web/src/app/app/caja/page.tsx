@@ -17,10 +17,11 @@ import { tableLabel } from "../../../lib/orders-view";
 import { uiButton } from "../../../lib/ui-classes";
 import { orderDetailAction, tableNamesAction } from "../orders/actions";
 import { openCashRegisterAction } from "./actions";
+import { CajaAccountTrail } from "./caja-account-trail";
 import { paymentMethodLabel, parseReceiptQuery } from "./caja-helpers";
 import {
   AuditFields, CajaHeader, EmptyState, ErrorBanner, KNOWN_ERRORS, KNOWN_STATUSES, MoneyField, SuccessBanner,
-  formatTime, loadCajaContext, newAudit, scalar, validUuid, type SearchParams,
+  loadCajaContext, newAudit, scalar, shortId, validUuid, type SearchParams,
 } from "./caja-shared";
 import { COBRAR_PATH, CORTE_PATH, cobrarHref, cobrarView, registerState } from "./caja-view";
 import { PayableOrders } from "./payable-orders";
@@ -31,7 +32,25 @@ import { CashierSubmitButton } from "./submit-button";
 
 export const dynamic = "force-dynamic";
 
-const PANEL = "rounded-2xl border border-border bg-surface p-5 shadow-[0_8px_30px_oklch(20%_0.02_250_/_0.04)]";
+const PANEL = "min-w-0 rounded-2xl border border-border bg-surface p-4 shadow-sm sm:p-5";
+
+function ReceiptIcon(): ReactNode {
+  return <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2Z" /><path d="M9 7h6M9 11h6M9 15h4" /></svg>;
+}
+
+function ArrowLeftIcon(): ReactNode {
+  return <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>;
+}
+
+function orderStatusLabel(status: string): string {
+  return ({ draft: "Borrador", open: "Abierta", partially_paid: "Pago parcial", paid: "Pagada", closed: "Cerrada", cancelled: "Cancelada" } as Record<string, string>)[status] ?? status;
+}
+
+function orderStatusTone(status: string): string {
+  if (status === "partially_paid") return "bg-[oklch(94%_0.06_85)] text-[oklch(42%_0.11_70)]";
+  if (status === "open" || status === "paid") return "bg-success-bg text-success";
+  return "bg-bg text-text-muted";
+}
 
 export default async function CollectPaymentPage({ searchParams }: { readonly searchParams: SearchParams }): Promise<ReactNode> {
   const context = await loadCajaContext(searchParams);
@@ -75,8 +94,13 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
   const printHeader = { restaurantName: membership.restaurantName, branchName: membership.branchName };
 
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
-      <CajaHeader active="cobrar" membership={membership} registerStatus={register === "open" || register === "closed" ? register : "none"} />
+    <div className="flex min-w-0 flex-1 flex-col gap-4 px-4 pb-4 pt-1 sm:px-5 sm:pb-5 sm:pt-1 lg:px-8 lg:pb-8 lg:pt-2">
+      <CajaHeader
+        active="cobrar"
+        membership={membership}
+        registerStatus={register === "open" || register === "closed" ? register : "none"}
+        openedAt={openReport?.register.openedAt}
+      />
       {error !== undefined && KNOWN_ERRORS.has(error) && <ErrorBanner code={error} />}
       {status !== undefined && KNOWN_STATUSES.has(status) && <SuccessBanner code={status} />}
       {view === "no_permission" ? (
@@ -85,22 +109,12 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
         <EmptyState
           title="No se pudo recuperar la caja"
           body="El estado autoritativo no está disponible. No se realizó ningún cobro ni cierre."
-          action={<Link href={COBRAR_PATH} className={uiButton("primary", "inline-flex items-center px-4 text-[14px]")}>Reintentar</Link>}
+          action={<Link href={COBRAR_PATH} className={uiButton("primary", "inline-flex items-center px-3 text-xs lg:min-h-8")}>Reintentar</Link>}
         />
       ) : view === "open_register" ? (
         <OpenRegisterPanel closed={register === "closed"} />
       ) : view === "list" ? (
-        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
-          <section className={PANEL}>
-            <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent">Cobro</p>
-            <h2 className="mt-1 font-heading text-[18px] font-semibold">Órdenes por cobrar</h2>
-            <PayableOrders scope={scope} initial={tray} selectedOrderId={undefined} tableNames={tableNamesRecord} />
-          </section>
-          <section className={`self-start ${PANEL}`}>
-            <h2 className="font-heading text-[18px] font-semibold">Cuenta a cobrar</h2>
-            <p className="mt-3 rounded-xl bg-bg p-4 text-[13px] text-text-muted">Elige una orden de la lista para ver su cuenta y cobrarla.</p>
-          </section>
-        </div>
+        <PayableOrders scope={scope} initial={tray} selectedOrderId={undefined} tableNames={tableNamesRecord} />
       ) : (
         <OrderView
           checkout={checkout}
@@ -109,7 +123,6 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
           orderId={orderId}
           receipt={receipt}
           receiptUnavailable={receiptUnavailable}
-          sessionOpenedAt={openReport?.register.openedAt}
           tableNames={tableNamesMap}
         />
       )}
@@ -120,24 +133,31 @@ export default async function CollectPaymentPage({ searchParams }: { readonly se
 function OpenRegisterPanel({ closed }: { readonly closed: boolean }): ReactNode {
   const audit = newAudit();
   return (
-    <section className={`mx-auto grid w-full max-w-xl gap-4 ${PANEL}`}>
+    <section className="mx-auto grid w-full max-w-lg gap-3 rounded-xl border border-border bg-surface p-4">
       <div>
-        <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent">Inicio de turno</p>
-        <h2 className="mt-1 font-heading text-[18px] font-semibold">Abre la caja para cobrar</h2>
-        <p className="mt-2 text-[13px] leading-relaxed text-text-muted">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">Inicio de turno</p>
+        <h2 className="mt-0.5 font-heading text-[17px] font-semibold">Abre la caja para cobrar</h2>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-text-muted">
           {closed ? "La caja anterior está cerrada; su corte sigue disponible en Corte de caja. " : ""}Cuenta el fondo con el que inicia el turno.
         </p>
       </div>
-      <form action={openCashRegisterAction} className="grid gap-4">
+      <form action={openCashRegisterAction} className="grid gap-3">
         <AuditFields audit={audit} />
         <input type="hidden" name="cashRegisterSessionId" value={randomUUID()} />
         <input type="hidden" name="shiftId" value={randomUUID()} />
         <MoneyField hint="Efectivo con el que abres la caja (cambio inicial). Cuéntalo físicamente antes de empezar a cobrar." label="Fondo inicial" name="openingFloatPesos" defaultValue="0" />
         <CashierSubmitButton idle="Abrir caja" pending="Guardando apertura…" />
       </form>
-      {closed && <Link href={CORTE_PATH} className={uiButton("secondary", "inline-flex items-center justify-center px-4 text-[14px]")}>Ver el corte anterior</Link>}
+      {closed && <Link href={CORTE_PATH} className={uiButton("secondary", "inline-flex items-center justify-center px-3 text-xs lg:min-h-8")}>Ver el corte anterior</Link>}
     </section>
   );
+}
+
+function orderHeadline(detail: OrderDetailV1, tableNames: ReadonlyMap<string, string>): string {
+  if (detail.channel === "table") return tableLabel(detail.tableId, tableNames, detail.accountLabel);
+  if (detail.accountLabel !== null && detail.accountLabel.trim().length > 0) return `${channelLabel(detail.channel)} · ${detail.accountLabel.trim()}`;
+  if (detail.shortFolio !== null) return `Orden ${detail.shortFolio}`;
+  return channelLabel(detail.channel);
 }
 
 function OrderView({
@@ -147,7 +167,6 @@ function OrderView({
   orderId,
   receipt,
   receiptUnavailable,
-  sessionOpenedAt,
   tableNames,
 }: {
   readonly checkout: FinancialApiResult<CheckoutOrderSummaryV1> | undefined;
@@ -156,51 +175,61 @@ function OrderView({
   readonly orderId: string | undefined;
   readonly receipt: PaymentCollectionSummaryV1 | undefined;
   readonly receiptUnavailable: boolean;
-  readonly sessionOpenedAt: string | undefined;
   readonly tableNames: ReadonlyMap<string, string>;
 }): ReactNode {
+  const accountHeadline = detail === undefined ? undefined : orderHeadline(detail, tableNames);
+  const trailOrderId = orderId ?? detail?.orderId;
   return (
-    <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(340px,1.1fr)]">
-      <OrderSummary detail={detail} checkout={checkout?.status === "ok" ? checkout.value : undefined} tableNames={tableNames} />
-      <section className={`min-w-0 self-start ${PANEL}`}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent">Cobro</p><h2 className="mt-1 font-heading text-[18px] font-semibold">Cobrar cuenta</h2></div>
-          {sessionOpenedAt !== undefined && <span className="rounded-lg bg-bg px-3 py-2 text-[11px] text-text-muted">Caja abierta desde {formatTime(sessionOpenedAt)}</span>}
-        </div>
-        {receipt !== undefined ? <ReceiptCard receipt={receipt} order={detail} header={header} /> : receiptUnavailable ? (
-          <div id="cobrar" role="status" className="mt-4 grid gap-3 rounded-xl bg-bg p-4 text-[13px]">
-            <h3 className="font-heading text-lg font-semibold">Recibo no disponible</h3>
-            <p className="text-text-muted">Si acabas de cobrar, el pago quedó registrado; consulta el corte de caja para confirmarlo.</p>
-            <Link href={CORTE_PATH} className={uiButton("secondary", "inline-flex items-center justify-center px-4 text-[14px]")}>Ver corte de caja</Link>
-            <BackLinks />
+    <>
+      <CajaAccountTrail label={accountHeadline === undefined ? undefined : `cuenta ${accountHeadline}`}
+        href={trailOrderId === undefined ? undefined : cobrarHref(trailOrderId)} />
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.35fr)]">
+        <OrderSummary detail={detail} checkout={checkout?.status === "ok" ? checkout.value : undefined} tableNames={tableNames} />
+        <section className={`self-start ${PANEL}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="font-heading text-xl font-bold text-text sm:text-2xl">Cobrar cuenta</h2>
           </div>
-        ) : orderId === undefined || checkout?.status !== "ok" ? (
-          <div role="alert" className="mt-4 grid gap-3 rounded-xl border border-[oklch(85%_0.06_25)] bg-error-bg p-4 text-[13px] text-[oklch(35%_0.1_25)]">
-            <p>No se pudo cargar esa cuenta. Elige otra orden o actualiza; no se registró ningún pago.</p>
-            <BackLinks />
-          </div>
-        ) : (
-          <>
-            <PaymentPanel
-              key={`${checkout.value.orderId}:${checkout.value.orderVersion}`}
-              checkout={checkout.value}
-              audit={{ ...newAudit(), paymentId: randomUUID() }}
-              payments={detail?.payments}
-              timeZone={detail?.timeZone}
-            />
-            <div className="mt-4"><BackLinks /></div>
-          </>
-        )}
-      </section>
-    </div>
+          {receipt !== undefined ? <ReceiptCard receipt={receipt} order={detail} header={header} /> : receiptUnavailable ? (
+            <div id="cobrar" role="status" className="mt-3 grid gap-3 rounded-lg bg-bg p-4 text-[13px]">
+              <h3 className="font-heading text-[16px] font-semibold">Recibo no disponible</h3>
+              <p className="text-text-muted">Si acabas de cobrar, el pago quedó registrado; consulta el corte de caja para confirmarlo.</p>
+              <Link href={CORTE_PATH} className={uiButton("secondary", "inline-flex items-center justify-center px-3 text-xs lg:min-h-8")}>Ver corte de caja</Link>
+              <BackLinks />
+            </div>
+          ) : orderId === undefined || checkout?.status !== "ok" ? (
+            <div role="alert" className="mt-3 grid gap-3 rounded-lg border border-border bg-error-bg p-4 text-[13px] text-error">
+              <p>No se pudo cargar esa cuenta. Elige otra orden o actualiza; no se registró ningún pago.</p>
+              <BackLinks />
+            </div>
+          ) : checkout.value.orderTotalMinor <= 0 ? (
+            <div role="alert" className="mt-3 grid gap-3 rounded-lg border border-border bg-error-bg p-4 text-[13px] text-error">
+              <p>Esta cuenta no tiene total. Agrega productos o envía la cuenta antes de cobrar; no se registró ningún pago.</p>
+              <BackLinks />
+            </div>
+          ) : (
+            <>
+              <div className="mt-4">
+                <PaymentPanel
+                  key={`${checkout.value.orderId}:${checkout.value.orderVersion}`}
+                  checkout={checkout.value}
+                  audit={{ ...newAudit(), paymentId: randomUUID() }}
+                  payments={detail?.payments}
+                  timeZone={detail?.timeZone}
+                />
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+    </>
   );
 }
 
 function BackLinks(): ReactNode {
   return (
     <div className="flex flex-wrap gap-2">
-      <Link href="/app/orders" className={uiButton("secondary", "inline-flex items-center justify-center px-4 text-[14px]")}>Volver a órdenes</Link>
-      <Link href={COBRAR_PATH} className={uiButton("secondary", "inline-flex items-center justify-center px-4 text-[14px]")}>Cobrar otra cuenta</Link>
+      <Link href="/app/orders" className={uiButton("secondary", "inline-flex items-center justify-center px-3 text-xs lg:min-h-8")}>Volver a órdenes</Link>
+      <Link href={COBRAR_PATH} className={uiButton("secondary", "inline-flex items-center justify-center px-3 text-xs lg:min-h-8")}>Cobrar otra cuenta</Link>
     </div>
   );
 }
@@ -215,75 +244,60 @@ function OrderSummary({
   readonly tableNames: ReadonlyMap<string, string>;
 }): ReactNode {
   const currency = detail?.currency ?? checkout?.currency;
-  const headline = detail === undefined
-    ? "Resumen de la orden"
-    : detail.channel === "table"
-      ? tableLabel(detail.tableId, tableNames, detail.accountLabel)
-      : detail.accountLabel !== null && detail.accountLabel.trim().length > 0
-        ? `${channelLabel(detail.channel)} · ${detail.accountLabel.trim()}`
-        : detail.shortFolio !== null
-          ? `Orden ${detail.shortFolio}`
-          : channelLabel(detail.channel);
+  const headline = detail === undefined ? "Resumen de la orden" : orderHeadline(detail, tableNames);
 
   const orderTotalMinor = checkout?.orderTotalMinor ?? detail?.totals.totalMinor ?? 0;
-  const remainingMinor = checkout?.remainingBalanceMinor;
+  const activeItems = detail?.items.filter((item) => item.status !== "cancelled") ?? [];
 
+  const status = detail?.status;
   return (
-    <section className={`min-w-0 self-start ${PANEL}`}>
-      <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-accent">Cuenta</p>
-      <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-heading text-[18px] font-semibold">{headline}</h2>
-        {detail?.shortFolio !== null && detail?.shortFolio !== undefined && (
-          <span className="font-mono text-[11px] text-text-muted">Folio {detail.shortFolio}</span>
-        )}
+    <section className={`self-start ${PANEL}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex items-center gap-2 text-[oklch(38%_0.08_205)]">
+          <ReceiptIcon />
+          <h2 className="font-heading text-lg font-bold text-text">Cuenta</h2>
+        </div>
+        <Link href="/app/orders" className="link-text inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-xs font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <ArrowLeftIcon />Volver a órdenes
+        </Link>
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <h3 className="min-w-0 break-words font-heading text-xl font-bold text-text">{headline}</h3>
+        {status !== undefined && <span className={`inline-flex h-7 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold ${orderStatusTone(status)}`}>{orderStatusLabel(status)}</span>}
       </div>
       {detail !== undefined && (
-        <p className="mt-1 text-[12px] text-text-muted">
-          {channelLabel(detail.channel)}
-          {detail.createdAt !== null && ` · Abierta ${formatOrderWorkTime(detail.createdAt, detail.timeZone)}`}
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-muted">
+          {detail.createdAt !== null && <span>{formatOrderWorkTime(detail.createdAt, detail.timeZone)}</span>}
+          <span aria-hidden="true" className="h-3 w-px bg-border" />
+          <span className="font-mono text-xs sm:text-sm">Folio {detail.shortFolio ?? shortId(detail.orderId)}</span>
         </p>
       )}
 
       {detail === undefined || currency === undefined ? (
-        <p className="mt-3 rounded-xl bg-bg p-4 text-[13px] text-text-muted">El detalle de la orden no está disponible. El cobro usa el saldo que calcula el servidor.</p>
-      ) : (
-        <ul className="mt-3 grid gap-2">
-          {detail.items.filter((item) => item.status !== "cancelled").map((item) => (
-            <li key={item.orderItemId} className="flex min-w-0 items-start justify-between gap-3 rounded-xl bg-bg p-3 text-[13px]">
-              <div className="min-w-0">
-                <p className="break-words font-semibold">{item.quantity} × {item.name}{item.variantName === null || item.variantName === undefined ? "" : ` · ${item.variantName}`}</p>
-                {item.note !== null && <p className="break-words text-[12px] text-text-muted">{item.note}</p>}
-              </div>
-              <span className="shrink-0 font-semibold">{formatMinorUnits(item.lineTotalMinor, currency)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+        <p className="mt-4 rounded-xl bg-bg px-4 py-4 text-sm text-text-muted">El detalle de la orden no está disponible. El cobro usa el saldo que calcula el servidor.</p>
+      ) : activeItems.length > 0 ? (
+        <div className="mt-4 overflow-hidden rounded-xl border border-border/70">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 bg-[oklch(96%_0.008_240)] px-4 py-2.5 text-xs font-semibold text-text">
+            <span>Producto</span><span>Importe</span>
+          </div>
+          <ul className="divide-y divide-border/60">
+            {activeItems.map((item) => (
+              <li key={item.orderItemId} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 py-2.5 text-sm">
+                <div className="min-w-0">
+                  <p className="break-words text-text">{item.quantity} × {item.name}{item.variantName === null || item.variantName === undefined ? "" : ` · ${item.variantName}`}</p>
+                  {item.note !== null && <p className="break-words text-xs text-text-muted">{item.note}</p>}
+                </div>
+                <span className="shrink-0 font-semibold tabular-nums text-text">{formatMinorUnits(item.lineTotalMinor, currency)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : <p className="mt-4 rounded-xl bg-bg px-4 py-4 text-sm text-text-muted">Esta cuenta aún no tiene productos.</p>}
 
-      {currency !== undefined && (orderTotalMinor > 0 || (detail?.payments !== undefined && detail.payments.length > 0)) && (
-        <div className="mt-4 grid gap-2 border-t border-border pt-4 text-sm">
-          <div className="flex items-baseline justify-between font-heading font-semibold">
-            <span>Total de la cuenta</span>
-            <span>{formatMinorUnits(orderTotalMinor, currency)}</span>
-          </div>
-          {detail?.payments !== undefined && detail.payments.length > 0 && (
-            <ul className="grid gap-1.5 border-t border-border/50 py-2 text-xs">
-              {detail.payments.map((p, idx) => (
-                <li key={p.paymentId} className="flex items-baseline justify-between text-text-muted">
-                  <span>
-                    Pago {idx + 1} ({paymentMethodLabel(p)}{detail.timeZone ? `, ${formatOrderWorkTime(p.capturedAt, detail.timeZone)}` : ""})
-                  </span>
-                  <span className="font-semibold text-text">
-                    −{formatMinorUnits(p.amountMinor, currency)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="flex items-baseline justify-between border-t border-border/60 pt-2 font-heading text-[16px] font-semibold text-accent">
-            <span>Saldo pendiente</span>
-            <span>{remainingMinor === undefined ? "Saldo no disponible" : formatMinorUnits(remainingMinor, currency)}</span>
-          </div>
+      {currency !== undefined && (orderTotalMinor > 0 || activeItems.length > 0) && (
+        <div className="mt-4 flex items-baseline justify-between gap-3 border-t border-border pt-4 font-heading text-lg font-bold text-text">
+          <span>Total de la cuenta</span>
+          <span className="tabular-nums">{formatMinorUnits(orderTotalMinor, currency)}</span>
         </div>
       )}
     </section>
@@ -292,17 +306,17 @@ function OrderSummary({
 
 function ReceiptCard({ receipt, order, header }: { readonly receipt: PaymentCollectionSummaryV1; readonly order: OrderDetailV1 | undefined; readonly header: { readonly restaurantName: string; readonly branchName: string } }): ReactNode {
   return (
-    <div id="cobrar" role="status" className="mt-4 grid gap-4 rounded-xl border border-[oklch(84%_0.08_155)] bg-[oklch(96%_0.03_155)] p-5">
-      <h3 className="font-heading text-lg font-semibold">Cobro registrado</h3>
-      <p>
+    <div id="cobrar" role="status" className="mt-3 grid gap-3 rounded-xl border border-border bg-success-bg p-4">
+      <h3 className="font-heading text-[16px] font-semibold">Cobro registrado</h3>
+      <p className="text-[13px]">
         {paymentMethodLabel(receipt)} · Cobrado {formatMinorUnits(receipt.amountMinor, receipt.currency)}
         {receipt.tenderedAmountMinor !== null && <> · Recibido {formatMinorUnits(receipt.tenderedAmountMinor, receipt.currency)}</>}
         {" "}· Cambio {formatMinorUnits(receipt.changeMinor ?? 0, receipt.currency)} · Propina {formatMinorUnits(receipt.tipMinor, receipt.currency)}
       </p>
-      <p className="font-heading text-lg font-semibold">
+      <p className="font-heading text-[16px] font-semibold">
         {receipt.remainingBalanceMinor > 0 ? `Saldo restante ${formatMinorUnits(receipt.remainingBalanceMinor, receipt.currency)}` : "Cuenta pagada por completo"}
       </p>
-      {receipt.remainingBalanceMinor > 0 && <Link href={cobrarHref(receipt.orderId)} className={uiButton("primary", "inline-flex items-center justify-center px-4 text-sm")}>Seguir cobrando esta cuenta</Link>}
+      {receipt.remainingBalanceMinor > 0 && <Link href={cobrarHref(receipt.orderId)} className={uiButton("primary", "inline-flex items-center justify-center px-3 text-xs lg:min-h-8")}>Seguir cobrando esta cuenta</Link>}
       {order !== undefined && <ReceiptPrintButton order={order} payment={receipt} header={header} />}
       <BackLinks />
     </div>

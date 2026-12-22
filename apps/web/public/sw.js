@@ -9,10 +9,10 @@
  * - Serves a static, zero-PII app shell when offline navigation fails.
  */
 
-const SW_VERSION = "1.0.0";
+const SW_VERSION = "1.1.0";
 const CACHE_PREFIX = "sr-pwa-";
-const SHELL_CACHE = `${CACHE_PREFIX}shell-v1`;
-const STATIC_CACHE = `${CACHE_PREFIX}static-v1`;
+const SHELL_CACHE = `${CACHE_PREFIX}shell-v2`;
+const STATIC_CACHE = `${CACHE_PREFIX}static-v2`;
 const ALLOWED_CACHES = new Set([SHELL_CACHE, STATIC_CACHE]);
 const OFFLINE_SHELL_KEY = "/__pwa_offline_shell__";
 
@@ -199,17 +199,21 @@ async function precacheShellAssets() {
   );
 }
 
-async function handleCacheFirst(request, cacheName) {
+async function handleNetworkFirst(request, cacheName) {
   const cache = await caches.open(cacheName);
-  const cached = await cache.match(request);
-  if (cached) {
-    return cached;
+  try {
+    const response = await fetch(request);
+    if (isCacheableResponse(response)) {
+      await cache.put(request, response.clone());
+    }
+    return response;
+  } catch (error) {
+    const cached = await cache.match(request);
+    if (cached) {
+      return cached;
+    }
+    throw error;
   }
-  const response = await fetch(request);
-  if (isCacheableResponse(response)) {
-    await cache.put(request, response.clone());
-  }
-  return response;
 }
 
 async function handleStaleWhileRevalidate(request, cacheName) {
@@ -248,7 +252,10 @@ async function handleNavigation(request) {
 }
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(precacheShellAssets());
+  event.waitUntil((async () => {
+    await precacheShellAssets();
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener("activate", (event) => {
@@ -312,7 +319,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isImmutableStaticAsset(url.pathname)) {
-    event.respondWith(handleCacheFirst(request, STATIC_CACHE));
+    event.respondWith(handleNetworkFirst(request, STATIC_CACHE));
     return;
   }
 

@@ -93,6 +93,9 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
       }),
       ...(product.fraction === undefined || product.fraction === null ? {} : { fraction: toDomainFraction(product.fraction) }),
       ...toDomainPizzaConfig(product),
+      ...(product.freeModifierGroupCounts === undefined ? {} : {
+        freeModifierGroupCounts: product.freeModifierGroupCounts.map((entry) => ({ freeQuantity: entry.freeQuantity, groupId: entry.groupId })),
+      }),
     })),
     restaurantId,
     sizePresets: (catalog.sizePresets ?? []).map((preset) => ({
@@ -106,7 +109,8 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
 
 type PizzaConfigSource = Pick<
   MenuCatalogV1["products"][number],
-  "pizzaMode" | "freeIngredientCount" | "baseGroupIds" | "baseGroupId" | "defaultIngredientOptionIds" | "customizeAtOrder" | "extraOptionIds" | "extraGroupIds"
+  "pizzaMode" | "freeIngredientCount" | "baseGroupIds" | "baseGroupId" | "orderChoiceGroupIds" | "freeModifierGroupCounts"
+  | "defaultIngredientOptionIds" | "customizeAtOrder" | "extraOptionIds" | "extraGroupIds"
 >;
 
 /** Pizza V2 fields of a product as the domain models them; `{}` for a legacy product (absent mode). */
@@ -117,6 +121,7 @@ export function toDomainPizzaConfig(product: PizzaConfigSource): Partial<MenuPro
     ...(product.freeIngredientCount === undefined ? {} : { freeIngredientCount: product.freeIngredientCount }),
     ...(product.baseGroupIds === undefined ? {} : { baseGroupIds: [...product.baseGroupIds] }),
     ...(product.baseGroupId === undefined ? {} : { baseGroupId: product.baseGroupId }),
+    ...(product.orderChoiceGroupIds === undefined ? {} : { orderChoiceGroupIds: [...product.orderChoiceGroupIds] }),
     ...(product.defaultIngredientOptionIds === undefined ? {} : { defaultIngredientOptionIds: [...product.defaultIngredientOptionIds] }),
     ...(product.customizeAtOrder === undefined ? {} : { customizeAtOrder: product.customizeAtOrder }),
     ...(product.extraOptionIds === undefined ? {} : { extraOptionIds: [...product.extraOptionIds] }),
@@ -152,6 +157,36 @@ export function pizzaCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups"
         : catalog.modifierGroups.filter((group) => group.productId === product.productId).map((group) => group.groupId));
       const offered = new Set([...assigned].flatMap((groupId) => (groups.get(groupId)?.options ?? []).map((option) => option.optionId)));
       if (extraOptionIds.some((optionId) => !offered.has(optionId))) issues.push(`extra_option_not_in_catalog:${product.productId}`);
+    }
+  }
+  return issues;
+}
+
+/**
+ * Cross-checks the package builder metadata that needs the whole catalog: every generated slot/free
+ * group is assigned to its product, every component product exists and is not the package itself.
+ * Mirrors save_menu_catalog so invalid packages are request errors before touching the database.
+ */
+export function packageCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups" | "products">): readonly string[] {
+  const issues: string[] = [];
+  const groups = new Map(catalog.modifierGroups.map((group) => [group.groupId, group]));
+  const productIds = new Set(catalog.products.map((product) => product.productId));
+  for (const product of catalog.products) {
+    if (product.package === undefined) continue;
+    const assigned = new Set(product.modifierGroupIds !== undefined
+      ? product.modifierGroupIds
+      : catalog.modifierGroups.filter((group) => group.productId === product.productId).map((group) => group.groupId));
+    const generatedIds = [
+      ...product.package.slots.map((slot) => slot.groupId),
+      ...product.package.freeGroups.map((entry) => entry.groupId),
+    ];
+    if (generatedIds.some((groupId) => !groups.has(groupId) || !assigned.has(groupId))) {
+      issues.push(`package_group_not_assigned:${product.productId}`);
+    }
+    for (const slot of product.package.slots) {
+      if (slot.productIds.some((productId) => productId === product.productId || !productIds.has(productId))) {
+        issues.push(`package_product_not_in_catalog:${product.productId}`);
+      }
     }
   }
   return issues;

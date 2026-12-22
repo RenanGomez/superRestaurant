@@ -6,7 +6,7 @@ import { parseBranchScope, type SaveMenuCatalogCommandV1 } from "@super-restaura
 import type { AuthenticatedPrincipal } from "./auth/authentication.js";
 import { MembershipAuthorizationService, type MembershipLookupPort } from "./auth/membership-authorization.js";
 import { MenuCatalogApplicationError, MenuCatalogService, type MenuCatalogPort } from "./menu-catalog.js";
-import { pizzaCatalogIssues, toDomainMenuCatalog, toDomainPizzaConfig } from "./menu-catalog-domain.js";
+import { packageCatalogIssues, pizzaCatalogIssues, toDomainMenuCatalog, toDomainPizzaConfig } from "./menu-catalog-domain.js";
 
 const principal: AuthenticatedPrincipal = Object.freeze({ actorId: "8cc7eb84-af2a-4e84-95de-967c39af86ab" });
 const scope = parseBranchScope({
@@ -138,6 +138,21 @@ test("the domain mapping carries the V2 fields and leaves legacy products untouc
   assert.deepEqual(product?.baseGroupIds, [BASE_GROUP]);
   assert.deepEqual(product?.extraOptionIds, [BACON]);
   assert.deepEqual(toDomainPizzaConfig({}), {});
+});
+
+test("invalid package metadata is rejected as a request error before save_menu_catalog", async () => {
+  const slotId = "c483b6e7-e102-4cc5-a887-d30712c85e11";
+  const packageWith = (productIds: readonly string[]) => ({
+    package: { slots: [{ slotId, name: "Componente", groupId: BASE_GROUP, productIds }], freeGroups: [] },
+  });
+  assert.deepEqual(await outcome(packageWith([PRODUCT])), { code: "request", saved: 0 }, "a package cannot include itself");
+  assert.deepEqual(await outcome(packageWith([STRANGER])), { code: "request", saved: 0 }, "component products must exist");
+  assert.deepEqual(packageCatalogIssues(catalog({ ...packageWith([STRANGER]), modifierGroupIds: [BASE_GROUP] })), [`package_product_not_in_catalog:${PRODUCT}`]);
+  assert.deepEqual(packageCatalogIssues(catalog({ ...packageWith([PRODUCT]), modifierGroupIds: [BASE_GROUP] })), [`package_product_not_in_catalog:${PRODUCT}`]);
+  assert.deepEqual(packageCatalogIssues(catalog({ ...packageWith([STRANGER]), modifierGroupIds: [] })), [
+    `package_group_not_assigned:${PRODUCT}`,
+    `package_product_not_in_catalog:${PRODUCT}`,
+  ]);
 });
 
 test("pizzaCatalogIssues names each failing rule", () => {

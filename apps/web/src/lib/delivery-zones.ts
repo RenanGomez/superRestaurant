@@ -1,11 +1,13 @@
 import { parseDeliveryQuoteV1, parseDeliveryZoneListV1, parseDeliveryZoneMatchRequestV1, parseDeliveryZoneMatchResultV1, parseListDeliveryZonesQueryV1,
-  parseRequestDeliveryQuoteCommandV1, parseSettlementSearchRequestV1, parseSettlementSearchResultV1, parseUpsertDeliveryZoneCommandV1, parseUpsertDeliveryZoneResultV1,
-  type DeliveryQuoteV1, type DeliveryZoneListV1, type DeliveryZoneMatchResultV1, type DeliveryZoneV1,
-  type SettlementSearchResultV1, type UpsertDeliveryZoneResultV1 } from "@super-restaurant/shared-types";
+  parseDeliveryCoverageSettingV1, parseReadDeliveryCoverageSettingQueryV1, parseRequestDeliveryQuoteCommandV1, parseSetDeliveryCoverageSettingCommandV1,
+  parseSetDeliveryCoverageSettingResultV1, parseSettlementSearchRequestV1, parseSettlementSearchResultV1, parseUpsertDeliveryZoneCommandV1,
+  parseUpsertDeliveryZoneResultV1,
+  type DeliveryCoverageSettingV1, type DeliveryQuoteV1, type DeliveryZoneListV1, type DeliveryZoneMatchResultV1, type DeliveryZoneV1,
+  type SetDeliveryCoverageSettingResultV1, type SettlementSearchResultV1, type UpsertDeliveryZoneResultV1 } from "@super-restaurant/shared-types";
 
 export type DeliveryRequestResult<T> = { readonly ok: true; readonly value: T } |
   { readonly ok: false; readonly error: "invalid" | "denied" | "missing" | "conflict" | "unavailable" };
-export type DeliveryOperation = "list" | "upsert" | "quote" | "settlements/search";
+export type DeliveryOperation = "list" | "upsert" | "quote" | "settlements/search" | "coverage-setting/read" | "coverage-setting/set";
 
 export function formatDeliveryMatch(match: DeliveryZoneMatchResultV1, locale: string): string {
   // The server composes the exact reason; show it verbatim instead of inventing copy.
@@ -103,15 +105,19 @@ export function quoteMatchesDeliverySnapshot(
 
 export function requestDelivery(token: string, baseUrl: string, operation: "match", input: unknown): Promise<DeliveryRequestResult<DeliveryZoneMatchResultV1>>;
 export function requestDelivery(token: string, baseUrl: string, operation: "settlements/search", input: unknown): Promise<DeliveryRequestResult<SettlementSearchResultV1>>;
-export function requestDelivery(token: string, baseUrl: string, operation: DeliveryOperation, input: unknown): Promise<DeliveryRequestResult<DeliveryZoneListV1 | UpsertDeliveryZoneResultV1 | DeliveryQuoteV1>>;
+export function requestDelivery(token: string, baseUrl: string, operation: "coverage-setting/read", input: unknown): Promise<DeliveryRequestResult<DeliveryCoverageSettingV1>>;
+export function requestDelivery(token: string, baseUrl: string, operation: "coverage-setting/set", input: unknown): Promise<DeliveryRequestResult<SetDeliveryCoverageSettingResultV1>>;
+export function requestDelivery(token: string, baseUrl: string, operation: DeliveryOperation, input: unknown): Promise<DeliveryRequestResult<DeliveryZoneListV1 | UpsertDeliveryZoneResultV1 | DeliveryQuoteV1 | DeliveryCoverageSettingV1 | SetDeliveryCoverageSettingResultV1>>;
 export async function requestDelivery(token: string, baseUrl: string, operation: DeliveryOperation | "match", input: unknown):
-  Promise<DeliveryRequestResult<DeliveryZoneListV1 | UpsertDeliveryZoneResultV1 | DeliveryQuoteV1 | DeliveryZoneMatchResultV1 | SettlementSearchResultV1>> {
+  Promise<DeliveryRequestResult<DeliveryZoneListV1 | UpsertDeliveryZoneResultV1 | DeliveryQuoteV1 | DeliveryZoneMatchResultV1 | SettlementSearchResultV1 | DeliveryCoverageSettingV1 | SetDeliveryCoverageSettingResultV1>> {
   const listCommand = operation === "list" ? parseListDeliveryZonesQueryV1(input) : undefined;
   const upsertCommand = operation === "upsert" ? parseUpsertDeliveryZoneCommandV1(input) : undefined;
   const quoteCommand = operation === "quote" ? parseRequestDeliveryQuoteCommandV1(input) : undefined;
   const matchCommand = operation === "match" ? parseDeliveryZoneMatchRequestV1(input) : undefined;
   const searchCommand = operation === "settlements/search" ? parseSettlementSearchRequestV1(input) : undefined;
-  const command = listCommand ?? upsertCommand ?? quoteCommand ?? matchCommand ?? searchCommand;
+  const readSettingCommand = operation === "coverage-setting/read" ? parseReadDeliveryCoverageSettingQueryV1(input) : undefined;
+  const setSettingCommand = operation === "coverage-setting/set" ? parseSetDeliveryCoverageSettingCommandV1(input) : undefined;
+  const command = listCommand ?? upsertCommand ?? quoteCommand ?? matchCommand ?? searchCommand ?? readSettingCommand ?? setSettingCommand;
   if (command === undefined) return { ok: false, error: "invalid" };
   try {
     const response = await fetch(`${baseUrl}/api/v1/delivery-zones/${operation}`, {
@@ -145,6 +151,21 @@ export async function requestDelivery(token: string, baseUrl: string, operation:
       if (value === undefined || searchCommand === undefined
         || value.scope.restaurantId !== searchCommand.scope.restaurantId
         || value.scope.branchId !== searchCommand.scope.branchId) return { ok: false, error: "unavailable" };
+      return { ok: true, value };
+    }
+    if (operation === "coverage-setting/read") {
+      const value = parseDeliveryCoverageSettingV1(body);
+      if (value === undefined || readSettingCommand === undefined
+        || value.scope.restaurantId !== readSettingCommand.scope.restaurantId
+        || value.scope.branchId !== readSettingCommand.scope.branchId) return { ok: false, error: "unavailable" };
+      return { ok: true, value };
+    }
+    if (operation === "coverage-setting/set") {
+      const value = parseSetDeliveryCoverageSettingResultV1(body);
+      if (value === undefined || setSettingCommand === undefined
+        || value.scope.restaurantId !== setSettingCommand.scope.restaurantId
+        || value.scope.branchId !== setSettingCommand.scope.branchId
+        || value.enabled !== setSettingCommand.enabled) return { ok: false, error: "unavailable" };
       return { ok: true, value };
     }
     const value = parseDeliveryQuoteV1(body);

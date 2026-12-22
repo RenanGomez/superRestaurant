@@ -17,6 +17,20 @@ import {
   type PurchaseOrderLineDraft,
 } from "../../../lib/inventory-ui";
 import { uiButton, uiChip } from "../../../lib/ui-classes";
+import {
+  Badge,
+  MobileLabel,
+  TablePagination,
+  tableBodyClass,
+  tableClass,
+  tableContainerClass,
+  tableHeadClass,
+  tdClass,
+  thClass,
+  trClass,
+  useClientPagination,
+  type BadgeTone,
+} from "./inventory-table";
 import { InventoryModal } from "./inventory-modal";
 import type {
   InventoryActionResult,
@@ -24,14 +38,31 @@ import type {
   InventoryOperation,
   PurchaseOrderCreatedV1,
   PurchaseOrderDetailV1,
-  PurchaseOrderLineDetailV1,
   PurchaseOrderReceiptMovementV1,
   PurchaseOrderSummaryV1,
   SupplierV1,
 } from "./actions";
 
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const numericInputClass = `${inputClass} max-w-[8rem]`;
 const checkboxClass = "h-5 w-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const fieldsetClass = "grid min-w-0 gap-3 rounded-lg border border-border p-3";
+const legendClass = "px-1 text-xs font-semibold text-text-muted";
+const compactBase = "relative inline-flex h-8 min-h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70";
+const compactPrimary = `${compactBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
+const compactSecondary = `${compactBase} border-border bg-surface text-text hover:bg-bg`;
+const compactDanger = `${compactBase} border-error bg-surface text-error hover:bg-error-bg`;
+const editRowClass = "grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:py-2";
+const editCellClass = "min-w-0 align-top sm:px-3 sm:py-2";
+
+const ORDER_STATUS_TONES: Readonly<Record<string, BadgeTone>> = {
+  cancelled: "error",
+  received: "success",
+};
+
+function orderStatusTone(status: string): BadgeTone {
+  return ORDER_STATUS_TONES[status] ?? "neutral";
+}
 
 type LoadStatus = "idle" | "loading" | "error" | "ready";
 
@@ -114,6 +145,13 @@ export function PurchasingPanel({
   const [notice, setNotice] = useState<string>();
   const [actionError, setActionError] = useState<string>();
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const suppliersPage = useClientPagination(suppliers);
+  const ordersPage = useClientPagination(orders);
+  const resetOrdersPage = ordersPage.setPage;
+
+  useEffect(() => {
+    resetOrdersPage(1);
+  }, [resetOrdersPage, statusFilter]);
 
   useEffect(() => {
     if (!canRead) {
@@ -286,30 +324,81 @@ export function PurchasingPanel({
             </div>
 
         {suppliers === undefined && suppliersError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Cargando proveedores…</p>
+          <p role="status" className="text-[13px] text-text-muted">Cargando proveedores…</p>
         )}
         {suppliersError !== undefined && (
           <LoadError message={LIST_ERRORS[suppliersError]} onRetry={() => setSuppliersReload((current) => current + 1)} />
         )}
         {suppliers !== undefined && suppliers.length === 0 && (
-          <p className="text-sm text-text-muted">
+          <p role="status" className="text-[13px] text-text-muted">
             Aún no hay proveedores registrados.{canManage ? " Crea el primero para poder comprar." : ""}
           </p>
         )}
         {suppliers !== undefined && suppliers.length > 0 && (
-          <ul className="grid gap-2">
-            {suppliers.map((supplier) => (
-              <li key={supplier.id}>
-                <SupplierRow
-                  busy={busySupplierId === supplier.id}
-                  canManage={canManage}
-                  supplier={supplier}
-                  onEdit={() => setDialog({ kind: "supplier", supplier })}
-                  onToggle={() => { void toggleSupplier(supplier); }}
-                />
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className={tableContainerClass}>
+              <table className={tableClass}>
+                <caption className="sr-only">Proveedores</caption>
+                <thead className={tableHeadClass}>
+                  <tr>
+                    <th scope="col" className={thClass}>Proveedor</th>
+                    <th scope="col" className={thClass}>Contacto</th>
+                    <th scope="col" className={thClass}>Estado</th>
+                    {canManage && <th scope="col" className={`${thClass} text-right`}>Acción</th>}
+                  </tr>
+                </thead>
+                <tbody className={tableBodyClass}>
+                  {suppliersPage.items.map((supplier) => {
+                    const busy = busySupplierId === supplier.id;
+                    return (
+                      <tr key={supplier.id} className={trClass}>
+                        <td className={tdClass}>
+                          <MobileLabel>Proveedor</MobileLabel>
+                          <strong className="min-w-0 break-words text-text">{supplier.name}</strong>
+                        </td>
+                        <td className={tdClass}>
+                          <MobileLabel>Contacto</MobileLabel>
+                          <span className={supplier.contact === null ? "min-w-0 break-words text-text-muted" : "min-w-0 break-words text-text"}>
+                            {supplier.contact === null ? "Sin contacto registrado" : supplier.contact}
+                          </span>
+                        </td>
+                        <td className={tdClass}>
+                          <MobileLabel>Estado</MobileLabel>
+                          <Badge tone={supplier.active ? "success" : "neutral"}>
+                            {supplier.active ? "Activo" : "Inactivo"}
+                          </Badge>
+                        </td>
+                        {canManage && (
+                          <td className={`${tdClass} sm:justify-end`}>
+                            <MobileLabel>Acción</MobileLabel>
+                            <span className="flex flex-wrap items-center justify-end gap-1.5">
+                              <button type="button" className={compactSecondary}
+                                onClick={() => setDialog({ kind: "supplier", supplier })} disabled={busy}>
+                                Editar
+                              </button>
+                              <button type="button"
+                                className={supplier.active ? compactDanger : compactSecondary}
+                                disabled={busy} onClick={() => { void toggleSupplier(supplier); }}>
+                                {busy ? "Guardando…" : supplier.active ? "Desactivar" : "Activar"}
+                              </button>
+                            </span>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination
+              page={suppliersPage.page}
+              pageSize={suppliersPage.pageSize}
+              total={suppliersPage.total}
+              totalPages={suppliersPage.totalPages}
+              onChangePage={suppliersPage.setPage}
+              onChangePageSize={suppliersPage.changePageSize}
+            />
+          </>
         )}
       </section>
 
@@ -354,36 +443,84 @@ export function PurchasingPanel({
         </div>
 
         {orders === undefined && ordersError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Cargando órdenes…</p>
+          <p role="status" className="text-[13px] text-text-muted">Cargando órdenes…</p>
         )}
         {ordersError !== undefined && (
           <LoadError message={LIST_ERRORS[ordersError]} onRetry={() => setOrdersReload((current) => current + 1)} />
         )}
         {orders !== undefined && orders.length === 0 && (
-          <p className="text-sm text-text-muted">
+          <p role="status" className="text-[13px] text-text-muted">
             {statusFilter === "" ? "Aún no hay órdenes de compra." : "No hay órdenes con ese estado."}
           </p>
         )}
         {orders !== undefined && orders.length > 0 && (
-          <ul className="grid gap-2">
-            {orders.map((order) => (
-              <li key={order.id}>
-                <OrderRow
-                  order={order}
-                  selected={orderId === order.id}
-                  timeZone={timeZone}
-                  onSelect={() => setOrderId(order.id)}
-                />
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className={tableContainerClass}>
+              <table className={tableClass}>
+                <caption className="sr-only">Órdenes de compra</caption>
+                <thead className={tableHeadClass}>
+                  <tr>
+                    <th scope="col" className={thClass}>Proveedor</th>
+                    <th scope="col" className={thClass}>Estado</th>
+                    <th scope="col" className={thClass}>Fecha</th>
+                    <th scope="col" className={`${thClass} text-right`}>Total</th>
+                    <th scope="col" className={`${thClass} text-right`}>Acción</th>
+                  </tr>
+                </thead>
+                <tbody className={tableBodyClass}>
+                  {ordersPage.items.map((order) => {
+                    const selected = orderId === order.id;
+                    return (
+                      <tr key={order.id} className={trClass}>
+                        <td className={tdClass}>
+                          <MobileLabel>Proveedor</MobileLabel>
+                          <strong className="min-w-0 break-words text-text">{order.supplierName}</strong>
+                        </td>
+                        <td className={tdClass}>
+                          <MobileLabel>Estado</MobileLabel>
+                          <Badge tone={orderStatusTone(order.status)}>{purchaseOrderStatusLabel(order.status)}</Badge>
+                        </td>
+                        <td className={tdClass}>
+                          <MobileLabel>Fecha</MobileLabel>
+                          <span className="whitespace-nowrap tabular-nums text-text">
+                            {formatInventoryTimestamp(order.orderedAt, timeZone)}
+                          </span>
+                        </td>
+                        <td className={`${tdClass} sm:justify-end`}>
+                          <MobileLabel>Total</MobileLabel>
+                          <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+                            {formatMinorUnits(order.totalMinor, order.currency)}
+                          </span>
+                        </td>
+                        <td className={`${tdClass} sm:justify-end`}>
+                          <MobileLabel>Acción</MobileLabel>
+                          <button type="button" className={selected ? compactPrimary : compactSecondary}
+                            aria-pressed={selected} onClick={() => setOrderId(order.id)}>
+                            Ver detalle
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination
+              page={ordersPage.page}
+              pageSize={ordersPage.pageSize}
+              total={ordersPage.total}
+              totalPages={ordersPage.totalPages}
+              onChangePage={ordersPage.setPage}
+              onChangePageSize={ordersPage.changePageSize}
+            />
+          </>
         )}
 
         {orderId !== "" && (
           <section aria-label="Detalle de la orden" className="grid gap-2">
             <h4 className="font-heading text-base font-semibold">Detalle de la orden</h4>
             {detail === undefined && detailError === undefined && (
-              <p role="status" className="text-sm text-text-muted">Cargando detalle…</p>
+              <p role="status" className="text-[13px] text-text-muted">Cargando detalle…</p>
             )}
             {detailError !== undefined && (
               <LoadError message={LIST_ERRORS[detailError]} onRetry={() => setDetailReload((current) => current + 1)} />
@@ -433,63 +570,6 @@ export function PurchasingPanel({
   );
 }
 
-function SupplierRow({ supplier, canManage, busy, onEdit, onToggle }: {
-  readonly supplier: SupplierV1;
-  readonly canManage: boolean;
-  readonly busy: boolean;
-  readonly onEdit: () => void;
-  readonly onToggle: () => void;
-}): ReactNode {
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <strong className="break-words text-base">{supplier.name}</strong>
-        <span className="block break-words text-sm text-text-muted">
-          {supplier.contact === null ? "Sin contacto registrado" : supplier.contact}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <StatusBadge active={supplier.active} />
-        {canManage && (
-          <>
-            <button type="button" className={uiButton()} onClick={onEdit} disabled={busy}>Editar</button>
-            <button type="button" className={uiButton(supplier.active ? "danger" : "secondary")}
-              disabled={busy} onClick={onToggle}>
-              {busy ? "Guardando…" : supplier.active ? "Desactivar" : "Activar"}
-            </button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function OrderRow({ order, selected, timeZone, onSelect }: {
-  readonly order: PurchaseOrderSummaryV1;
-  readonly selected: boolean;
-  readonly timeZone: string;
-  readonly onSelect: () => void;
-}): ReactNode {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={`flex min-h-11 w-full flex-col rounded-xl border p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-        selected ? "border-accent bg-bg" : "border-border bg-surface hover:bg-bg"
-      }`}
-    >
-      <span className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="break-words text-base">{order.supplierName}</strong>
-        <span className="whitespace-nowrap text-sm font-semibold">{formatMinorUnits(order.totalMinor, order.currency)}</span>
-      </span>
-      <span className="block text-sm text-text-muted">
-        {purchaseOrderStatusLabel(order.status)} · {formatInventoryTimestamp(order.orderedAt, timeZone)}
-      </span>
-    </button>
-  );
-}
-
 function OrderDetail({ order, canManage, timeZone, onReceive }: {
   readonly order: PurchaseOrderDetailV1;
   readonly canManage: boolean;
@@ -501,10 +581,10 @@ function OrderDetail({ order, canManage, timeZone, onReceive }: {
     <article className="grid gap-3 rounded-xl border border-accent bg-surface p-4">
       <span className="flex flex-wrap items-center justify-between gap-2">
         <strong className="break-words text-base">{order.supplierName}</strong>
-        <span className="text-sm font-semibold">{formatMinorUnits(order.totalMinor, order.currency)}</span>
+        <span className="text-sm font-semibold tabular-nums">{formatMinorUnits(order.totalMinor, order.currency)}</span>
       </span>
       <span className="flex flex-wrap items-center gap-2 text-sm text-text-muted">
-        <OrderStatusBadge status={order.status} />
+        <Badge tone={orderStatusTone(order.status)}>{purchaseOrderStatusLabel(order.status)}</Badge>
         <span>Pedida el {formatInventoryTimestamp(order.orderedAt, timeZone)}</span>
       </span>
       {order.receivedAt !== null && (
@@ -512,56 +592,47 @@ function OrderDetail({ order, canManage, timeZone, onReceive }: {
           Recibida el {formatInventoryTimestamp(order.receivedAt, timeZone)}
         </span>
       )}
-      <ul className="grid gap-2">
-        {order.lines.map((line, index) => <li key={`${line.itemId}-${index}`}><OrderLine line={line} currency={order.currency} /></li>)}
-      </ul>
-      <p className="text-sm font-semibold">Total de la orden: {formatMinorUnits(order.totalMinor, order.currency)}</p>
+      <div className={tableContainerClass}>
+        <table className={tableClass}>
+          <caption className="sr-only">Líneas de la orden</caption>
+          <thead className={tableHeadClass}>
+            <tr>
+              <th scope="col" className={thClass}>Insumo</th>
+              <th scope="col" className={`${thClass} text-right`}>Cantidad</th>
+              <th scope="col" className={`${thClass} text-right`}>Costo unitario</th>
+            </tr>
+          </thead>
+          <tbody className={tableBodyClass}>
+            {order.lines.map((line, index) => (
+              <tr key={`${line.itemId}-${index}`} className={trClass}>
+                <td className={tdClass}>
+                  <MobileLabel>Insumo</MobileLabel>
+                  <strong className="min-w-0 break-words text-text">{line.itemName}</strong>
+                </td>
+                <td className={`${tdClass} sm:justify-end`}>
+                  <MobileLabel>Cantidad</MobileLabel>
+                  <span className="whitespace-nowrap tabular-nums text-text">
+                    {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
+                  </span>
+                </td>
+                <td className={`${tdClass} sm:justify-end`}>
+                  <MobileLabel>Costo unitario</MobileLabel>
+                  <span className="whitespace-nowrap tabular-nums text-text">
+                    {formatMinorUnits(line.unitCostMinor, order.currency)} por {inventoryUnitLabel(line.unitCode)}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-sm font-semibold tabular-nums">Total de la orden: {formatMinorUnits(order.totalMinor, order.currency)}</p>
       {receivable && canManage && (
         <div className="flex justify-end">
-          <button type="button" className={uiButton("primary")} onClick={onReceive}>Recibir orden</button>
+          <button type="button" className={compactPrimary} onClick={onReceive}>Recibir orden</button>
         </div>
       )}
     </article>
-  );
-}
-
-function OrderLine({ line, currency }: {
-  readonly line: PurchaseOrderLineDetailV1;
-  readonly currency: string;
-}): ReactNode {
-  return (
-    <div className="flex flex-col gap-1 rounded-lg border border-border bg-bg p-3 sm:flex-row sm:items-center sm:justify-between">
-      <span className="break-words text-sm">
-        <strong>{line.itemName}</strong>
-        <span className="block text-text-muted">
-          {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)} ·
-          {" "}{formatMinorUnits(line.unitCostMinor, currency)} por {inventoryUnitLabel(line.unitCode)}
-        </span>
-      </span>
-    </div>
-  );
-}
-
-function OrderStatusBadge({ status }: { readonly status: string }): ReactNode {
-  const tone = status === "received"
-    ? "border-success text-text"
-    : status === "cancelled"
-      ? "border-error text-error"
-      : "border-border text-text-muted";
-  return (
-    <span className={`inline-flex min-h-6 items-center rounded-full border px-2 text-xs font-semibold ${tone}`}>
-      {purchaseOrderStatusLabel(status)}
-    </span>
-  );
-}
-
-function StatusBadge({ active }: { readonly active: boolean }): ReactNode {
-  return (
-    <span className={`inline-flex min-h-6 items-center rounded-full border px-2 text-xs font-semibold ${
-      active ? "border-success text-text" : "border-border text-text-muted"
-    }`}>
-      {active ? "Activo" : "Inactivo"}
-    </span>
   );
 }
 
@@ -630,20 +701,26 @@ function SupplierDialog({ action, supplier, onClose, onSaved }: {
   return (
     <InventoryModal title={editing ? "Editar proveedor" : "Nuevo proveedor"} onClose={close}>
       <form onSubmit={submit} className="mt-4 grid gap-3" aria-busy={saving}>
-        <Field className="grid gap-1 text-sm" hint="Nombre con el que el equipo reconoce al proveedor." label="Nombre">
-          {(id) => <input id={id} name="name" className={inputClass} defaultValue={supplier?.name ?? ""} maxLength={160}
-            required autoComplete="off" disabled={saving} />}
-        </Field>
-        <Field className="grid gap-1 text-sm"
-          hint="Teléfono, correo o persona de contacto. Puede quedar vacío." label="Contacto (opcional)">
-          {(id) => <input id={id} name="contact" className={inputClass} defaultValue={supplier?.contact ?? ""}
-            maxLength={200} autoComplete="off" disabled={saving} />}
-        </Field>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" name="active" className={checkboxClass}
-            defaultChecked={supplier?.active ?? true} disabled={saving} />
-          <span>Proveedor activo</span>
-        </label>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Datos del proveedor</legend>
+          <Field className="grid gap-1 text-sm" hint="Nombre con el que el equipo reconoce al proveedor." label="Nombre">
+            {(id) => <input id={id} name="name" className={inputClass} defaultValue={supplier?.name ?? ""} maxLength={160}
+              required autoComplete="off" disabled={saving} />}
+          </Field>
+          <Field className="grid gap-1 text-sm"
+            hint="Teléfono, correo o persona de contacto. Puede quedar vacío." label="Contacto (opcional)">
+            {(id) => <input id={id} name="contact" className={`${inputClass} max-w-sm`} defaultValue={supplier?.contact ?? ""}
+              maxLength={200} autoComplete="off" disabled={saving} />}
+          </Field>
+        </fieldset>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Estado</legend>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" name="active" className={checkboxClass}
+              defaultChecked={supplier?.active ?? true} disabled={saving} />
+            <span>Proveedor activo</span>
+          </label>
+        </fieldset>
         {error !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={uiButton()} onClick={close} disabled={saving}>Cancelar</button>
@@ -728,91 +805,120 @@ function PurchaseOrderDialog({ action, items, suppliers, onClose, onCreated }: {
   }
 
   return (
-    <InventoryModal title="Nueva orden de compra" onClose={close}>
+    <InventoryModal title="Nueva orden de compra" onClose={close} wide>
       <form onSubmit={submit} className="mt-4 grid gap-3" aria-busy={saving}>
-        <Field className="grid gap-1 text-sm" hint="Proveedor activo al que se le compra." label="Proveedor">
-          {(id) => (
-            <select id={id} className={inputClass} value={supplierId} required disabled={saving}
-              onChange={(event) => setSupplierId(event.target.value)}>
-              <option value="">Elige un proveedor</option>
-              {suppliers.map((supplier) => (
-                <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
-              ))}
-            </select>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Proveedor y condiciones</legend>
+          <Field className="grid gap-1 text-sm" hint="Proveedor activo al que se le compra." label="Proveedor">
+            {(id) => (
+              <select id={id} className={`${inputClass} max-w-md`} value={supplierId} required disabled={saving}
+                onChange={(event) => setSupplierId(event.target.value)}>
+                <option value="">Elige un proveedor</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field className="grid gap-1 text-sm"
+              hint="Código ISO de 3 letras, por ejemplo MXN." label="Moneda">
+              {(id) => <input id={id} className={`${inputClass} max-w-[6rem]`} value={currency} maxLength={3} required
+                autoComplete="off" disabled={saving}
+                onChange={(event) => setCurrency(event.target.value.toUpperCase())} />}
+            </Field>
+            <Field className="grid gap-1 text-sm"
+              hint="Opcional. Si lo dejas vacío se usa la fecha del registro." label="Fecha del pedido (opcional)">
+              {(id) => <input id={id} type="datetime-local" className={`${inputClass} max-w-xs`} value={orderedAt}
+                disabled={saving} onChange={(event) => setOrderedAt(event.target.value)} />}
+            </Field>
+          </div>
+        </fieldset>
+
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Insumos de la orden</legend>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <button type="button" className={compactSecondary} onClick={addLine} disabled={saving}>
+              Agregar insumo
+            </button>
+          </div>
+
+          {lines.length === 0 && (
+            <p role="status" className="text-[13px] text-text-muted">Agrega al menos un insumo para armar la orden.</p>
           )}
-        </Field>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field className="grid gap-1 text-sm"
-            hint="Código ISO de 3 letras, por ejemplo MXN." label="Moneda">
-            {(id) => <input id={id} className={inputClass} value={currency} maxLength={3} required
-              autoComplete="off" disabled={saving}
-              onChange={(event) => setCurrency(event.target.value.toUpperCase())} />}
-          </Field>
-          <Field className="grid gap-1 text-sm"
-            hint="Opcional. Si lo dejas vacío se usa la fecha del registro." label="Fecha del pedido (opcional)">
-            {(id) => <input id={id} type="datetime-local" className={inputClass} value={orderedAt}
-              disabled={saving} onChange={(event) => setOrderedAt(event.target.value)} />}
-          </Field>
-        </div>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h3 className="font-heading text-base font-semibold">Insumos de la orden</h3>
-          <button type="button" className={uiButton()} onClick={addLine} disabled={saving}>Agregar insumo</button>
-        </div>
-
-        {lines.length === 0 && (
-          <p className="text-sm text-text-muted">Agrega al menos un insumo para armar la orden.</p>
-        )}
-
-        {lines.length > 0 && (
-          <ul className="grid gap-2">
-            {lines.map((line, index) => {
-              const selectedItem = items.find((item) => item.id === line.itemId);
-              return (
-                <li key={index} className="grid gap-2 rounded-xl border border-border bg-bg p-3">
-                  <Field className="grid gap-1 text-sm" hint="Insumo que se compra con esta orden." label={`Insumo ${index + 1}`}>
-                    {(id) => (
-                      <select id={id} className={inputClass} value={line.itemId} disabled={saving}
-                        onChange={(event) => {
-                          const item = items.find((candidate) => candidate.id === event.target.value);
-                          updateLine(index, {
-                            itemId: event.target.value,
-                            unitCode: item === undefined ? line.unitCode : item.unitCode,
-                          });
-                        }}>
-                        <option value="">Elige un insumo</option>
-                        {items.map((item) => (
-                          <option key={item.id} value={item.id}>{item.name}</option>
-                        ))}
-                      </select>
-                    )}
-                  </Field>
-                  <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-                    <Field className="grid gap-1 text-sm" hint="Cantidad entera mayor o igual a 1." label="Cantidad">
-                      {(id) => <input id={id} className={inputClass} inputMode="numeric" pattern="[0-9]*"
-                        value={line.quantity} disabled={saving} autoComplete="off"
-                        onChange={(event) => updateLine(index, { quantity: event.target.value })} />}
-                    </Field>
-                    <Field className="grid gap-1 text-sm"
-                      hint="Entero en la unidad menor de la moneda; por ejemplo 1250 son 12.50 en MXN."
-                      label="Costo unitario (unidad menor)">
-                      {(id) => <input id={id} className={inputClass} inputMode="numeric" pattern="[0-9]*"
-                        value={line.unitCostMinor} disabled={saving} autoComplete="off"
-                        onChange={(event) => updateLine(index, { unitCostMinor: event.target.value })} />}
-                    </Field>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm text-text-muted">
-                        {selectedItem === undefined ? "Unidad del insumo" : inventoryUnitLabel(selectedItem.unitCode)}
-                      </span>
-                      <button type="button" className={uiButton("danger")} disabled={saving}
-                        onClick={() => removeLine(index)}>Quitar</button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+          {lines.length > 0 && (
+            <div className={tableContainerClass}>
+              <table className={tableClass}>
+                <caption className="sr-only">Insumos de la orden de compra</caption>
+                <thead className={tableHeadClass}>
+                  <tr>
+                    <th scope="col" className={thClass}>Insumo</th>
+                    <th scope="col" className={thClass}>Cantidad</th>
+                    <th scope="col" className={thClass}>Costo unitario</th>
+                    <th scope="col" className={thClass}>Unidad</th>
+                    <th scope="col" className={thClass}><span className="sr-only">Acción</span></th>
+                  </tr>
+                </thead>
+                <tbody className={tableBodyClass}>
+                  {lines.map((line, index) => {
+                    const selectedItem = items.find((item) => item.id === line.itemId);
+                    return (
+                      <tr key={index} className={editRowClass}>
+                        <td className={editCellClass}>
+                          <Field className="grid gap-1 text-sm" hint="Insumo que se compra con esta orden."
+                            label={`Insumo ${index + 1}`}>
+                            {(id) => (
+                              <select id={id} className={`${inputClass} sm:min-w-[12rem]`} value={line.itemId} disabled={saving}
+                                onChange={(event) => {
+                                  const item = items.find((candidate) => candidate.id === event.target.value);
+                                  updateLine(index, {
+                                    itemId: event.target.value,
+                                    unitCode: item === undefined ? line.unitCode : item.unitCode,
+                                  });
+                                }}>
+                                <option value="">Elige un insumo</option>
+                                {items.map((item) => (
+                                  <option key={item.id} value={item.id}>{item.name}</option>
+                                ))}
+                              </select>
+                            )}
+                          </Field>
+                        </td>
+                        <td className={editCellClass}>
+                          <Field className="grid gap-1 text-sm" hint="Cantidad entera mayor o igual a 1." label="Cantidad">
+                            {(id) => <input id={id} className={numericInputClass} inputMode="numeric" pattern="[0-9]*"
+                              value={line.quantity} disabled={saving} autoComplete="off"
+                              onChange={(event) => updateLine(index, { quantity: event.target.value })} />}
+                          </Field>
+                        </td>
+                        <td className={editCellClass}>
+                          <Field className="grid gap-1 text-sm"
+                            hint="Entero en la unidad menor de la moneda; por ejemplo 1250 son 12.50 en MXN."
+                            label="Costo unitario (unidad menor)">
+                            {(id) => <input id={id} className={numericInputClass} inputMode="numeric" pattern="[0-9]*"
+                              value={line.unitCostMinor} disabled={saving} autoComplete="off"
+                              onChange={(event) => updateLine(index, { unitCostMinor: event.target.value })} />}
+                          </Field>
+                        </td>
+                        <td className={editCellClass}>
+                          <MobileLabel>Unidad</MobileLabel>
+                          <span className="block text-sm text-text-muted">
+                            {selectedItem === undefined ? "Unidad del insumo" : inventoryUnitLabel(selectedItem.unitCode)}
+                          </span>
+                        </td>
+                        <td className={`${editCellClass} text-right`}>
+                          <button type="button" className={compactDanger} disabled={saving}
+                            onClick={() => removeLine(index)}>Quitar</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </fieldset>
 
         {error !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
@@ -871,29 +977,38 @@ function ReceiveDialog({ action, deviceId, order, warehouses, onClose, onReceive
   return (
     <InventoryModal title="Recibir orden de compra" onClose={close}>
       <form onSubmit={submit} className="mt-4 grid gap-3" aria-busy={saving}>
-        <p className="break-words text-sm">
-          Se recibirá la orden de <strong>{order.supplierName}</strong> por
-          {" "}{formatMinorUnits(order.totalMinor, order.currency)} en el almacén elegido.
-          Se generará un movimiento de inventario por cada línea.
-        </p>
-        <Field className="grid gap-1 text-sm" hint="Almacén al que entra la mercancía." label="Almacén">
-          {(id) => (
-            <select id={id} className={inputClass} value={warehouseId} required disabled={saving || warehouses.length === 0}
-              onChange={(event) => setWarehouseId(event.target.value)}>
-              <option value="">Elige un almacén</option>
-              {warehouses.map((warehouse) => (
-                <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
-              ))}
-            </select>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Orden a recibir</legend>
+          <p className="break-words text-sm">
+            Se recibirá la orden de <strong>{order.supplierName}</strong> por
+            {" "}{formatMinorUnits(order.totalMinor, order.currency)} en el almacén elegido.
+            Se generará un movimiento de inventario por cada línea.
+          </p>
+        </fieldset>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Almacén de destino</legend>
+          <Field className="grid gap-1 text-sm" hint="Almacén al que entra la mercancía." label="Almacén">
+            {(id) => (
+              <select id={id} className={`${inputClass} max-w-sm`} value={warehouseId} required
+                disabled={saving || warehouses.length === 0}
+                onChange={(event) => setWarehouseId(event.target.value)}>
+                <option value="">Elige un almacén</option>
+                {warehouses.map((warehouse) => (
+                  <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>
+                ))}
+              </select>
+            )}
+          </Field>
+          {warehouses.length === 0 && (
+            <p role="status" className="text-[13px] text-text-muted">
+              Necesitas al menos un almacén en esta sucursal para recibir la orden.
+            </p>
           )}
-        </Field>
-        {warehouses.length === 0 && (
-          <p className="text-sm text-text-muted">Necesitas al menos un almacén en esta sucursal para recibir la orden.</p>
-        )}
+        </fieldset>
         {error !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={uiButton()} onClick={close} disabled={saving}>Cancelar</button>
-          <button type="submit" className={uiButton("primary")} disabled={saving || warehouses.length === 0}>
+          <button type="submit" className={compactPrimary} disabled={saving || warehouses.length === 0}>
             {saving ? "Recibiendo…" : "Recibir orden"}
           </button>
         </div>

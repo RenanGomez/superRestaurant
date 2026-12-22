@@ -3,13 +3,14 @@
 import { useEffect, useRef, useState } from "react";
 import type { CaptureSelectionPlanProjectionV1, MenuCatalogV1 } from "@super-restaurant/shared-types";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
+import { orderTicketModifiers } from "../../../lib/capture-ticket-order";
 import { halfTicketLines } from "../../../lib/line-halves";
 import { variantNameFor } from "../../../lib/menu-variants";
 import { uiButton } from "../../../lib/ui-classes";
 
 const button = uiButton();
 const dangerButton = uiButton("danger");
-const qtyButton = "min-h-10 min-w-10 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+const qtyButton = "min-h-11 min-w-11 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
 interface CaptureTicketProps {
   readonly projection: CaptureSelectionPlanProjectionV1 | null;
@@ -66,25 +67,32 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
     <div className="min-h-0 flex-1 overflow-auto p-3">
       {projection === null || projection.lines.length === 0
         ? <p className="p-4 text-center text-sm text-text-muted">Toca un producto del menú para agregarlo.</p>
-        : <ul className="grid gap-3">{projection.lines.map((line) => <li key={line.lineId}
-          className="grid gap-1 border-b border-dashed border-border pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
-            <span className="shrink-0 whitespace-nowrap font-semibold">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
+        : <ul className="grid gap-2">{projection.lines.map((line) => {
+          const product = catalog?.products.find((candidate) => candidate.productId === line.productId);
+          const orderedModifiers = orderTicketModifiers(product, catalog, line.modifiers);
+          return <li key={line.lineId} className="border-b border-dashed border-border pb-2">
+          <div className="flex items-start gap-2">
+            <span className="shrink-0 pt-2 text-sm font-semibold tabular-nums">{line.quantity} ×</span>
+            <div className="min-w-0 flex-1 pt-2">
+              <span className="float-right ml-2 whitespace-nowrap font-semibold tabular-nums">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
+              <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
+              {(line.halves ?? []).length > 0 && <ul className="grid gap-1 text-sm" aria-label="Mitades">
+                {(line.halves ?? []).map((half) => {
+                  const lines = halfTicketLines(half);
+                  return <li key={half.fraction}><span className="font-semibold">{lines.title}</span>
+                    {lines.details.length > 0 && <ul className="text-xs text-text-muted">{lines.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
+                  </li>;
+                })}
+              </ul>}
+              {orderedModifiers.length > 0 && <>{" "}<span className="text-xs text-text-muted">
+                {orderedModifiers.map(({ modifier, colon }, index) => <span key={`${modifier.groupId}:${modifier.optionId}:${index}`}>
+                  {index > 0 ? (orderedModifiers[index - 1]?.colon === true ? " " : " · ") : ""}{modifier.quantity} × {modifier.name}{colon ? ":" : ""}
+                </span>)}
+              </span></>}
+              {line.note !== null && <span className="block text-xs font-semibold text-accent">Nota: {line.note}</span>}
+            </div>
           </div>
-          {(line.halves ?? []).length > 0 && <ul className="grid gap-1 text-sm" aria-label="Mitades">
-            {(line.halves ?? []).map((half) => {
-              const lines = halfTicketLines(half);
-              return <li key={half.fraction}><span className="font-semibold">{lines.title}</span>
-                {lines.details.length > 0 && <ul className="text-xs text-text-muted">{lines.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
-              </li>;
-            })}
-          </ul>}
-          {line.modifiers.length > 0 && <span className="text-xs text-text-muted">
-            {line.modifiers.map((modifier) => `${modifier.quantity} × ${modifier.name}`).join(" · ")}
-          </span>}
-          {line.note !== null && <span className="text-xs font-semibold text-accent">Nota: {line.note}</span>}
-          <div className="mt-1 flex flex-wrap items-center gap-2">
+          <div className="mt-2 flex w-full flex-wrap items-center gap-2">
             <button type="button" className={button} disabled={locked || busyLineId === line.lineId}
               onClick={() => { setMobileOpen(false); onEdit(line.lineId); }}>Editar</button>
             <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
@@ -101,7 +109,8 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
             <button type="button" className={dangerButton} aria-label={`Quitar línea de ${line.productName}`}
               disabled={locked || busyLineId === line.lineId} onClick={() => onRemove(line.lineId)}>Quitar</button>
           </div>
-        </li>)}</ul>}
+        </li>;
+        })}</ul>}
     </div>
     <div className="grid gap-1 border-t border-border p-3 text-sm">
       <div className="flex justify-between"><span>Subtotal</span><span>{projection === null ? formatMinorUnits(0, "MXN") : formatMinorUnits(projection.subtotalMinor, projection.currency)}</span></div>

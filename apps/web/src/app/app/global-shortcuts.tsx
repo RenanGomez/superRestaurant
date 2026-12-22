@@ -1,13 +1,15 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../lib/shortcut-dispatch";
-import { hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { getCaptureTargetCustomerDetail, getCaptureTargetCustomerName, getCaptureTargetHref, hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { rememberPendingCaptureCustomerFromHref } from "../../lib/pending-capture";
 import { uiButton } from "../../lib/ui-classes";
+import { useNavigationTrail } from "./navigation-trail";
+import type { CustomerDirectoryDetailV1 } from "@super-restaurant/shared-types";
 
-const CAPTURE_HREF = "/app/capture?focus=customer";
 const button = uiButton();
 const shortcuts: ShortcutTable = { capture: ariaKeyShortcut("capture") };
 
@@ -18,8 +20,12 @@ const shortcuts: ShortcutTable = { capture: ariaKeyShortcut("capture") };
  */
 export function GlobalShortcuts(): ReactNode {
   const pathname = usePathname();
-  const router = useRouter();
-  const [pendingHref, setPendingHref] = useState<string>();
+  const { pushWithTrail } = useNavigationTrail();
+  const [pendingTarget, setPendingTarget] = useState<{
+    readonly href: string;
+    readonly customerName?: string | undefined;
+    readonly customerDetail?: CustomerDirectoryDetailV1 | undefined;
+  }>();
   const stayRef = useRef<HTMLButtonElement>(null);
   const inCapture = pathname === "/app/capture" || pathname.startsWith("/app/capture/");
 
@@ -38,38 +44,53 @@ export function GlobalShortcuts(): ReactNode {
         document.querySelector<HTMLInputElement>("[data-capture-customer-search]")?.focus();
         return;
       }
-      if (hasUnsavedChanges()) { setPendingHref(CAPTURE_HREF); return; }
-      router.push(CAPTURE_HREF);
+      const captureHref = getCaptureTargetHref();
+      const customerName = getCaptureTargetCustomerName();
+      const customerDetail = getCaptureTargetCustomerDetail();
+      if (hasUnsavedChanges()) { setPendingTarget({ href: captureHref, customerName, customerDetail }); return; }
+      rememberPendingCaptureCustomerFromHref(captureHref, customerName, customerDetail);
+      pushWithTrail(captureHref);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [inCapture, router]);
+  }, [inCapture, pushWithTrail]);
 
   useEffect(() => {
-    if (pendingHref === undefined) return;
+    function onBeforeUnload(event: BeforeUnloadEvent): void {
+      if (!hasUnsavedChanges()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, []);
+
+  useEffect(() => {
+    if (pendingTarget === undefined) return;
     stayRef.current?.focus();
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key === "Escape") { event.preventDefault(); setPendingHref(undefined); }
+      if (event.key === "Escape") { event.preventDefault(); setPendingTarget(undefined); }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [pendingHref]);
+  }, [pendingTarget]);
 
-  useEffect(() => { setPendingHref(undefined); }, [pathname]);
+  useEffect(() => { setPendingTarget(undefined); }, [pathname]);
 
-  if (pendingHref === undefined) return null;
+  if (pendingTarget === undefined) return null;
   return <div className="fixed inset-0 z-[60] flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
     role="dialog" aria-modal="true" aria-labelledby="unsaved-changes-title"
-    onClick={(event) => { if (event.target === event.currentTarget) setPendingHref(undefined); }}>
+    onClick={(event) => { if (event.target === event.currentTarget) setPendingTarget(undefined); }}>
     <div className="grid w-full max-w-md gap-3 rounded-t-2xl bg-surface p-4 sm:rounded-2xl">
       <h2 id="unsaved-changes-title" className="font-heading text-lg font-semibold">Hay cambios sin guardar</h2>
-      <p className="text-sm text-text-muted">Si sales a Captura ahora, se perderán los cambios de esta página. Guarda o cancela primero.</p>
+      <p className="text-sm text-text-muted">Si sales ahora, se perderán los cambios de esta página. Guarda o cancela primero.</p>
       <div className="flex justify-end gap-2">
-        <button ref={stayRef} type="button" className={button} onClick={() => setPendingHref(undefined)}>Quedarme</button>
+        <button ref={stayRef} type="button" className={button} onClick={() => setPendingTarget(undefined)}>Quedarme</button>
         <button type="button" className={button} onClick={() => {
-          const href = pendingHref;
-          setPendingHref(undefined);
-          if (href !== undefined) router.push(href);
+          const { href, customerName, customerDetail } = pendingTarget;
+          setPendingTarget(undefined);
+          rememberPendingCaptureCustomerFromHref(href, customerName, customerDetail);
+          pushWithTrail(href);
         }}>Salir</button>
       </div>
     </div>

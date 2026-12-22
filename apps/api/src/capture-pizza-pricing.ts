@@ -39,14 +39,14 @@ function taxKey(product: ValidatedProduct): string {
  * offers each loose extra option (an extra may live in a group that is also a base group).
  */
 function pizzaGroupIds(
-  product: Pick<MenuProductCatalog, "baseGroupIds" | "extraOptionIds">,
+  product: Pick<MenuProductCatalog, "baseGroupIds" | "orderChoiceGroupIds" | "extraOptionIds">,
   catalog: ValidatedMenuCatalog,
 ): readonly string[] {
   const extraGroupIds = (product.extraOptionIds ?? []).flatMap((optionId) => {
     const group = catalog.modifierGroups.find((candidate) => candidate.options.some((option) => option.id === optionId));
     return group === undefined ? [] : [group.id];
   });
-  return [...(product.baseGroupIds ?? []), ...extraGroupIds];
+  return [...(product.baseGroupIds ?? []), ...(product.orderChoiceGroupIds ?? []), ...extraGroupIds];
 }
 
 function optionPrice(group: ValidatedGroup, optionId: string): PizzaHalfOptionPrice {
@@ -66,7 +66,7 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
 
   const customizeAtOrder = product.customizeAtOrder === true;
   if (product.pizzaMode === "specialty" && !customizeAtOrder
-    && (half.extraOptionIds.length > 0 || half.removedIngredientOptionIds.length > 0)) return fail("customization_not_allowed");
+    && half.removedIngredientOptionIds.length > 0) return fail("customization_not_allowed");
   const defaults = product.defaultIngredientOptionIds ?? [];
   if (half.removedIngredientOptionIds.some((id) => !defaults.includes(id))) return fail("removal_not_in_recipe");
 
@@ -74,16 +74,22 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
     const group = catalog.modifierGroups.find((candidate) => candidate.id === groupId);
     return group === undefined ? fail("base_group") : group;
   });
-  if (baseGroups.length === 0) return fail("base_group");
-  // One N is shared by every base group: an ingredient is any active option of any of them.
+  if (product.pizzaMode === "custom" && baseGroups.length === 0) return fail("base_group");
+  const choiceGroupIds = product.pizzaMode === "custom" ? (product.baseGroupIds ?? []) : (product.orderChoiceGroupIds ?? []);
+  const choiceGroups = choiceGroupIds.map((groupId) => {
+    const group = catalog.modifierGroups.find((candidate) => candidate.id === groupId);
+    return group === undefined ? fail("choice_group") : group;
+  });
+  if (half.ingredientOptionIds.length > 0 && choiceGroups.length === 0) return fail("option");
   const ingredients = half.ingredientOptionIds.map((id) => {
-    const group = baseGroups.find((candidate) => candidate.options.some((option) => option.id === id));
+    const group = choiceGroups.find((candidate) => candidate.options.some((option) => option.id === id));
     return group === undefined ? fail("option") : optionPrice(group, id);
   });
-  for (const group of baseGroups) {
+  for (const group of choiceGroups) {
     const chosen = ingredients.filter((ingredient) => ingredient.groupId === group.id).length;
-    if (chosen > group.maximumQuantity
-      || (product.pizzaMode === "custom" && chosen < group.minimumQuantity)) return fail("ingredient_quantity");
+    if ((group.maximumQuantity !== 0 && chosen > group.maximumQuantity) || chosen < group.minimumQuantity) {
+      return fail("ingredient_quantity");
+    }
   }
   const removedNames = new Map(half.removedIngredientOptionIds.map((id) => {
     const option = baseGroups.flatMap((group) => group.options).find((candidate) => candidate.id === id);
@@ -106,7 +112,7 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
   }
   for (const group of extraGroups.values()) {
     const chosen = extras.filter((extra) => extra.groupId === group.id).length;
-    if (chosen > group.maximumQuantity || ((product.pizzaMode === "custom" || customizeAtOrder) && chosen < group.minimumQuantity)) {
+    if ((group.maximumQuantity !== 0 && chosen > group.maximumQuantity) || ((product.pizzaMode === "custom" || customizeAtOrder) && chosen < group.minimumQuantity)) {
       return fail("extra_quantity");
     }
   }
@@ -117,6 +123,9 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
       extras,
       fraction: half.fraction,
       freeIngredientCount: product.freeIngredientCount ?? 0,
+      ...(product.freeModifierGroupCounts === undefined || product.freeModifierGroupCounts.length === 0 ? {} : {
+        freeModifierGroupCounts: product.freeModifierGroupCounts.map((entry) => ({ freeQuantity: entry.freeQuantity, groupId: entry.groupId })),
+      }),
       ingredients,
       kind: product.pizzaMode,
       productId: product.id,
@@ -170,7 +179,7 @@ export function pricePizzaLineSnapshot(
   // Price the product's other groups with the regular pipeline on a catalog where the pizza fields and groups
   // of this one product are not part of the product (they are handled above).
   const plainProduct: Record<string, unknown> = { ...lineProduct };
-  for (const key of ["baseGroupIds", "customizeAtOrder", "defaultIngredientOptionIds", "extraOptionIds", "freeIngredientCount", "pizzaMode"]) {
+  for (const key of ["baseGroupIds", "customizeAtOrder", "defaultIngredientOptionIds", "extraOptionIds", "freeIngredientCount", "freeModifierGroupCounts", "orderChoiceGroupIds", "pizzaMode"]) {
     delete plainProduct[key];
   }
   const regularCatalog: MenuCatalog = {
