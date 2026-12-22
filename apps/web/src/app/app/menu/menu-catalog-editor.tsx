@@ -895,9 +895,7 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
     { id: "tamanos", icon: <MenuIconRuler size={20} />, label: `Tamaños (${variants.length})` },
     { id: "grupos", icon: <MenuIconLayers size={20} />, label: `Grupos (${groups.length})` },
     { id: "receta", icon: <MenuIconPizza size={20} />, label: "Receta" },
-    ...(product.package !== undefined || product.pizzaMode === undefined
-      ? [{ id: "paquete" as const, icon: <MenuIconChecklist size={20} />, label: "Paquete" }]
-      : []),
+    { id: "paquete", icon: <MenuIconChecklist size={20} />, label: "Paquete" },
     ...(tax !== null ? [{ id: "impuesto" as const, icon: <MenuIconReceipt size={20} />, label: "Impuesto" }] : []),
   ];
   return (
@@ -1118,12 +1116,6 @@ function PackageBuilder({ allProducts, canManage, catalogGroups, product, onAppl
     };
   });
   const [notice, setNotice] = useState<string | null>(null);
-  if (product.pizzaMode !== undefined) {
-    return <section className="grid gap-2 rounded-xl border border-dashed border-border p-4">
-      <h3 className="font-heading text-[16px] font-bold text-text">Paquete</h3>
-      <p className="text-[13px] text-text-muted">Este producto usa la configuración de pizza o especialidad. Los paquetes se arman con un producto normal (sin modo pizza) para combinar productos y modificadores; crea un producto nuevo o quita la configuración de pizza en «Receta».</p>
-    </section>;
-  }
   const issue = packageDraftIssue(draft);
   const generatedIds = packageGeneratedGroupIds(allProducts);
   const selectableProducts = allProducts.filter((entry) => entry.active && entry.productId !== product.productId && entry.package === undefined);
