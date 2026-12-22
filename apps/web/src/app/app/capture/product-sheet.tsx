@@ -32,7 +32,7 @@ const optionCard = (selected: boolean, inactive: boolean) => `grid gap-2 rounded
 const sheetIconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-lg font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const sheetAddButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-accent bg-surface text-xl font-semibold text-accent transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[132px] flex-col justify-between gap-1.5 rounded-xl border p-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
-const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[72px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[72px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-text transition-colors ${selected ? "border-success bg-success-bg" : "border-border bg-surface hover:border-success"}${inactive ? " opacity-50" : ""}`;
 const packageProgress = (complete: boolean) => complete ? "h-1.5 flex-1 rounded-full bg-success" : "h-1.5 flex-1 rounded-full bg-border";
 const packageCheck = (selected: boolean) => selected ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-success bg-success text-white" : "flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-transparent";
 
@@ -705,7 +705,6 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, slo
     <div className="grid gap-4">
       {groups.map((group, index) => {
         const chosen = selections[group.groupId] ?? [];
-        const complete = isGroupSelectionComplete(group, chosen);
         const activeCount = group.options.filter((option) => option.active).length;
         return <div key={group.groupId} className={index === 0 ? "grid gap-2" : "grid gap-2 border-t border-border pt-4"}>
           <div className="flex items-center justify-between gap-2">
@@ -713,9 +712,6 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, slo
               <LayersIcon className="size-4 shrink-0 text-accent" />
               <span className="min-w-0 break-words">{group.name || "Opciones"} <span className="font-normal text-text-muted">· {selectionHint(group)}</span></span>
             </p>
-            {complete && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-success">
-              <span className="flex size-4 items-center justify-center rounded-full bg-success text-white"><CheckBadgeIcon /></span>Completo
-            </span>}
           </div>
           <div className={activeCount === 1 ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
             {group.options.map((option) => {
