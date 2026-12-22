@@ -96,6 +96,18 @@
       "t": "4. Menú, inventario, reportes y sincronización",
       "items": [
         {
+          "id": "ux-menu-packages",
+          "h": "Menú: grupos todos/nada, paquetes, elección/gratis por grupo y fotos sin duplicados",
+          "s": [
+            "Abrir `/app/menu?tab=productos`, seleccionar un producto y comprobar que la página hace scroll hasta su editor",
+            "En Grupos usar «Agregar todos» / «Quitar todos» y abrir el panel «Grupos»; en un producto normal abrir la pestaña «Paquete» y agregar un componente y un grupo gratis",
+            "En un producto de especialidad abrir «Receta», activar «Elegir en la orden» y definir «Gratis en este grupo»",
+            "Abrir «Cambiar imagen» y revisar que «Fotos recientes» no repita fotos"
+          ],
+          "e": "El panel de grupos no se corta ni en 1440×1000 ni en 390×844; los botones todos/nada actualizan el contador; el paquete genera grupos en el borrador (sin guardar ni publicar); la receta permite elegir en la orden y cupos gratis por grupo; las fotos recientes no tienen duplicados.",
+          "checked": false
+        },
+        {
           "id": "ux-menu",
           "h": "Editor de menú: productos en una línea y opciones",
           "s": [
@@ -152,6 +164,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Menú/POS: grupos todos/nada, panel de grupos, elección/gratis por grupo, paquetes, scroll al editor y fotos recientes sin duplicados",
+      "p": "Nuevas mejoras de Menú: botones «Agregar todos» / «Quitar todos» en Productos › Grupos; panel multiselect de grupos con posición fija medida contra el viewport (sin cortarse en escritorio 1440×1000 ni móvil 390×844); Pizza V2 permite marcar grupos como «Elegir en la orden» (con mínimo/máximo del grupo aplicados en captura y SQL) y cupos gratis por grupo (1 modificador forzoso, hasta 2 ingredientes gratis, etc.); pestaña «Paquete» para productos normales que combina productos reales como componentes obligatorios de opción única a $0 y agrega grupos de modificadores gratis con cupo configurable; al pulsar un producto la página hace scroll hasta su editor; y las fotos recientes deduplican por archivo (uploads content-addressed sha256, copy conserva nombre). Verificado en Playwright local (escritorio y móvil, consola/red limpias): scrollY 0→328 y 1192→2049 con editorTop 127.5, contadores Grupos (3)→(0)→(8), panel dentro del viewport, paquete aplicado en borrador local (Grupos (2)) sin guardar ni publicar, editor Receta con «Elegir en la orden» y cupo gratis, 61 fotos recientes con 61 src únicos. Migraciones 20261221000300 y 20261221000400 aplicadas a dev; head dev restaurado a v37 sin borrador tras limpiar los catálogos sintéticos de los probes."
+    },
     {
       "h": "Menú: zoom out hasta ajustar la foto completa en el encuadre",
       "p": "El diálogo de encuadre de fotos de Menú ahora permite alejar el zoom por debajo del 100% (cobertura) hasta un mínimo de ajuste calculado según la proporción de cada imagen: la foto completa queda visible dentro del marco 16:9 con relleno blanco en el eje corto, sin recortar. El botón − se deshabilita al llegar al ajuste, la rueda/teclado/slider respetan ese mínimo y la imagen JPEG exportada conserva el encuadre completo. Verificado en Playwright local con un PNG cuadrado de cuatro cuadrantes en escritorio 1440×1000 y móvil 390×844: al 100% cubre el marco y al 56% muestra los cuatro cuadrantes y bordes con barras blancas; la imagen subida resultante (711×400, 16:9) conserva los cuatro cuadrantes y bordes, sin errores de consola ni overflow horizontal."
