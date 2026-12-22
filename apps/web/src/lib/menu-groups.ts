@@ -69,6 +69,22 @@ export function duplicateGroup(group: MenuModifierGroupV1, newId: () => string, 
   };
 }
 
+/** True when the group requires exactly one choice and every option is free (e.g. a flavor). */
+export function isIncludedChoiceGroup(group: MenuModifierGroupV1): boolean {
+  return group.minimumQuantity === 1 && group.maximumQuantity === 1
+    && group.options.length > 0 && group.options.every((option) => option.unitPriceMinor === 0);
+}
+
+/** Preset for a flavor/choice group: choose exactly one option and none of them adds cost. */
+export function makeIncludedChoiceGroup(group: MenuModifierGroupV1): MenuModifierGroupV1 {
+  return {
+    ...group,
+    minimumQuantity: 1,
+    maximumQuantity: 1,
+    options: group.options.map((option) => option.unitPriceMinor === 0 ? option : { ...option, unitPriceMinor: 0 }),
+  };
+}
+
 /** Adds or removes a group from one product's ordered list. */
 export function toggleGroupAssignment(
   product: MenuProductV1,

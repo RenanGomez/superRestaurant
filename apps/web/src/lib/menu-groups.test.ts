@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
-import { assignAllGroups, duplicateGroup, groupAssignmentCount, groupsForProduct, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "./menu-groups.js";
+import { assignAllGroups, duplicateGroup, groupAssignmentCount, groupsForProduct, isIncludedChoiceGroup, makeIncludedChoiceGroup, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "./menu-groups.js";
 
 const product = (productId: string, modifierGroupIds?: readonly string[]): MenuProductV1 => ({
   active: true, categoryId: "c", displayOrder: 1, imagePath: null, name: productId, productId, sku: null, stationId: "s",
@@ -85,4 +85,23 @@ test("assignAllGroups adds every catalog group once, keeping the existing ids an
   const complete = product("p1", ["g1", "g2", "g3"]);
   assert.equal(assignAllGroups(complete, groups), complete);
   assert.deepEqual(assignAllGroups(product("p1"), [group("g1", "p1"), group("g2")]).modifierGroupIds, ["g1", "g2"]);
+});
+
+test("included choice groups require exactly one free option", () => {
+  const source: MenuModifierGroupV1 = {
+    ...group("g-choice"),
+    options: [
+      { active: true, imagePath: null, maximumQuantity: null, name: "A", optionId: "o1", unitPriceMinor: 0 },
+      { active: true, imagePath: null, maximumQuantity: null, name: "B", optionId: "o2", unitPriceMinor: 5_000 },
+    ],
+  };
+  assert.equal(isIncludedChoiceGroup(source), false);
+  const converted = makeIncludedChoiceGroup(source);
+  assert.equal(converted.minimumQuantity, 1);
+  assert.equal(converted.maximumQuantity, 1);
+  assert.deepEqual(converted.options.map((option) => option.unitPriceMinor), [0, 0]);
+  assert.equal(isIncludedChoiceGroup(converted), true);
+  assert.equal(isIncludedChoiceGroup({ ...converted, minimumQuantity: 0 }), false);
+  assert.equal(isIncludedChoiceGroup({ ...converted, options: [] }), false);
+  assert.equal(source.options[1]?.unitPriceMinor, 5_000, "does not mutate its input");
 });

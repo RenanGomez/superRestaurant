@@ -128,3 +128,19 @@ test("removing a component product or source group cleans the package metadata a
   assert.deepEqual(sourcePack.modifierGroupIds, []);
   assert.equal(afterSource.groups.some((entry) => entry.groupId === "g-free"), false);
 });
+
+test("removing a package product also removes its generated catalog groups", () => {
+  const slotGroup = group("g-slot", null, ["o5"]);
+  const freeGroup = group("g-free", null, ["o6"]);
+  const packageProduct: MenuProductV1 = {
+    ...product("p-pack", "c1", ["g-slot", "g-free"]),
+    package: {
+      slots: [{ groupId: "g-slot", name: "Bebida", productIds: ["p-drink"], slotId: "s1" }],
+      freeGroups: [{ freeQuantity: 1, groupId: "g-free", sourceGroupId: "g-source" }],
+    },
+  };
+  const withPackage = { ...draft, groups: [...draft.groups, slotGroup, freeGroup], products: [...draft.products, packageProduct] };
+  const result = applyRemoval(withPackage, { id: "p-pack", kind: "product", label: "p-pack" });
+  assert.equal(result.groups.some((entry) => entry.groupId === "g-slot" || entry.groupId === "g-free"), false);
+  assert.equal(result.groups.some((entry) => entry.groupId === "g1"), true, "regular catalog groups stay");
+});

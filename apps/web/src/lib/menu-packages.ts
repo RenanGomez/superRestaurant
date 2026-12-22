@@ -16,6 +16,24 @@ export function packageConfigOf(product: MenuProductV1): MenuProductPackageV1 {
   return product.package ?? emptyPackageConfig();
 }
 
+/**
+ * Free quotas per assigned modifier group for a product: generated package free copies plus
+ * Pizza V2 per-group quotas (`freeModifierGroupCounts`). When both name the same group, the larger
+ * quota wins so the UI never understates what the operator gets.
+ */
+export function freeGroupQuantityMap(product: MenuProductV1): ReadonlyMap<string, number> {
+  const quotas = new Map<string, number>();
+  for (const entry of product.package?.freeGroups ?? []) {
+    if (entry.freeQuantity > 0) quotas.set(entry.groupId, entry.freeQuantity);
+  }
+  for (const entry of product.freeModifierGroupCounts ?? []) {
+    if (entry.freeQuantity <= 0) continue;
+    const current = quotas.get(entry.groupId);
+    if (current === undefined || entry.freeQuantity > current) quotas.set(entry.groupId, entry.freeQuantity);
+  }
+  return quotas;
+}
+
 /** Every group created by the package builder across the draft (`exceptProductId` skips one product). */
 export function packageGeneratedGroupIds(products: readonly MenuProductV1[], exceptProductId?: string): ReadonlySet<string> {
   const ids = new Set<string>();
@@ -110,7 +128,7 @@ export function applyPackageConfig(
       minimumQuantity: 1,
       name: shortName(`Paquete · ${name}`, "Paquete · Componente"),
       options,
-      productId: null,
+      productId: product.productId,
     });
     order += 1;
   }
@@ -139,7 +157,7 @@ export function applyPackageConfig(
       minimumQuantity: 0,
       name: shortName(`${source.name || "Modificadores"} · gratis`, "Modificadores · gratis"),
       options,
-      productId: null,
+      productId: product.productId,
     });
     order += 1;
   }

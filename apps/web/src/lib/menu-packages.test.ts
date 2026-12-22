@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
-import { applyPackageConfig, emptyPackageConfig, packageConfigOf, packageDraftIssue } from "./menu-packages.js";
+import { applyPackageConfig, emptyPackageConfig, freeGroupQuantityMap, packageConfigOf, packageDraftIssue } from "./menu-packages.js";
 
 let seq = 0;
 const newId = (): string => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
@@ -49,7 +49,9 @@ test("applying a package creates required zero-price component groups and zero-p
   assert.equal(drinkGroup.maximumQuantity, 1);
   assert.deepEqual(drinkGroup.options.map((entry) => [entry.name, entry.unitPriceMinor]), [["Refresco", 0]]);
   assert.equal(drinkGroup.name, "Paquete · Refresco");
+  assert.equal(drinkGroup.productId, "p-target");
   const freeIng = applied.groups.find((entry) => entry.groupId === freeIngredients)!;
+  assert.equal(freeIng.productId, "p-target");
   assert.equal(freeIng.minimumQuantity, 0);
   assert.equal(freeIng.maximumQuantity, 2);
   assert.deepEqual(freeIng.options.map((entry) => [entry.name, entry.unitPriceMinor]), [["Tomate", 0], ["Queso", 0]]);
@@ -96,4 +98,23 @@ test("applying a free-group-only draft keeps the product as a product, not a com
   assert.deepEqual(applied.product.modifierGroupIds, [freeIngredients]);
   assert.deepEqual(applied.product.package, { freeGroups: [{ freeQuantity: 2, groupId: freeIngredients, sourceGroupId: "g-ing" }], slots: [] });
   assert.equal(applied.groups.find((entry) => entry.groupId === freeIngredients)?.maximumQuantity, 2);
+});
+
+test("freeGroupQuantityMap lists package free copies and Pizza V2 group quotas", () => {
+  const withPackage = {
+    ...target,
+    package: {
+      freeGroups: [
+        { freeQuantity: 2, groupId: "g-free-a", sourceGroupId: "g-a" },
+        { freeQuantity: 1, groupId: "g-free-b", sourceGroupId: "g-b" },
+      ],
+      slots: [],
+    },
+  };
+  const packageMap = freeGroupQuantityMap(withPackage);
+  assert.deepEqual([...packageMap.entries()].sort(), [["g-free-a", 2], ["g-free-b", 1]]);
+  const withPizza = { ...target, freeModifierGroupCounts: [{ freeQuantity: 3, groupId: "g-choice" }, { freeQuantity: 0, groupId: "g-zero" }] };
+  assert.deepEqual([...freeGroupQuantityMap(withPizza).entries()], [["g-choice", 3]]);
+  const combined = { ...withPizza, package: { freeGroups: [{ freeQuantity: 2, groupId: "g-choice", sourceGroupId: "g-src" }, { freeQuantity: 1, groupId: "g-free-b", sourceGroupId: "g-b" }], slots: [] } };
+  assert.deepEqual([...freeGroupQuantityMap(combined).entries()].sort(), [["g-choice", 3], ["g-free-b", 1]]);
 });
