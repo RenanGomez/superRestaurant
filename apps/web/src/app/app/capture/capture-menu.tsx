@@ -64,7 +64,7 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
     ? grouped.flatMap((entry) => entry.products).filter((product) => product.name.toLowerCase().includes(normalizedQuery))
     : activeCategory?.products ?? [];
 
-  const scrollToTop = (): void => { listRef.current?.scrollTo({ top: 0 }); };
+  const scrollToTop = (): void => { listRef.current?.scrollIntoView({ block: "start" }); };
   const clearSearch = (): void => { setQuery(""); scrollToTop(); searchInputRef?.current?.focus(); };
   const emptyMessage = normalizedQuery !== ""
     ? `No encontramos productos para «${query.trim()}».`
@@ -74,7 +74,7 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
     return <p role="alert" className="p-4 text-sm text-text-muted">No fue posible leer el catálogo de esta sucursal. Recarga antes de continuar.</p>;
   }
 
-  return <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_minmax(0,1fr)]" data-testid="capture-menu">
+  return <div className="grid min-w-0 flex-1 grid-rows-[auto_auto_auto] sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_auto]" data-testid="capture-menu">
     <div className="col-start-1 row-start-1 px-3 pb-2 pt-3 sm:col-start-2 sm:row-start-1">
       <label className="sr-only" htmlFor="capture-product-search">Buscar producto</label>
       <div className="relative">
@@ -105,7 +105,7 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
         </button>;
       })}
     </nav>
-    <div ref={listRef} className="col-start-1 row-start-3 min-h-0 overflow-y-auto p-3 sm:col-start-2 sm:row-start-2">
+    <div ref={listRef} className="col-start-1 row-start-3 min-w-0 p-3 sm:col-start-2 sm:row-start-2">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h2 className="font-heading text-base font-semibold">
           {normalizedQuery !== "" ? `Resultados para "${query.trim()}"` : activeCategory?.category.name ?? "Menú"}

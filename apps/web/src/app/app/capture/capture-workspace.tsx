@@ -132,6 +132,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [linkedDraft, setLinkedDraft] = useState<RehydratedCaptureWorkspace>();
   const initialLoadStarted = useRef(false);
   const lastInteractionAt = useRef(0);
+  const autoQuoteAttempt = useRef<string | null>(null);
   const [assignmentCandidates, setAssignmentCandidates] = useState<readonly CaptureAssignmentCandidateV1[]>([]);
   const [transferTarget, setTransferTarget] = useState("");
   const [transferConfirmed, setTransferConfirmed] = useState(false);
@@ -288,13 +289,13 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     const captureDraftId = capture.captureDraftId;
     const attentionLeaseId = capture.attentionLeaseId;
     let expiresAt = capture.attentionLeaseExpiresAt;
-    let lastAttemptAt = Date.now();
+    let lastAttemptAt = 0;
     let inFlight = false;
     let active = true;
     let conflictSeen = false;
-    const timer = window.setInterval(() => {
+    const attemptRenew = (): void => {
       const now = Date.now();
-      if (inFlight || conflictSeen || now - lastAttemptAt < 90_000
+      if (inFlight || conflictSeen || now - lastAttemptAt < 60_000
         || !shouldRenewLease(now, lastInteractionAt.current, document.visibilityState === "visible", expiresAt)) return;
       lastAttemptAt = now;
       inFlight = true;
@@ -326,8 +327,19 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           }
         }
       })();
-    }, 10_000);
-    return () => { active = false; window.clearInterval(timer); };
+    };
+    const timer = window.setInterval(attemptRenew, 10_000);
+    document.addEventListener("visibilitychange", attemptRenew);
+    window.addEventListener("pointerdown", attemptRenew);
+    window.addEventListener("keydown", attemptRenew);
+    attemptRenew();
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", attemptRenew);
+      window.removeEventListener("pointerdown", attemptRenew);
+      window.removeEventListener("keydown", attemptRenew);
+    };
   }, [capture?.captureDraftId, capture?.attentionLeaseId, capture?.status, action, scope]);
 
   function invalidateQuote(): void {
@@ -1250,6 +1262,22 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const quoteBlockReason = deliveryQuoteBlocksConfirm(fulfillmentChannel, deliveryQuote, scheduledFor, new Date());
   const quoteBlocksConfirm = fulfillmentChannel === "delivery"
     && (quoteRequestedForDiffers || quoteBlockReason !== null);
+  useEffect(() => {
+    if (capture?.status !== "draft" || capture.attentionLeaseId === null || fulfillmentChannel !== "delivery"
+      || fulfillmentSnapshot === null || busy || quoteError !== undefined) return;
+    if ((selectionProjection?.lines.length ?? 0) === 0 && repeatOrderPlan === null) return;
+    const autoQuotable = quoteRequestedForDiffers || quoteBlockReason === "missing"
+      || quoteBlockReason === "expired" || quoteBlockReason === "time_mismatch";
+    if (!autoQuotable) return;
+    const key = [capture.captureDraftId, capture.attentionLeaseId, fulfillmentSnapshot.snapshotRef, scheduledFor,
+      quoteBlockReason ?? "", quoteRequestedForDiffers ? "differs" : "", deliveryQuote?.quoteId ?? "none",
+      deliveryQuote?.expiresAt ?? ""].join("|");
+    if (autoQuoteAttempt.current === key) return;
+    autoQuoteAttempt.current = key;
+    void requestDeliveryQuote();
+  }, [busy, capture?.attentionLeaseId, capture?.captureDraftId, capture?.status, deliveryQuote?.expiresAt,
+    deliveryQuote?.quoteId, fulfillmentChannel, fulfillmentSnapshot, quoteBlockReason, quoteError, quoteRequestedForDiffers,
+    repeatOrderPlan, scheduledFor, selectionProjection?.lines.length]);
   const canConfirm = confirmationContext !== undefined && activeShift !== undefined && fulfillmentChannel !== null
     && (fulfillmentChannel !== "dine_in" || selectedTableId !== "")
     && (fulfillmentChannel !== "delivery" || (customerSnapshot !== null && fulfillmentSnapshot !== null))
@@ -1553,7 +1581,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           onSelectProduct={openProduct} />
       </section>}
       </div>
-      <div className="grid min-w-0 gap-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+      <div className="grid min-w-0 content-start gap-3">
       <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
         {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
@@ -1695,11 +1723,44 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           {repeatOrderPlan !== null && <p role="status" className="mt-2 text-sm text-text-muted">
             El servidor volverá a cotizar este pedido con el catálogo vigente. Si algún producto o modificador ya no es válido, la confirmación se detendrá sin crear una orden parcial.
           </p>}
-          {paymentBlocksConfirm && <p role="alert" className="mt-2 text-sm text-text-muted">
-            {paymentProjection?.status === "stale"
-              ? "Cambió el pedido: confirma de nuevo el cobro antes de convertir la captura en orden."
-              : "El monto no cubre el total: ajusta el cobro antes de convertir la captura en orden."}
-          </p>}
+          {quoteBlocksConfirm && <div className="mt-2 grid gap-2">
+            <p role="alert" className="text-sm text-text-muted">
+              {quoteBlockReason === "not_covered"
+                ? "La dirección no tiene cobertura de entrega; revisa la dirección o solicita revisión."
+                : quoteBlockReason === "expired" || quoteBlockReason === "time_mismatch" || quoteRequestedForDiffers
+                  ? "La cotización de entrega cambió o venció; cotízala de nuevo."
+                  : "Falta cotizar la entrega antes de convertir la captura en orden."}
+            </p>
+            <button type="button" className={button} disabled={busy || locked} onClick={() => void requestDeliveryQuote()}>
+              Cotizar entrega
+            </button>
+          </div>}
+          {paymentBlocksConfirm && <div className="mt-2 grid gap-2">
+            <p role="alert" className="text-sm text-text-muted">
+              {paymentProjection === null || paymentProjection.status === "stale"
+                ? "Cambió el pedido: confirma de nuevo el cobro antes de convertir la captura en orden."
+                : "El monto no cubre el total: ajusta el cobro antes de convertir la captura en orden."}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {paymentIntent !== null && (paymentProjection === null || paymentProjection.status === "stale") &&
+                <button type="button" className={button} disabled={busy || locked} onClick={refreshPaymentIntent}>
+                  {paymentProjection === null ? "Actualizar cobro" : "Confirmar cobro de nuevo"}
+                </button>}
+              {paymentProjection?.status === "insufficient" || (paymentProjection?.status === "stale"
+                && paymentProjection.tenderedAmountMinor !== null
+                && paymentProjection.tenderedAmountMinor < paymentProjection.orderTotalMinor) ? (
+                paymentIntent?.method === "cash" &&
+                  <button type="button" className={button} disabled={busy || locked}
+                    onClick={() => void setPaymentIntent("cash", paymentProjection.orderTotalMinor, paymentIntent.tipMinor)}>
+                    Cobrar exacto ({formatMinorUnits(paymentProjection.orderTotalMinor, paymentProjection.currency)})
+                  </button>
+              ) : null}
+              <button type="button" className={button} disabled={busy}
+                onClick={() => document.querySelector('[data-testid="capture-payment"]')?.scrollIntoView({ behavior: "smooth", block: "center" })}>
+                Ir al cobro
+              </button>
+            </div>
+          </div>}
           <button type="button" className={`${button} mt-4`} onClick={confirmCapture} disabled={locked || !canConfirm}>
             {multipleShifts ? "Hay más de un turno abierto; avisa al administrador"
               : activeShift === undefined ? "No hay turno abierto" : "Convertir captura en orden"}

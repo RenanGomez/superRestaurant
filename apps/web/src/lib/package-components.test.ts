@@ -6,6 +6,7 @@ import {
   packageComponentOptionName, packageSlotOptionImagePaths, prunePackageSelections, selectedPackageComponents,
 } from "./package-components.js";
 import { estimateSelectionWithQuotaMap } from "./capture-selection.js";
+import { orderTicketModifiers } from "./capture-ticket-order.js";
 
 const option = (optionId: string, name: string, unitPriceMinor: number, active = true) => ({
   active, imagePath: null, maximumQuantity: null, name, optionId, unitPriceMinor,
@@ -93,6 +94,24 @@ test("web estimate mirrors the server for package component quotas", () => {
   const quotas = new Map(effective.map((entry) => [entry.group.groupId, effectiveGroupQuota(entry)]));
   assert.equal(estimateSelectionWithQuotaMap(packageProduct, effective.map((entry) => entry.group), quotas, selections, 1), 5500);
   assert.equal(estimateSelectionWithQuotaMap(packageProduct, effective.map((entry) => entry.group), quotas, selections, 2), 11000);
+});
+
+test("capture ticket shows component modifiers right after the component choice", () => {
+  const modifiers = [
+    { groupId: "g-slot", name: "Mini Pizza", optionId: "o-mini", quantity: 1 },
+    { groupId: "g-side", name: "Porcion de papas", optionId: "o-side", quantity: 1 },
+    { groupId: "g-ing", name: "Champinones", optionId: "o-tomate", quantity: 1 },
+    { groupId: "g-dress", name: "Ranch", optionId: "o-ranch", quantity: 1 },
+  ];
+  const ordered = orderTicketModifiers(packageProduct, { modifierGroups: catalogGroups, products: catalogProducts }, modifiers);
+  assert.deepEqual(ordered.map((entry) => [entry.modifier.name, entry.colon]), [
+    ["Mini Pizza", true],
+    ["Champinones", false],
+    ["Ranch", false],
+    ["Porcion de papas", false],
+  ]);
+  assert.deepEqual(orderTicketModifiers(undefined, null, modifiers).map((entry) => entry.modifier.name),
+    modifiers.map((modifier) => modifier.name));
 });
 
 test("switching or clearing a component prunes its stale modifier selections", () => {

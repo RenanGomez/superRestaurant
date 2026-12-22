@@ -70,6 +70,18 @@
           ],
           "e": "Se ven las 16 opciones, el progreso avanza en orden 1..4, el mínimo de 1 ingrediente bloquea con advertencia y con 1 ingrediente la línea se agrega y confirma con el total correcto.",
           "checked": false
+        },
+        {
+          "id": "ux-capture-round10",
+          "h": "Captura: ticket, scroll completo, conversión y lease",
+          "s": [
+            "Abrir un borrador con Mini Paquete que incluya Mini Pizza y modificadores; en el ticket comprobar `1 × Mini Paquete 1 × Mini Pizza: 1 × …` con los ingredientes inmediatamente después y la descripción usando todo el ancho",
+            "Con la página larga, usar la rueda del ratón sobre el menú, el ticket y la columna derecha: la página completa debe desplazarse (sin scroll interno aislado)",
+            "En un borrador de domicilio con líneas y dirección, comprobar que la cotización de entrega aparece sola; si el cobro queda desactualizado o insuficiente, usar los botones del panel Confirmar (`Confirmar cobro de nuevo`, `Cobrar exacto`) hasta habilitar `Convertir captura en orden`",
+            "Dejar la captura abierta y visible más de 5 minutos (sin interactuar) y comprobar que el lease de atención sigue vigente (TTL de 30 minutos y renovación automática)"
+          ],
+          "e": "El ticket muestra el formato pedido, la página hace scroll desde cualquier zona, la conversión se completa tras resolver cotización/cobro con acciones visibles y el lease no vence por inactividad mientras la pantalla esté visible.",
+          "checked": false
         }
       ]
     },
@@ -195,6 +207,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Captura: ticket con ingredientes junto a Mini Pizza, scroll de página completa, conversión desbloqueable y lease de 30 min",
+      "p": "Ronda 10 de Captura: (1) el ticket muestra el componente con dos puntos y sus propios modificadores justo después (`1 × Mini Paquete 1 × Mini Pizza: 1 × …`), con la descripción a ancho completo y el precio a la derecha; (2) se eliminó el scroll interno de la columna derecha y del menú, de modo que la página completa hace scroll desde cualquier zona; (3) la cotización de entrega se solicita automáticamente si falta/venció/cambió la hora y el panel Confirmar ofrece botones accionables (`Cotizar entrega`, `Confirmar cobro de nuevo`, `Cobrar exacto`, `Ir al cobro`), verificándose una conversión real a orden tras corregir un cobro en efectivo insuficiente; (4) el lease de atención se renueva mientras la pantalla está visible (latido cada 60 s) y el TTL de servidor pasó de 5 a 30 minutos con la migración `20261222000100_capture_lease_thirty_minutes.sql` aplicada a dev."
+    },
     {
       "h": "Captura: miniaturas más grandes, foto de Mini Pizza y pasos completos en verde",
       "p": "Nueva ronda del modal de paquete: miniaturas de Ingredientes de 64 px (80 px en pantallas ≥1536 px), tiles de componentes con foto de 64 px, menos espacio vacío en las tarjetas y cabecera de grupo compacta; las opciones de slot resuelven la imagen del producto componente, por lo que Mini Pizza muestra su foto en lugar de la letra M. Los pasos completados se muestran en verde: segmentos de la barra de progreso, píldora «2 de 4 completos», etiquetas «Completo» y círculos de check. Las 16 tarjetas siguen completas en 1366×824 y sin overflow en 390×844. Ajuste final: se retiró la etiqueta «Completo» de la cabecera de cada grupo y no se escribe texto dentro del tile; queda solo el check dentro del div y el tile seleccionado se resalta en verde (borde y fondo)."
