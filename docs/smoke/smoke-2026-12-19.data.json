@@ -61,11 +61,12 @@
           "h": "Paquete en Captura: modificadores del componente y cupo gratis",
           "s": [
             "Abrir Captura, elegir Mostrador y agregar Mini Paquete",
-            "Comprobar que Mini Pizza aparece auto-seleccionada y que se ven sus grupos Ingredientes (2 incluidos, 16 opciones) y Aderezos; elegir 2 ingredientes y ver que solo los elegidos dicen Incluido y el resto muestra su costo",
-            "Completar los grupos obligatorios, comprobar que la lupa de cliente no tapa el modal y que las imágenes se ven completas; agregar y confirmar",
+            "Comprobar que el grupo Ingredientes muestra «16 opciones» y las 16 tarjetas completas, y que los componentes completos son los primeros: Refresco (1) y Mini Pizza (2), con 2 de 4 completos",
+            "Elegir Papas y Aderezo y pulsar Agregar sin ingredientes: debe verse la advertencia «Agrega al menos 1 ingrediente gratis para continuar.» sin cerrar el modal",
+            "Elegir 1 ingrediente (Tomate): la advertencia desaparece y la línea se agrega con total $70.00; confirmar si se desea",
             "Repetir en 390×844"
           ],
-          "e": "Todas las opciones son visibles, el cupo se refleja sin etiquetas falsas, los modificadores del componente se guardan en la línea y la orden se confirma con el total correcto.",
+          "e": "Se ven las 16 opciones, el progreso avanza en orden 1..4, el mínimo de 1 ingrediente bloquea con advertencia y con 1 ingrediente la línea se agrega y confirma con el total correcto.",
           "checked": false
         }
       ]
@@ -192,6 +193,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Captura: 16 opciones visibles, componentes en orden y mínimo 1 ingrediente gratis",
+      "p": "Ajustes al modal de paquete: (1) el contador del grupo ahora muestra «16 opciones» (y «N de 16 opciones» al elegir) y las 16 tarjetas caben completas en escritorio 1366×824 sin quedar tapadas por el footer; (2) los componentes auto-seleccionados de una sola opción se listan primero, así el progreso «2 de 4 completos» corresponde a los componentes 1 y 2 (Refresco y Mini Pizza) y no a 2 y 4; (3) el grupo con cupo gratis exige al menos 1 ingrediente: al pulsar Agregar sin ingredientes aparece la advertencia «Agrega al menos 1 ingrediente gratis para continuar.» y el modal permanece abierto; al elegir uno la advertencia desaparece y la línea se agrega correctamente ($70.00 con Tomate). También se corrigió el error de runtime en /login limpiando y reiniciando el servidor Next dev (el build de producción ejecutado mientras corría el dev había dejado el overlay «An unexpected response was received from the server»)."
+    },
     {
       "h": "Captura: modificadores propios de componentes de paquete y correcciones del cupo gratis",
       "p": "Modal de paquete en Captura corregido y ampliado: (1) muestra las 16 opciones de Ingredientes, sin recortar a 10; (2) solo marca «Incluido» en opciones realmente gratis seleccionadas (antes lo mostraba en todas); (3) las opciones sin elegir muestran $0.00 mientras hay cupo disponible y +$15.00/+$20.00 al agotarse; (4) el modal se monta en portal sobre document.body para que la lupa de «Buscar cliente» no quede por encima; (5) miniaturas con object-contain (sin recorte). Además, los componentes del paquete exponen sus propios modificadores configurados: al auto-seleccionar el slot único requerido (p. ej. Mini Pizza) se muestran sus grupos (Ingredientes con cupo de 2 y Aderezos) y se pueden elegir sus opciones; se guardan y confirman en la línea del paquete. SQL: migraciones 20261221000600 y 20261221000700 (corrección tras aplicar en dev) extienden confirm_capture_draft_v3 con app_private.capture_line_effective_groups. Verificado en Playwright real: escritorio y 390x844, 16 opciones, sin «Incluido» masivo, sin costos mientras hay cupo, miniaturas completas, lupa detrás del modal, Mini Pizza auto-seleccionada, 2 de 4 completos, total $100.00 con 3 ingredientes + aderezo, línea agregada y orden confirmada; gates web/API verdes."
@@ -325,10 +330,6 @@
     {
       "h": "Deuda de diseño pendiente",
       "p": "`capture-workspace.tsx` sigue en unas 1660 líneas (objetivo ≲900); los P3 de la revisión van a `docs/agentic/debt.md`."
-    },
-    {
-      "h": "Borrador de Menú sin publicar",
-      "p": "El borrador de Menú revisión 1 (Mini Pizza con freeModifierGroupCounts 2 en Ingredientes) sigue sin publicar; Captura usa el catálogo publicado v40, donde Mini Pizza conserva freeIngredientCount 2 y Aderezos. Decide si se publica el borrador o se descarta."
     }
   ]
 }
