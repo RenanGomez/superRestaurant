@@ -197,7 +197,7 @@
   "changes": [
     {
       "h": "Captura: miniaturas más grandes, foto de Mini Pizza y pasos completos en verde",
-      "p": "Nueva ronda del modal de paquete: miniaturas de Ingredientes de 64 px (80 px en pantallas ≥1536 px), tiles de componentes con foto de 64 px, menos espacio vacío en las tarjetas y cabecera de grupo compacta; las opciones de slot resuelven la imagen del producto componente, por lo que Mini Pizza muestra su foto en lugar de la letra M. Los pasos completados se muestran en verde: segmentos de la barra de progreso, píldora «2 de 4 completos», etiquetas «Completo» y círculos de check. Las 16 tarjetas siguen completas en 1366×824 y sin overflow en 390×844."
+      "p": "Nueva ronda del modal de paquete: miniaturas de Ingredientes de 64 px (80 px en pantallas ≥1536 px), tiles de componentes con foto de 64 px, menos espacio vacío en las tarjetas y cabecera de grupo compacta; las opciones de slot resuelven la imagen del producto componente, por lo que Mini Pizza muestra su foto en lugar de la letra M. Los pasos completados se muestran en verde: segmentos de la barra de progreso, píldora «2 de 4 completos», etiquetas «Completo» y círculos de check. Las 16 tarjetas siguen completas en 1366×824 y sin overflow en 390×844. Ajuste final: se retiró la etiqueta «Completo» de la cabecera de cada grupo y no se escribe texto dentro del tile; queda solo el check dentro del div y el tile seleccionado se resalta en verde (borde y fondo)."
     },
     {
       "h": "Captura: imágenes más grandes en el modal de paquete",
