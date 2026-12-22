@@ -93,6 +93,9 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
       }),
       ...(product.fraction === undefined || product.fraction === null ? {} : { fraction: toDomainFraction(product.fraction) }),
       ...toDomainPizzaConfig(product),
+      ...(product.freeModifierGroupCounts === undefined ? {} : {
+        freeModifierGroupCounts: product.freeModifierGroupCounts.map((entry) => ({ freeQuantity: entry.freeQuantity, groupId: entry.groupId })),
+      }),
     })),
     restaurantId,
     sizePresets: (catalog.sizePresets ?? []).map((preset) => ({
@@ -119,9 +122,6 @@ export function toDomainPizzaConfig(product: PizzaConfigSource): Partial<MenuPro
     ...(product.baseGroupIds === undefined ? {} : { baseGroupIds: [...product.baseGroupIds] }),
     ...(product.baseGroupId === undefined ? {} : { baseGroupId: product.baseGroupId }),
     ...(product.orderChoiceGroupIds === undefined ? {} : { orderChoiceGroupIds: [...product.orderChoiceGroupIds] }),
-    ...(product.freeModifierGroupCounts === undefined ? {} : {
-      freeModifierGroupCounts: product.freeModifierGroupCounts.map((entry) => ({ freeQuantity: entry.freeQuantity, groupId: entry.groupId })),
-    }),
     ...(product.defaultIngredientOptionIds === undefined ? {} : { defaultIngredientOptionIds: [...product.defaultIngredientOptionIds] }),
     ...(product.customizeAtOrder === undefined ? {} : { customizeAtOrder: product.customizeAtOrder }),
     ...(product.extraOptionIds === undefined ? {} : { extraOptionIds: [...product.extraOptionIds] }),

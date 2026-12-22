@@ -172,3 +172,8 @@ expect(!accepts(command([product({ package: { slots: [{ slotId: packageSlotId, n
 expect(!accepts(command([product({ package: { slots: [{ slotId: packageSlotId, name: "Pizza", groupId: packageSlotGroup, productIds: [packageOtherProduct] }], freeGroups: [{ sourceGroupId: packageSourceGroup, groupId: packageSlotGroup, freeQuantity: 1 }] } })])), "a group cannot be a slot and a free copy");
 expect(!accepts(command([product({ package: { slots: [], freeGroups: [{ sourceGroupId: packageSourceGroup, groupId: packageFreeGroup, freeQuantity: 0 }] } })])), "a zero free quantity is rejected");
 expect(!accepts(command([product({ package: { slots: [], freeGroups: [], extra: true } })])), "unknown package keys are rejected");
+
+// Per-group free quotas parse on regular products (no pizzaMode) as long as the group is assigned.
+const regularQuota = parseSaveMenuCatalogCommandV1(command([product({ modifierGroupIds: [baseGroupId], freeModifierGroupCounts: [{ groupId: baseGroupId, freeQuantity: 2 }] })]));
+expect(regularQuota?.products[0]?.pizzaMode === undefined && regularQuota?.products[0]?.freeModifierGroupCounts?.[0]?.freeQuantity === 2, "non-pizza free quotas parse");
+expect(!accepts(command([product({ modifierGroupIds: [baseGroupId], freeModifierGroupCounts: [{ groupId: ghostGroupId, freeQuantity: 1 }] })])), "a free quota group must be assigned");

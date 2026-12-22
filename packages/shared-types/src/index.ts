@@ -419,7 +419,12 @@ export interface MenuProductPackageSlotV1 {
   readonly slotId: string;
 }
 
-/** A zero-price copy of a modifier group, capped to `freeQuantity` picks, assigned to a package. */
+/**
+ * A modifier group included in a package whose first `freeQuantity` selected options are free;
+ * options beyond that quota keep their normal catalog price. `groupId` is kept for wire
+ * compatibility and equals `sourceGroupId` once saved by the current package builder (legacy
+ * drafts may still carry a generated copy id in `groupId`, which is normalized on load).
+ */
 export interface MenuProductPackageFreeGroupV1 {
   readonly freeQuantity: number;
   readonly groupId: string;
@@ -444,7 +449,7 @@ export interface MenuProductV1 {
   readonly baseGroupId?: string | null;
   /** Pizza V2: groups chosen at order time on a specialty (required/optional picks). */
   readonly orderChoiceGroupIds?: readonly string[];
-  /** Pizza V2: per-group free quotas; when present they replace the global `freeIngredientCount`. */
+  /** Per-group free quotas: the cheapest selected options of each group are free. Any product may use them. */
   readonly freeModifierGroupCounts?: readonly MenuModifierGroupFreeQuantityV1[];
   /** Pizza V2: option ids (from any of `baseGroupIds`) that make up a specialty's recipe. */
   readonly defaultIngredientOptionIds?: readonly string[];
@@ -1564,6 +1569,8 @@ function parseMenuProductV1(value: unknown): MenuProductV1 | undefined {
   if (record === undefined) return undefined;
   const pizza = parseMenuProductPizzaV1(record);
   if (pizza === undefined) return undefined;
+  const freeModifierGroupCounts = parseMenuProductFreeModifierGroupCountsV1(record);
+  if (freeModifierGroupCounts === undefined) return undefined;
   const packageValue = parseMenuProductPackageV1(record);
   if (packageValue === undefined) return undefined;
   const modifierGroupIds = parseMenuProductModifierGroupIdsV1(record);
@@ -1602,9 +1609,29 @@ function parseMenuProductV1(value: unknown): MenuProductV1 | undefined {
     active, categoryId, displayOrder, fraction, imagePath, name, productId, sku, stationId, tax, unit, unitPriceMinor, variants,
     // Left out when absent so the payload parser can derive it from the legacy group owner.
     ...(modifierGroupIds === null ? {} : { modifierGroupIds }),
+    ...(freeModifierGroupCounts === null ? {} : { freeModifierGroupCounts }),
     ...(packageValue === null ? {} : { package: packageValue }),
     ...pizza,
   });
+}
+
+/** Per-group free quotas are allowed on any product (pizza recipes and package/regular products). */
+function parseMenuProductFreeModifierGroupCountsV1(record: PlainRecord): readonly MenuModifierGroupFreeQuantityV1[] | null | undefined {
+  if (!Object.hasOwn(record, "freeModifierGroupCounts")) return null;
+  const raw = parseExactArray(ownValue(record, "freeModifierGroupCounts"), MENU_PIZZA_MAX_FREE_MODIFIER_GROUPS);
+  if (raw === undefined) return undefined;
+  const entries: MenuModifierGroupFreeQuantityV1[] = [];
+  const seenGroups = new Set<string>();
+  for (const rawEntry of raw) {
+    const entry = parseExactPlainRecord(rawEntry, ["groupId", "freeQuantity"]);
+    if (entry === undefined) return undefined;
+    const groupId = parseUuid(ownValue(entry, "groupId"));
+    const freeQuantity = parseBoundedInteger(ownValue(entry, "freeQuantity"), 0, MENU_PIZZA_MAX_GROUP_FREE_QUANTITY);
+    if (groupId === undefined || freeQuantity === undefined || seenGroups.has(groupId)) return undefined;
+    seenGroups.add(groupId);
+    entries.push(Object.freeze({ freeQuantity, groupId }));
+  }
+  return Object.freeze(entries);
 }
 
 /** Shape parser for the package builder metadata; `null` when the optional key is absent. */
@@ -1657,7 +1684,7 @@ function parseMenuProductPackageV1(record: PlainRecord): MenuProductPackageV1 | 
  */
 function parseMenuProductPizzaV1(record: PlainRecord): Partial<MenuProductV1> | undefined {
   const v2Keys = [
-    "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds", "freeModifierGroupCounts",
+    "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
     "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
   ];
   if (!Object.hasOwn(record, "pizzaMode")) return v2Keys.some((key) => Object.hasOwn(record, key)) ? undefined : {};
@@ -1712,23 +1739,6 @@ function parseMenuProductPizzaV1(record: PlainRecord): Partial<MenuProductV1> | 
   const defaultIngredientOptionIds = parseIds("defaultIngredientOptionIds", MENU_VARIANT_MAX_LOCKED_INGREDIENTS);
   const orderChoiceGroupIds = parseIds("orderChoiceGroupIds", MENU_PIZZA_MAX_ORDER_CHOICE_GROUPS);
   if (extraOptionIds === undefined || defaultIngredientOptionIds === undefined || orderChoiceGroupIds === undefined) return undefined;
-  let freeModifierGroupCounts: readonly MenuModifierGroupFreeQuantityV1[] = Object.freeze([]);
-  if (Object.hasOwn(record, "freeModifierGroupCounts")) {
-    const raw = parseExactArray(ownValue(record, "freeModifierGroupCounts"), MENU_PIZZA_MAX_FREE_MODIFIER_GROUPS);
-    if (raw === undefined) return undefined;
-    const entries: MenuModifierGroupFreeQuantityV1[] = [];
-    const seenGroups = new Set<string>();
-    for (const rawEntry of raw) {
-      const entry = parseExactPlainRecord(rawEntry, ["groupId", "freeQuantity"]);
-      if (entry === undefined) return undefined;
-      const groupId = parseUuid(ownValue(entry, "groupId"));
-      const freeQuantity = parseBoundedInteger(ownValue(entry, "freeQuantity"), 0, MENU_PIZZA_MAX_GROUP_FREE_QUANTITY);
-      if (groupId === undefined || freeQuantity === undefined || seenGroups.has(groupId)) return undefined;
-      seenGroups.add(groupId);
-      entries.push(Object.freeze({ freeQuantity, groupId }));
-    }
-    freeModifierGroupCounts = Object.freeze(entries);
-  }
 
   if (pizzaMode === "custom" && baseGroupIds.length === 0) return undefined;
   if (pizzaMode === "custom" && orderChoiceGroupIds.length > 0) return undefined;
@@ -1740,7 +1750,6 @@ function parseMenuProductPizzaV1(record: PlainRecord): Partial<MenuProductV1> | 
     defaultIngredientOptionIds,
     extraOptionIds,
     freeIngredientCount,
-    freeModifierGroupCounts,
     orderChoiceGroupIds,
     pizzaMode,
     // Legacy input carried only until the payload parser expands it from the modifier groups.
@@ -1758,7 +1767,12 @@ function canonicalizeMenuProductPizzaV1(
   product: MenuProductV1,
   groupsById: ReadonlyMap<string, MenuModifierGroupV1>,
 ): MenuProductV1 | undefined {
-  if (product.pizzaMode === undefined) return product;
+  if (product.pizzaMode === undefined) {
+    const assignedGroupIds = product.modifierGroupIds ?? [];
+    const freeModifierGroupCounts = product.freeModifierGroupCounts ?? [];
+    if (freeModifierGroupCounts.some((entry) => !assignedGroupIds.includes(entry.groupId))) return undefined;
+    return product;
+  }
   const assignedGroupIds = product.modifierGroupIds ?? [];
   const baseGroupIds = product.baseGroupIds ?? [];
   if (baseGroupIds.some((groupId) => !assignedGroupIds.includes(groupId))) return undefined;

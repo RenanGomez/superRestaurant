@@ -14,6 +14,7 @@ import { countModifierSelections, estimateSelectionMinor, expandModifierSelectio
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import { menuImagePublicUrl } from "../../../lib/menu-images";
 import { groupsForProduct } from "../../../lib/menu-groups";
+import { freeGroupQuantityMap } from "../../../lib/menu-packages";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { buildPizzaLine, isPizzaProduct, pizzaDraftFromLine, pizzaHalfSetup, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
@@ -84,6 +85,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   const photoUrl = menuImagePublicUrl(supabaseUrl, product.imagePath);
   const assignedGroups = groupsForProduct(product, groups);
+  const freeGroupQuotas = useMemo(() => freeGroupQuantityMap(product), [product]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -216,7 +218,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   return <div ref={dialogRef} className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
     role="dialog" aria-modal="true" aria-labelledby="product-sheet-title"
     onClick={(event) => { if (event.target === event.currentTarget && !closeDisabled) onClose(); }}>
-    <div className={`flex max-h-[92dvh] w-full ${halvesActive || (pizzaActive && pizzaDraft.split) ? "max-w-3xl" : "max-w-xl"} flex-col rounded-t-2xl bg-surface shadow-xl sm:rounded-2xl`}>
+    <div className={`flex max-h-[92dvh] w-full ${halvesActive || (pizzaActive && pizzaDraft.split) ? "max-w-[96rem]" : "max-w-6xl"} flex-col rounded-t-2xl bg-surface shadow-xl sm:rounded-2xl`}>
       <header className="flex items-center gap-2 border-b border-border p-4">
         <h2 id="product-sheet-title" className="font-heading text-lg font-semibold">{product.name}</h2>
         <span className="grow" />
@@ -263,44 +265,55 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
         </div>}
         {halvesActive && !halvesValidation.valid &&
           <p role="status" className="text-sm text-text-muted">{halvesValidation.message}</p>}
-        {listedGroups.map((group) => <fieldset key={group.groupId} className="grid gap-2">
-          <legend className="flex w-full items-center justify-between text-sm font-semibold">
-            <span>{group.name}</span>
-            <span className="text-xs font-normal text-text-muted">
-              {group.minimumQuantity > 0 ? "obligatorio" : "opcional"} · {group.maximumQuantity === 0 ? "sin máximo" : `máx ${group.maximumQuantity}`}
-            </span>
-          </legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {group.options.map((option) => {
-              const chosen = selections[group.groupId] ?? [];
-              const selectedCount = chosen.filter((id) => id === option.optionId).length;
-              const repeatable = (group.maximumQuantity === 0 || group.maximumQuantity > 1) && (option.maximumQuantity === null || option.maximumQuantity > 1);
-              const label = <><span className="flex min-w-0 items-center gap-2">
-                  <OptionPhoto imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} />
-                  <span>{option.name}</span>
-                </span>
-                {option.unitPriceMinor > 0 && <span className="text-xs font-normal">+{formatMinorUnits(option.unitPriceMinor, currency)}</span>}</>;
-              return repeatable ? <div key={option.optionId} className={optionCard(selectedCount > 0, !option.active)}>
-                <div className="flex min-h-11 flex-wrap items-center justify-between gap-1">{label}</div>
-                <div className="flex items-center justify-between gap-2">
-                  <button type="button" className={button} aria-label={`Quitar una unidad de ${option.name}`}
-                    disabled={!option.active || busy || confirmed || lockSelection || selectedCount === 0}
-                    onClick={() => changeOption(group, option.optionId, option.maximumQuantity, -1)}>−</button>
-                  <span className="min-w-6 text-center font-semibold" aria-label={`${selectedCount} unidades de ${option.name}`}>{selectedCount}</span>
-                  <button type="button" className={button} aria-label={`Agregar una unidad de ${option.name}`}
-                    disabled={!option.active || busy || confirmed || lockSelection || (group.maximumQuantity !== 0 && chosen.length >= group.maximumQuantity)
-                      || (option.maximumQuantity !== null && selectedCount >= option.maximumQuantity)}
-                    onClick={() => changeOption(group, option.optionId, option.maximumQuantity, 1)}>+</button>
-                </div>
-              </div> : <button key={option.optionId} type="button"
-                disabled={!option.active || busy || confirmed || lockSelection || (group.maximumQuantity > 1 && selectedCount === 0 && chosen.length >= group.maximumQuantity)}
-                className={optionButton(selectedCount > 0, option.active ? "" : "opacity-50")}
-                aria-pressed={selectedCount > 0} onClick={() => changeOption(group, option.optionId, option.maximumQuantity, 1)}>
-                {label}
-              </button>;
-            })}
-          </div>
-        </fieldset>)}
+        {listedGroups.map((group) => {
+          const displayedQuota = freeGroupQuotas.get(group.groupId) ?? 0;
+          const quota = displayedQuota > 0 && group.options.some((option) => option.active && option.unitPriceMinor > 0)
+            ? displayedQuota : 0;
+          return <fieldset key={group.groupId} className="grid gap-2">
+            <legend className="flex w-full items-center justify-between text-sm font-semibold">
+              <span>{group.name}</span>
+              <span className="text-xs font-normal text-text-muted">
+                {group.minimumQuantity > 0 ? "obligatorio" : "opcional"} · {group.maximumQuantity === 0 ? "sin máximo" : `máx ${group.maximumQuantity}`}
+                {quota > 0 ? ` · ${quota} gratis` : ""}
+              </span>
+            </legend>
+            {quota > 0 && <p className="text-xs text-text-muted">
+              {quota === 1
+                ? "La primera opción elegida no cuesta; las adicionales cobran su precio."
+                : `Las primeras ${quota} opciones elegidas no cuestan; las adicionales cobran su precio.`}
+            </p>}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {group.options.map((option) => {
+                const chosen = selections[group.groupId] ?? [];
+                const selectedCount = chosen.filter((id) => id === option.optionId).length;
+                const repeatable = (group.maximumQuantity === 0 || group.maximumQuantity > 1) && (option.maximumQuantity === null || option.maximumQuantity > 1);
+                const label = <><span className="flex min-w-0 items-center gap-2">
+                    <OptionPhoto imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} />
+                    <span>{option.name}</span>
+                  </span>
+                  {option.unitPriceMinor > 0 && <span className="text-xs font-normal">+{formatMinorUnits(option.unitPriceMinor, currency)}</span>}</>;
+                return repeatable ? <div key={option.optionId} className={optionCard(selectedCount > 0, !option.active)}>
+                  <div className="flex min-h-11 flex-wrap items-center justify-between gap-1">{label}</div>
+                  <div className="flex items-center justify-between gap-2">
+                    <button type="button" className={button} aria-label={`Quitar una unidad de ${option.name}`}
+                      disabled={!option.active || busy || confirmed || lockSelection || selectedCount === 0}
+                      onClick={() => changeOption(group, option.optionId, option.maximumQuantity, -1)}>−</button>
+                    <span className="min-w-6 text-center font-semibold" aria-label={`${selectedCount} unidades de ${option.name}`}>{selectedCount}</span>
+                    <button type="button" className={button} aria-label={`Agregar una unidad de ${option.name}`}
+                      disabled={!option.active || busy || confirmed || lockSelection || (group.maximumQuantity !== 0 && chosen.length >= group.maximumQuantity)
+                        || (option.maximumQuantity !== null && selectedCount >= option.maximumQuantity)}
+                      onClick={() => changeOption(group, option.optionId, option.maximumQuantity, 1)}>+</button>
+                  </div>
+                </div> : <button key={option.optionId} type="button"
+                  disabled={!option.active || busy || confirmed || lockSelection || (group.maximumQuantity > 1 && selectedCount === 0 && chosen.length >= group.maximumQuantity)}
+                  className={optionButton(selectedCount > 0, option.active ? "" : "opacity-50")}
+                  aria-pressed={selectedCount > 0} onClick={() => changeOption(group, option.optionId, option.maximumQuantity, 1)}>
+                  {label}
+                </button>;
+              })}
+            </div>
+          </fieldset>;
+        })}
         {showNote && <Field className="grid gap-1 text-sm font-semibold" hint="Indicación extra para este producto, por ejemplo término de cocción o sin picante. Aparece en la comanda." label="Nota para cocina">{(id) => <>
           <textarea id={id} className="min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
             rows={2} maxLength={MAX_NOTE_LENGTH} disabled={busy || confirmed || lockSelection} placeholder="Ej. sin cebolla, bien cocida"

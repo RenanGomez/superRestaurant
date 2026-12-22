@@ -242,3 +242,19 @@ test("estimateSelectionMinor adds catalog modifier prices in integer minor units
   const withoutModifierPrice = { ...group, options: [{ ...group.options[0], unitPriceMinor: undefined }] } as unknown as MenuModifierGroupV1;
   assert.equal(estimateSelectionMinor(product, [withoutModifierPrice], { [groupId]: [optionId] }, 1), null);
 });
+
+test("estimateSelectionMinor applies per-group free quotas to the cheapest selected units first", () => {
+  const product = { productId: productA, categoryId: "c1", name: "Paquete", active: true, displayOrder: 1,
+    unit: "paquete", unitPriceMinor: 9000, sku: null, stationId: "s1", tax: null, imagePath: null,
+    freeModifierGroupCounts: [{ freeQuantity: 2, groupId: "44444444-4444-4444-8444-444444444444" }] };
+  const group: MenuModifierGroupV1 = { groupId, productId: productA, name: "Ingredientes", active: true,
+    displayOrder: 1, minimumQuantity: 0, maximumQuantity: 10,
+    options: [
+      { optionId, name: "Tomate", active: true, unitPriceMinor: 1500, maximumQuantity: null, imagePath: null },
+      { optionId: optionId2, name: "Queso", active: true, unitPriceMinor: 2000, maximumQuantity: null, imagePath: null },
+    ] };
+  const chosen = { [groupId]: [optionId, optionId2, optionId2] };
+  assert.equal(estimateSelectionMinor(product, [group], chosen, 1), 11000, "two cheapest units free, third charged");
+  assert.equal(estimateSelectionMinor(product, [group], chosen, 2), 22000);
+  assert.equal(estimateSelectionMinor({ ...product, freeModifierGroupCounts: [] }, [group], chosen, 1), 14500);
+});

@@ -359,6 +359,7 @@ function validateMenuCatalogCanonical(catalog: MenuCatalog): ValidatedMenuCatalo
       ...(variants.length === 0 ? {} : { variants }),
       ...(productFraction === undefined ? {} : { fraction: productFraction }),
       ...validatePizzaConfig(product),
+      ...validateFreeModifierGroupCounts(product),
     });
   }).sort(compareMenuDisplayOrder);
 
@@ -511,6 +512,7 @@ function createMenuProductPriceSnapshotCanonical(
   }
 
   const groupsById = new Map(catalog.modifierGroups.map((group) => [group.id, group]));
+  const freeGroupQuotas = new Map((product.freeModifierGroupCounts ?? []).map((entry) => [entry.groupId, entry.freeQuantity] as const));
   const modifiers = product.modifierGroupIds.filter((groupId) => !fractionGroupIds.has(groupId)).flatMap((groupId) => {
     const group = groupsById.get(groupId);
     if (group === undefined) throw new MenuProductModifierGroupNotFoundError(product.id, groupId);
@@ -518,6 +520,7 @@ function createMenuProductPriceSnapshotCanonical(
       group,
       { restaurantId: context.restaurantId, productId: product.id },
       selectionsByGroup.get(groupId) ?? [],
+      freeGroupQuotas.get(groupId) ?? 0,
     ).modifiers;
   });
 
@@ -756,14 +759,35 @@ function normalizeMenuProduct(value: unknown): MenuProductCatalog {
     modifierGroupIds,
     ...(variants.length === 0 ? {} : { variants }),
     ...(fractionValue === undefined ? {} : { fraction: normalizeFractionConfig(fractionValue) }),
+    ...normalizeFreeModifierGroupCounts(product),
     ...normalizePizzaConfig(product),
   });
 }
 
 const PIZZA_PRODUCT_FIELDS = [
-  "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds", "freeModifierGroupCounts",
+  "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
   "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
 ] as const;
+
+/** Per-group free quotas are valid on every product, not only Pizza V2 products. */
+function normalizeFreeModifierGroupCounts(product: Record<string, unknown>): Pick<MenuProductCatalog, "freeModifierGroupCounts"> | object {
+  const value = optionalOwnData(product, "freeModifierGroupCounts", "menu product freeModifierGroupCounts");
+  if (value === undefined) return {};
+  const entries = asDataArray(value, "menu product freeModifierGroupCounts").map((rawEntry) => {
+    const entry = asPlainRecord(rawEntry, "menu product freeModifierGroupCounts entry");
+    const keys = Object.keys(entry);
+    if (keys.length !== 2 || !keys.includes("groupId") || !keys.includes("freeQuantity")) {
+      throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
+    }
+    const groupId = optionalOwnData(entry, "groupId", "menu product freeModifierGroupCounts groupId");
+    const freeQuantity = optionalOwnData(entry, "freeQuantity", "menu product freeModifierGroupCounts freeQuantity");
+    if (typeof groupId !== "string" || typeof freeQuantity !== "number") {
+      throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
+    }
+    return { freeQuantity, groupId };
+  });
+  return { freeModifierGroupCounts: entries };
+}
 
 /** Detaches the optional Pizza V2 fields of a product; `{}` for a legacy product. */
 function normalizePizzaConfig(product: Record<string, unknown>): Partial<MenuProductCatalog> {
@@ -790,32 +814,15 @@ function normalizePizzaConfig(product: Record<string, unknown>): Partial<MenuPro
   const extraOptionIdsValue = optionalOwnData(product, "extraOptionIds", "menu product extraOptionIds");
   const extraGroupsValue = optionalOwnData(product, "extraGroupIds", "menu product extraGroupIds");
   const orderChoiceGroupIdsValue = optionalOwnData(product, "orderChoiceGroupIds", "menu product orderChoiceGroupIds");
-  const freeModifierGroupCountsValue = optionalOwnData(product, "freeModifierGroupCounts", "menu product freeModifierGroupCounts");
   if (extraOptionIdsValue !== undefined && extraGroupsValue !== undefined) throw new InvalidSnapshotError("menu product extraOptionIds");
   const orderChoiceGroupIds = orderChoiceGroupIdsValue === undefined
     ? undefined
     : asDataArray(orderChoiceGroupIdsValue, "menu product orderChoiceGroupIds").map((id) => id as string);
-  const freeModifierGroupCounts = freeModifierGroupCountsValue === undefined
-    ? undefined
-    : asDataArray(freeModifierGroupCountsValue, "menu product freeModifierGroupCounts").map((value) => {
-      const entry = asPlainRecord(value, "menu product freeModifierGroupCounts entry");
-      const keys = Object.keys(entry);
-      if (keys.length !== 2 || !keys.includes("groupId") || !keys.includes("freeQuantity")) {
-        throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
-      }
-      const groupId = optionalOwnData(entry, "groupId", "menu product freeModifierGroupCounts groupId");
-      const freeQuantity = optionalOwnData(entry, "freeQuantity", "menu product freeModifierGroupCounts freeQuantity");
-      if (typeof groupId !== "string" || typeof freeQuantity !== "number") {
-        throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
-      }
-      return { freeQuantity, groupId };
-    });
   return {
     pizzaMode: mode as MenuPizzaMode,
     ...(freeIngredientCount === undefined ? {} : { freeIngredientCount: freeIngredientCount as number }),
     ...(baseGroupIds === undefined ? {} : { baseGroupIds }),
     ...(orderChoiceGroupIds === undefined ? {} : { orderChoiceGroupIds }),
-    ...(freeModifierGroupCounts === undefined ? {} : { freeModifierGroupCounts }),
     ...(defaults === undefined ? {} : { defaultIngredientOptionIds: asDataArray(defaults, "menu product defaultIngredientOptionIds").map((id) => id as string) }),
     ...(customizeAtOrder === undefined ? {} : { customizeAtOrder: customizeAtOrder as boolean }),
     ...(extraOptionIdsValue === undefined ? {} : { extraOptionIds: asDataArray(extraOptionIdsValue, "menu product extraOptionIds").map((id) => id as string) }),
@@ -861,19 +868,6 @@ function validatePizzaConfig(product: MenuProductCatalog): Partial<MenuProductCa
     if (!product.modifierGroupIds.includes(groupId)) throw new InvalidSnapshotError("menu product orderChoiceGroupIds");
   }
   if (new Set(orderChoiceGroupIds).size !== orderChoiceGroupIds.length) throw new InvalidSnapshotError("menu product orderChoiceGroupIds");
-  const freeModifierGroupCounts = [...(product.freeModifierGroupCounts ?? [])];
-  if (freeModifierGroupCounts.length > MENU_PIZZA_MAX_FREE_MODIFIER_GROUPS) throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
-  const freeGroupIds = new Set<string>();
-  for (const entry of freeModifierGroupCounts) {
-    assertText(entry.groupId, "menu product freeModifierGroupCounts groupId");
-    if (!product.modifierGroupIds.includes(entry.groupId) || freeGroupIds.has(entry.groupId)) {
-      throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
-    }
-    if (!Number.isSafeInteger(entry.freeQuantity) || entry.freeQuantity < 0 || entry.freeQuantity > MENU_PIZZA_MAX_GROUP_FREE_QUANTITY) {
-      throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
-    }
-    freeGroupIds.add(entry.groupId);
-  }
   const extraGroupIds = [...(product.extraGroupIds ?? [])];
   if (extraGroupIds.length > MENU_PIZZA_MAX_EXTRA_GROUPS) throw new InvalidSnapshotError("menu product extraGroupIds");
   for (const groupId of extraGroupIds) {
@@ -901,10 +895,28 @@ function validatePizzaConfig(product: MenuProductCatalog): Partial<MenuProductCa
     extraOptionIds: Object.freeze(extraOptionIds),
     ...(extraGroupIds.length === 0 ? {} : { extraGroupIds: Object.freeze(extraGroupIds) }),
     freeIngredientCount: count,
-    freeModifierGroupCounts: Object.freeze(freeModifierGroupCounts.map((entry) => Object.freeze({ ...entry }))),
     orderChoiceGroupIds: Object.freeze(orderChoiceGroupIds),
     pizzaMode: product.pizzaMode,
   };
+}
+
+/** Validates the per-group free quotas of any product and freezes them (pizza keeps the field even when empty). */
+function validateFreeModifierGroupCounts(product: MenuProductCatalog): Pick<MenuProductCatalog, "freeModifierGroupCounts"> | object {
+  if (product.freeModifierGroupCounts === undefined && product.pizzaMode === undefined) return {};
+  const freeModifierGroupCounts = [...(product.freeModifierGroupCounts ?? [])];
+  if (freeModifierGroupCounts.length > MENU_PIZZA_MAX_FREE_MODIFIER_GROUPS) throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
+  const freeGroupIds = new Set<string>();
+  for (const entry of freeModifierGroupCounts) {
+    assertText(entry.groupId, "menu product freeModifierGroupCounts groupId");
+    if (!product.modifierGroupIds.includes(entry.groupId) || freeGroupIds.has(entry.groupId)) {
+      throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
+    }
+    if (!Number.isSafeInteger(entry.freeQuantity) || entry.freeQuantity < 0 || entry.freeQuantity > MENU_PIZZA_MAX_GROUP_FREE_QUANTITY) {
+      throw new InvalidSnapshotError("menu product freeModifierGroupCounts");
+    }
+    freeGroupIds.add(entry.groupId);
+  }
+  return { freeModifierGroupCounts: Object.freeze(freeModifierGroupCounts.map((entry) => Object.freeze({ ...entry }))) };
 }
 
 /**

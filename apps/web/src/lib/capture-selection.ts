@@ -1,5 +1,6 @@
 import type { LineFractionV1, MenuCatalogV1, MenuCategoryV1, MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import { groupsForProduct } from "./menu-groups";
+import { freeGroupQuantityMap } from "./menu-packages";
 import { samePizzaLine, type PizzaLineV2 } from "./pizza-capture";
 
 /** One chosen modifier option and how many units of it apply to a draft line. */
@@ -71,11 +72,28 @@ export function estimateSelectionMinor(
   const selectedVariant = activeVariants.find((variant) => variant.variantId === variantId);
   if ((activeVariants.length > 0 && selectedVariant === undefined) || (activeVariants.length === 0 && variantId !== null)) return null;
   let unit = selectedVariant?.unitPriceMinor ?? product.unitPriceMinor;
+  const quotas = freeGroupQuantityMap(product);
   for (const group of groupsForProduct(product, groups)) {
-    for (const optionId of selections[group.groupId] ?? []) {
+    const chosen = selections[group.groupId] ?? [];
+    if (chosen.length === 0) continue;
+    const entries: { readonly optionId: string; readonly price: number }[] = [];
+    for (const optionId of chosen) {
       const option = group.options.find((candidate) => candidate.optionId === optionId);
       if (option === undefined || !Number.isSafeInteger(option.unitPriceMinor)) return null;
-      unit += option.unitPriceMinor;
+      entries.push({ optionId: option.optionId, price: option.unitPriceMinor });
+    }
+    const quota = quotas.get(group.groupId) ?? 0;
+    if (quota <= 0) {
+      for (const entry of entries) unit += entry.price;
+      continue;
+    }
+    // Local preview mirrors the server: the cheapest selected units of the group are free first.
+    const ordered = [...entries].sort((left, right) =>
+      left.price - right.price || (left.optionId < right.optionId ? -1 : left.optionId > right.optionId ? 1 : 0));
+    let remaining = quota;
+    for (const entry of ordered) {
+      if (remaining > 0) remaining -= 1;
+      else unit += entry.price;
     }
   }
   const total = unit * quantity;

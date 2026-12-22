@@ -168,11 +168,13 @@ export function createModifierSelectionSnapshot(
   group: ModifierGroupCatalog,
   context: ModifierSelectionContext,
   selections: readonly ModifierOptionSelection[],
+  freeQuantity = 0,
 ): ModifierSelectionSnapshot {
   return atModifierBoundary("modifier selection", () => createModifierSelectionSnapshotCanonical(
     normalizeModifierGroupCatalog(group),
     normalizeModifierSelectionContext(context),
     normalizeModifierOptionSelections(selections),
+    freeQuantity,
   ));
 }
 
@@ -180,7 +182,11 @@ function createModifierSelectionSnapshotCanonical(
   group: ModifierGroupCatalog,
   context: ModifierSelectionContext,
   selections: readonly ModifierOptionSelection[],
+  freeQuantity: number,
 ): ModifierSelectionSnapshot {
+  if (!Number.isSafeInteger(freeQuantity) || freeQuantity < 0) {
+    throw new InvalidSnapshotError("modifier free quantity");
+  }
   const catalog = validateModifierGroupCatalogCanonical(group);
   assertText(context.restaurantId, "selected restaurant id");
   assertText(context.productId, "selected product id");
@@ -226,20 +232,47 @@ function createModifierSelectionSnapshotCanonical(
     throw new ModifierGroupMaximumExceededError(catalog.id, catalog.maximumQuantity, selectedQuantity);
   }
 
-  const modifiers = resolved
-    .sort((left, right) => compareCodeUnits(left.option.id, right.option.id))
-    .map(({ option, quantity }) => Object.freeze({
-      groupId: catalog.id,
-      groupName: catalog.name,
-      groupCatalogVersion: catalog.catalogVersion,
-      modifierId: option.id,
-      name: option.name,
-      unitPrice: new Money(option.unitPrice.amountMinor, option.unitPrice.currency),
-      quantity,
-    }));
+  // Quota allocation is deterministic and shared with the SQL confirmation recheck: the cheapest
+  // selected units of the group are free first (ties by option id), and extra units keep their price.
+  const freeByOption = new Map<string, { free: number; paid: number }>();
+  if (freeQuantity > 0) {
+    let remaining = freeQuantity;
+    const cheapestFirst = [...resolved].sort((left, right) =>
+      left.option.unitPrice.amountMinor - right.option.unitPrice.amountMinor
+      || compareCodeUnits(left.option.id, right.option.id));
+    for (const { option, quantity } of cheapestFirst) {
+      const free = Math.min(quantity, remaining);
+      remaining -= free;
+      freeByOption.set(option.id, { free, paid: quantity - free });
+    }
+  }
+  const modifier = (
+    option: ModifierOptionCatalog,
+    quantity: number,
+    unitPrice: Money,
+  ): ModifierSelectionPriceSnapshot => Object.freeze({
+    groupId: catalog.id,
+    groupName: catalog.name,
+    groupCatalogVersion: catalog.catalogVersion,
+    modifierId: option.id,
+    name: option.name,
+    unitPrice,
+    quantity,
+  });
+  const zero = new Money(0, catalog.options[0]!.unitPrice.currency);
+  const modifiers: ModifierSelectionPriceSnapshot[] = [];
+  for (const { option, quantity } of [...resolved].sort((left, right) => compareCodeUnits(left.option.id, right.option.id))) {
+    const split = freeByOption.get(option.id) ?? { free: 0, paid: quantity };
+    if (option.unitPrice.amountMinor === 0) {
+      modifiers.push(modifier(option, quantity, option.unitPrice));
+      continue;
+    }
+    if (split.free > 0) modifiers.push(modifier(option, split.free, zero));
+    if (split.paid > 0) modifiers.push(modifier(option, split.paid, option.unitPrice));
+  }
   const total = modifiers.reduce(
-    (sum, modifier) => sum.add(modifier.unitPrice.multiplyRatio(BigInt(modifier.quantity), 1n)),
-    new Money(0, catalog.options[0]!.unitPrice.currency),
+    (sum, entry) => sum.add(entry.unitPrice.multiplyRatio(BigInt(entry.quantity), 1n)),
+    zero,
   );
 
   return deepFreeze({
