@@ -41,7 +41,7 @@ import { PhotoCropDialog, type CroppedMenuPhoto } from "./photo-crop-dialog";
 import { PizzaV2Editor } from "./pizza-v2-editor";
 import { ProductActionsMenu } from "./product-actions-menu";
 import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig, withoutLegacyFractionForPizza } from "../../../lib/menu-pizza";
-import { applyPackageConfig, freeGroupQuantityMap, newPackageFreeGroup, newPackageSlot, packageConfigOf, packageDraftIssue, packageGeneratedGroupIds } from "../../../lib/menu-packages";
+import { applyPackageConfig, freeGroupQuantityMap, hasPizzaAndPackage, newPackageFreeGroup, newPackageSlot, normalizePackageProduct, packageConfigOf, packageDraftIssue, packageGeneratedGroupIds } from "../../../lib/menu-packages";
 
 import { copyMenuImageAction, menuProductUsageAction, publishMenuDraftAction, saveMenuDraftAction, uploadMenuImageAction } from "./actions";
 
@@ -55,6 +55,22 @@ interface Draft {
 }
 
 type ProductDetailTab = "tamanos" | "grupos" | "receta" | "paquete" | "impuesto";
+
+interface MenuSourceParts {
+  readonly modifierGroups: readonly MenuModifierGroupV1[];
+  readonly products: readonly MenuProductV1[];
+}
+
+function initialMenuProducts(source: MenuSourceParts | null | undefined, normalizePackages: boolean): readonly MenuProductV1[] {
+  const products = withDerivedAssignments(source?.products ?? [], source?.modifierGroups ?? []).map((product) =>
+    withoutLegacyFractionForPizza({
+      ...product,
+      variants: product.variants?.map((variant) => ({ ...variant })) ?? [],
+      tax: product.tax === null ? null : { ...product.tax },
+    }),
+  );
+  return normalizePackages ? products.map((product) => normalizePackageProduct(product)) : products;
+}
 
 export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTab, restaurantId, state, supabaseUrl }: {
   readonly branchId: string;
@@ -71,20 +87,17 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   const [tabResolved, setTabResolved] = useState(() => initialTab !== undefined);
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [groupFilter, setGroupFilter] = useState("");
-  const [categories, setCategories] = useState<readonly MenuCategoryV1[]>(() =>
-    source?.categories.map((category) => ({ ...category })) ?? [],
-  );
-  const [products, setProducts] = useState<readonly MenuProductV1[]>(() =>
-    withDerivedAssignments(source?.products ?? [], source?.modifierGroups ?? []).map((product) =>
-      withoutLegacyFractionForPizza({ ...product, variants: product.variants?.map((variant) => ({ ...variant })) ?? [], tax: product.tax === null ? null : { ...product.tax } }),
-    ) ?? [],
-  );
-  const [groups, setGroups] = useState<readonly MenuModifierGroupV1[]>(() =>
-    source?.modifierGroups.map((group) => ({
+  const initialRaw = useMemo(() => ({
+    categories: source?.categories.map((category) => ({ ...category })) ?? [],
+    groups: source?.modifierGroups.map((group) => ({
       ...group,
       options: group.options.map((option) => ({ ...option })),
     })) ?? [],
-  );
+    products: initialMenuProducts(source, false),
+  }), [source]);
+  const [categories, setCategories] = useState<readonly MenuCategoryV1[]>(() => initialRaw.categories);
+  const [products, setProducts] = useState<readonly MenuProductV1[]>(() => initialRaw.products.map((product) => normalizePackageProduct(product)));
+  const [groups, setGroups] = useState<readonly MenuModifierGroupV1[]>(() => initialRaw.groups);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const [productFilter, setProductFilter] = useState("");
   const [collapsedProductCategories, setCollapsedProductCategories] = useState<readonly string[]>([]);
@@ -97,7 +110,8 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   const publishedSizePresets = initialDraft?.sizePresets ?? state.catalog?.sizePresets;
   const [removal, setRemoval] = useState<Removal | null>(null);
   // Legacy per-size halves move to the product on save (the server rejects both at once); validate and send that shape.
-  const savedProducts = useMemo(() => withoutSizePresetIds(products.map((product) => withImplicitPizzaConfig(migrateLegacyFraction(product, groups), groups))), [products, groups]);
+  const savedProducts = useMemo(() => withoutSizePresetIds(products.map((product) =>
+    withImplicitPizzaConfig(normalizePackageProduct(migrateLegacyFraction(product, groups)), groups))), [products, groups]);
   // Older clients read the legacy single owner: send it only while exactly one product offers the group.
   const savedGroups = useMemo(() => withLegacyOwners(savedProducts, groups), [savedProducts, groups]);
   const variantIssue = savedProducts.map((product) => variantValidationError(product.productId, product.variants ?? [], new Set(product.modifierGroupIds ?? []), product.fraction)).find((issue) => issue !== null) ?? null;
@@ -180,7 +194,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   // Publicar turns that saved draft into the next live immutable catalog version.
   const snapshot = useMemo(() => menuDraftSnapshot({ categories, groups, products }), [categories, groups, products]);
   const initialSnapshotRef = useRef(snapshot);
-  const [baseline, setBaseline] = useState(snapshot);
+  const [baseline, setBaseline] = useState(() => menuDraftSnapshot(initialRaw));
   const dirty = snapshot !== baseline;
   const [legacyRecovery, setLegacyRecovery] = useState<{ readonly key: string; readonly draft: LocalMenuDraft } | null>(null);
   useEffect(() => {
@@ -207,7 +221,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   const recoverLegacyDraft = (): void => {
     if (legacyRecovery === null) return;
     setCategories(legacyRecovery.draft.categories);
-    setProducts(withDerivedAssignments(legacyRecovery.draft.products, legacyRecovery.draft.groups));
+    setProducts(initialMenuProducts({ modifierGroups: legacyRecovery.draft.groups, products: legacyRecovery.draft.products }, true));
     setGroups(legacyRecovery.draft.groups);
     setLegacyRecovery(null);
     setActionNotice({ kind: "success", text: "Borrador local recuperado. Pulsa Guardar cambios para conservarlo en el servidor." });
@@ -235,7 +249,10 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   const [hasServerDraft, setHasServerDraft] = useState(initialDraft !== null);
   const [savedRevision, setSavedRevision] = useState(initialDraft?.revision ?? 0);
   const [pendingAction, setPendingAction] = useState<"save" | "publish" | null>(null);
-  const [actionNotice, setActionNotice] = useState<{ readonly kind: "error" | "success"; readonly text: string } | null>(null);
+  const [actionNotice, setActionNotice] = useState<{ readonly kind: "error" | "success"; readonly text: string } | null>(() =>
+    initialRaw.products.some(hasPizzaAndPackage)
+      ? { kind: "success", text: "Se limpió la configuración de pizza de los productos con paquete. Guarda y publica para aplicarlo." }
+      : null);
   const handleSaveDraft = async (): Promise<void> => {
     if (!canManage || pendingAction !== null || pendingUploads > 0) return;
     const snapshotAtStart = snapshot;
@@ -894,25 +911,29 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
     unitPriceMinor: 0, variantId: crypto.randomUUID(),
   }] });
   const moveVariant = (from: number, to: number): void => change({ variants: reorder(variants, from, to) });
-  const activeTab = productTab === "impuesto" && tax === null ? "tamanos" : productTab;
+  const packageManagedProduct = product.package !== undefined;
+  const activeTab = productTab === "impuesto" && tax === null
+    ? "tamanos"
+    : productTab === "receta" && packageManagedProduct ? "tamanos" : productTab;
   const freeGroupQuotas = freeGroupQuantityMap(product);
   const packageGroupIds = useMemo(() => packageGeneratedGroupIds(allProducts), [allProducts]);
   const reusableCatalogGroups = useMemo(() => catalogGroups.filter((group) => !packageGroupIds.has(group.groupId)), [catalogGroups, packageGroupIds]);
-  const ownGeneratedGroupIds = useMemo(() => new Set(groups.filter((group) => packageGroupIds.has(group.groupId)).map((group) => group.groupId)), [groups, packageGroupIds]);
-  const selectableCatalogGroups = useMemo(() => catalogGroups.filter((group) => !packageGroupIds.has(group.groupId) || ownGeneratedGroupIds.has(group.groupId)), [catalogGroups, packageGroupIds, ownGeneratedGroupIds]);
+  const visibleGroups = packageManagedProduct ? groups.filter((group) => !packageGroupIds.has(group.groupId)) : groups;
   const assignedReusableGroups = groupsForProduct(product, reusableCatalogGroups).length;
   const clearAllGroups = (): void => {
-    const generatedIds = new Set<string>([
-      ...(product.package?.slots.map((slot) => slot.groupId) ?? []),
-      ...(product.package?.freeGroups.map((entry) => entry.groupId) ?? []),
-    ]);
-    onApplyPackage(unassignAllGroups(product, catalogGroups), catalogGroups.filter((group) => !generatedIds.has(group.groupId)));
+    if (packageManagedProduct) {
+      let next = product;
+      for (const group of groupsForProduct(product, reusableCatalogGroups)) next = unassignGroup(next, group.groupId);
+      onProductChange(next);
+      return;
+    }
+    onProductChange(unassignAllGroups(product, catalogGroups));
   };
   const productLabel = product.name.trim() || "este producto";
   const tabs: readonly { readonly id: ProductDetailTab; readonly icon: ReactNode; readonly label: string }[] = [
     { id: "tamanos", icon: <MenuIconRuler size={20} />, label: `Tamaños (${variants.length})` },
-    { id: "grupos", icon: <MenuIconLayers size={20} />, label: `Grupos (${groups.length})` },
-    { id: "receta", icon: <MenuIconPizza size={20} />, label: "Receta" },
+    { id: "grupos", icon: <MenuIconLayers size={20} />, label: `Grupos (${visibleGroups.length})` },
+    ...(packageManagedProduct ? [] : [{ id: "receta" as const, icon: <MenuIconPizza size={20} />, label: "Receta" }]),
     { id: "paquete", icon: <MenuIconChecklist size={20} />, label: "Paquete" },
     ...(tax !== null ? [{ id: "impuesto" as const, icon: <MenuIconReceipt size={20} />, label: "Impuesto" }] : []),
   ];
@@ -1025,13 +1046,17 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h3 className="font-heading text-[16px] font-bold text-text">Grupos de modificadores</h3>
-                  <p className="mt-1 text-[13px] text-text-muted">Elige los grupos que se ofrecerán al capturar este producto.</p>
-                  {(product.freeIngredientCount ?? 0) > 0 && (product.freeModifierGroupCounts ?? []).length === 0 && (
+                  <p className="mt-1 text-[13px] text-text-muted">
+                    {packageManagedProduct
+                      ? "Agrega grupos reutilizables adicionales si los necesitas. Los componentes y grupos gratis del paquete se configuran en la pestaña «Paquete»."
+                      : "Elige los grupos que se ofrecerán al capturar este producto."}
+                  </p>
+                  {!packageManagedProduct && (product.freeIngredientCount ?? 0) > 0 && (product.freeModifierGroupCounts ?? []).length === 0 && (
                     <p className="mt-1 text-[12px] font-semibold text-success">Ingredientes gratis (N): {product.freeIngredientCount} en los grupos base.</p>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <GroupMultiSelect canManage={canManage} catalogGroups={selectableCatalogGroups} managedGroupIds={ownGeneratedGroupIds} product={product} onManageGroups={onManageGroups}
+                  <GroupMultiSelect canManage={canManage} catalogGroups={reusableCatalogGroups} product={product} onManageGroups={onManageGroups}
                     onChange={(groupId, assigned) => onProductChange(assigned
                       ? toggleGroupAssignment(product, groupId, true, reusableCatalogGroups)
                       : unassignGroup(product, groupId))} />
@@ -1043,21 +1068,24 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                       className={uiButton("secondary", "min-h-11 px-3 text-[12px]")}>Agregar todos</button>
                     <button type="button"
                       aria-label="Quitar todos los grupos de modificadores del producto"
-                      disabled={groups.length === 0}
+                      disabled={visibleGroups.length === 0}
                       onClick={clearAllGroups}
                       className={uiButton("secondary", "min-h-11 px-3 text-[12px]")}>Quitar todos</button>
                   </>}
                 </div>
               </div>
-              {groups.length === 0 ? (
-                <p role="status" className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">Sin grupos asignados. Usa el botón de grupos para agregar los que necesite este producto.</p>
+              {visibleGroups.length === 0 ? (
+                <p role="status" className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">
+                  {packageManagedProduct
+                    ? "Sin grupos reutilizables adicionales. Los grupos del paquete se configuran en la pestaña «Paquete»."
+                    : "Sin grupos asignados. Usa el botón de grupos para agregar los que necesite este producto."}
+                </p>
               ) : (
                 <ul className="grid gap-2 sm:grid-cols-2">
-                  {groups.map((group) => {
+                  {visibleGroups.map((group) => {
                     const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
-                    const freeQuantity = freeGroupQuotas.get(group.groupId);
-                    const includedChoice = isIncludedChoiceGroup(group);
-                    const packageManaged = packageGroupIds.has(group.groupId);
+                    const freeQuantity = packageManagedProduct ? undefined : freeGroupQuotas.get(group.groupId);
+                    const includedChoice = !packageManagedProduct && isIncludedChoiceGroup(group);
                     return <li key={group.groupId} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5">
                       <span aria-hidden="true" className="flex size-9 min-h-9 min-w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-hover">{initial}</span>
                       <span className="min-w-0 flex-1">
@@ -1067,17 +1095,14 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                           {includedChoice && <> · <span className="font-semibold text-accent-hover">1 obligatoria</span></>}
                         </span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-1.5">
-                        {packageManaged && <span className="rounded-full bg-accent-soft px-2 py-1 text-[11px] font-semibold text-accent-hover" title="Grupo generado por la pestaña Paquete">Paquete</span>}
-                        <span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
-                      </span>
+                      <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
                     </li>;
                   })}
                 </ul>
               )}
               {fraction.enabled && (
                 <section className="rounded-xl border border-border bg-bg/30 p-4">
-                  <FractionEditor canManage={canManage} groups={groups} notice={legacyFractionNotice(product)} productName={product.name}
+                  <FractionEditor canManage={canManage} groups={visibleGroups} notice={legacyFractionNotice(product)} productName={product.name}
                     fraction={fraction} onChange={(next) => change({ fraction: next })} />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[12px] text-text-muted">Mitades por sabores (modelo anterior)</span>
@@ -1153,6 +1178,7 @@ function PackageBuilder({ allProducts, canManage, categories, catalogGroups, pro
   readonly supabaseUrl: string;
   readonly onApply: (product: MenuProductV1, groups: readonly MenuModifierGroupV1[]) => void;
 }): ReactNode {
+  const willConvertPizza = product.package === undefined && product.pizzaMode !== undefined;
   const [draft, setDraft] = useState<MenuProductPackageV1>(() => {
     const current = packageConfigOf(product);
     return {
@@ -1196,6 +1222,9 @@ function PackageBuilder({ allProducts, canManage, categories, catalogGroups, pro
       : "Paquete aplicado al borrador. Los grupos generados aparecen en «Grupos»; guarda los cambios y publica para que queden en línea.");
   };
   return <div className="grid gap-4" data-testid="package-builder">
+    {willConvertPizza && <p role="note" className="rounded-xl border border-border bg-accent-soft/50 px-3.5 py-2.5 text-[12px] text-text">
+      Este producto usa la Receta de pizza. Al aplicar el paquete se convertirá en paquete y la Receta dejará de usarse.
+    </p>}
     <section className="grid gap-3 rounded-xl border border-border bg-surface p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
@@ -1440,10 +1469,9 @@ function measureGroupPanel(trigger: HTMLButtonElement | null): GroupPanelPlaceme
  * «Grupos de modificadores» of a product: a button that opens a checklist of every group of the catalog. Each row is a
  * 44 px `menuitemcheckbox`; the choice is applied immediately to the draft (nothing is published until «Publicar»).
  */
-function GroupMultiSelect({ canManage, catalogGroups, managedGroupIds, onManageGroups, product, onChange }: {
+function GroupMultiSelect({ canManage, catalogGroups, onManageGroups, product, onChange }: {
   readonly canManage: boolean;
   readonly catalogGroups: readonly MenuModifierGroupV1[];
-  readonly managedGroupIds?: ReadonlySet<string> | undefined;
   readonly onManageGroups?: (() => void) | undefined;
   readonly product: MenuProductV1;
   readonly onChange: (groupId: string, assigned: boolean) => void;
@@ -1517,14 +1545,11 @@ function GroupMultiSelect({ canManage, catalogGroups, managedGroupIds, onManageG
           : visibleGroups.length === 0 ? <p role="status" className="p-3 text-[12px] text-text-muted">No hay grupos que coincidan.</p>
             : visibleGroups.map((group) => {
             const checked = assigned.has(group.groupId);
-            const managed = managedGroupIds?.has(group.groupId) === true;
-            return <button key={group.groupId} type="button" role="menuitemcheckbox" aria-checked={checked} disabled={!canManage || managed}
-              title={managed ? "Lo administra la pestaña Paquete" : undefined}
+            return <button key={group.groupId} type="button" role="menuitemcheckbox" aria-checked={checked} disabled={!canManage}
               onClick={() => onChange(group.groupId, !checked)}
-              className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-[13px] hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent ${managed ? "cursor-default" : "disabled:opacity-60"}`}>
+              className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-[13px] hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
               <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${checked ? "border-accent bg-accent text-white" : "border-border bg-surface"}`}>{checked ? "✓" : ""}</span>
               <span className="min-w-0 flex-1 truncate">{group.name.trim() === "" ? "Grupo sin nombre" : group.name}{group.active ? "" : " (inactivo)"}</span>
-              {managed && <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-hover">Paquete</span>}
             </button>;
           })}
         {onManageGroups !== undefined && (

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
-import { applyPackageConfig, emptyPackageConfig, freeGroupQuantityMap, packageConfigOf, packageDraftIssue } from "./menu-packages.js";
+import { applyPackageConfig, emptyPackageConfig, freeGroupQuantityMap, hasPizzaAndPackage, normalizePackageProduct, packageConfigOf, packageDraftIssue } from "./menu-packages.js";
 
 let seq = 0;
 const newId = (): string => `00000000-0000-4000-8000-${String(++seq).padStart(12, "0")}`;
@@ -117,4 +117,53 @@ test("freeGroupQuantityMap lists package free copies and Pizza V2 group quotas",
   assert.deepEqual([...freeGroupQuantityMap(withPizza).entries()], [["g-choice", 3]]);
   const combined = { ...withPizza, package: { freeGroups: [{ freeQuantity: 2, groupId: "g-choice", sourceGroupId: "g-src" }, { freeQuantity: 1, groupId: "g-free-b", sourceGroupId: "g-b" }], slots: [] } };
   assert.deepEqual([...freeGroupQuantityMap(combined).entries()].sort(), [["g-choice", 3], ["g-free-b", 1]]);
+});
+
+test("normalizePackageProduct strips pizza recipe fields and old base groups while keeping the package", () => {
+  const legacyPizza: MenuProductV1 = {
+    ...target,
+    pizzaMode: "custom",
+    freeIngredientCount: 2,
+    baseGroupIds: ["g-base", "g-side"],
+    baseGroupId: null,
+    defaultIngredientOptionIds: ["o1"],
+    extraOptionIds: ["o2"],
+    customizeAtOrder: true,
+    modifierGroupIds: ["g-base", "g-free", "g-generated", "g-side"],
+    package: {
+      freeGroups: [{ freeQuantity: 1, groupId: "g-generated", sourceGroupId: "g-base" }],
+      slots: [],
+    },
+  };
+  assert.equal(hasPizzaAndPackage(legacyPizza), true);
+  const normalized = normalizePackageProduct(legacyPizza);
+  assert.equal(normalized.package, legacyPizza.package);
+  assert.deepEqual(normalized.modifierGroupIds, ["g-free", "g-generated"]);
+  for (const key of ["pizzaMode", "freeIngredientCount", "baseGroupIds", "baseGroupId", "defaultIngredientOptionIds", "extraOptionIds", "customizeAtOrder"]) {
+    assert.equal(Object.hasOwn(normalized, key), false, `${key} is removed`);
+  }
+  assert.equal(hasPizzaAndPackage(normalized), false);
+  assert.equal(normalizePackageProduct(target), target, "products without package are untouched");
+  const pizzaOnly: MenuProductV1 = { ...target, pizzaMode: "specialty", baseGroupIds: ["g-base"], modifierGroupIds: ["g-base"] };
+  assert.equal(normalizePackageProduct(pizzaOnly), pizzaOnly, "pizza without package is untouched");
+});
+
+test("applying a package to a pizza product converts it into a package product", () => {
+  const pizzaProduct: MenuProductV1 = {
+    ...target,
+    pizzaMode: "specialty",
+    freeIngredientCount: 0,
+    baseGroupIds: ["g-ing"],
+    defaultIngredientOptionIds: [],
+    extraOptionIds: [],
+    modifierGroupIds: ["g-ing"],
+  };
+  const applied = applyPackageConfig(pizzaProduct, [pizzaProduct, drinks], [ingredients], {
+    freeGroups: [{ freeQuantity: 2, groupId: freeIngredients, sourceGroupId: "g-ing" }],
+    slots: [{ groupId: slotDrink, name: "Bebida", productIds: ["p-drink"], slotId: "s1" }],
+  }, newId);
+  assert.equal(applied.product.pizzaMode, undefined);
+  assert.equal(Object.hasOwn(applied.product, "baseGroupIds"), false);
+  assert.deepEqual(applied.product.modifierGroupIds, [slotDrink, freeIngredients]);
+  assert.equal(applied.product.package?.freeGroups[0]?.freeQuantity, 2);
 });

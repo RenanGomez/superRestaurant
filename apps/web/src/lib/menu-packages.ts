@@ -16,6 +16,30 @@ export function packageConfigOf(product: MenuProductV1): MenuProductPackageV1 {
   return product.package ?? emptyPackageConfig();
 }
 
+const PIZZA_CONFIGURATION_KEYS = [
+  "pizzaMode", "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
+  "freeModifierGroupCounts", "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
+] as const;
+
+export function hasPizzaAndPackage(product: MenuProductV1): boolean {
+  return product.package !== undefined && product.pizzaMode !== undefined;
+}
+
+/**
+ * A package product is not a pizza recipe: when an old pizza product already has package metadata,
+ * Paquete is the single source of truth. Strip every pizza V2 field and unassign the old base
+ * groups (their options were already copied into the package free groups when it was built).
+ */
+export function normalizePackageProduct(product: MenuProductV1): MenuProductV1 {
+  if (!hasPizzaAndPackage(product)) return product;
+  const baseGroupIds = product.baseGroupIds ?? (product.baseGroupId === undefined || product.baseGroupId === null ? [] : [product.baseGroupId]);
+  const baseSet = new Set(baseGroupIds);
+  const copy: Record<string, unknown> = { ...product };
+  for (const key of PIZZA_CONFIGURATION_KEYS) delete copy[key];
+  copy.modifierGroupIds = (product.modifierGroupIds ?? []).filter((groupId) => !baseSet.has(groupId));
+  return copy as unknown as MenuProductV1;
+}
+
 /**
  * Free quotas per assigned modifier group for a product: generated package free copies plus
  * Pizza V2 per-group quotas (`freeModifierGroupCounts`). When both name the same group, the larger
@@ -170,7 +194,7 @@ export function applyPackageConfig(
   const nextProduct: MenuProductV1 = config.slots.length === 0 && config.freeGroups.length === 0
     ? { ...baseProduct, modifierGroupIds: [...new Set([...previousAssigned, ...generatedIds])] }
     : { ...baseProduct, modifierGroupIds: [...new Set([...previousAssigned, ...generatedIds])], package: config };
-  return { groups: [...baseGroups, ...generated], product: nextProduct };
+  return { groups: [...baseGroups, ...generated], product: normalizePackageProduct(nextProduct) };
 }
 
 /**
