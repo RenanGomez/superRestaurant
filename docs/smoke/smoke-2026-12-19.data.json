@@ -55,6 +55,18 @@
           ],
           "e": "Tablas densas con insignias; la bandeja de canceladas muestra el título «Orden · …» visible en escritorio.",
           "checked": false
+        },
+        {
+          "id": "ux-capture-package-components",
+          "h": "Paquete en Captura: modificadores del componente y cupo gratis",
+          "s": [
+            "Abrir Captura, elegir Mostrador y agregar Mini Paquete",
+            "Comprobar que Mini Pizza aparece auto-seleccionada y que se ven sus grupos Ingredientes (2 incluidos, 16 opciones) y Aderezos; elegir 2 ingredientes y ver que solo los elegidos dicen Incluido y el resto muestra su costo",
+            "Completar los grupos obligatorios, comprobar que la lupa de cliente no tapa el modal y que las imágenes se ven completas; agregar y confirmar",
+            "Repetir en 390×844"
+          ],
+          "e": "Todas las opciones son visibles, el cupo se refleja sin etiquetas falsas, los modificadores del componente se guardan en la línea y la orden se confirma con el total correcto.",
+          "checked": false
         }
       ]
     },
@@ -180,6 +192,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Captura: modificadores propios de componentes de paquete y correcciones del cupo gratis",
+      "p": "Modal de paquete en Captura corregido y ampliado: (1) muestra las 16 opciones de Ingredientes, sin recortar a 10; (2) solo marca «Incluido» en opciones realmente gratis seleccionadas (antes lo mostraba en todas); (3) las opciones sin elegir muestran $0.00 mientras hay cupo disponible y +$15.00/+$20.00 al agotarse; (4) el modal se monta en portal sobre document.body para que la lupa de «Buscar cliente» no quede por encima; (5) miniaturas con object-contain (sin recorte). Además, los componentes del paquete exponen sus propios modificadores configurados: al auto-seleccionar el slot único requerido (p. ej. Mini Pizza) se muestran sus grupos (Ingredientes con cupo de 2 y Aderezos) y se pueden elegir sus opciones; se guardan y confirman en la línea del paquete. SQL: migraciones 20261221000600 y 20261221000700 (corrección tras aplicar en dev) extienden confirm_capture_draft_v3 con app_private.capture_line_effective_groups. Verificado en Playwright real: escritorio y 390x844, 16 opciones, sin «Incluido» masivo, sin costos mientras hay cupo, miniaturas completas, lupa detrás del modal, Mini Pizza auto-seleccionada, 2 de 4 completos, total $100.00 con 3 ingredientes + aderezo, línea agregada y orden confirmada; gates web/API verdes."
+    },
     {
       "h": "Captura: modal de paquete rediseñado en dos columnas",
       "p": "El modal de productos concretos (Mini Paquete) ahora usa el diseño de dos columnas sobre un modal de hasta 88rem: cabecera con foto grande, nombre y cierre; columna izquierda para grupos con cupo (Ingredientes) con tarjetas de 4 columnas, foto, badge verde de seleccionado, leyenda «Incluido» + «+$15.00 extra» para opciones gratis y precio para las adicionales tras agotar el cupo, stepper − n + en seleccionadas y botón + en el resto; columna derecha «Componentes del paquete» con contador «N de M completos», barra segmentada, grupos con «Elige 1», tiles con miniatura/círculo de check y badge «Completo», y la nota para cocina integrada al pie. El footer muestra Cantidad, Total estimado grande y botón completo con «Completa N grupos obligatorios» cuando faltan obligatorios. Se conserva el modal anterior para pizzas/mitades y productos sin paquete. Verificado en Playwright local: Mini Paquete con 2 ingredientes gratis marca 2/10, 2 de 4 completos y «Completa 2 grupos obligatorios»; al completar los grupos el botón «Agregar» suma la línea Mini Paquete por $85.00 con sus modificadores; escritorio 1408 px sin overflow y móvil 390x844 sin overflow; consola/red limpias; gates web typecheck/lint/test/e2e:typecheck verdes."
@@ -309,6 +325,10 @@
     {
       "h": "Deuda de diseño pendiente",
       "p": "`capture-workspace.tsx` sigue en unas 1660 líneas (objetivo ≲900); los P3 de la revisión van a `docs/agentic/debt.md`."
+    },
+    {
+      "h": "Borrador de Menú sin publicar",
+      "p": "El borrador de Menú revisión 1 (Mini Pizza con freeModifierGroupCounts 2 en Ingredientes) sigue sin publicar; Captura usa el catálogo publicado v40, donde Mini Pizza conserva freeIngredientCount 2 y Aderezos. Decide si se publica el borrador o se descarta."
     }
   ]
 }
