@@ -19,7 +19,10 @@ import { rememberPendingCaptureCustomer } from "../../../lib/pending-capture";
 import { AppBreadcrumb, useNavigationTrail, useTrailChild } from "../navigation-trail";
 import { CustomerActivityPanel } from "./customer-activity-panel";
 import { CustomerConsentPanel } from "./customer-consent-panel";
+import { CustomerResultCard } from "./customer-result-card";
 import { CustomerSegmentsPanel } from "./customer-segments-panel";
+import { BuildingIcon, ChevronDownIcon, InfoIcon, PeopleIcon, SearchIcon, UserPlusIcon, XIcon } from "./customer-ui-icons";
+import { customerSearchPlaceholder } from "../../../lib/customer-search-ui";
 import type { CustomerConsentReadResult, CustomerConsentSaveResult } from "../../../lib/customer-consents";
 
 export type CustomerAction = "search" | "detail" | "profile" | "address" | "validate";
@@ -137,10 +140,12 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestion, setActiveSuggestion] = useState(-1);
   const [autocompleteLoading, setAutocompleteLoading] = useState(false);
+  const [listMaxHeight, setListMaxHeight] = useState<number>();
   const [autocompleteResult, setAutocompleteResult] = useState<{ readonly request: CustomerAutocompleteRequest; readonly value: CustomerDirectorySearchResultV1 }>();
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingNav, setPendingNav] = useState<{ readonly run: () => void }>();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchFieldRef = useRef<HTMLDivElement>(null);
   const autocompleteSequence = useRef(0);
   const searchRequestSequence = useRef(0);
   const currentSearch = useRef({ mode: searchMode, input: searchQuery });
@@ -176,6 +181,25 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     }, 250);
     return () => window.clearTimeout(timeout);
   }, [action, autocompleteRequest, locked, scope]);
+
+  useEffect(() => {
+    if (!suggestionsOpen) {
+      setListMaxHeight(undefined);
+      return undefined;
+    }
+    const updateMaxHeight = (): void => {
+      const rect = searchFieldRef.current?.getBoundingClientRect();
+      if (rect === undefined) return;
+      setListMaxHeight(Math.max(160, Math.min(448, Math.floor(window.innerHeight - rect.bottom - 16))));
+    };
+    updateMaxHeight();
+    window.addEventListener("resize", updateMaxHeight);
+    window.addEventListener("scroll", updateMaxHeight, true);
+    return () => {
+      window.removeEventListener("resize", updateMaxHeight);
+      window.removeEventListener("scroll", updateMaxHeight, true);
+    };
+  }, [suggestionsOpen]);
 
   useEffect(() => {
     setExpandedAddressIds(undefined);
@@ -306,6 +330,22 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     setSuggestionsOpen(false);
     openCustomer(customerId);
   }
+  function clearSearch(): void {
+    searchRequestSequence.current += 1;
+    setSearchQuery("");
+    setSearch(undefined);
+    setSearchSnapshot(undefined);
+    setAutocompleteResult(undefined);
+    setActiveSuggestion(-1);
+    setSuggestionsOpen(false);
+    searchInputRef.current?.focus();
+  }
+  function startNewCapture(customerId: string, customerName?: string): void {
+    setActiveSuggestion(-1);
+    setSuggestionsOpen(false);
+    rememberPendingCaptureCustomer(customerId, customerName);
+    pushWithTrail(customerCaptureHref(customerId, customerName));
+  }
   function searchKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
     if (event.key === "Escape") { setSuggestionsOpen(false); setActiveSuggestion(-1); return; }
     if (optionCount === 0 || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key)) return;
@@ -333,11 +373,21 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     go();
   }
 
-  const header = <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-    <div className="min-w-0 flex-1"><p className="text-xs font-semibold uppercase tracking-widest text-accent">Directorio operativo</p>
-      <h1 className="break-words font-heading text-2xl font-bold">Clientes · {restaurantName}</h1>
-      <p className="mt-1 break-words text-sm text-text-muted">Sucursal: {branchName} · Conexión requerida</p></div>
-    <button type="button" onClick={() => guardedNavigate("/app?change=1")} className="min-h-11 rounded-lg border border-border px-3 py-3 text-sm focus-visible:outline-2">Cambiar sucursal</button>
+  const header = <header className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+    <div className="flex min-w-0 flex-1 items-center gap-3">
+      <span aria-hidden="true" className="hidden size-12 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-accent sm:inline-flex">
+        <PeopleIcon size={24} />
+      </span>
+      <div className="min-w-0">
+        <h1 className="break-words font-heading text-2xl font-bold leading-tight text-text sm:text-[28px]">Clientes</h1>
+        <p className="mt-0.5 break-words text-sm text-text-muted">{restaurantName} · {branchName}</p>
+      </div>
+    </div>
+    <button type="button" onClick={() => guardedNavigate("/app?change=1")}
+      className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      <BuildingIcon size={18} />
+      Cambiar sucursal
+    </button>
   </header>;
 
   const statusVisible = busy || error !== undefined || pending !== undefined || notice !== "";
@@ -404,69 +454,96 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     <AppBreadcrumb embedded />
     {header}
     {statusVisible && statusBanner}
-    <section className={panelClass} aria-labelledby="customer-search-title">
-      <h2 id="customer-search-title" className="mb-3 font-heading text-lg font-semibold">Buscar cliente</h2>
-      <form onSubmit={searchSubmit} className="flex flex-wrap items-end gap-3">
-        <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Elige con qué dato quieres encontrar al cliente: teléfono o nombre se detectan automáticamente; dirección es manual." label="Buscar por">{(id) => <><select id={id} name="mode" className={inputClass} disabled={locked} value={searchMode} onChange={event => { setSearchMode(event.target.value as CustomerSearchModeV1); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(false); }}><option value="phone">Teléfono</option><option value="name">Nombre o alias</option><option value="address">Dirección o referencia</option></select></>}</Field>
-        <Field className="relative flex min-w-0 flex-1 basis-48 flex-col gap-1 text-sm" hint="Escribe parte del teléfono, nombre o dirección; el modo se ajusta solo entre teléfono y nombre salvo que elijas Dirección." label="Dato de búsqueda">{(id) => <><input id={id} ref={searchInputRef} name="query" required maxLength={200} className={inputClass} disabled={locked} autoComplete="off"
-          role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOpen && optionCount > 0} aria-controls="customer-search-suggestions"
-          aria-activedescendant={suggestionsOpen && activeSuggestion >= 0
-            ? `customer-option-${customerOptions[activeSuggestion]?.customerId}` : undefined}
-          value={searchQuery} onChange={event => {
-            const value = event.target.value;
-            setSearchQuery(value); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(true);
-            if (searchMode !== "address") {
-              const nextMode = value.trim() === "" ? searchMode : detectSearchMode(value);
-              if (nextMode !== searchMode) setSearchMode(nextMode);
-            }
-          }}
-          onFocus={() => setSuggestionsOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setSuggestionsOpen(false); }, 0)}
-          onKeyDown={searchKeyDown} />
-          {suggestionsOpen && customerOptions.length > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Clientes autorizados" className="absolute left-0 right-0 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-border bg-surface p-1 shadow-lg">
-            <li role="presentation" className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-text-muted">Clientes</li>
-            {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation"
-              className={`flex items-stretch gap-1 rounded-md ${activeSuggestion === index ? "bg-bg" : "hover:bg-bg"}`}>
-              <button id={`customer-option-${customer.customerId}`} type="button" role="option" aria-selected={activeSuggestion === index}
-                className="min-h-11 min-w-0 flex-1 rounded-md px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-accent"
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)} onClick={() => acceptCustomer(customer.customerId)}>
-                <span className="block font-semibold"><span aria-hidden="true">👤 </span>{customer.displayName}</span>
-                <span className="block break-words text-xs text-text-muted">{customer.phones.map(phone => phone.displayValue).join(" · ") || "Sin teléfono"}</span>
-                <span className="block break-words text-xs text-text-muted">{customer.addresses.map(address => [address.label, address.streetLine, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
-              </button>
-              <button type="button" disabled={locked}
-                className="my-1 mr-1 min-h-11 shrink-0 self-center whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
-                aria-label={`Nueva captura para ${customer.displayName}`}
-                onMouseDown={event => event.preventDefault()} onPointerMove={() => setActiveSuggestion(index)}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setSuggestionsOpen(false);
-                  setActiveSuggestion(-1);
-                  rememberPendingCaptureCustomer(customer.customerId, customer.displayName);
-                  pushWithTrail(customerCaptureHref(customer.customerId, customer.displayName));
-                }}>
-                Nueva captura
-              </button>
-            </li>)}
-          </ul>}
-        </>}</Field>
-        <button className={buttonClass} disabled={locked}>Buscar</button>
-        <button type="button" className={buttonClass} disabled={locked} onClick={() => { setCreateOpen(true); setNotice(""); setError(undefined); }}>Alta rápida</button>
-      </form>
-      <p aria-live="polite" className="mt-1 h-5 text-xs leading-5 text-text-muted">{autocompleteLoading ? "Buscando sugerencias autorizadas…" : ""}</p>
-      <p className="mt-3 text-xs text-text-muted">Un teléfono puede pertenecer a varias personas. Revisa nombre y dirección y elige una ficha explícitamente.</p>
-      {visibleSearchResult !== undefined && <div className="mt-4 flex flex-col gap-2">
-        {visibleSearchResult.candidates.length === 0 && <p className="text-sm">No hay coincidencias. Puedes registrar un cliente nuevo.</p>}
-        {visibleSearchResult.candidates.map(candidate => <button key={candidate.customerId} type="button" className={`${buttonClass} text-left`} disabled={locked} onClick={() => acceptCustomer(candidate.customerId)}>
-          <span className="block break-words font-semibold">{candidate.displayName}</span>
-          <span className="block break-words text-xs text-text-muted">{candidate.phones.map(phone => `${phone.label}: ${phone.displayValue}`).join(" · ") || "Sin teléfono"}</span>
-          <span className="block break-words text-xs text-text-muted">{candidate.addresses.map(address => [address.label, address.streetLine, address.neighborhood, address.locality].filter(Boolean).join(", ")).join(" · ") || "Sin direcciones"}</span>
-          <span className="mt-1 block text-xs text-accent">Abrir esta ficha</span>
-        </button>)}
-        {visibleSearchResult.nextCursor !== null && search !== undefined && <button className={buttonClass} disabled={locked} onClick={() => void run("search", { schemaVersion: 1, scope, ...search, limit: 20, cursor: visibleSearchResult.nextCursor })}>Siguiente página de coincidencias</button>}
-      </div>}
+    <section className="min-w-0 rounded-2xl border border-border bg-surface shadow-sm" aria-labelledby="customer-search-title">
+      <div className="p-4 sm:p-5">
+        <h2 id="customer-search-title" className="sr-only">Buscar cliente</h2>
+        <form onSubmit={searchSubmit} className="flex flex-col gap-3 md:flex-row md:items-stretch">
+          <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-stretch">
+            <div className="relative shrink-0">
+              <label htmlFor="customer-search-mode" className="sr-only">Buscar por</label>
+              <select id="customer-search-mode" name="mode" className="min-h-12 w-full appearance-none rounded-xl border border-border bg-bg pl-4 pr-10 text-sm font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60 sm:w-44" disabled={locked} value={searchMode} onChange={event => { setSearchMode(event.target.value as CustomerSearchModeV1); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(false); }}>
+                <option value="phone">Teléfono</option>
+                <option value="name">Nombre o alias</option>
+                <option value="address">Dirección o referencia</option>
+              </select>
+              <span aria-hidden="true" className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-text-muted"><ChevronDownIcon size={16} /></span>
+            </div>
+            <div ref={searchFieldRef} className="relative min-w-0 flex-1">
+              <label htmlFor="customer-search-query" className="sr-only">Dato de búsqueda</label>
+              <span aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted"><SearchIcon size={20} /></span>
+              <input id="customer-search-query" ref={searchInputRef} name="query" required maxLength={200} className="min-h-12 w-full rounded-xl border border-border bg-bg pl-11 pr-11 text-sm text-text placeholder:text-text-muted focus-visible:border-accent focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60" disabled={locked} autoComplete="off"
+                placeholder={customerSearchPlaceholder(searchMode)}
+                role="combobox" aria-autocomplete="list" aria-expanded={suggestionsOpen && optionCount > 0} aria-controls="customer-search-suggestions"
+                aria-activedescendant={suggestionsOpen && activeSuggestion >= 0
+                  ? `customer-option-${customerOptions[activeSuggestion]?.customerId}` : undefined}
+                value={searchQuery} onChange={event => {
+                  const value = event.target.value;
+                  setSearchQuery(value); searchRequestSequence.current += 1; setSearchSnapshot(undefined); setActiveSuggestion(-1); setSuggestionsOpen(true);
+                  if (searchMode !== "address") {
+                    const nextMode = value.trim() === "" ? searchMode : detectSearchMode(value);
+                    if (nextMode !== searchMode) setSearchMode(nextMode);
+                  }
+                }}
+                onFocus={() => setSuggestionsOpen(true)} onBlur={() => window.setTimeout(() => { if (document.activeElement !== searchInputRef.current) setSuggestionsOpen(false); }, 0)}
+                onKeyDown={searchKeyDown} />
+              {searchQuery !== "" && <button type="button" disabled={locked} aria-label="Limpiar búsqueda" title="Limpiar búsqueda"
+                onMouseDown={event => event.preventDefault()} onClick={clearSearch}
+                className="absolute right-2 top-1/2 inline-flex size-9 min-h-9 -translate-y-1/2 items-center justify-center rounded-lg text-text-muted hover:bg-accent-soft hover:text-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
+                <XIcon size={18} />
+              </button>}
+              {suggestionsOpen && customerOptions.length > 0 && <ul id="customer-search-suggestions" role="listbox" aria-label="Clientes autorizados"
+                style={{ maxHeight: listMaxHeight }}
+                className="absolute left-0 right-0 top-full z-30 mt-2 overflow-y-auto rounded-2xl border border-border bg-surface p-0 shadow-xl">
+                <li role="presentation" className="border-b border-border px-4 py-2.5 text-xs font-medium text-text-muted">
+                  {optionCount} coincidencia{optionCount === 1 ? "" : "s"}
+                </li>
+                {customerOptions.map((customer, index) => <li key={customer.customerId} role="presentation">
+                  <CustomerResultCard active={activeSuggestion === index} customer={customer} disabled={locked}
+                    optionId={`customer-option-${customer.customerId}`} query={searchQuery}
+                    onOpen={() => acceptCustomer(customer.customerId)}
+                    onNewCapture={() => startNewCapture(customer.customerId, customer.displayName)}
+                    onPointerMove={() => setActiveSuggestion(index)} />
+                </li>)}
+              </ul>}
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2 sm:flex-nowrap">
+            <button type="submit" disabled={locked}
+              className={`${uiButton("primary", "min-h-12 rounded-xl")} inline-flex flex-1 items-center justify-center gap-2 sm:flex-none sm:px-5`}>
+              <SearchIcon size={18} />
+              Buscar
+            </button>
+            <button type="button" disabled={locked}
+              className={`${uiButton("secondary", "min-h-12 rounded-xl")} inline-flex flex-1 items-center justify-center gap-2 sm:flex-none sm:px-4`}
+              onClick={() => { setCreateOpen(true); setNotice(""); setError(undefined); }}>
+              <UserPlusIcon size={18} />
+              Alta rápida
+            </button>
+          </div>
+        </form>
+        <p aria-live="polite" className="mt-2 min-h-5 text-xs leading-5 text-text-muted">{autocompleteLoading ? "Buscando coincidencias…" : ""}</p>
+        <div className="flex items-start gap-2 text-xs leading-relaxed text-text-muted">
+          <span aria-hidden="true" className="mt-0.5 shrink-0"><InfoIcon size={15} /></span>
+          <p>Un teléfono puede pertenecer a varias personas. Verifica el nombre y la dirección antes de seleccionar.</p>
+        </div>
+        {visibleSearchResult !== undefined && <div className="mt-4 flex flex-col gap-2">
+          {visibleSearchResult.candidates.length === 0
+            ? <p className="rounded-xl border border-dashed border-border bg-bg/40 p-4 text-sm text-text-muted">No hay coincidencias{search === undefined ? "" : ` para «${search.query}»`}. Puedes registrar un cliente nuevo con «Alta rápida».</p>
+            : <>
+              <p className="text-xs font-medium text-text-muted">{visibleSearchResult.candidates.length} resultado{visibleSearchResult.candidates.length === 1 ? "" : "s"} para «{search?.query ?? ""}»</p>
+              <div className="grid gap-2">
+                {visibleSearchResult.candidates.map(candidate => <div key={candidate.customerId} className="rounded-xl border border-border bg-surface">
+                  <CustomerResultCard customer={candidate} disabled={locked} query={search?.query ?? searchQuery}
+                    onOpen={() => acceptCustomer(candidate.customerId)}
+                    onNewCapture={() => startNewCapture(candidate.customerId, candidate.displayName)} />
+                </div>)}
+              </div>
+            </>}
+          {visibleSearchResult.nextCursor !== null && search !== undefined && <button className={`${buttonClass} self-start`} disabled={locked} onClick={() => void run("search", { schemaVersion: 1, scope, ...search, limit: 20, cursor: visibleSearchResult.nextCursor })}>Siguiente página de coincidencias</button>}
+        </div>}
+      </div>
+      {canReadSegments && <CustomerSegmentsPanel scope={scope} initial={initialDirectoryPage} onOpenCustomer={openCustomer} />}
     </section>
-    {searchSnapshot !== undefined && <p className="text-sm text-text-muted">Resultados de búsqueda sobre la lista de clientes de abajo.</p>}
-    {canReadSegments && <CustomerSegmentsPanel scope={scope} initial={initialDirectoryPage} onOpenCustomer={openCustomer} />}
     {createOpen && <CustomerCreateModal scope={scope} deviceId={deviceId} action={action}
       onClose={() => setCreateOpen(false)}
       onSaved={(created) => { setCreateOpen(false); openCustomer(created.customerId); }} />}
