@@ -92,22 +92,23 @@ function HalfPicks({ catalogGroups, currency, disabled, half, product, quantity,
   const toggle = (role: PizzaOptionRole, optionId: string): void => onChange(togglePizzaOption(half, role, optionId));
   const counter = pizzaIngredientCounter(product, half);
   const charged = serverQuote === null ? 0 : pizzaServerChargesMinor(serverQuote, quantity);
+  const freeDisplay = setup.freeGroupCounts.size > 0
+    ? setup.choiceGroups.reduce((total, { group }) => total + (setup.freeGroupCounts.get(group.groupId) ?? 0), 0)
+    : (product.freeIngredientCount ?? 0);
   // `+$X` is the server's charge for the line; never a catalog price summed here.
-  const chargeText = counter.chosen > counter.free && charged > 0 ? ` · +${formatMinorUnits(charged, currency)}` : "";
+  const chargeText = counter.chosen > freeDisplay && charged > 0 ? ` · +${formatMinorUnits(charged, currency)}` : "";
   const extras = groupExtras(setup.extraOptions);
+  const groupHint = (group: MenuModifierGroupV1): string => {
+    const parts: string[] = [];
+    if (group.minimumQuantity > 0) parts.push(group.maximumQuantity === group.minimumQuantity ? `elige ${group.minimumQuantity}` : `mínimo ${group.minimumQuantity}`);
+    if (group.maximumQuantity > 0 && group.maximumQuantity !== group.minimumQuantity) parts.push(`máx ${group.maximumQuantity}`);
+    if (group.maximumQuantity === 0) parts.push("sin máximo");
+    const quota = setup.freeGroupCounts.get(group.groupId) ?? 0;
+    if (quota > 0) parts.push(`${quota} gratis`);
+    return parts.join(" · ");
+  };
   return <section className={title === "" ? "grid content-start gap-3" : "grid content-start gap-3 rounded-xl border border-border p-3"} aria-label={title === "" ? product.name : `${title}: ${product.name}`}>
     {title !== "" && <h3 className="font-heading text-base font-semibold">{title}: {product.name}</h3>}
-    {product.pizzaMode === "custom" && setup.canChooseIngredients && <fieldset className="grid gap-2">
-      <legend className="text-sm font-semibold">Ingredientes{setup.baseGroups.length > 0 && counter.free > 0 ? ` · ${counter.chosen} de ${counter.free} gratis` : ""}{chargeText}</legend>
-      {setup.baseGroups.map(({ group, options }) => <div key={group.groupId} className="grid gap-2">
-        {setup.baseGroups.length > 1 && <h4 className="text-xs font-semibold text-text-muted">{group.name || "Ingredientes"}</h4>}
-        <OptionCheckTileGrid>
-          {options.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl}
-            disabled={disabled} checked={half.ingredientOptionIds.includes(option.optionId)}
-            onCheckedChange={() => toggle("ingredientOptionIds", option.optionId)} />)}
-        </OptionCheckTileGrid>
-      </div>)}
-    </fieldset>}
     {product.pizzaMode === "specialty" && <fieldset className="grid gap-2">
       <legend className="text-sm font-semibold">Receta</legend>
       {setup.recipeOptions.length === 0 && <p className="text-xs text-text-muted">Sin ingredientes de receta configurados.</p>}
@@ -120,6 +121,22 @@ function HalfPicks({ catalogGroups, currency, disabled, half, product, quantity,
             : <span key={option.optionId} className="inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm">{option.name}</span>;
         })}
       </div>
+    </fieldset>}
+    {setup.canChooseIngredients && <fieldset className="grid gap-2">
+      <legend className="text-sm font-semibold">{product.pizzaMode === "custom" ? "Ingredientes" : "Elige en la orden"}{freeDisplay > 0 ? ` · ${counter.chosen} de ${freeDisplay} gratis` : ""}{chargeText}</legend>
+      {setup.choiceGroups.map(({ group, options }) => {
+        const hint = groupHint(group);
+        return <div key={group.groupId} className="grid gap-2">
+          {(setup.choiceGroups.length > 1 || product.pizzaMode === "specialty") && <h4 className="text-xs font-semibold text-text-muted">{group.name || "Ingredientes"}{hint === "" ? "" : ` · ${hint}`}</h4>}
+          {options.length === 0
+            ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
+            : <OptionCheckTileGrid>
+              {options.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl}
+                disabled={disabled} checked={half.ingredientOptionIds.includes(option.optionId)}
+                onCheckedChange={() => toggle("ingredientOptionIds", option.optionId)} />)}
+            </OptionCheckTileGrid>}
+        </div>;
+      })}
     </fieldset>}
     {setup.canAddExtras && extras.map(({ group, options }) => <fieldset key={group.groupId} className="grid gap-2">
       <legend className="text-sm font-semibold">{group.name || "Extras"}{group.maximumQuantity === 0 ? " · sin máximo" : group.maximumQuantity > 1 ? ` · máx ${group.maximumQuantity}` : ""}</legend>

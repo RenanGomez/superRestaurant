@@ -93,13 +93,17 @@ export interface PizzaExtraChoice {
 }
 
 export interface PizzaHalfSetup {
-  /** Every free/base group; N is shared and split among all of them. */
+  /** Every free/base group of a custom pizza; also the recipe source of a specialty. */
   readonly baseGroups: readonly PizzaSetupGroup[];
+  /** Groups the operator chooses from at order time (custom base groups, or a specialty's order-choice groups). */
+  readonly choiceGroups: readonly PizzaSetupGroup[];
+  /** Per-group free pick quotas; empty means the legacy global `freeIngredientCount` applies. */
+  readonly freeGroupCounts: ReadonlyMap<string, number>;
   /** Recipe options of a specialty, taken from any base group. */
   readonly recipeOptions: readonly MenuModifierOptionV1[];
   /** Loose charged options; they never consume N and are never merged with ingredients. */
   readonly extraOptions: readonly PizzaExtraChoice[];
-  /** Custom: choose ingredients. */
+  /** There are groups to choose from at order time. */
   readonly canChooseIngredients: boolean;
   /** Specialty with `customizeAtOrder`: remove recipe ingredients. */
   readonly canRemove: boolean;
@@ -112,8 +116,12 @@ function baseGroupIds(product: MenuProductV1): readonly string[] {
   return product.baseGroupIds ?? (product.baseGroupId == null ? [] : [product.baseGroupId]);
 }
 
-function looseExtras(product: MenuProductV1, catalogGroups: readonly MenuModifierGroupV1[]): readonly PizzaExtraChoice[] {
-  const activeGroups = catalogGroups.filter((group) => group.active !== false);
+function looseExtras(
+  product: MenuProductV1,
+  catalogGroups: readonly MenuModifierGroupV1[],
+  excludedGroupIds: ReadonlySet<string> = new Set(),
+): readonly PizzaExtraChoice[] {
+  const activeGroups = catalogGroups.filter((group) => group.active !== false && !excludedGroupIds.has(group.groupId));
   const find = (optionId: string): PizzaExtraChoice | undefined => {
     for (const group of activeGroups) {
       const option = group.options.find((candidate) => candidate.optionId === optionId && candidate.active);
@@ -139,13 +147,25 @@ export function pizzaHalfSetup(product: MenuProductV1, catalogGroups: readonly M
     return group === undefined ? [] : [{ group, options: group.options.filter((option) => option.active) }];
   });
   const recipeIds = new Set(product.defaultIngredientOptionIds ?? []);
-  const extraOptions = looseExtras(product, catalogGroups);
+  const orderChoiceIds = custom ? [] : (product.orderChoiceGroupIds ?? []);
+  const orderChoiceSet = new Set(orderChoiceIds);
+  const choiceGroupIds = custom ? baseGroupIds(product) : orderChoiceIds;
+  const choiceGroups = choiceGroupIds.flatMap((groupId) => {
+    const group = catalogGroups.find((candidate) => candidate.groupId === groupId);
+    if (group === undefined) return [];
+    const options = group.options.filter((option) => option.active && (custom || !recipeIds.has(option.optionId)));
+    return [{ group, options }];
+  });
+  const freeGroupCounts = new Map((product.freeModifierGroupCounts ?? []).map((entry) => [entry.groupId, entry.freeQuantity] as const));
+  const extraOptions = looseExtras(product, catalogGroups, orderChoiceSet);
   return {
     baseGroups,
     canAddExtras: extraOptions.length > 0,
-    canChooseIngredients: custom && baseGroups.length > 0,
+    canChooseIngredients: choiceGroups.length > 0,
     canRemove: product.pizzaMode === "specialty" && customize,
+    choiceGroups,
     extraOptions,
+    freeGroupCounts,
     recipeOptions: baseGroups.flatMap(({ options }) => options.filter((option) => recipeIds.has(option.optionId))),
   };
 }
@@ -157,7 +177,11 @@ export interface PizzaIngredientCounter {
 }
 
 export function pizzaIngredientCounter(product: MenuProductV1, half: Pick<PizzaHalfDraft, "ingredientOptionIds">): PizzaIngredientCounter {
-  return { chosen: half.ingredientOptionIds.length, free: product.freeIngredientCount ?? 0 };
+  const perGroup = product.freeModifierGroupCounts ?? [];
+  return {
+    chosen: half.ingredientOptionIds.length,
+    free: perGroup.length > 0 ? perGroup.reduce((total, entry) => total + entry.freeQuantity, 0) : (product.freeIngredientCount ?? 0),
+  };
 }
 
 /**
@@ -185,16 +209,19 @@ export function matchingVariantId(product: MenuProductV1, sizeName: string | nul
 export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly MenuModifierGroupV1[], half: PizzaHalfDraft): string | null {
   const setup = pizzaHalfSetup(product, catalogGroups);
   const name = product.name;
-  if (setup.baseGroups.length === 0) return `${name} no tiene grupo de ingredientes configurado.`;
-  const baseOptionIds = new Set(setup.baseGroups.flatMap(({ options }) => options.map((option) => option.optionId)));
-  if (half.ingredientOptionIds.some((id) => !baseOptionIds.has(id))) return `${name}: un ingrediente ya no está disponible.`;
-  for (const { group, options } of setup.baseGroups) {
+  if (product.pizzaMode === "custom" && setup.baseGroups.length === 0) return `${name} no tiene grupo de ingredientes configurado.`;
+  const choiceOptionIds = new Set(setup.choiceGroups.flatMap(({ options }) => options.map((option) => option.optionId)));
+  if (half.ingredientOptionIds.some((id) => !choiceOptionIds.has(id))) {
+    return setup.choiceGroups.length === 0
+      ? `${name}: este producto no tiene opciones para elegir en la orden.`
+      : `${name}: un ingrediente ya no está disponible.`;
+  }
+  for (const { group, options } of setup.choiceGroups) {
     const chosen = half.ingredientOptionIds.filter((id) => options.some((option) => option.optionId === id)).length;
-    if (product.pizzaMode === "custom" && chosen < group.minimumQuantity) {
-      return `${name}: elige al menos ${group.minimumQuantity} ingredientes de ${group.name || "Ingredientes"}.`;
+    if (chosen < group.minimumQuantity) {
+      return `${name}: elige al menos ${group.minimumQuantity} de ${group.name || "Opciones"}.`;
     }
     if (group.maximumQuantity !== 0 && chosen > group.maximumQuantity) return `${group.name || name}: máximo ${group.maximumQuantity}.`;
-    if (product.pizzaMode !== "custom" && chosen > 0) return `${name}: una especialidad no lleva ingredientes elegidos.`;
   }
   const recipeIds = new Set(setup.recipeOptions.map((option) => option.optionId));
   if (half.removedIngredientOptionIds.some((id) => !recipeIds.has(id))) return `${name}: sólo se pueden quitar ingredientes de la receta.`;

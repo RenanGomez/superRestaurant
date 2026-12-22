@@ -239,14 +239,30 @@ test("rule violations: roles, duplicates, kinds and halves", () => {
     half("half-b", "custom"),
   ]), ["option_duplicate"]);
   assert.deepEqual(codesOf([
-    half("half-a", "specialty", { ingredients: [A] }),
-    half("half-b", "specialty"),
-  ]), ["specialty_ingredients_not_allowed"]);
-  assert.deepEqual(codesOf([
     half("half-a", "custom", { removedIngredientOptionIds: ["x"] }),
     half("half-b", "custom"),
   ]), ["removal_not_allowed"]);
   assert.deepEqual(codesOf([half("half-a", "custom"), half("half-a", "custom")]), ["halves_mismatch"]);
+});
+
+test("a specialty may choose ingredients at order time and per-group free quotas replace the global N", () => {
+  const quotas = [{ freeQuantity: 1, groupId: "g1" }, { freeQuantity: 1, groupId: "g2" }];
+  const result = price([
+    half("half-a", "specialty", {
+      freeIngredientCount: 9,
+      freeModifierGroupCounts: quotas,
+      ingredients: [opt("A", 100, "g1"), opt("B", 200, "g1"), opt("C", 300, "g2")],
+    }),
+    half("half-b", "specialty", {
+      freeIngredientCount: 9,
+      freeModifierGroupCounts: quotas,
+      ingredients: [opt("A", 100, "g1"), opt("B", 200, "g1"), opt("C", 300, "g2")],
+    }),
+  ]) as PizzaHalvesPriceSnapshotV2;
+  // One free per group: A (g1) and C (g2); B is charged in full because it is in both halves.
+  assert.deepEqual(result.freeAssignmentOrder, ["A", "C"]);
+  assert.equal(result.freeIngredientCount, 2);
+  assert.equal(result.total.amountMinor, 1200);
 });
 
 test("a lagging client on the legacy version with two custom halves gets an explicit error, not a wrong charge", () => {

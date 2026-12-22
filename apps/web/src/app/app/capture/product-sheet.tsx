@@ -145,6 +145,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   const pizzaOwnGroups = pizzaActive ? pizzaHalfSetup(product, catalogGroups ?? []) : undefined;
   const pizzaGroupIds = new Set<string>([
     ...(pizzaOwnGroups?.baseGroups.map(({ group }) => group.groupId) ?? []),
+    ...(pizzaOwnGroups?.choiceGroups.map(({ group }) => group.groupId) ?? []),
     ...(pizzaOwnGroups?.extraOptions.map(({ group }) => group.groupId) ?? []),
   ]);
   const basePriceMinor = selectedVariant?.unitPriceMinor ?? product.unitPriceMinor;

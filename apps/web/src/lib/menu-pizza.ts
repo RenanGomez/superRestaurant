@@ -1,6 +1,7 @@
 import {
   MENU_PIZZA_MAX_EXTRA_OPTIONS,
   MENU_PIZZA_MAX_FREE_INGREDIENTS,
+  MENU_PIZZA_MAX_GROUP_FREE_QUANTITY,
   type MenuModifierGroupV1,
   type MenuPizzaModeV1,
   type MenuProductV1,
@@ -8,6 +9,7 @@ import {
 
 const PIZZA_KEYS = [
   "pizzaMode", "freeIngredientCount", "baseGroupIds", "baseGroupId",
+  "orderChoiceGroupIds", "freeModifierGroupCounts",
   "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
 ] as const;
 
@@ -43,6 +45,7 @@ export function withoutLegacyFractionForPizza(product: MenuProductV1): MenuProdu
 export function setPizzaMode(product: MenuProductV1, mode: MenuPizzaModeV1 | null): MenuProductV1 {
   if (mode === null) return withoutPizza(product);
   if (product.pizzaMode === mode) return withoutLegacyFractionForPizza(product);
+  const orderChoiceGroupIds = mode === "specialty" ? (product.orderChoiceGroupIds ?? []) : [];
   return withoutLegacyFractionForPizza({
     ...withoutPizza(product),
     baseGroupIds: product.baseGroupIds ?? (product.baseGroupId == null ? [] : [product.baseGroupId]),
@@ -50,8 +53,38 @@ export function setPizzaMode(product: MenuProductV1, mode: MenuPizzaModeV1 | nul
     defaultIngredientOptionIds: mode === "custom" ? [] : (product.defaultIngredientOptionIds ?? []),
     extraOptionIds: product.extraOptionIds ?? [],
     freeIngredientCount: mode === "custom" ? (product.freeIngredientCount ?? 0) : 0,
+    ...(product.freeModifierGroupCounts === undefined ? {} : { freeModifierGroupCounts: product.freeModifierGroupCounts }),
+    ...(orderChoiceGroupIds.length === 0 ? {} : { orderChoiceGroupIds }),
     pizzaMode: mode,
   });
+}
+
+/** Sets (or clears when 0) the number of free picks of one modifier group. */
+export function setModifierGroupFreeQuantity(product: MenuProductV1, groupId: string, freeQuantity: number): MenuProductV1 {
+  const quantity = Number.isFinite(freeQuantity)
+    ? Math.min(MENU_PIZZA_MAX_GROUP_FREE_QUANTITY, Math.max(0, Math.trunc(freeQuantity)))
+    : 0;
+  const current = product.freeModifierGroupCounts ?? [];
+  const next = quantity <= 0
+    ? current.filter((entry) => entry.groupId !== groupId)
+    : current.some((entry) => entry.groupId === groupId)
+      ? current.map((entry) => entry.groupId === groupId ? { ...entry, freeQuantity: quantity } : { ...entry })
+      : [...current.map((entry) => ({ ...entry })), { freeQuantity: quantity, groupId }];
+  return { ...product, freeModifierGroupCounts: next };
+}
+
+export function modifierGroupFreeQuantity(product: MenuProductV1, groupId: string): number {
+  return product.freeModifierGroupCounts?.find((entry) => entry.groupId === groupId)?.freeQuantity ?? 0;
+}
+
+/** Marks one assigned group of a specialty as chosen at order time (or removes the mark). */
+export function togglePizzaOrderChoiceGroup(product: MenuProductV1, groupId: string, enabled: boolean): MenuProductV1 {
+  if (product.pizzaMode !== "specialty") return product;
+  const current = product.orderChoiceGroupIds ?? [];
+  const next = enabled
+    ? (current.includes(groupId) ? current : [...current, groupId])
+    : current.filter((id) => id !== groupId);
+  return { ...product, orderChoiceGroupIds: next };
 }
 
 /** The unified block: a specialty is a marked recipe, a custom pizza is chosen while taking the order. */
@@ -118,16 +151,23 @@ export function withImplicitPizzaConfig(
   const assignedSet = new Set(assigned);
   const baseGroupIds = [...assignedSet];
   if (normalized.pizzaMode === "custom") {
-    return { ...normalized, baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] };
+    return { ...normalized, orderChoiceGroupIds: [], baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] };
   }
   const groups = catalogGroups.filter((group) => assignedSet.has(group.groupId));
   const optionIds = new Set(groups.flatMap((group) => group.options.map((option) => option.optionId)));
   const recipe = [...new Set(normalized.defaultIngredientOptionIds ?? [])].filter((id) => optionIds.has(id));
   const recipeSet = new Set(recipe);
+  const orderChoice = new Set(normalized.orderChoiceGroupIds ?? []);
   const extras = [...new Set(groups.flatMap((group) => group.options
-    .filter((option) => option.active && !recipeSet.has(option.optionId))
+    .filter((option) => option.active && !recipeSet.has(option.optionId) && !orderChoice.has(group.groupId))
     .map((option) => option.optionId)))];
-  return { ...normalized, baseGroupIds, defaultIngredientOptionIds: recipe, extraOptionIds: extras };
+  return {
+    ...normalized,
+    baseGroupIds,
+    defaultIngredientOptionIds: recipe,
+    extraOptionIds: extras,
+    orderChoiceGroupIds: [...orderChoice],
+  };
 }
 
 /** Clamps a typed free-ingredient count into the contract range (integers only, never NaN). */
@@ -155,9 +195,26 @@ export function pizzaProductIssue(product: MenuProductV1, catalogGroups: readonl
   if (defaults.some((optionId) => !baseOptionIds.has(optionId))) {
     return "La receta incluye un ingrediente que ya no existe en los grupos base; revísala.";
   }
-  if (product.pizzaMode === "specialty" && defaults.length === 0) return "Marca los ingredientes de la receta de la especialidad.";
+  const orderChoiceGroupIds = product.orderChoiceGroupIds ?? [];
+  if (product.pizzaMode === "specialty" && defaults.length === 0 && orderChoiceGroupIds.length === 0) {
+    return "Marca los ingredientes de la receta o activa «Elegir en la orden» en al menos un grupo.";
+  }
   const extras = product.extraOptionIds ?? [];
   if (extras.length > MENU_PIZZA_MAX_EXTRA_OPTIONS) return `Máximo ${MENU_PIZZA_MAX_EXTRA_OPTIONS} extras.`;
+  if (orderChoiceGroupIds.some((groupId) => !assigned.has(groupId))) {
+    return "Un grupo elegido en la orden ya no está asignado a este producto; actualízalo.";
+  }
+  if (new Set(orderChoiceGroupIds).size !== orderChoiceGroupIds.length) return "Hay un grupo elegido en la orden repetido; revísalo.";
+  if (product.pizzaMode === "custom" && orderChoiceGroupIds.length > 0) return "Una pizza armable ya elige todos sus grupos base en la orden.";
+  const freeCounts = product.freeModifierGroupCounts ?? [];
+  const freeGroupIds = new Set<string>();
+  for (const entry of freeCounts) {
+    if (!assigned.has(entry.groupId) || freeGroupIds.has(entry.groupId)) return "La configuración de opciones gratis tiene un grupo inválido o repetido.";
+    if (!Number.isSafeInteger(entry.freeQuantity) || entry.freeQuantity < 0 || entry.freeQuantity > MENU_PIZZA_MAX_GROUP_FREE_QUANTITY) {
+      return "Las opciones gratis por grupo deben ser un entero de 0 a 1000.";
+    }
+    freeGroupIds.add(entry.groupId);
+  }
   const assignedOptionIds = new Set(catalogGroups
     .filter((group) => assigned.has(group.groupId))
     .flatMap((group) => group.options.map((option) => option.optionId)));

@@ -40,16 +40,38 @@ test("matchingVariantId matches the size by name, case-insensitively", () => {
 });
 
 test("pizzaHalfIssue enforces ingredient bounds per base group, removals and extras", () => {
-  assert.match(pizzaHalfIssue(custom, groups, emptyPizzaHalf(P1)) ?? "", /al menos 1 ingredientes de Ingredientes/u);
+  assert.match(pizzaHalfIssue(custom, groups, emptyPizzaHalf(P1)) ?? "", /al menos 1 de Ingredientes/u);
   assert.match(pizzaHalfIssue(custom, groups, { ...emptyPizzaHalf(P1), ingredientOptionIds: [O1, O2, O3] }) ?? "", /máximo 2/u);
   assert.equal(pizzaHalfIssue(custom, groups, { ...emptyPizzaHalf(P1), extraOptionIds: [X1], ingredientOptionIds: [O1] }), null);
   // An ingredient of the second base group is valid and counts against the shared N, not its group alone.
   assert.equal(pizzaHalfIssue(custom, groups, { ...emptyPizzaHalf(P1), ingredientOptionIds: [O1, O4] }), null);
-  assert.match(pizzaHalfIssue(specialty, groups, { ...emptyPizzaHalf(P2), ingredientOptionIds: [O1] }) ?? "", /no lleva ingredientes/u);
+  assert.match(pizzaHalfIssue(specialty, groups, { ...emptyPizzaHalf(P2), ingredientOptionIds: [O1] }) ?? "", /no tiene opciones/u);
   assert.equal(pizzaHalfIssue(specialty, groups, { ...emptyPizzaHalf(P2), removedIngredientOptionIds: [O4] }), null);
   assert.match(pizzaHalfIssue(specialty, groups, { ...emptyPizzaHalf(P2), removedIngredientOptionIds: [O2] }) ?? "", /receta/u);
   assert.match(pizzaHalfIssue({ ...specialty, customizeAtOrder: false } as MenuProductV1, groups, { ...emptyPizzaHalf(P2), removedIngredientOptionIds: [O1] }) ?? "", /no se pueden quitar/u);
   assert.match(pizzaHalfIssue({ ...custom, baseGroupIds: [] } as unknown as MenuProductV1, groups, emptyPizzaHalf(P1)) ?? "", /grupo de ingredientes/u);
+});
+
+test("a specialty's order-choice group requires its minimum and allows free ingredients per group", () => {
+  const chosenSpecialty = {
+    ...specialty,
+    baseGroupIds: [G_BASE],
+    orderChoiceGroupIds: [G_BASE],
+    defaultIngredientOptionIds: [],
+    extraOptionIds: [X1],
+    freeModifierGroupCounts: [{ freeQuantity: 2, groupId: G_BASE }],
+  } as unknown as MenuProductV1;
+  const setup = pizzaHalfSetup(chosenSpecialty, groups);
+  assert.deepEqual(setup.choiceGroups.map(({ group }) => group.groupId), [G_BASE]);
+  assert.equal(setup.freeGroupCounts.get(G_BASE), 2);
+  assert.equal(pizzaHalfIssue(chosenSpecialty, groups, emptyPizzaHalf(P2))?.includes("al menos 1"), true);
+  assert.equal(pizzaHalfIssue(chosenSpecialty, groups, { ...emptyPizzaHalf(P2), ingredientOptionIds: [O1, O2] }), null);
+  assert.match(pizzaHalfIssue(chosenSpecialty, groups, { ...emptyPizzaHalf(P2), ingredientOptionIds: [O1, O2, O3] }) ?? "", /máximo 2/u);
+  assert.deepEqual(pizzaIngredientCounter(chosenSpecialty, { ingredientOptionIds: [O1] }), { chosen: 1, free: 2 });
+  const built = buildPizzaLine({ a: { ...emptyPizzaHalf(P2), ingredientOptionIds: [O1, O2] }, b: null, split: false },
+    { catalogGroups: groups, productsById: new Map([[P2, chosenSpecialty]]), sizeName: "Mediana", variantIdA: V2_M });
+  assert.equal(built.ok, true);
+  if (built.ok) assert.deepEqual(built.pizza.halves[0]?.ingredientOptionIds, [O1, O2]);
 });
 
 test("pizzaHalfSetup reads the r2 lists and normalizes the legacy singular fields", () => {

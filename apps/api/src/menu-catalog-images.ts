@@ -47,9 +47,8 @@ export class MenuCatalogImageService {
     const command = parseUploadMenuImageCommandV1(input);
     if (command === undefined) throw new MenuCatalogImageApplicationError("request");
 
-    let principalActor: string;
     try {
-      principalActor = (await this.authorization.authorizeBranch(principal, command.scope, "catalog.manage")).principal.actorId;
+      await this.authorization.authorizeBranch(principal, command.scope, "catalog.manage");
     } catch {
       throw new MenuCatalogImageApplicationError("authorization");
     }
@@ -65,16 +64,10 @@ export class MenuCatalogImageService {
     const extension = EXTENSION_BY_CONTENT_TYPE[command.contentType];
     if (extension === undefined) throw new MenuCatalogImageApplicationError("request");
     const segment = command.target === "product" ? "products" : command.target === "category" ? "categories" : command.target === "group" ? "groups" : "options";
-    // Deterministic object name: a retry of the same command (same actor, key, target, type and
-    // bytes) lands on the same path, Storage answers "exists", and we replay the same result
-    // instead of leaving a second orphan. Any difference in those inputs yields a different object.
-    const name = createHash("sha256")
-      .update([
-        principalActor, command.scope.restaurantId, command.idempotencyKey, command.target, command.targetId,
-        command.contentType, createHash("sha256").update(bytes).digest("hex"),
-      ].join("|"), "utf8")
-      .digest("hex")
-      .slice(0, 32);
+    // Content-addressed object name: the same photo always gets the same file name (and a retry
+    // or re-upload lands on the same path instead of leaving another copy). The path still scopes
+    // the object to its owning entity, so recent photos can dedupe identical images across entities.
+    const name = createHash("sha256").update(bytes).digest("hex").slice(0, 32);
     const path = `${command.scope.restaurantId}/${segment}/${command.targetId}/${name}.${extension}`;
 
     let config;
@@ -115,9 +108,8 @@ export class MenuCatalogImageService {
       throw new MenuCatalogImageApplicationError("request");
     }
 
-    let principalActor: string;
     try {
-      principalActor = (await this.authorization.authorizeBranch(principal, command.scope, "catalog.manage")).principal.actorId;
+      await this.authorization.authorizeBranch(principal, command.scope, "catalog.manage");
     } catch {
       throw new MenuCatalogImageApplicationError("authorization");
     }
@@ -152,15 +144,10 @@ export class MenuCatalogImageService {
     ) throw new MenuCatalogImageApplicationError("request");
 
     const segment = command.target === "product" ? "products" : command.target === "category" ? "categories" : command.target === "group" ? "groups" : "options";
-    const contentHash = createHash("sha256").update(bytes).digest("hex");
-    const name = createHash("sha256")
-      .update([
-        principalActor, command.scope.restaurantId, command.idempotencyKey, command.target, command.targetId,
-        command.sourceImagePath, contentHash,
-      ].join("|"), "utf8")
-      .digest("hex")
-      .slice(0, 32);
-    const path = `${command.scope.restaurantId}/${segment}/${command.targetId}/${name}.${extension}`;
+    // Keep the source file name: uploads are content-addressed and older files keep their name, so the
+    // same photo copied to another entity stays recognizable and shows once in recent photos.
+    const fileName = command.sourceImagePath.slice(command.sourceImagePath.lastIndexOf("/") + 1);
+    const path = `${command.scope.restaurantId}/${segment}/${command.targetId}/${fileName}`;
 
     try {
       await this.storage.put(path, bytes, contentType);

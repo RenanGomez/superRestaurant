@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
-import { duplicateGroup, groupAssignmentCount, groupsForProduct, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "./menu-groups.js";
+import { assignAllGroups, duplicateGroup, groupAssignmentCount, groupsForProduct, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "./menu-groups.js";
 
 const product = (productId: string, modifierGroupIds?: readonly string[]): MenuProductV1 => ({
   active: true, categoryId: "c", displayOrder: 1, imagePath: null, name: productId, productId, sku: null, stationId: "s",
@@ -74,4 +74,15 @@ test("toggling on a product without a list keeps its legacy groups", () => {
   assert.deepEqual(toggleGroupAssignment(product("p1"), "g2", true, groups).modifierGroupIds, ["g1", "g2"]);
   assert.deepEqual(toggleGroupAssignment(product("p1"), "g2", false, groups).modifierGroupIds, ["g1"]);
   assert.deepEqual(toggleGroupAssignment(product("p1"), "g1", false, groups).modifierGroupIds, []);
+});
+
+test("assignAllGroups adds every catalog group once, keeping the existing ids and order", () => {
+  const groups = [group("g1"), group("g2"), group("g3")];
+  const original = product("p1", ["g2"]);
+  const all = assignAllGroups(original, groups);
+  assert.deepEqual(all.modifierGroupIds, ["g2", "g1", "g3"]);
+  assert.deepEqual(original.modifierGroupIds, ["g2"]);
+  const complete = product("p1", ["g1", "g2", "g3"]);
+  assert.equal(assignAllGroups(complete, groups), complete);
+  assert.deepEqual(assignAllGroups(product("p1"), [group("g1", "p1"), group("g2")]).modifierGroupIds, ["g1", "g2"]);
 });

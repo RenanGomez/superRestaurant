@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
-import { applyRemoval, removalNeedsConfirmation, unassignGroup, type MenuDraftParts } from "./menu-removal.js";
+import { applyRemoval, removalNeedsConfirmation, unassignAllGroups, unassignGroup, type MenuDraftParts } from "./menu-removal.js";
 
 const variant = (variantId: string, name: string) => ({ active: true, displayOrder: 1, name, sku: null, unitPriceMinor: 0, variantId });
 const product = (productId: string, categoryId: string, groupIds: readonly string[] = [], variants: readonly ReturnType<typeof variant>[] = []): MenuProductV1 => ({
@@ -74,6 +74,15 @@ test("removing an option touches only that element", () => {
   assert.equal(withoutOption.groups[1], draft.groups[1]);
 });
 
+test("unassignAllGroups clears the product's list and any halves setup in one step", () => {
+  const base = { ...product("p1", "c1", ["g1", "g3"]), fraction: { enabled: true, excludableIngredientIds: [], extraGroupId: "g3", flavorGroupId: "g1", lockedIngredientOptionIds: [] } };
+  const result = unassignAllGroups(base, draft.groups);
+  assert.deepEqual(result.modifierGroupIds, []);
+  assert.equal(result.fraction?.extraGroupId, null);
+  assert.equal(result.fraction?.flavorGroupId, null);
+  assert.deepEqual(base.modifierGroupIds, ["g1", "g3"]);
+});
+
 test("unassigning all groups of a product keeps the groups, other products and clears dangling halves", () => {
   const withHalves: MenuDraftParts = {
     ...draft,
@@ -90,4 +99,32 @@ test("unassigning all groups of a product keeps the groups, other products and c
   const legacy = applyRemoval({ ...draft, products: [{ ...product("p1", "c1", ["g1"], [{ ...variant("v1", "Grande"), fraction: sizeSetup } as ReturnType<typeof variant>]), fraction: null }] }, { id: "p1", kind: "groups", label: "x" });
   assert.equal(legacy.products[0]?.variants?.[0]?.fraction?.extraGroupId, null);
   assert.equal(removalNeedsConfirmation({ id: "p1", kind: "groups", label: "x" }), true);
+});
+
+test("removing a component product or source group cleans the package metadata and generated groups", () => {
+  const slotGroup = group("g-slot", null, ["o5"]);
+  const freeGroup = group("g-free", null, ["o6"]);
+  const sourceGroup = group("g-source", null, ["o7"]);
+  const packageProduct: MenuProductV1 = {
+    ...product("p-pack", "c1", ["g-slot", "g-free"]),
+    package: {
+      slots: [{ groupId: "g-slot", name: "Bebida", productIds: ["p-drink", "p-side"], slotId: "s1" }],
+      freeGroups: [{ freeQuantity: 2, groupId: "g-free", sourceGroupId: "g-source" }],
+    },
+  };
+  const draftWith = { ...draft, groups: [...draft.groups, slotGroup, freeGroup, sourceGroup], products: [...draft.products, packageProduct] };
+  const afterOne = applyRemoval(draftWith, { id: "p-drink", kind: "product", label: "p-drink" });
+  const onePack = afterOne.products.find((entry) => entry.productId === "p-pack")!;
+  assert.deepEqual(onePack.package?.slots[0]?.productIds, ["p-side"]);
+  assert.ok(afterOne.groups.some((entry) => entry.groupId === "g-slot"));
+  const afterAll = applyRemoval(afterOne, { id: "p-side", kind: "product", label: "p-side" });
+  const allPack = afterAll.products.find((entry) => entry.productId === "p-pack")!;
+  assert.equal(allPack.package?.slots.length, 0);
+  assert.deepEqual(allPack.modifierGroupIds, ["g-free"]);
+  assert.equal(afterAll.groups.some((entry) => entry.groupId === "g-slot"), false);
+  const afterSource = applyRemoval(afterAll, { id: "g-source", kind: "group", label: "g-source" });
+  const sourcePack = afterSource.products.find((entry) => entry.productId === "p-pack")!;
+  assert.equal(sourcePack.package, undefined);
+  assert.deepEqual(sourcePack.modifierGroupIds, []);
+  assert.equal(afterSource.groups.some((entry) => entry.groupId === "g-free"), false);
 });

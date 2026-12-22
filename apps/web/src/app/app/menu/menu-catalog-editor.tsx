@@ -9,13 +9,14 @@ import type {
   MenuModifierOptionV1,
   MenuProductV1,
   MenuProductVariantV1,
+  MenuProductPackageV1,
   MenuSizePresetV1,
   MenuProductFractionV1,
 } from "@super-restaurant/shared-types";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode, type RefObject } from "react";
 import { CheckField, FieldHint } from "../../../components/field-hint";
 import { MENU_DEFAULT_UNIT, MENU_FIELD_AUXILIARY_CLASS, MENU_FIELD_CONTROL_CLASS, MENU_FIELD_LABEL_CLASS, MENU_OTHER_STATION, MENU_STATION_MAX_LENGTH, stationValues, unitOptions } from "../../../lib/menu-fields";
-import { applyRemoval, removalNeedsConfirmation, unassignGroup, type Removal } from "../../../lib/menu-removal";
+import { applyRemoval, removalNeedsConfirmation, unassignAllGroups, unassignGroup, type Removal } from "../../../lib/menu-removal";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { DEFAULT_PESO_CURRENCY, formatMinorForMoneyInput, parseMoneyInputToMinor } from "../../../lib/capture-payment";
 import { currencyFractionDigits } from "../../../lib/money-scale";
@@ -25,7 +26,7 @@ import { variantValidationError } from "../../../lib/menu-variants";
 import { reorder, reorderSubset } from "../../../lib/menu-reorder";
 import { duplicateProduct } from "../../../lib/menu-duplicate";
 import { splitArchivedProducts } from "../../../lib/menu-archived";
-import { duplicateGroup, groupAssignmentCount, groupsForProduct, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "../../../lib/menu-groups";
+import { assignAllGroups, duplicateGroup, groupAssignmentCount, groupsForProduct, toggleGroupAssignment, withDerivedAssignments, withLegacyOwners } from "../../../lib/menu-groups";
 import { menuDraftKey, menuDraftKeyPrefix, menuDraftSnapshot, parseMenuDraft, serializeMenuDraft, withoutSizePresetIds, type LocalMenuDraft } from "../../../lib/menu-draft-storage";
 import { MENU_CATEGORY_COLOR_LABELS, menuCategoryColorClasses } from "../../../lib/menu-category-color";
 import { DEFAULT_MENU_TAB, MENU_TAB_LABELS, MENU_TABS, menuTabHref, parseMenuTab, readStoredMenuTab, writeStoredMenuTab, type MenuTab } from "../../../lib/menu-tabs";
@@ -40,6 +41,7 @@ import { PhotoCropDialog, type CroppedMenuPhoto } from "./photo-crop-dialog";
 import { PizzaV2Editor } from "./pizza-v2-editor";
 import { ProductActionsMenu } from "./product-actions-menu";
 import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig, withoutLegacyFractionForPizza } from "../../../lib/menu-pizza";
+import { applyPackageConfig, newPackageFreeGroup, newPackageSlot, packageConfigOf, packageDraftIssue, packageGeneratedGroupIds } from "../../../lib/menu-packages";
 
 import { copyMenuImageAction, menuProductUsageAction, publishMenuDraftAction, saveMenuDraftAction, uploadMenuImageAction } from "./actions";
 
@@ -52,7 +54,7 @@ interface Draft {
   readonly sizePresets: readonly MenuSizePresetV1[];
 }
 
-type ProductDetailTab = "tamanos" | "grupos" | "receta" | "impuesto";
+type ProductDetailTab = "tamanos" | "grupos" | "receta" | "paquete" | "impuesto";
 
 export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTab, restaurantId, state, supabaseUrl }: {
   readonly branchId: string;
@@ -287,7 +289,7 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
     if (!pendingProductEditorScroll.current || activeTab !== "productos" || selectedProduct === null) return;
     pendingProductEditorScroll.current = false;
     const frame = window.requestAnimationFrame(() => {
-      productEditorRef.current?.scrollIntoView({ behavior: "smooth", block: window.matchMedia("(max-width: 1023px)").matches ? "start" : "nearest" });
+      productEditorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeTab, selectedProduct]);
@@ -373,6 +375,9 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   };
   const selectProduct = (productId: string): void => {
     setSelectedProductId(productId);
+    window.requestAnimationFrame(() => {
+      productEditorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   };
   const selectGroup = (groupId: string): void => {
     setSelectedGroupId(groupId);
@@ -721,11 +726,15 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
                 {selectedProduct === null
                   ? <section className="rounded-2xl border border-dashed border-border bg-surface p-6"><EmptyText text="Selecciona un producto o agrega uno para editarlo." /></section>
                   : (
-                    <ProductEditor canManage={canManage} categories={categories} catalogGroups={groups}
+                    <ProductEditor canManage={canManage} categories={categories} catalogGroups={groups} allProducts={products}
                       copyNotice={copiedProductIds.includes(selectedProduct.productId)} currency={currency} editorRef={productEditorRef}
                       groups={groupsForProduct(selectedProduct, groups)} product={selectedProduct} productTab={productDetailTab}
                       supabaseUrl={supabaseUrl} usedImagePaths={usedImagePaths} usedStations={products.map((entry) => entry.stationId)}
                       variantInvalid={variantIssue?.productId === selectedProduct.productId}
+                      onApplyPackage={(nextProduct, nextGroups) => {
+                        setGroups(nextGroups);
+                        setProducts((current) => current.map((entry) => entry.productId === nextProduct.productId ? nextProduct : entry));
+                      }}
                       onArchive={() => archiveProduct(selectedProduct.productId)}
                       onCancelPizzaConfig={pizzaSnapshots[selectedProduct.productId] === undefined ? undefined : () => cancelPizzaConfig(selectedProduct.productId)}
                       onDuplicate={() => { void copyProduct(selectedProduct.productId); }}
@@ -837,7 +846,7 @@ function RemovalDialog({ removal, onCancel, onConfirm }: { readonly removal: Rem
  * sizes, modifier groups, recipe and tax. Mirrors the reference layout while keeping every
  * existing menu capability.
  */
-function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, variantInvalid, canManage, categories, currency, catalogGroups, groups, product, productTab, supabaseUrl, onArchive, onCancelPizzaConfig, onDuplicate, onManageGroups, onProductChange, onProductImageChange, onRemove, onRemoveProduct, onStartPizzaConfig, onTabChange, onUnarchive, onUploadPendingChange }: {
+function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, variantInvalid, canManage, categories, currency, catalogGroups, allProducts, groups, product, productTab, supabaseUrl, onApplyPackage, onArchive, onCancelPizzaConfig, onDuplicate, onManageGroups, onProductChange, onProductImageChange, onRemove, onRemoveProduct, onStartPizzaConfig, onTabChange, onUnarchive, onUploadPendingChange }: {
   readonly copyNotice: boolean;
   readonly editorRef: RefObject<HTMLElement | null>;
   readonly usedStations: readonly string[];
@@ -848,11 +857,14 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
   readonly currency: string;
   /** Every group of the restaurant catalog (the multiselect lists them all). */
   readonly catalogGroups: readonly MenuModifierGroupV1[];
+  /** Every product of the draft (the package builder picks its component products here). */
+  readonly allProducts: readonly MenuProductV1[];
   /** The groups this product currently offers. */
   readonly groups: readonly MenuModifierGroupV1[];
   readonly product: MenuProductV1;
   readonly productTab: ProductDetailTab;
   readonly supabaseUrl: string;
+  readonly onApplyPackage: (product: MenuProductV1, groups: readonly MenuModifierGroupV1[]) => void;
   readonly onArchive: () => void;
   readonly onCancelPizzaConfig?: (() => void) | undefined;
   readonly onDuplicate: () => void;
@@ -883,6 +895,9 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
     { id: "tamanos", icon: <MenuIconRuler size={20} />, label: `Tamaños (${variants.length})` },
     { id: "grupos", icon: <MenuIconLayers size={20} />, label: `Grupos (${groups.length})` },
     { id: "receta", icon: <MenuIconPizza size={20} />, label: "Receta" },
+    ...(product.package !== undefined || product.pizzaMode === undefined
+      ? [{ id: "paquete" as const, icon: <MenuIconChecklist size={20} />, label: "Paquete" }]
+      : []),
     ...(tax !== null ? [{ id: "impuesto" as const, icon: <MenuIconReceipt size={20} />, label: "Impuesto" }] : []),
   ];
   return (
@@ -996,10 +1011,24 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                   <h3 className="font-heading text-[16px] font-bold text-text">Grupos de modificadores</h3>
                   <p className="mt-1 text-[13px] text-text-muted">Elige los grupos que se ofrecerán al capturar este producto.</p>
                 </div>
-                <GroupMultiSelect canManage={canManage} catalogGroups={catalogGroups} product={product} onManageGroups={onManageGroups}
-                  onChange={(groupId, assigned) => onProductChange(assigned
-                    ? toggleGroupAssignment(product, groupId, true, catalogGroups)
-                    : unassignGroup(product, groupId))} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <GroupMultiSelect canManage={canManage} catalogGroups={catalogGroups} product={product} onManageGroups={onManageGroups}
+                    onChange={(groupId, assigned) => onProductChange(assigned
+                      ? toggleGroupAssignment(product, groupId, true, catalogGroups)
+                      : unassignGroup(product, groupId))} />
+                  {canManage && <>
+                    <button type="button"
+                      aria-label="Agregar todos los grupos de modificadores al producto"
+                      disabled={catalogGroups.length === 0 || groups.length >= catalogGroups.length}
+                      onClick={() => onProductChange(assignAllGroups(product, catalogGroups))}
+                      className={uiButton("secondary", "min-h-11 px-3 text-[12px]")}>Agregar todos</button>
+                    <button type="button"
+                      aria-label="Quitar todos los grupos de modificadores del producto"
+                      disabled={groups.length === 0}
+                      onClick={() => onProductChange(unassignAllGroups(product, catalogGroups))}
+                      className={uiButton("secondary", "min-h-11 px-3 text-[12px]")}>Quitar todos</button>
+                  </>}
+                </div>
               </div>
               {groups.length === 0 ? (
                 <p role="status" className="rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">Sin grupos asignados. Usa el botón de grupos para agregar los que necesite este producto.</p>
@@ -1042,6 +1071,11 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                 {canManage && <button type="button" className={uiButton("secondary")} onClick={onStartPizzaConfig}>Configurar especialidades</button>}
               </div>)}
 
+          {activeTab === "paquete" && (
+            <PackageBuilder key={product.productId} allProducts={allProducts} canManage={canManage} catalogGroups={catalogGroups}
+              product={product} onApply={onApplyPackage} />
+          )}
+
           {activeTab === "impuesto" && tax !== null && (
             <div className="flex flex-col gap-2">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -1067,6 +1101,147 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
       </div>
     </article>
   );
+}
+
+function PackageBuilder({ allProducts, canManage, catalogGroups, product, onApply }: {
+  readonly allProducts: readonly MenuProductV1[];
+  readonly canManage: boolean;
+  readonly catalogGroups: readonly MenuModifierGroupV1[];
+  readonly product: MenuProductV1;
+  readonly onApply: (product: MenuProductV1, groups: readonly MenuModifierGroupV1[]) => void;
+}): ReactNode {
+  const [draft, setDraft] = useState<MenuProductPackageV1>(() => {
+    const current = packageConfigOf(product);
+    return {
+      freeGroups: current.freeGroups.map((entry) => ({ ...entry })),
+      slots: current.slots.map((slot) => ({ ...slot, productIds: [...slot.productIds] })),
+    };
+  });
+  const [notice, setNotice] = useState<string | null>(null);
+  if (product.pizzaMode !== undefined) {
+    return <section className="grid gap-2 rounded-xl border border-dashed border-border p-4">
+      <h3 className="font-heading text-[16px] font-bold text-text">Paquete</h3>
+      <p className="text-[13px] text-text-muted">Este producto usa la configuración de pizza o especialidad. Los paquetes se arman con un producto normal (sin modo pizza) para combinar productos y modificadores; crea un producto nuevo o quita la configuración de pizza en «Receta».</p>
+    </section>;
+  }
+  const issue = packageDraftIssue(draft);
+  const generatedIds = packageGeneratedGroupIds(allProducts);
+  const selectableProducts = allProducts.filter((entry) => entry.active && entry.productId !== product.productId && entry.package === undefined);
+  const sourceGroups = catalogGroups.filter((group) => group.active && !generatedIds.has(group.groupId) && group.options.some((option) => option.active));
+  const usedSources = new Set(draft.freeGroups.map((entry) => entry.sourceGroupId));
+  const nextFreeSource = sourceGroups.find((group) => !usedSources.has(group.groupId));
+  const updateSlot = (slotId: string, patch: Partial<MenuProductPackageV1["slots"][number]>): void => {
+    setNotice(null);
+    setDraft((current) => ({
+      ...current,
+      slots: current.slots.map((slot) => slot.slotId === slotId ? { ...slot, ...patch } : slot),
+    }));
+  };
+  const updateFreeGroup = (groupId: string, patch: Partial<MenuProductPackageV1["freeGroups"][number]>): void => {
+    setNotice(null);
+    setDraft((current) => ({
+      ...current,
+      freeGroups: current.freeGroups.map((entry) => entry.groupId === groupId ? { ...entry, ...patch } : entry),
+    }));
+  };
+  const removeSlot = (slotId: string): void => {
+    setNotice(null);
+    setDraft((current) => ({ ...current, slots: current.slots.filter((entry) => entry.slotId !== slotId) }));
+  };
+  const apply = (): void => {
+    if (issue !== null) return;
+    const applied = applyPackageConfig(product, allProducts, catalogGroups, draft);
+    onApply(applied.product, applied.groups);
+    setNotice("Paquete aplicado al borrador. Los grupos generados aparecen en «Grupos»; guarda los cambios y publica para que queden en línea.");
+  };
+  return <div className="grid gap-4" data-testid="package-builder">
+    <section className="grid gap-3 rounded-xl border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-heading text-[16px] font-bold text-text">Componentes del paquete</h3>
+          <p className="mt-1 text-[12px] text-text-muted">Cada componente se elige una vez al tomar el pedido. Los productos elegidos van incluidos en el precio del paquete; su precio individual no se suma.</p>
+        </div>
+        {canManage && <button type="button" disabled={selectableProducts.length === 0 || draft.slots.length >= 30}
+          onClick={() => { setNotice(null); setDraft((current) => ({ ...current, slots: [...current.slots, newPackageSlot()] })); }}
+          className={uiButton("secondary", "min-h-11")}>Agregar componente</button>}
+      </div>
+      {draft.slots.length === 0 && <p role="status" className="rounded-lg border border-dashed border-border p-3 text-[13px] text-text-muted">Sin componentes. Agrega uno para elegir, por ejemplo, refresco o papas.</p>}
+      {draft.slots.map((slot, index) => <article key={slot.slotId} className="grid gap-3 rounded-xl border border-border bg-bg/30 p-3">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-[12rem] flex-1">
+            <TextInput disabled={!canManage} label={`Nombre del componente ${index + 1}`} maxLength={80} value={slot.name}
+              onChange={(name) => updateSlot(slot.slotId, { name })} />
+          </div>
+          {canManage && <button type="button" aria-label={`Quitar componente ${slot.name || index + 1}`}
+            onClick={() => removeSlot(slot.slotId)}
+            className={uiButton("secondary", "min-h-11 text-[12px]")}>Quitar componente</button>}
+        </div>
+        <fieldset className="grid gap-2">
+          <legend className="text-[12px] font-semibold text-text">Productos que puede elegir el operador</legend>
+          {selectableProducts.length === 0
+            ? <p role="status" className="text-[12px] text-text-muted">No hay otros productos activos en el borrador.</p>
+            : <div className="grid gap-1 sm:grid-cols-2">
+              {selectableProducts.map((candidate) => {
+                const selected = slot.productIds.includes(candidate.productId);
+                return <label key={candidate.productId} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-[13px] ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}`}>
+                  <input type="checkbox" className="size-5 shrink-0 accent-accent" disabled={!canManage} checked={selected}
+                    onChange={(event) => updateSlot(slot.slotId, {
+                      productIds: event.target.checked
+                        ? [...slot.productIds, candidate.productId]
+                        : slot.productIds.filter((id) => id !== candidate.productId),
+                    })} />
+                  <span className="min-w-0 flex-1 truncate">{candidate.name.trim() || "Producto sin nombre"}</span>
+                  <span className="shrink-0 text-[11px] text-text-muted">incluido</span>
+                </label>;
+              })}
+            </div>}
+        </fieldset>
+      </article>)}
+    </section>
+    <section className="grid gap-3 rounded-xl border border-border bg-surface p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-heading text-[16px] font-bold text-text">Modificadores gratis por grupo</h3>
+          <p className="mt-1 text-[12px] text-text-muted">Elige un grupo de modificadores y cuántas opciones van gratis en el paquete. Se crea una copia del grupo con opciones a $0 y máximo indicado para este producto.</p>
+        </div>
+        {canManage && <button type="button" disabled={nextFreeSource === undefined || draft.freeGroups.length >= 30}
+          onClick={() => {
+            if (nextFreeSource === undefined) return;
+            setNotice(null);
+            setDraft((current) => ({ ...current, freeGroups: [...current.freeGroups, newPackageFreeGroup(nextFreeSource.groupId)] }));
+          }}
+          className={uiButton("secondary", "min-h-11")}>Agregar grupo gratis</button>}
+      </div>
+      {sourceGroups.length === 0 && <p role="status" className="rounded-lg border border-dashed border-border p-3 text-[13px] text-text-muted">No hay grupos de modificadores activos con opciones para copiar.</p>}
+      {draft.freeGroups.map((entry) => <div key={entry.groupId} className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-bg/30 p-3">
+        <label className="grid min-w-[12rem] flex-1 gap-1">
+          <span className="text-[12px] font-semibold text-text">Grupo de modificadores</span>
+          <select disabled={!canManage} value={entry.sourceGroupId}
+            onChange={(event) => updateFreeGroup(entry.groupId, { sourceGroupId: event.target.value })}
+            className={MENU_FIELD_CONTROL_CLASS}>
+            {sourceGroups.filter((group) => group.groupId === entry.sourceGroupId
+              || !draft.freeGroups.some((other) => other.groupId !== entry.groupId && other.sourceGroupId === group.groupId))
+              .map((group) => <option key={group.groupId} value={group.groupId}>{group.name.trim() || "Grupo sin nombre"}</option>)}
+          </select>
+        </label>
+        <label className="grid w-32 gap-1">
+          <span className="text-[12px] font-semibold text-text">Opciones gratis</span>
+          <input type="number" inputMode="numeric" min={1} max={1_000} step={1} disabled={!canManage} value={entry.freeQuantity}
+            onChange={(event) => updateFreeGroup(entry.groupId, { freeQuantity: event.target.valueAsNumber })}
+            className={MENU_FIELD_CONTROL_CLASS} />
+        </label>
+        {canManage && <button type="button" aria-label="Quitar grupo de modificadores gratis"
+          onClick={() => { setNotice(null); setDraft((current) => ({ ...current, freeGroups: current.freeGroups.filter((other) => other.groupId !== entry.groupId) })); }}
+          className={uiButton("secondary", "min-h-11 text-[12px]")}>Quitar</button>}
+      </div>)}
+    </section>
+    {issue !== null && <p role="status" className="rounded-lg bg-bg px-3 py-2 text-[12px] text-text-muted">{issue}</p>}
+    {notice !== null && <p role="status" className="rounded-lg bg-accent-soft px-3 py-2 text-[12px] text-text">{notice}</p>}
+    {canManage && <div className="flex justify-end">
+      <button type="button" disabled={issue !== null} onClick={apply}
+        className={uiButton("primary", "min-h-11")}>Aplicar paquete</button>
+    </div>}
+  </div>;
 }
 
 const GROUP_CHOICE_HINTS = {
@@ -1134,6 +1309,36 @@ function FractionEditor({ canManage, fraction, groups, notice, onChange }: {
   </div>;
 }
 
+interface GroupPanelPlacement {
+  readonly bottom?: number;
+  readonly left: number;
+  readonly maxHeight: number;
+  readonly top?: number;
+  readonly width: number;
+}
+
+/** Keeps the group checklist inside the viewport, opening upward when there is no room below. */
+function measureGroupPanel(trigger: HTMLButtonElement | null): GroupPanelPlacement | null {
+  const rect = trigger?.getBoundingClientRect();
+  if (rect === undefined) return null;
+  const margin = 8;
+  const gap = 4;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const width = Math.min(288, Math.max(160, viewportWidth - margin * 2));
+  const left = Math.min(Math.max(rect.left, margin), Math.max(margin, viewportWidth - width - margin));
+  const below = viewportHeight - rect.bottom - margin - gap;
+  const above = rect.top - margin - gap;
+  if (below < 80 && above < 80) {
+    return { left, maxHeight: Math.max(80, viewportHeight - margin * 2), top: margin, width };
+  }
+  const openBelow = below >= 200 || below >= above;
+  const maxHeight = Math.min(288, Math.max(80, openBelow ? below : above));
+  return openBelow
+    ? { left, maxHeight, top: rect.bottom + gap, width }
+    : { bottom: viewportHeight - rect.top + gap, left, maxHeight, width };
+}
+
 /**
  * «Grupos de modificadores» of a product: a button that opens a checklist of every group of the catalog. Each row is a
  * 44 px `menuitemcheckbox`; the choice is applied immediately to the draft (nothing is published until «Publicar»).
@@ -1146,6 +1351,7 @@ function GroupMultiSelect({ canManage, catalogGroups, onManageGroups, product, o
   readonly onChange: (groupId: string, assigned: boolean) => void;
 }): ReactNode {
   const [open, setOpen] = useState(false);
+  const [panelPlacement, setPanelPlacement] = useState<GroupPanelPlacement | null>(null);
   const [query, setQuery] = useState("");
   const panelId = useId();
   const container = useRef<HTMLDivElement>(null);
@@ -1154,29 +1360,57 @@ function GroupMultiSelect({ canManage, catalogGroups, onManageGroups, product, o
   const summary = assigned.size === 0 ? "Sin grupos" : assigned.size === 1 ? "1 grupo" : `${assigned.size} grupos`;
   const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
   const visibleGroups = normalizedQuery === "" ? catalogGroups : catalogGroups.filter((group) => group.name.toLocaleLowerCase("es-MX").includes(normalizedQuery));
-  const close = (): void => { setOpen(false); setQuery(""); };
+  const close = (): void => { setOpen(false); setPanelPlacement(null); setQuery(""); };
   useEffect(() => {
     if (!open) return;
+    const updatePlacement = (): void => {
+      const next = measureGroupPanel(trigger.current);
+      if (next !== null) setPanelPlacement(next);
+    };
+    updatePlacement();
     const closeOutside = (event: PointerEvent): void => {
       if (container.current !== null && !container.current.contains(event.target as Node)) {
         setOpen(false);
+        setPanelPlacement(null);
         setQuery("");
       }
     };
     document.addEventListener("pointerdown", closeOutside);
-    return () => document.removeEventListener("pointerdown", closeOutside);
+    window.addEventListener("resize", updatePlacement);
+    window.addEventListener("scroll", updatePlacement, true);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      window.removeEventListener("resize", updatePlacement);
+      window.removeEventListener("scroll", updatePlacement, true);
+    };
   }, [open]);
+  const panelStyle = panelPlacement === null ? undefined : {
+    left: panelPlacement.left,
+    maxHeight: panelPlacement.maxHeight,
+    position: "fixed" as const,
+    width: panelPlacement.width,
+    ...(panelPlacement.top === undefined ? { bottom: panelPlacement.bottom } : { top: panelPlacement.top }),
+  };
   return (
     <div ref={container} className="relative inline-flex"
       onKeyDown={(event) => { if (event.key === "Escape" && open) { event.stopPropagation(); close(); trigger.current?.focus(); } }}>
       <button ref={trigger} type="button" disabled={!canManage && assigned.size === 0} aria-haspopup="menu" aria-expanded={open} aria-controls={panelId}
         aria-label={`Grupos de modificadores de ${product.name.trim() === "" ? "este producto" : product.name}: ${summary}`}
-        onClick={() => { if (open) close(); else setOpen(true); }}
+        onClick={() => {
+          if (open) close();
+          else {
+            const placement = measureGroupPanel(trigger.current);
+            if (placement === null) return;
+            setPanelPlacement(placement);
+            setOpen(true);
+          }
+        }}
         className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-[12px] font-semibold hover:border-accent focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
         Grupos · {summary} <span aria-hidden="true">▾</span>
       </button>
-      {open && <div id={panelId} role="menu" aria-label="Grupos de modificadores del catálogo" aria-multiselectable="true"
-        className="absolute left-0 top-full z-30 mt-1 flex max-h-72 w-72 max-w-[85vw] flex-col overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
+      {open && panelPlacement !== null && <div id={panelId} role="menu" aria-label="Grupos de modificadores del catálogo" aria-multiselectable="true"
+        style={panelStyle}
+        className="z-50 flex flex-col overflow-y-auto rounded-xl border border-border bg-surface p-1 shadow-xl">
         {catalogGroups.length > 8 && <input type="search" autoFocus aria-label="Buscar grupo de modificadores" value={query}
           onChange={(event) => setQuery(event.target.value)} placeholder="Buscar grupo…"
           className="mb-1 min-h-11 rounded-lg border border-border bg-bg px-3 text-[13px] focus-visible:outline-2 focus-visible:outline-accent" />}

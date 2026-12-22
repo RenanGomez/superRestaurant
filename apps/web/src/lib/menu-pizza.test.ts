@@ -3,11 +3,14 @@ import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import {
   clampFreeIngredientCount,
+  modifierGroupFreeQuantity,
   pizzaProductIssue,
+  setModifierGroupFreeQuantity,
   setPizzaCustomizeAtOrder,
   setPizzaMode,
   togglePizzaBaseGroup,
   togglePizzaExtraOption,
+  togglePizzaOrderChoiceGroup,
   togglePizzaRecipeOption,
   withImplicitPizzaConfig,
   withoutLegacyFractionForPizza,
@@ -142,4 +145,30 @@ test("pizza V2 clears stale legacy fraction setup so publishing does not conflic
   assert.equal(normalizedForSave.fraction, null);
   assert.equal(normalizedForSave.variants?.[0]?.fraction, null);
   assert.deepEqual(normalizedForSave.baseGroupIds, [G1, G2]);
+});
+
+test("specialty order-choice groups and per-group free quotas normalize and validate", () => {
+  const specialty = {
+    ...legacy,
+    baseGroupIds: [G1],
+    customizeAtOrder: false,
+    defaultIngredientOptionIds: [O1],
+    extraOptionIds: [O2, O3, O4],
+    freeIngredientCount: 0,
+    modifierGroupIds: [G1, G2, G3],
+    name: "Boneless",
+    pizzaMode: "specialty",
+  } as unknown as MenuProductV1;
+  const chosen = togglePizzaOrderChoiceGroup(specialty, G1, true);
+  assert.deepEqual(chosen.orderChoiceGroupIds, [G1]);
+  const free = setModifierGroupFreeQuantity(chosen, G1, 2);
+  assert.equal(modifierGroupFreeQuantity(free, G1), 2);
+  assert.equal(modifierGroupFreeQuantity(setModifierGroupFreeQuantity(free, G1, 0), G1), 0);
+  const normalized = withImplicitPizzaConfig(free, groups);
+  assert.deepEqual(normalized.orderChoiceGroupIds, [G1]);
+  // Options of an order-choice group are no longer implicit charged extras.
+  assert.deepEqual(normalized.extraOptionIds, [O3, O4]);
+  assert.equal(pizzaProductIssue(normalized, groups), null);
+  assert.match(pizzaProductIssue({ ...normalized, orderChoiceGroupIds: [id(99)] }, groups) ?? "", /ya no est/);
+  assert.match(pizzaProductIssue({ ...normalized, freeModifierGroupCounts: [{ freeQuantity: -1, groupId: G1 }] }, groups) ?? "", /gratis por grupo/);
 });

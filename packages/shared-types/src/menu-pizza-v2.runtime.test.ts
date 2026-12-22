@@ -153,3 +153,22 @@ expect(!accepts(withGroups(recipe41, [], { pizzaMode: "specialty", baseGroupIds:
 expect(accepts(withGroups([optionA], [[extraGroupId, extras200]], { pizzaMode: "custom", baseGroupIds: [baseGroupId], extraOptionIds: extras200 })), "200 extra options parse");
 expect(!accepts(withGroups([optionA], [[extraGroupId, extras201a], [extraGroupB, extras201b]], { pizzaMode: "custom", baseGroupIds: [baseGroupId], extraOptionIds: [...extras201a, ...extras201b] })), "201 extra options are rejected");
 expect(accepts(command([product({ pizzaMode: "custom", baseGroupIds: [baseGroupId], freeIngredientCount: 40 })])), "N = 40 parses");
+
+// Package builder metadata (slots + free groups) round-trips through the product parser.
+const packageSlotGroup = extraGroupId;
+const packageFreeGroup = veggieGroupId;
+const packageSourceGroup = baseGroupId;
+const packageOtherProduct = "1111ec59-9f5e-496d-a45d-b83a46b49671";
+const packageSlotId = "5555ec59-9f5e-496d-a45d-b83a46b49675";
+const packageConfig = {
+  slots: [{ slotId: packageSlotId, name: "Pizza", groupId: packageSlotGroup, productIds: [packageOtherProduct] }],
+  freeGroups: [{ sourceGroupId: packageSourceGroup, groupId: packageFreeGroup, freeQuantity: 2 }],
+};
+const packageOther = { ...product({ modifierGroupIds: [] }), productId: packageOtherProduct, sku: "REF-1", name: "Refresco" };
+const packaged = parseSaveMenuCatalogCommandV1(command([product({ package: packageConfig, modifierGroupIds: [baseGroupId, packageSlotGroup, packageFreeGroup] }), packageOther]));
+expect(packaged?.products[0]?.package?.slots[0]?.groupId === packageSlotGroup && packaged.products[0].package.slots[0].productIds[0] === packageOtherProduct, "package slots parse");
+expect(packaged?.products[0]?.package?.freeGroups[0]?.freeQuantity === 2 && Object.isFrozen(packaged.products[0].package), "package free groups parse and freeze");
+expect(!accepts(command([product({ package: { slots: [{ slotId: packageSlotId, name: "Pizza", groupId: packageSlotGroup, productIds: [] }], freeGroups: [] } })])), "an empty slot is rejected");
+expect(!accepts(command([product({ package: { slots: [{ slotId: packageSlotId, name: "Pizza", groupId: packageSlotGroup, productIds: [packageOtherProduct] }], freeGroups: [{ sourceGroupId: packageSourceGroup, groupId: packageSlotGroup, freeQuantity: 1 }] } })])), "a group cannot be a slot and a free copy");
+expect(!accepts(command([product({ package: { slots: [], freeGroups: [{ sourceGroupId: packageSourceGroup, groupId: packageFreeGroup, freeQuantity: 0 }] } })])), "a zero free quantity is rejected");
+expect(!accepts(command([product({ package: { slots: [], freeGroups: [], extra: true } })])), "unknown package keys are rejected");

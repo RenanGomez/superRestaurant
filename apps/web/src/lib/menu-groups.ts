@@ -83,3 +83,19 @@ export function toggleGroupAssignment(
     : current.filter((id) => id !== groupId);
   return { ...product, modifierGroupIds: next };
 }
+
+/** Assigns every catalog group to the product in one step, preserving existing ids and order. */
+export function assignAllGroups(
+  product: MenuProductV1,
+  groups: readonly MenuModifierGroupV1[],
+): MenuProductV1 {
+  const current = product.modifierGroupIds ?? groupsForProduct(product, groups).map((group) => group.groupId);
+  const next = [...current];
+  let changed = false;
+  for (const group of groups) {
+    if (next.includes(group.groupId)) continue;
+    next.push(group.groupId);
+    changed = true;
+  }
+  return changed ? { ...product, modifierGroupIds: next } : product;
+}
