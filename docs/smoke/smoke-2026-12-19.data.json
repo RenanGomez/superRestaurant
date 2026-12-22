@@ -160,10 +160,30 @@
           "checked": false
         }
       ]
+    },
+    {
+      "t": "6. Clientes: búsqueda y directorio",
+      "items": [
+        {
+          "id": "ux-customers-search",
+          "h": "Búsqueda de clientes y directorio rediseñados",
+          "s": [
+            "Abrir `/app/customers` y revisar encabezado, barra de búsqueda, pestañas con contadores y tabla con avatares y columna Ficha",
+            "Escribir `662275` en el buscador y revisar la tarjeta de coincidencia (teléfono resaltado, direcciones, «Nueva captura» y «Ver ficha»)",
+            "Probar búsqueda con Enter/flechas, botón X para limpiar, «Buscar», «Alta rápida» y filtros de segmento; repetir en 390×844"
+          ],
+          "e": "La tarjeta muestra avatar, datos resaltados y acciones; el dropdown no se sale del viewport; la tabla y el pie muestran avatares, Ficha y paginación; sin errores de consola ni overflow horizontal.",
+          "checked": false
+        }
+      ]
     }
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Clientes: búsqueda mejorada con tarjetas de coincidencia y directorio rediseñado",
+      "p": "La página `/app/customers` estrena encabezado con icono y subtítulo de restaurante/sucursal, barra de búsqueda unificada con selector compacto, lupa, botón limpiar, placeholders por modo y botones «Buscar» y «Alta rápida» con iconos. El autocompletado muestra tarjetas con avatar de iniciales, nombre/teléfono/direcciones con el término resaltado, contador de coincidencias y acciones «Nueva captura» y «Ver ficha»; la altura del dropdown se calcula para caber en el viewport. El directorio usa pestañas de segmento con contadores, selector «N por página», tabla con avatares y columna Ficha y paginación con chevrones. Verificado en Playwright local (1440×1000 y 390×844, consola/red limpias): búsqueda 662275 → «1 coincidencia» con Emmanuel Gomez, teléfono resaltado y direcciones; Gomez → 3 coincidencias/resultados; limpiar, flechas+Enter, «Nueva captura», filtros y «Alta rápida» funcionan; móvil sin overflow y dropdown dentro del viewport (alto 407 px) con botones de 44 px."
+    },
     {
       "h": "Menú/POS: grupos todos/nada, panel de grupos, elección/gratis por grupo, paquetes, scroll al editor y fotos recientes sin duplicados",
       "p": "Nuevas mejoras de Menú: botones «Agregar todos» / «Quitar todos» en Productos › Grupos; panel multiselect de grupos con posición fija medida contra el viewport (sin cortarse en escritorio 1440×1000 ni móvil 390×844); Pizza V2 permite marcar grupos como «Elegir en la orden» (con mínimo/máximo del grupo aplicados en captura y SQL) y cupos gratis por grupo (1 modificador forzoso, hasta 2 ingredientes gratis, etc.); pestaña «Paquete» para productos normales que combina productos reales como componentes obligatorios de opción única a $0 y agrega grupos de modificadores gratis con cupo configurable; al pulsar un producto la página hace scroll hasta su editor; y las fotos recientes deduplican por archivo (uploads content-addressed sha256, copy conserva nombre). Verificado en Playwright local (escritorio y móvil, consola/red limpias): scrollY 0→328 y 1192→2049 con editorTop 127.5, contadores Grupos (3)→(0)→(8), panel dentro del viewport, paquete aplicado en borrador local (Grupos (2)) sin guardar ni publicar, editor Receta con «Elegir en la orden» y cupo gratis, 61 fotos recientes con 61 src únicos. Migraciones 20261221000300 y 20261221000400 aplicadas a dev; head dev restaurado a v37 sin borrador tras limpiar los catálogos sintéticos de los probes."
