@@ -97,13 +97,25 @@ export function estimateSelectionMinor(
   quantity: number,
   variantId: string | null = null,
 ): number | null {
+  return estimateSelectionWithQuotaMap(product, groupsForProduct(product, groups), freeGroupQuantityMap(product),
+    selections, quantity, variantId);
+}
+
+/** Same preview for an explicit effective group list and quota map (e.g. package component groups). */
+export function estimateSelectionWithQuotaMap(
+  product: MenuProductV1,
+  groups: readonly MenuModifierGroupV1[],
+  quotas: ReadonlyMap<string, number>,
+  selections: Readonly<Record<string, readonly string[]>>,
+  quantity: number,
+  variantId: string | null = null,
+): number | null {
   if (!Number.isSafeInteger(quantity) || quantity < 1 || !Number.isSafeInteger(product.unitPriceMinor)) return null;
   const activeVariants = product.variants?.filter((variant) => variant.active) ?? [];
   const selectedVariant = activeVariants.find((variant) => variant.variantId === variantId);
   if ((activeVariants.length > 0 && selectedVariant === undefined) || (activeVariants.length === 0 && variantId !== null)) return null;
   let unit = selectedVariant?.unitPriceMinor ?? product.unitPriceMinor;
-  const quotas = freeGroupQuantityMap(product);
-  for (const group of groupsForProduct(product, groups)) {
+  for (const group of groups) {
     const chosen = selections[group.groupId] ?? [];
     if (chosen.length === 0) continue;
     const entries: { readonly optionId: string; readonly price: number }[] = [];

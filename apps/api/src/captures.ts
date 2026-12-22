@@ -119,6 +119,7 @@ import {
   type CaptureSelectionWirePlan, type ReplaceCaptureSelectionPlanWireCommand,
 } from "./capture-pizza-plan.js";
 import { pricePizzaLineSnapshot } from "./capture-pizza-pricing.js";
+import { resolvePackageLinePricing } from "./capture-package-pricing.js";
 import {
   decodeCaptureRecord, decodeCaptureWorkspace, decodeCaptureWorkspaceV2, decodeCaptureWorkspaceV3,
   decodeCaptureWorkspaceV4, decodeCaptureWorkspaceV5, withCaptureSelectionProjection,
@@ -1239,9 +1240,12 @@ function priceSelectionPlan(
       throw new CaptureApplicationError("conflict");
     }
     try {
+      const lineCatalog = pizza === undefined
+        ? resolvePackageLinePricing(catalog, domainCatalog, line)
+        : domainCatalog;
       snapshot = pizza !== undefined
         ? pricePizzaLineSnapshot(domainCatalog, restaurantId, line, pizza)
-        : createMenuProductPriceSnapshot(domainCatalog, {
+        : createMenuProductPriceSnapshot(lineCatalog, {
           currency: catalog.currency, productId: line.productId, restaurantId, variantId: line.variantId,
           fraction: line.fraction ?? null,
         }, line.modifierGroups);
@@ -1309,7 +1313,8 @@ function priceCaptureRepeatSelectionPlan(
   const domainCatalog = toDomainMenuCatalog(catalog, restaurantId);
   let itemsTotalMinor = 0;
   for (const line of plan.lines) {
-    const snapshot = createMenuProductPriceSnapshot(domainCatalog, {
+    const lineCatalog = resolvePackageLinePricing(catalog, domainCatalog, line);
+    const snapshot = createMenuProductPriceSnapshot(lineCatalog, {
       currency: catalog.currency, productId: line.productId, restaurantId, variantId: line.variantId ?? null,
     }, line.modifierGroups);
     const totals = calculateOrderItemTotals({

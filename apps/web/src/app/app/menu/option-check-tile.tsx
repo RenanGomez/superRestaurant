@@ -26,7 +26,7 @@ export function OptionCheckTile({ option, supabaseUrl, checked, currency, disabl
     <input type="checkbox" className="size-5 shrink-0 accent-accent" checked={checked} disabled={disabled}
       aria-label={name} onChange={(event) => onCheckedChange(event.target.checked)} />
     {showPhoto
-      ? <img src={photoUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(photoUrl)} className={`${avatar} object-cover`} />
+      ? <img src={photoUrl} alt="" loading="lazy" decoding="async" onError={() => setFailedUrl(photoUrl)} className={`${avatar} bg-bg/40 object-contain`} />
       : <span aria-hidden="true" className={avatar}>{name.trim().slice(0, 1).toLocaleUpperCase("es-MX")}</span>}
     <span className="grid min-w-0 flex-1 gap-0.5">
       <span className="truncate text-[14px] font-medium leading-snug text-text">{name}</span>
