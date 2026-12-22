@@ -31,7 +31,7 @@ const optionChip = (selected: boolean, extra = "") => uiOption(selected, `flex i
 const optionCard = (selected: boolean, inactive: boolean) => `grid gap-2 rounded-lg border p-2 text-sm ${selected ? "border-accent bg-accent text-white" : "border-border bg-surface text-text"}${inactive ? " opacity-50" : ""}`;
 const sheetIconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-lg font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const sheetAddButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-accent bg-surface text-xl font-semibold text-accent transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
-const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[132px] flex-col justify-between gap-3 rounded-xl border p-3 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[104px] flex-col justify-between gap-1.5 rounded-xl border p-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
 const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[52px] w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
 const packageProgress = (complete: boolean) => complete ? "h-1.5 flex-1 rounded-full bg-accent" : "h-1.5 flex-1 rounded-full bg-border";
 const packageCheck = (selected: boolean) => selected ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-accent bg-accent text-white" : "flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-transparent";
@@ -87,6 +87,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
     // A required slot with a single product is the obvious pick: never force the operator to tap it.
     return product.package === undefined ? initial : autoSelectSingleChoiceGroups(groups, initial);
   });
+  const [quotaSubmitWarning, setQuotaSubmitWarning] = useState(false);
   const [note, setNote] = useState(initialLine?.note ?? "");
   const [splitChosen, setSplitChosen] = useState(initialLine?.fraction !== undefined);
   const [halves, setHalves] = useState<HalvesDraft>(() => halvesDraftFromFraction(initialLine?.fraction));
@@ -127,6 +128,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   }, []);
 
   function changeOption(group: MenuModifierGroupV1, optionId: string, maximumQuantity: number | null, delta: -1 | 1): void {
+    if (delta === 1) setQuotaSubmitWarning(false);
     setSelections((current) => {
       const chosen = current[group.groupId] ?? [];
       if (group.maximumQuantity === 1 && delta === 1) {
@@ -258,7 +260,20 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   const packageTopGroups = packageLayout
     ? packageLeftGroups.filter((group) => packageEntries.find((entry) => entry.group.groupId === group.groupId)?.componentProductIds.length === 0)
     : [];
-  const packageComponentGroups = packageLayout ? listedGroups.filter((group) => !packageLeftIds.has(group.groupId)) : [];
+  const isSingleRequiredChoice = (group: MenuModifierGroupV1): boolean => group.active
+    && group.minimumQuantity === 1 && group.maximumQuantity === 1
+    && group.options.filter((option) => option.active).length === 1;
+  // Auto-selected single-product slots go first so the progress reads 1, 2, 3, 4 in order.
+  const packageComponentGroups = packageLayout
+    ? listedGroups.filter((group) => !packageLeftIds.has(group.groupId))
+      .sort((left, right) => Number(isSingleRequiredChoice(right)) - Number(isSingleRequiredChoice(left)))
+    : [];
+  const packageQuotaEntries = packageLayout
+    ? packageEntries.filter((entry) => !entry.isSlotGroup && effectiveGroupQuota(entry) > 0)
+    : [];
+  const missingQuotaEntries = packageQuotaEntries.filter((entry) => (selections[entry.group.groupId]?.length ?? 0) === 0);
+  const quotaWarningVisible = quotaSubmitWarning && missingQuotaEntries.length > 0;
+  const quotaWarningText = "Agrega al menos 1 ingrediente gratis para continuar.";
   const selectedComponents = packageLayout
     ? selectedPackageComponents(product, catalogProducts ?? [], catalogGroups ?? groups, selections)
     : [];
@@ -298,15 +313,15 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
       role="dialog" aria-modal="true" aria-labelledby="product-sheet-title"
       onClick={(event) => { if (event.target === event.currentTarget && !closeDisabled) onClose(); }}>
       <div className="flex max-h-[94dvh] w-full max-w-[88rem] flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-3xl">
-        <header className="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-6">
+        <header className="flex items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6">
           {photoUrl !== null && failedPhotoUrl !== photoUrl
-            ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="size-16 shrink-0 rounded-xl bg-bg/40 object-contain sm:size-20" />
-            : <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-3xl font-bold text-accent sm:size-20">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
-          <h2 id="product-sheet-title" className="min-w-0 flex-1 break-words font-heading text-xl font-bold leading-tight text-text sm:text-3xl">{product.name}</h2>
+            ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="size-14 shrink-0 rounded-xl bg-bg/40 object-contain sm:size-16" />
+            : <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl font-bold text-accent sm:size-16 sm:text-3xl">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
+          <h2 id="product-sheet-title" className="min-w-0 flex-1 break-words font-heading text-xl font-bold leading-tight text-text sm:text-2xl">{product.name}</h2>
           <button ref={closeRef} type="button" aria-label="Cerrar (Esc)" disabled={closeDisabled} onClick={onClose}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-xl font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </header>
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+        <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
           {variantRequired && <fieldset className="grid gap-2">
             <legend className="text-sm font-semibold">Tamaño · obligatorio</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -332,6 +347,8 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
               {packageTopGroups.map((group) => <QuotaGroupPanel key={group.groupId} group={group}
                 chosen={selections[group.groupId] ?? []} freeQuota={listedQuotas.get(group.groupId) ?? 0}
                 currency={currency} supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection}
+                warning={quotaWarningVisible && missingQuotaEntries.some((entry) => entry.group.groupId === group.groupId)
+                  ? quotaWarningText : undefined}
                 onStep={changeOption} />)}
               {packageComponentSections.map(({ component, entries }) => <section key={component.slot.slotId}
                 className="grid gap-3" aria-label={`Opciones de ${component.product.name}`}>
@@ -345,6 +362,8 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                 {entries.map((entry) => <QuotaGroupPanel key={entry.group.groupId} group={entry.group}
                   chosen={selections[entry.group.groupId] ?? []} freeQuota={listedQuotas.get(entry.group.groupId) ?? 0}
                   currency={currency} supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection}
+                  warning={quotaWarningVisible && missingQuotaEntries.some((missing) => missing.group.groupId === entry.group.groupId)
+                    ? quotaWarningText : undefined}
                   onStep={changeOption} />)}
               </section>)}
             </div>}
@@ -369,7 +388,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
         {confirmed && <p role="status" aria-live="polite" className="mx-4 mb-2 rounded-lg bg-success-bg px-3 py-2 text-sm font-semibold text-text sm:mx-6">
           {confirmedTotalMinor === null ? (initialLine ? "Guardado" : "Agregado") : `${initialLine ? "Guardado" : "Agregado"} · ${formatMinorUnits(confirmedTotalMinor, currency)}`}
         </p>}
-        <footer className="flex flex-col gap-3 border-t border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-4">
+        <footer className="flex flex-col gap-3 border-t border-border bg-surface px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-3">
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold text-text">Cantidad</span>
             <div className="flex items-center gap-2">
@@ -391,7 +410,20 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
             {quoteKey !== null && catalogConflictKey === quoteKey && <p className="text-xs text-error">El menú cambió, recarga.</p>}
           </div>
           <button type="button" disabled={busy || confirmed || !allValid || sizeMissing || halvesMissing || pizzaMissing}
-            onClick={() => onAdd(quantity, groupDrafts, note.trim().length === 0 ? null : note.trim(), variantId, lineFraction, pizzaLine)}
+            onClick={() => {
+              if (packageLayout && missingQuotaEntries.length > 0) {
+                setQuotaSubmitWarning(true);
+                const missing = missingQuotaEntries[0];
+                if (missing !== undefined) {
+                  window.requestAnimationFrame(() => {
+                    dialogRef.current?.querySelector(`[data-quota-group="${missing.group.groupId}"]`)
+                      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                  });
+                }
+                return;
+              }
+              onAdd(quantity, groupDrafts, note.trim().length === 0 ? null : note.trim(), variantId, lineFraction, pizzaLine);
+            }}
             className="min-h-[52px] w-full rounded-xl bg-accent px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[24rem]">
             {packageSubmitLabel}
           </button>
@@ -561,13 +593,14 @@ function isGroupSelectionComplete(group: MenuModifierGroupV1, chosen: readonly s
   return chosen.length > 0 && validateModifierSelection(group, countModifierSelections(chosen)).valid;
 }
 
-function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disabled, onStep }: {
+function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disabled, onStep, warning }: {
   readonly group: MenuModifierGroupV1;
   readonly chosen: readonly string[];
   readonly freeQuota: number;
   readonly currency: string;
   readonly supabaseUrl: string;
   readonly disabled: boolean;
+  readonly warning?: string | undefined;
   readonly onStep: (group: MenuModifierGroupV1, optionId: string, maximumQuantity: number | null, delta: -1 | 1) => void;
 }) {
   const quota = freeQuota > 0 && group.options.some((option) => option.active && option.unitPriceMinor > 0) ? freeQuota : 0;
@@ -577,19 +610,21 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
     : group.minimumQuantity > 0
       ? `${group.minimumQuantity === 1 ? "Elige 1" : `Elige al menos ${group.minimumQuantity}`}`
       : "Opcional";
-  const maxText = `${chosen.length} / ${group.maximumQuantity === 0 ? "∞" : group.maximumQuantity}`;
-  return <section className="grid gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5" aria-label={group.name}>
-    <div className="flex flex-wrap items-start justify-between gap-3">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
+  const activeOptionCount = group.options.filter((option) => option.active).length;
+  const countText = chosen.length === 0 ? `${activeOptionCount} opciones` : `${chosen.length} de ${activeOptionCount} opciones`;
+  return <section data-quota-group={group.groupId} className="grid gap-2.5 rounded-2xl border border-border bg-surface p-3" aria-label={group.name}>
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 items-start gap-2.5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
         <div className="min-w-0">
-          <h3 className="font-heading text-xl font-bold leading-tight text-text">{group.name || "Opciones"}</h3>
-          <p className="mt-0.5 text-sm text-text-muted">{subtitle}</p>
+          <h3 className="font-heading text-lg font-bold leading-tight text-text">{group.name || "Opciones"}</h3>
+          <p className="mt-0.5 text-xs text-text-muted">{subtitle}</p>
         </div>
       </div>
-      <span className="shrink-0 rounded-full bg-accent-soft px-3 py-1.5 text-base font-bold text-accent">{maxText}</span>
+      <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">{countText}</span>
     </div>
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+    {warning !== undefined && <p role="alert" className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error">{warning}</p>}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
       {group.options.map((option) => {
         const selectedCount = chosen.filter((id) => id === option.optionId).length;
         const freeUnits = allocation.freeUnitsByOption.get(option.optionId) ?? 0;
@@ -601,10 +636,10 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
           || (option.maximumQuantity !== null && selectedCount >= option.maximumQuantity);
         const content = <>
           {selectedCount > 0 && <span aria-hidden="true" className="absolute right-2 top-2 z-10 flex size-6 items-center justify-center rounded-full bg-success text-white"><CheckBadgeIcon /></span>}
-          <div className="flex min-w-0 items-start gap-3 pr-5">
+          <div className="flex min-w-0 items-start gap-2 pr-5">
             <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="card" />
             <div className="min-w-0">
-              <span className="block break-words text-[13px] font-semibold leading-snug text-text">{option.name}</span>
+              <span className="block break-words text-[12px] font-semibold leading-snug text-text">{option.name}</span>
               {option.unitPriceMinor === 0
                 ? <span className="mt-0.5 block text-xs font-semibold text-success">Incluido</span>
                 : quota > 0 && selectedFree
@@ -717,11 +752,11 @@ function OptionThumb({ imagePath, name, supabaseUrl, variant }: {
   if (url !== null && failedUrl !== url) {
     return variant === "tile"
       ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-10 shrink-0 rounded-lg bg-bg/40 object-contain" />
-      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-12 shrink-0 rounded-xl bg-bg/40 object-contain" />;
+      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-9 shrink-0 rounded-lg bg-bg/40 object-contain" />;
   }
   return variant === "tile"
     ? <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-bold text-white">{initial}</span>
-    : <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-xl font-bold text-accent">{initial}</span>;
+    : <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-sm font-bold text-accent">{initial}</span>;
 }
 
 function CheckBadgeIcon() {
