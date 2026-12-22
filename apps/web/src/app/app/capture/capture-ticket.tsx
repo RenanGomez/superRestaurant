@@ -10,6 +10,9 @@ import { uiButton } from "../../../lib/ui-classes";
 
 const button = uiButton();
 const dangerButton = uiButton("danger");
+// Line actions share one row: tight padding, and each text button grows to fill the width.
+const lineButton = uiButton("secondary", "min-w-11 grow px-2");
+const lineDangerButton = uiButton("danger", "min-w-11 grow px-2");
 const qtyButton = "min-h-11 min-w-11 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
 interface CaptureTicketProps {
@@ -26,10 +29,11 @@ interface CaptureTicketProps {
   readonly onNoSale: () => void;
   /** Mobile only: leaves the ticket sheet and continues with the customer step. */
   readonly onContinue?: () => void;
+  readonly continueLabel?: string;
 }
 
 /** Fixed ticket (desktop sidebar) / bottom sheet (mobile) painting only server-priced amounts. */
-export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncrement, onDecrement, onRemove, onEditNote, onEdit, onHold, onNoSale, onContinue }: CaptureTicketProps) {
+export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncrement, onDecrement, onRemove, onEditNote, onEdit, onHold, onNoSale, onContinue, continueLabel = "Continuar con cliente" }: CaptureTicketProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -92,21 +96,21 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
               {line.note !== null && <span className="block text-xs font-semibold text-accent">Nota: {line.note}</span>}
             </div>
           </div>
-          <div className="mt-2 flex w-full flex-wrap items-center gap-2">
-            <button type="button" className={button} disabled={locked || busyLineId === line.lineId}
+          <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-1">
+            <button type="button" className={lineButton} disabled={locked || busyLineId === line.lineId}
               onClick={() => { setMobileOpen(false); onEdit(line.lineId); }}>Editar</button>
-            <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
-              disabled={locked || busyLineId === line.lineId} onClick={() => onDecrement(line.lineId)}>−</button>
-            <span className="min-w-8 text-center font-semibold">{line.quantity}</span>
-            <button type="button" className={qtyButton} aria-label={`Más ${line.productName}`}
-              disabled={locked || busyLineId === line.lineId} onClick={() => onIncrement(line.lineId)}>+</button>
-            <button type="button" className={button} aria-label={`Nota para ${line.productName}`}
+            <div className="flex shrink-0 items-center">
+              <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
+                disabled={locked || busyLineId === line.lineId} onClick={() => onDecrement(line.lineId)}>−</button>
+              <span className="min-w-7 text-center font-semibold">{line.quantity}</span>
+              <button type="button" className={qtyButton} aria-label={`Más ${line.productName}`}
+                disabled={locked || busyLineId === line.lineId} onClick={() => onIncrement(line.lineId)}>+</button>
+            </div>
+            <button type="button" className={lineButton} aria-label={`Nota para ${line.productName}`}
+              title={line.note !== null ? "Editar nota" : "Agregar nota"}
               disabled={locked || busyLineId === line.lineId}
-              onClick={() => { setMobileOpen(false); onEditNote(line.lineId, line.note); }}>
-              {line.note !== null ? "Editar nota" : "Nota"}
-            </button>
-            <span className="grow basis-0" />
-            <button type="button" className={dangerButton} aria-label={`Quitar línea de ${line.productName}`}
+              onClick={() => { setMobileOpen(false); onEditNote(line.lineId, line.note); }}>Nota</button>
+            <button type="button" className={lineDangerButton} aria-label={`Quitar línea de ${line.productName}`}
               disabled={locked || busyLineId === line.lineId} onClick={() => onRemove(line.lineId)}>Quitar</button>
           </div>
         </li>;
@@ -125,7 +129,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
   </>;
 
   return <>
-    <aside aria-label="Resumen del pedido" className="hidden min-h-0 w-full flex-col border-l border-border bg-surface sm:flex sm:w-90 sm:max-w-90 sm:shrink-0">
+    <aside aria-label="Resumen del pedido" className="hidden min-h-0 w-full min-w-0 flex-col bg-surface sm:flex">
       {body}
     </aside>
     {/* Floats above the R1 bottom nav (4rem) plus its safe-area inset. */}
@@ -150,7 +154,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
         {body}
         {onContinue !== undefined && <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button type="button" className={`${button} w-full`} disabled={locked || lineCount === 0}
-            onClick={() => { setMobileOpen(false); onContinue(); }}>Continuar con cliente</button>
+            onClick={() => { setMobileOpen(false); onContinue(); }}>{continueLabel}</button>
         </div>}
       </div>
     </div>}

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { OfflineRuntimeMount } from "../../components/offline-runtime-mount";
 import { SyncStatusBar } from "../../components/sync-status-bar";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../lib/memberships";
+import { NAV_EXPANDED_VALUE, NAV_PREFERENCE_COOKIE } from "../../lib/nav-preference";
 import { getRequestMemberships, getRequestSession, getRequestSystemAdminAccess, getRequestUser } from "../../lib/request-context";
 
 import { AppNav, UserMenu } from "./app-nav";
@@ -46,7 +47,10 @@ export default async function AppLayout({ children }: { readonly children: React
     : await Promise.all([getRequestSystemAdminAccess(session.access_token), getRequestMemberships(session.access_token)]);
 
   // Menu hint only (mirrors the RBAC policy's `reports.read` roles); the API decides.
-  const scope = parseBranchPreference((await cookies()).get(BRANCH_PREFERENCE_COOKIE)?.value);
+  const cookieStore = await cookies();
+  const scope = parseBranchPreference(cookieStore.get(BRANCH_PREFERENCE_COOKIE)?.value);
+  // Collapsed unless the user chose otherwise.
+  const navExpanded = cookieStore.get(NAV_PREFERENCE_COOKIE)?.value === NAV_EXPANDED_VALUE;
   const membership = memberships === undefined || scope === undefined ? undefined : findMembership(memberships.memberships, scope);
   const canReadReports = membership?.roles.some((role) => REPORT_ROLES.has(role)) ?? false;
   const canSwitchBranch = (memberships?.memberships.length ?? 0) > 1;
@@ -56,7 +60,7 @@ export default async function AppLayout({ children }: { readonly children: React
       <div className="flex min-h-screen bg-bg">
         <GlobalShortcuts />
         <OfflineRuntimeMount scope={membership?.scope} actorId={user.id} />
-        <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} branchName={membership?.branchName} />
+        <AppNav canAccessSystemAdmin={canAccessSystemAdmin} canReadReports={canReadReports} defaultExpanded={navExpanded} branchName={membership?.branchName} />
 
         <div className="flex min-w-0 flex-1 flex-col pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
         <header className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 border-b border-border bg-surface px-3 sm:px-8">

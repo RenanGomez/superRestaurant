@@ -21,6 +21,7 @@ import { autoSelectSingleChoiceGroups, effectiveGroupQuota, effectivePackageGrou
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { buildPizzaLine, isPizzaProduct, pizzaDraftFromLine, pizzaHalfSetup, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
+import { OptionSearch } from "./option-search";
 import { PizzaSection } from "./pizza-section";
 
 const button = uiButton("secondary", "min-w-11");
@@ -88,6 +89,9 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
     return product.package === undefined ? initial : autoSelectSingleChoiceGroups(groups, initial);
   });
   const [quotaSubmitWarning, setQuotaSubmitWarning] = useState(false);
+  // Every blocked attempt moves focus to the warning again, also the second and later ones.
+  const [quotaAttempt, setQuotaAttempt] = useState<{ readonly count: number; readonly groupId: string } | null>(null);
+  const quotaAlertRef = useRef<HTMLParagraphElement>(null);
   const [note, setNote] = useState(initialLine?.note ?? "");
   const [splitChosen, setSplitChosen] = useState(initialLine?.fraction !== undefined);
   const [halves, setHalves] = useState<HalvesDraft>(() => halvesDraftFromFraction(initialLine?.fraction));
@@ -126,6 +130,15 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
     document.body.style.overflow = "hidden";
     return () => { document.body.style.overflow = previous; };
   }, []);
+
+  useEffect(() => {
+    if (quotaAttempt === null) return;
+    quotaAlertRef.current?.focus({ preventScroll: true });
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // `start`: centring a tall group would leave its title and warning above the visible area.
+    dialogRef.current?.querySelector(`[data-quota-group="${quotaAttempt.groupId}"]`)
+      ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  }, [quotaAttempt]);
 
   function changeOption(group: MenuModifierGroupV1, optionId: string, maximumQuantity: number | null, delta: -1 | 1): void {
     if (delta === 1) setQuotaSubmitWarning(false);
@@ -274,6 +287,10 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   const missingQuotaEntries = packageQuotaEntries.filter((entry) => (selections[entry.group.groupId]?.length ?? 0) === 0);
   const quotaWarningVisible = quotaSubmitWarning && missingQuotaEntries.length > 0;
   const quotaWarningText = "Agrega al menos 1 ingrediente gratis para continuar.";
+  const missingQuotaNames = missingQuotaEntries.map((entry) => {
+    const component = (catalogProducts ?? []).find((candidate) => candidate.productId === entry.componentProductIds[0]);
+    return `${entry.group.name || "Opciones"}${component === undefined ? "" : ` (${component.name})`}`;
+  });
   const selectedComponents = packageLayout
     ? selectedPackageComponents(product, catalogProducts ?? [], catalogGroups ?? groups, selections)
     : [];
@@ -381,6 +398,10 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
             </aside>
           </div>
         </div>
+        {quotaWarningVisible && <p key={quotaAttempt?.count} ref={quotaAlertRef} role="alert" tabIndex={-1}
+          className="mx-4 mb-2 rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error focus-visible:outline-2 focus-visible:outline-accent sm:mx-6">
+          {quotaWarningText} Falta: {missingQuotaNames.join(", ")}.
+        </p>}
         {error && <p role="alert" className="mx-4 mb-2 rounded-lg bg-error-bg p-3 text-sm sm:mx-6">{error}</p>}
         {confirmed && <p role="status" aria-live="polite" className="mx-4 mb-2 rounded-lg bg-success-bg px-3 py-2 text-sm font-semibold text-text sm:mx-6">
           {confirmedTotalMinor === null ? (initialLine ? "Guardado" : "Agregado") : `${initialLine ? "Guardado" : "Agregado"} · ${formatMinorUnits(confirmedTotalMinor, currency)}`}
@@ -412,10 +433,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                 setQuotaSubmitWarning(true);
                 const missing = missingQuotaEntries[0];
                 if (missing !== undefined) {
-                  window.requestAnimationFrame(() => {
-                    dialogRef.current?.querySelector(`[data-quota-group="${missing.group.groupId}"]`)
-                      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-                  });
+                  setQuotaAttempt((current) => ({ count: (current?.count ?? 0) + 1, groupId: missing.group.groupId }));
                 }
                 return;
               }
@@ -498,8 +516,8 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                 ? "La primera opción elegida no cuesta; las adicionales cobran su precio."
                 : `Las primeras ${quota} opciones elegidas no cuestan; las adicionales cobran su precio.`}
             </p>}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {group.options.map((option) => {
+            <OptionSearch options={group.options} label={group.name || "Opciones"}>{(visible) => <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {visible.map((option) => {
                 const chosen = groupChosen;
                 const selectedCount = chosen.filter((id) => id === option.optionId).length;
                 const freeUnits = quotaAllocation.freeUnitsByOption.get(option.optionId) ?? 0;
@@ -535,7 +553,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                   {label}
                 </button>;
               })}
-            </div>
+            </div>}</OptionSearch>
           </fieldset>;
         })}
         {showNote && <Field className="grid gap-1 text-sm font-semibold" hint="Indicación extra para este producto, por ejemplo término de cocción o sin picante. Aparece en la comanda." label="Nota para cocina">{(id) => <>
@@ -620,9 +638,9 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
       </div>
       <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">{countText}</span>
     </div>
-    {warning !== undefined && <p role="alert" className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error">{warning}</p>}
-    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
-      {group.options.map((option) => {
+    {warning !== undefined && <p className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error">{warning}</p>}
+    <OptionSearch options={group.options} label={group.name || "Opciones"}>{(visible) => <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
+      {visible.map((option) => {
         const selectedCount = chosen.filter((id) => id === option.optionId).length;
         const freeUnits = allocation.freeUnitsByOption.get(option.optionId) ?? 0;
         const quotaOpen = quota > 0 && !allocation.quotaExhausted;
@@ -674,7 +692,7 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
             </div>}
         </div>;
       })}
-    </div>
+    </div>}</OptionSearch>
   </section>;
 }
 
@@ -713,8 +731,8 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, slo
               <span className="min-w-0 break-words">{group.name || "Opciones"} <span className="font-normal text-text-muted">· {selectionHint(group)}</span></span>
             </p>
           </div>
-          <div className={activeCount === 1 ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
-            {group.options.map((option) => {
+          <OptionSearch options={group.options} label={group.name || "Opciones"}>{(visible) => <div className={activeCount === 1 ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
+            {visible.map((option) => {
               const selected = chosen.includes(option.optionId);
               return <button key={option.optionId} type="button" aria-pressed={selected} disabled={disabled || !option.active}
                 className={packageTile(selected, !option.active)} onClick={() => onToggle(group, option)}>
@@ -726,7 +744,7 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, slo
                 <span className={packageCheck(selected)}><CheckBadgeIcon /></span>
               </button>;
             })}
-          </div>
+          </div>}</OptionSearch>
         </div>;
       })}
     </div>
@@ -826,7 +844,7 @@ function HalfColumn({ half, draft, flavorGroup, extraGroup, excludable, currency
     </fieldset>
     {draft.built && extraGroup !== undefined && <fieldset className="grid gap-2">
       <legend className="text-sm font-semibold">Ingredientes · hasta {limit} · media porción</legend>
-      {activeIngredients.map((option) => {
+      <OptionSearch options={activeIngredients} label={`Ingredientes de ${title}`}>{(visible) => visible.map((option) => {
         const chosen = draft.extraOptionIds.includes(option.optionId);
         return <button key={option.optionId} type="button" aria-pressed={chosen}
           disabled={disabled || (!chosen && draft.extraOptionIds.length >= limit)}
@@ -834,11 +852,11 @@ function HalfColumn({ half, draft, flavorGroup, extraGroup, excludable, currency
           <span>{option.name}</span>
           {option.unitPriceMinor > 0 && <span className="text-xs font-normal">+{formatMinorUnits(halfExtraPriceMinor(option.unitPriceMinor), currency)}</span>}
         </button>;
-      })}
+      })}</OptionSearch>
     </fieldset>}
     {!draft.built && extraGroup !== undefined && activeIngredients.length > 0 && <fieldset className="grid gap-2">
       <legend className="text-sm font-semibold">Extras · media porción</legend>
-      {activeIngredients.map((option) => {
+      <OptionSearch options={activeIngredients} label={`Extras de ${title}`}>{(visible) => visible.map((option) => {
         const chosen = draft.extraOptionIds.includes(option.optionId);
         return <button key={option.optionId} type="button" aria-pressed={chosen}
           disabled={disabled || (!chosen && draft.extraOptionIds.length >= HALF_MAX_EXTRAS)}
@@ -846,19 +864,19 @@ function HalfColumn({ half, draft, flavorGroup, extraGroup, excludable, currency
           <span>{option.name}</span>
           {option.unitPriceMinor > 0 && <span className="text-xs font-normal">+{formatMinorUnits(halfExtraPriceMinor(option.unitPriceMinor), currency)}</span>}
         </button>;
-      })}
+      })}</OptionSearch>
     </fieldset>}
     {!draft.built && excludable.length > 0 && <fieldset className="grid gap-2">
       <legend className="text-sm font-semibold">Quitar ingredientes</legend>
-      <div className="flex flex-wrap gap-2">
-        {excludable.map((ingredient) => {
+      <OptionSearch options={excludable} label={`Quitar ingredientes de ${title}`}>{(visible) => <div className="flex flex-wrap gap-2">
+        {visible.map((ingredient) => {
           const chosen = draft.excludedIngredientIds.includes(ingredient.id);
           return <button key={ingredient.id} type="button" aria-pressed={chosen} disabled={disabled}
             className={optionChip(chosen)} onClick={() => onEntry("excludedIngredientIds", ingredient.id)}>
             Sin {ingredient.name}
           </button>;
         })}
-      </div>
+      </div>}</OptionSearch>
     </fieldset>}
   </section>;
 }

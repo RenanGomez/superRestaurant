@@ -36,6 +36,7 @@ import {
   type SendOrderToKitchenCommandV1,
 } from "@super-restaurant/shared-types";
 import { createHash } from "node:crypto";
+import { packageModifierParents } from "./capture-package-pricing.js";
 import { describeHalvesFromSnapshot, isFractionModifier } from "./fraction-halves.js";
 import {
   addOrderItem,
@@ -747,7 +748,8 @@ export class OrderService {
     if (courier && (context?.delivery == null || context.delivery.courierUserId !== actorId)) {
       throw applicationError("authorization");
     }
-    const detail = projectOrderDetail(record, scope, access.kind === "branch" ? access.roles : [], context, courier, receipt);
+    const catalog = await this.readCatalogForPackages(actorId, scope, record);
+    const detail = projectOrderDetail(record, scope, access.kind === "branch" ? access.roles : [], context, courier, receipt, catalog);
     if (detail === undefined) throw unavailable();
     return detail;
   }
@@ -787,6 +789,17 @@ export class OrderService {
     } catch (error: unknown) {
       if (error instanceof OrderApplicationError) throw error;
       throw unavailable();
+    }
+  }
+
+  /** Optional ticket grouping only: an unreadable catalog never fails the detail read. */
+  private async readCatalogForPackages(actorId: string, scope: BranchScope, stored: StoredOrder): Promise<MenuCatalogV1 | undefined> {
+    if (!stored.order.items.some((item) => item.snapshot.modifiers.length > 1)) return undefined;
+    try {
+      const state = await this.catalogs.read(actorId, scope);
+      return state === "forbidden" ? undefined : state.catalog ?? undefined;
+    } catch {
+      return undefined;
     }
   }
 
@@ -984,6 +997,7 @@ function projectOrderDetail(
   context?: OrderDeliveryContext,
   courierView = false,
   receipt?: OrderReceiptDataV1,
+  catalog?: MenuCatalogV1,
 ): OrderDetailV1 | undefined {
   const { order, version } = stored;
   const snapshot = context?.snapshot ?? null;
@@ -1009,12 +1023,15 @@ function projectOrderDetail(
   const lineTotalsByItemId = new Map(totals.lines.map((line) => [line.input.orderItemId, line]));
   const items = order.items.map((item) => {
     const lineTotals = lineTotalsByItemId.get(item.orderItemId);
+    // Half-and-half extras/exclusions are reported per half in `fractionBreakdown`.
+    const modifiers = item.snapshot.modifiers.filter((modifier) => !isFractionModifier(modifier));
+    const parents = catalog === undefined ? [] : packageModifierParents(catalog, item.snapshot.productId, modifiers);
     return {
       availableActions: computeItemActions(order, item, roles),
       lineTotalMinor: lineTotals === undefined ? 0 : lineTotals.totalAfterOrderDiscount.amountMinor,
-      // Half-and-half extras/exclusions are reported per half in `fractionBreakdown`.
-      modifiers: item.snapshot.modifiers.filter((modifier) => !isFractionModifier(modifier)).map((modifier) => ({
+      modifiers: modifiers.map((modifier, index) => ({
         modifierId: modifier.modifierId,
+        ...(parents[index] === undefined ? {} : { parentModifierId: parents[index] }),
         name: modifier.name,
         quantity: modifier.quantity,
         unitPriceMinor: modifier.unitPrice.amountMinor,

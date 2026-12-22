@@ -60,6 +60,18 @@ const context = (order: OrderDetailV1, tableName?: string, accountLabel?: string
   ...(order.createdAt === null ? [] : [`Hora: ${new Intl.DateTimeFormat("es-MX", { dateStyle: "short", timeStyle: "short", timeZone: order.timeZone }).format(new Date(order.createdAt))}`]),
 ];
 
+/** One line per modifier; a package component's own modifiers go right below it, further indented. */
+const kitchenModifierLines = (modifiers: OrderDetailV1["items"][number]["modifiers"]): string[] => {
+  const ids = new Set(modifiers.map((modifier) => modifier.modifierId));
+  const isChild = (modifier: (typeof modifiers)[number]) =>
+    modifier.parentModifierId !== undefined && ids.has(modifier.parentModifierId);
+  return modifiers.filter((modifier) => !isChild(modifier)).flatMap((parent) => [
+    `  ${parent.quantity} × ${parent.name}`,
+    ...modifiers.filter((child) => isChild(child) && child.parentModifierId === parent.modifierId)
+      .map((child) => `      ${child.quantity} × ${child.name}`),
+  ]);
+};
+
 /** `stationId` is read only when the authorized detail projection actually carries it. */
 export function buildKitchenDocuments(order: OrderDetailV1, tableName?: string, accountLabel?: string | null): readonly PrintDocument[] {
   const groups = new Map<string, string[]>();
@@ -72,7 +84,7 @@ export function buildKitchenDocuments(order: OrderDetailV1, tableName?: string, 
       const detail = halfTicketLines(half);
       lines.push(detail.title, ...detail.details.map((text) => `  ${text}`));
     }
-    lines.push(...item.modifiers.map((modifier) => `  ${modifier.quantity} × ${modifier.name}`));
+    lines.push(...kitchenModifierLines(item.modifiers));
     if (item.note) lines.push(`Nota: ${item.note}`);
     groups.set(stationId, lines);
   }

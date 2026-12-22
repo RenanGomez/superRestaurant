@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import type {
   BranchScope,
   CaptureAssignmentCandidateV1,
@@ -46,6 +46,7 @@ import { groupsForProduct } from "../../../lib/menu-groups";
 import { applyLineChange, buildSelectionPlan, type SelectionPlanLineDraft,
   type SelectionPlanModifierGroupDraft } from "../../../lib/capture-selection";
 import type { CaptureConfirmationContext } from "../../../lib/capture-confirmation-context";
+import { captureReadyKey, draftRowHeading, stickyColumnTop } from "../../../lib/capture-ui";
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../../lib/shortcut-dispatch";
 import { takePendingCaptureCustomer } from "../../../lib/pending-capture";
 import { matchDeliveryAddress } from "../delivery-match-action";
@@ -214,6 +215,20 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const stepNavRef = useRef<HTMLElement>(null);
   const stepMounted = useRef(false);
   const productSearchRef = useRef<HTMLInputElement>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+  const revealedConfirmKey = useRef<string | null>(null);
+  const counterStarting = useRef(false);
+  // Desktop menu column: its sticky offset follows its own height (see `stickyColumnTop`).
+  const menuColumnRef = useCallback((node: HTMLElement | null) => {
+    if (node === null) return;
+    const update = (): void => node.style.setProperty("--capture-menu-top",
+      `${stickyColumnTop(node.offsetHeight, window.innerHeight)}px`);
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    window.addEventListener("resize", update);
+    update();
+    return () => { observer.disconnect(); window.removeEventListener("resize", update); };
+  }, []);
 
   useEffect(() => () => {
     if (selectionFeedbackTimer.current) clearTimeout(selectionFeedbackTimer.current);
@@ -758,22 +773,24 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
 
   /** Opens a draft from the landing only when the chosen fulfillment has what it needs, then
    * links the customer selected on the landing before handing control to the draft. */
-  async function createFromLanding(target?: { readonly customer: CustomerDirectoryDetailV1; readonly contactId: string }): Promise<void> {
+  async function createFromLanding(target?: { readonly customer: CustomerDirectoryDetailV1; readonly contactId: string },
+    origin: CaptureSourceChannelV1 = sourceChannel,
+    channel: CaptureFulfillmentChannelV1 | null = fulfillmentChannel): Promise<void> {
     if (busy) return;
     const chosenCustomer = target?.customer ?? landingCustomer;
     const chosenContactId = target?.contactId ?? landingContactId;
-    const hasCustomer = fulfillmentChannel === "delivery" && chosenCustomer !== undefined && chosenContactId !== "";
-    if (!canStartCapture(fulfillmentChannel, hasCustomer, pickupName)) return;
+    const hasCustomer = channel === "delivery" && chosenCustomer !== undefined && chosenContactId !== "";
+    if (!canStartCapture(channel, hasCustomer, pickupName)) return;
     setOriginChooserOpen(false);
     setNoSaleNotice(false);
     setHoldNotice(false);
     setLinkedDraft(undefined);
     const created = await run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(),
-      expectedVersion: 0, sourceChannel, fulfillmentChannel, eventId: crypto.randomUUID(),
+      expectedVersion: 0, sourceChannel: origin, fulfillmentChannel: channel, eventId: crypto.randomUUID(),
       idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
     if (created === undefined || !created.ok || !("replayed" in created.value)) return;
     const detail = created.value.detail;
-    if (fulfillmentChannel !== "delivery" || chosenCustomer === undefined || chosenContactId === ""
+    if (channel !== "delivery" || chosenCustomer === undefined || chosenContactId === ""
       || detail.attentionLeaseId === null) return;
     const linked = await run("customer", { schemaVersion: 1, scope, captureDraftId: detail.captureDraftId,
       expectedVersion: detail.version, attentionLeaseId: detail.attentionLeaseId,
@@ -802,6 +819,20 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     await createFromLanding({ contactId, customer: detail });
   }
 
+  /** A counter sale asks for no customer: the chosen origin opens the draft right away. */
+  async function startCounterCapture(): Promise<void> {
+    if (counterStarting.current) return;
+    counterStarting.current = true;
+    // Kept on failure, so the landing offers "Nueva captura" for the counter again.
+    setSourceChannel("counter");
+    setFulfillmentChannel("counter");
+    setOriginChooserOpen(false);
+    setPreparingDirectCustomer(true);
+    try { await createFromLanding(undefined, "counter", "counter"); }
+    catch { setError("unavailable"); }
+    finally { setPreparingDirectCustomer(false); counterStarting.current = false; }
+  }
+
   function createAfterConfirmation(): void {
     if (kitchenSending) return;
     collapseTrailToCurrent();
@@ -817,6 +848,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       setOriginChooserOpen(false);
       setChooserAfterConfirm(false);
       reset();
+      if (chosen === "counter") { void startCounterCapture(); return; }
       void run("create", { schemaVersion: 1, scope, captureDraftId: crypto.randomUUID(), expectedVersion: 0,
         sourceChannel: chosen, fulfillmentChannel: null, eventId: crypto.randomUUID(),
         idempotencyKey: crypto.randomUUID(), deviceId, occurredAt: new Date().toISOString() });
@@ -832,6 +864,11 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         catch { setError("unavailable"); }
         finally { setPreparingDirectCustomer(false); }
       })();
+      return;
+    }
+    // A pending operation (an unanswered create) is retried as is, never duplicated with a second draft.
+    if (chosen === "counter" && capture === undefined && pending === undefined) {
+      void startCounterCapture();
       return;
     }
     if (capture !== undefined && capture.attentionLeaseId !== null && chosen !== sourceChannel) autosave(chosen, fulfillmentChannel);
@@ -1282,6 +1319,44 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     && (fulfillmentChannel !== "dine_in" || selectedTableId !== "")
     && (fulfillmentChannel !== "delivery" || (customerSnapshot !== null && fulfillmentSnapshot !== null))
     && !paymentBlocksConfirm && !quoteBlocksConfirm;
+  const confirmReadyKey = captureReadyKey({
+    captureDraftId: capture?.captureDraftId,
+    canConfirm: capture?.status === "draft" && !locked && canConfirm,
+    hasOrder: (selectionProjection?.lines.length ?? 0) > 0 || repeatOrderPlan !== null,
+    paymentMethod: paymentIntent?.method ?? null,
+    tenderedAmountMinor: paymentIntent?.tenderedAmountMinor ?? null,
+    orderTotalMinor: paymentProjection?.orderTotalMinor ?? null,
+  });
+  // Opens "Confirmar" once when the capture becomes ready. It waits for a pause in typing and never moves focus.
+  useEffect(() => {
+    if (confirmReadyKey === null || revealedConfirmKey.current === confirmReadyKey) return;
+    let timer: number | undefined;
+    const stop = (): void => {
+      window.clearTimeout(timer);
+      window.removeEventListener("input", wait, true);
+      window.removeEventListener("keydown", wait, true);
+    };
+    const reveal = (): void => {
+      stop();
+      revealedConfirmKey.current = confirmReadyKey;
+      setConfirmDetailsOpen(true);
+      window.requestAnimationFrame(() => {
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        confirmButtonRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+      });
+    };
+    function wait(): void {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(reveal, 600);
+    }
+    window.addEventListener("input", wait, true);
+    window.addEventListener("keydown", wait, true);
+    wait();
+    return stop;
+  }, [confirmReadyKey]);
+  // A counter draft without a customer never asks for one: no search, no customer step.
+  const counterSale = capture !== undefined && fulfillmentChannel === "counter"
+    && customer === undefined && customerSnapshot === null;
   // Mobile shows one step at a time; `contents` keeps desktop exactly as it was (all sections visible).
   const stepVisible = (step: CaptureStep): string =>
     capture?.status !== "draft" || mobileStep === step ? "contents" : "hidden sm:contents";
@@ -1290,7 +1365,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   useEffect(() => {
     const shortcuts: ShortcutTable = busy || kitchenSending ? { dismiss: ariaKeyShortcut("dismiss") }
       : { reset: ariaKeyShortcut("reset"), dismiss: ariaKeyShortcut("dismiss"),
-          ...(capture?.status === "draft" && !locked ? { search: ariaKeyShortcut("search") } : {}) };
+          ...(capture?.status === "draft" && !locked && !counterSale ? { search: ariaKeyShortcut("search") } : {}) };
     function onKeyDown(event: KeyboardEvent): void {
       if (event.defaultPrevented || event.repeat) return;
       // Escape runs a layer stack: the combobox and the product sheet close themselves first and
@@ -1351,14 +1426,14 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
       <button type="button" className={`${button} ${mobileStep === "order" ? "invisible" : ""}`} disabled={mobileStep === "order"}
         aria-hidden={mobileStep === "order"}
-        onClick={() => setMobileStep(mobileStep === "delivery" ? "customer" : "order")}>Atrás</button>
+        onClick={() => setMobileStep(mobileStep === "delivery" && !counterSale ? "customer" : "order")}>Atrás</button>
       <p role="status" aria-live="polite" className="grow basis-0 text-center text-sm font-semibold">
-        {mobileStep === "order" ? "Pedido" : mobileStep === "customer" ? "Cliente" : "Entrega"}
-        <span className="block text-xs font-normal text-text-muted">Paso {mobileStep === "order" ? 1 : mobileStep === "customer" ? 2 : 3} de 3</span>
+        {mobileStep === "order" ? "Pedido" : mobileStep === "customer" ? "Cliente" : counterSale ? "Confirmar" : "Entrega"}
+        <span className="block text-xs font-normal text-text-muted">Paso {mobileStep === "order" ? 1 : mobileStep === "customer" || counterSale ? 2 : 3} de {counterSale ? 2 : 3}</span>
       </p>
       <button type="button" className={`${button} ${mobileStep === "delivery" ? "invisible" : ""}`} disabled={mobileStep === "delivery"}
         aria-hidden={mobileStep === "delivery"}
-        onClick={() => setMobileStep(mobileStep === "order" ? "customer" : "delivery")}>Continuar</button>
+        onClick={() => setMobileStep(mobileStep === "order" && !counterSale ? "customer" : "delivery")}>Continuar</button>
     </nav>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div role={error === undefined ? "status" : "alert"} aria-live="polite"
@@ -1390,7 +1465,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>Retomar</button>
     </div>}
     <div className={capture === undefined ? "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "contents"}>
-    {(capture === undefined || (customerSnapshot === null && customer === undefined)) && <section className={capture === undefined ? landingPanel : panel} aria-label="Cliente y canal de la captura">
+    {(capture === undefined || (customerSnapshot === null && customer === undefined && !counterSale)) && <section className={capture === undefined ? landingPanel : panel} aria-label="Cliente y canal de la captura">
       {capture === undefined ? (
         <>
           {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={busy} inputRef={searchInputRef}
@@ -1511,16 +1586,18 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         {recoverableDrafts.length === 0 ? <p role="status" className="mt-4 text-sm text-text-muted">No hay borradores recuperables en esta sucursal.</p> : <div className="mt-3">
           {visibleDrafts.map((item) => {
             const customer = "customer" in item && item.customer !== null ? item.customer : undefined;
+            const heading = draftRowHeading(customer?.displayName,
+              customer === undefined || customer.phone.trim() === "" ? undefined : formatDraftPhone(customer.phone));
             return <button key={item.captureDraftId} type="button" disabled={busy} onClick={() => recover(item)}
               className="flex min-h-16 w-full min-w-0 items-start justify-between gap-3 border-b border-border/70 py-3 text-left transition-colors last:border-b-0 hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60">
               <span className="min-w-0 flex-1">
-                <strong className="block break-words font-heading text-[15px] font-bold leading-tight text-text">{formatDate(item.updatedAt, confirmationContext?.timeZone)}</strong>
-                <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-text">
-                  <span className="break-words">{customer?.displayName ?? "Sin cliente"}</span>
-                  {customer !== undefined && customer.phone.trim() !== "" && <>
-                    <span aria-hidden="true" className="text-text-muted">·</span>
-                    <span className="inline-flex min-w-0 items-center gap-1 text-text-muted"><PhoneSmallIcon /><span className="break-all">{formatDraftPhone(customer.phone)}</span></span>
+                <strong className="block break-words font-heading text-[15px] font-bold leading-tight text-text">{heading.title}</strong>
+                <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-text-muted">
+                  {heading.phone !== undefined && <>
+                    <span className="inline-flex min-w-0 items-center gap-1"><PhoneSmallIcon /><span className="break-all">{heading.phone}</span></span>
+                    <span aria-hidden="true">·</span>
                   </>}
+                  <span>{formatDate(item.updatedAt, confirmationContext?.timeZone)}</span>
                 </span>
               </span>
               {item.ownerMembershipId !== null && <span className="mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg bg-bg px-2 py-1 text-[11px] font-semibold text-text-muted"><LockBadgeIcon />Otro operador</span>}
@@ -1568,7 +1645,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       {printDocuments !== undefined && <PrintPreview documents={printDocuments} onClose={() => setPrintDocuments(undefined)} />}
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,28rem)] lg:items-start">
       <div className={stepVisible("order")}>
-      {capture.status === "draft" && <section className={`${panel} flex min-h-[520px] min-w-0 flex-col overflow-hidden p-0`} data-testid="capture-menu-section">
+      {capture.status === "draft" && <section ref={menuColumnRef} className={`${panel} flex min-h-[520px] min-w-0 flex-col overflow-hidden p-0 lg:sticky lg:top-[var(--capture-menu-top,0px)]`} data-testid="capture-menu-section">
         <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
         {selectionFeedback !== undefined && <p className="px-4 pb-2 text-sm" role={selectionFeedback === "saving" || selectionFeedback === "saved" ? "status" : "alert"}>
           {selectionFeedback === "saving" ? "Guardando pedido…" : selectionFeedback === "saved" ? "Pedido guardado" : selectionFeedback}
@@ -1582,7 +1659,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       </section>}
       </div>
       <div className="grid min-w-0 content-start gap-3">
-      <div className={stepVisible("customer")}>
+      {!counterSale && <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
         {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
           selectedContact={selectedContact} selectedAddress={fulfillmentSnapshot?.addressId} addAddressRequest={addAddressRequest}
@@ -1595,7 +1672,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             return saved;
           }} />}
       </section>
-      </div>
+      </div>}
       <div className={stepVisible("order")}>
       {capture.status === "draft" && <div className="min-w-0 sm:overflow-hidden sm:rounded-xl sm:border sm:border-border sm:bg-surface">
           <CaptureTicket projection={selectionProjection} catalog={catalog.catalog} busyLineId={selectionBusyLineId} locked={locked}
@@ -1605,7 +1682,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             onRemove={(lineId) => void removeLine(lineId)}
             onEditNote={openNoteSheet}
             onHold={holdCapture} onNoSale={openNoSale}
-            onContinue={() => setMobileStep("customer")} />
+            continueLabel={counterSale ? "Continuar a confirmar" : "Continuar con cliente"}
+            onContinue={() => setMobileStep(counterSale ? "delivery" : "customer")} />
       </div>}
       </div>
       {noteSheetLineId !== undefined && <div className="fixed inset-0 z-30 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
@@ -1761,7 +1839,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
               </button>
             </div>
           </div>}
-          <button type="button" className={`${button} mt-4`} onClick={confirmCapture} disabled={locked || !canConfirm}>
+          <button ref={confirmButtonRef} type="button" className={`${button} mt-4 scroll-mb-24`} onClick={confirmCapture} disabled={locked || !canConfirm}>
             {multipleShifts ? "Hay más de un turno abierto; avisa al administrador"
               : activeShift === undefined ? "No hay turno abierto" : "Convertir captura en orden"}
           </button>

@@ -4,7 +4,7 @@ import test from "node:test";
 import { createMenuProductPriceSnapshot } from "@super-restaurant/domain";
 import { parseConfirmCaptureDraftCommandV2, type MenuCatalogV1 } from "@super-restaurant/shared-types";
 
-import { resolvePackageLinePricing } from "./capture-package-pricing.js";
+import { packageModifierParents, resolvePackageLinePricing } from "./capture-package-pricing.js";
 import { materializeCaptureSelectionOrder } from "./capture-repeat-order-plan.js";
 import { toDomainMenuCatalog } from "./menu-catalog-domain.js";
 
@@ -159,4 +159,19 @@ test("package pricing stays closed for groups not configured on the package or i
     { groupId: INGREDIENTS, selections: [{ optionId: TOMATO, quantity: 1 }] },
     { groupId: "8c3f4e50-6172-4c83-8d94-b5c6d7e8f9ff", selections: [{ optionId: RANCH, quantity: 1 }] },
   ]));
+});
+
+test("ticket grouping attributes a component's frozen modifiers to its choice, by name", () => {
+  const frozen = [
+    { groupId: SLOT_GROUP, modifierId: SLOT_OPTION, name: "Mini Pizza" },
+    { groupId: DRESSING, modifierId: RANCH, name: "Ranch" },
+    { groupId: INGREDIENTS, modifierId: TOMATO, name: "Tomate" },
+  ];
+  const catalog = catalogWith();
+  const component = catalog.products.find((product) => product.productId === MINI_PIZZA)!;
+  const owns = (groupId: string) => (component.modifierGroupIds ?? []).includes(groupId);
+  assert.deepEqual(packageModifierParents(catalog, PACKAGE, frozen),
+    frozen.map((modifier) => modifier.groupId !== SLOT_GROUP && owns(modifier.groupId) ? SLOT_OPTION : undefined));
+  assert.equal(packageModifierParents(catalog, PACKAGE, frozen)[2], SLOT_OPTION);
+  assert.deepEqual(packageModifierParents(catalog, MINI_PIZZA, frozen), [undefined, undefined, undefined]);
 });

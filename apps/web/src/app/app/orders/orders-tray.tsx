@@ -185,7 +185,10 @@ export function OrdersTray({ scope, action, cancelledAction, tableNamesAction, c
   const header = <header className="flex flex-wrap items-center justify-between gap-3">
     <div><h1 className="font-heading text-2xl font-bold">Órdenes · {printHeader.restaurantName}</h1>
       <p className="mt-1 flex items-center gap-2 text-sm text-text-muted"><Icon name="store" size={18} />{printHeader.branchName}</p></div>
-    <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-accent bg-surface px-3 text-sm font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70 lg:min-h-10" disabled={busy} onClick={refresh}><Icon name="refresh" size={18} />Actualizar</button>
+    <div className="flex flex-wrap gap-2">
+      <Link href="/app/orders/panel" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-accent bg-accent px-3 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-10"><Icon name="panel" size={18} />Vista panel</Link>
+      <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-accent bg-surface px-3 text-sm font-semibold text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-70 lg:min-h-10" disabled={busy} onClick={refresh}><Icon name="refresh" size={18} />Actualizar</button>
+    </div>
   </header>;
   const listPanel = <section className={`rounded-xl border border-border bg-surface ${open ? "lg:h-full lg:overflow-y-auto" : ""}`}>
     <div className="flex flex-wrap items-center justify-between gap-x-3 border-b border-border px-4">
@@ -279,6 +282,7 @@ function Icon({ name, size }: { readonly name: string; readonly size: number }) 
     takeout: "M5 8h14l1 13H4L5 8ZM9 8V6a3 3 0 0 1 6 0v2",
     delivery: "M3 5h11v12H3zM14 9h4l3 3v5h-7zM7 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM18 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z",
     refresh: "M20 7v5h-5M4 17v-5h5M5 9a7 7 0 0 1 12-3l3 3M19 15a7 7 0 0 1-12 3l-3-3",
+    panel: "M3 4h18v13H3zM9 4v13M15 4v13M8 21h8M12 17v4",
     list: "M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01",
     eye: "M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12ZM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
     clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2",

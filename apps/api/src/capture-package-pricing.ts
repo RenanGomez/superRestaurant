@@ -156,4 +156,38 @@ export function resolvePackageLinePricing(
   } as ValidatedMenuCatalog;
 }
 
+/**
+ * Read-only reading aid for printed tickets: for each frozen modifier of a package line, the
+ * `modifierId` of the component choice whose product owns its group. The frozen snapshot keeps only
+ * the group id, so ownership comes from the catalog. The component is matched by the frozen option
+ * name, so it does not depend on option ids of the catalog release. A group owned by two selected
+ * components cannot be attributed and is left without a parent.
+ */
+export function packageModifierParents(
+  catalog: MenuCatalogV1,
+  productId: string,
+  modifiers: readonly { readonly modifierId: string; readonly groupId?: string; readonly name: string }[],
+): readonly (string | undefined)[] {
+  const productsById = new Map(catalog.products.map((candidate) => [candidate.productId, candidate]));
+  const config = productsById.get(productId)?.package;
+  if (config === undefined) return modifiers.map(() => undefined);
+  const slotGroupIds = new Set(config.slots.map((slot) => slot.groupId));
+  const owners = new Map<string, string[]>();
+  for (const slot of config.slots) {
+    const chosen = modifiers.filter((modifier) => modifier.groupId === slot.groupId);
+    const choice = chosen[0];
+    if (chosen.length !== 1 || choice === undefined) continue;
+    const component = slot.productIds.map((id) => productsById.get(id)).find((candidate) =>
+      candidate !== undefined && candidate.package === undefined && packageOptionName(candidate.name) === choice.name);
+    if (component === undefined) continue;
+    for (const groupId of assignedGroupIds(component, catalog)) {
+      if (!slotGroupIds.has(groupId)) owners.set(groupId, [...(owners.get(groupId) ?? []), choice.modifierId]);
+    }
+  }
+  return modifiers.map((modifier) => {
+    const found = modifier.groupId === undefined ? undefined : owners.get(modifier.groupId);
+    return found?.length === 1 ? found[0] : undefined;
+  });
+}
+
 export { freeGroupQuotas as packageLineFreeGroupQuotas };

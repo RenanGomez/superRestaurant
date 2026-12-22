@@ -1,3 +1,13 @@
+## Correcciones de captura, barra lateral, panel de cocina y comanda (2026-12-22)
+
+- **Rama:** `fix/captura-ux-2026-12-22` (sale de `feat/ui-redesign-2026-12-19`).
+- **Captura:** aviso de ingrediente gratis visible, buscador de ingredientes, scroll por columnas, apertura automática de Confirmar, línea de pedido en una fila, «Otro monto» como botón (propina y paga con), borradores titulados por cliente y Mostrador crea la captura directamente.
+- **Barra lateral:** colapsable, colapsada por defecto (cookie `sr_nav`).
+- **Cocina:** `/app/orders/panel` («Vista panel»).
+- **Comanda:** ingredientes anidados bajo su componente; `parentModifierId` aditivo en el detalle de orden (publicar web antes o junto con la API).
+- **Verificación:** lint, typecheck y test en verde (2975 pruebas). Sin E2E; faltan pruebas manuales del dueño.
+- **Pendiente:** órdenes pagadas no aparecen en el panel de cocina; sin filtro por estación; «Listo» no es atómico; la agrupación de comanda depende del catálogo actual; origen Mesa sin cambios.
+
 ## Caja y Captura 2026-12-20 — propina en Efectivo, breadcrumb compacto y rediseño de Nueva captura
 
 - **Rama:** `feat/ui-redesign-2026-12-19` (sin push). Nivel C (producto web).

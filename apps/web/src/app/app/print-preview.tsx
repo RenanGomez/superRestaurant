@@ -35,7 +35,11 @@ export function PrintPreview({ documents, onClose }: { readonly documents: reado
       <div className={`print-documents ${narrow ? "print-documents-58" : ""}`}>
         {documents.map((document, index) => <article key={`${document.title}-${index}`} className="print-document mx-auto mb-4 bg-white p-3 font-mono text-xs leading-relaxed text-black shadow" aria-label={document.title}>
           <h2 className="mb-2 text-center font-bold">{document.title}</h2>
-          {document.lines.map((line, lineIndex) => <div key={lineIndex} className="whitespace-pre-wrap break-words">{line || "\u00a0"}</div>)}
+          {document.lines.map((line, lineIndex) => {
+            // Leading spaces become padding so wrapped text keeps the line's indent (1ch = 1 monospace column).
+            const text = line.trimStart();
+            return <div key={lineIndex} className="whitespace-pre-wrap break-words" style={{ paddingLeft: `${line.length - text.length}ch` }}>{text || "\u00a0"}</div>;
+          })}
         </article>)}
       </div>
     </div>

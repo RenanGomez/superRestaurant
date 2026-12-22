@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { NAV_COLLAPSED_VALUE, NAV_EXPANDED_VALUE, NAV_PREFERENCE_COOKIE } from "../../lib/nav-preference";
 import { hasUnsavedChanges } from "../../lib/unsaved-changes";
 import { useNavigationTrail } from "./navigation-trail";
 import { uiButton } from "../../lib/ui-classes";
@@ -36,10 +37,11 @@ function NavIcon({ children }: { readonly children: ReactNode }): ReactNode {
   return <svg aria-hidden="true" className="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
 }
 
-export function AppNav({ canAccessSystemAdmin, canReadReports }: { readonly canAccessSystemAdmin: boolean; readonly canReadReports: boolean; readonly branchName?: string | undefined }): ReactNode {
+export function AppNav({ canAccessSystemAdmin, canReadReports, defaultExpanded }: { readonly canAccessSystemAdmin: boolean; readonly canReadReports: boolean; readonly defaultExpanded: boolean; readonly branchName?: string | undefined }): ReactNode {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [pendingHref, setPendingHref] = useState<string>();
   const stayRef = useRef<HTMLButtonElement>(null);
   const buttonClass = uiButton();
@@ -63,6 +65,13 @@ export function AppNav({ canAccessSystemAdmin, canReadReports }: { readonly canA
   const isActive = (href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
   const moreActive = mobileMore.some((link) => isActive(link.href));
 
+  const toggleExpanded = (): void => {
+    const next = !expanded;
+    setExpanded(next);
+    document.cookie = `${NAV_PREFERENCE_COOKIE}=${next ? NAV_EXPANDED_VALUE : NAV_COLLAPSED_VALUE}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  };
+  const toggleLabel = expanded ? "Colapsar barra lateral" : "Expandir barra lateral";
+
   useEffect(() => { setMoreOpen(false); }, [pathname]);
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -81,7 +90,12 @@ export function AppNav({ canAccessSystemAdmin, canReadReports }: { readonly canA
 
   return (
     <>
-      <nav aria-label="Navegación principal" className="hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-56 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto">
+      <nav id="app-sidebar" aria-label="Navegación principal" className={`hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:[scrollbar-width:thin] ${expanded ? "lg:w-56" : ""}`}>
+        <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="app-sidebar" aria-label={toggleLabel} title={toggleLabel}
+          className={`hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-3 rounded-xl text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex ${expanded ? "lg:justify-start lg:px-3" : ""}`}>
+          <NavIcon><rect x="3" y="4" width="18" height="16" rx="2" /><path d={expanded ? "M9 4v16M16 9l-3 3 3 3" : "M9 4v16M13 9l3 3-3 3"} /></NavIcon>
+          {expanded && <span className="text-sm font-medium">Colapsar</span>}
+        </button>
         {[
           { label: "Operación", hrefs: ["/app/tables", "/app/caja", "/app/orders", "/app/deliveries", "/app/customers", "/app/capture"] },
           { label: "Catálogo", hrefs: ["/app/menu", "/app/inventario", "/app/delivery-zones"] },
@@ -89,17 +103,17 @@ export function AppNav({ canAccessSystemAdmin, canReadReports }: { readonly canA
         ].map((group) => {
           const groupLinks = group.hrefs.flatMap((href) => visibleLinks.filter((link) => link.href === href));
           if (groupLinks.length === 0) return null;
-          return <div key={group.label}>
-            <div className="hidden px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-white/60 lg:block">{group.label}</div>
+          return <div key={group.label} className={expanded ? undefined : "lg:border-t lg:border-white/10 lg:pt-2"}>
+            {expanded && <div className="hidden px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-white/60 lg:block">{group.label}</div>}
             {groupLinks.map((link) => {
           const active = isActive(link.href);
           return (
             <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined}
               onClick={(event) => guardNavigation(event, link.href)}
-              className={`nav-link relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex-row lg:justify-start lg:gap-3 lg:px-3 ${active ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
+              className={`nav-link relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${expanded ? "lg:flex-row lg:justify-start lg:gap-3 lg:px-3" : ""} ${active ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
               {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r bg-white" />}
               <NavIcon>{link.icon}</NavIcon>
-              <span className="max-w-full truncate text-[10px] font-medium leading-tight lg:text-sm">{SHORT_LABELS[link.href] ?? link.label}</span>
+              <span className={`max-w-full truncate text-[10px] font-medium leading-tight ${expanded ? "lg:text-sm" : "lg:hidden"}`}>{SHORT_LABELS[link.href] ?? link.label}</span>
             </Link>
           );
             })}

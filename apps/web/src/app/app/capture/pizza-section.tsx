@@ -7,6 +7,7 @@ import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import { emptyPizzaHalf, matchingVariantId, pickHalfProduct, pizzaHalfSetup, pizzaIngredientCounter, pizzaServerChargesMinor, togglePizzaOption, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole } from "../../../lib/pizza-capture";
 import { uiOption } from "../../../lib/ui-classes";
 import { OptionCheckTile, OptionCheckTileGrid } from "../menu/option-check-tile";
+import { OptionSearch } from "./option-search";
 
 const chip = (selected: boolean) => uiOption(selected, "flex items-center justify-between gap-2 px-3 text-left");
 
@@ -130,21 +131,21 @@ function HalfPicks({ catalogGroups, currency, disabled, half, product, quantity,
           {(setup.choiceGroups.length > 1 || product.pizzaMode === "specialty") && <h4 className="text-xs font-semibold text-text-muted">{group.name || "Ingredientes"}{hint === "" ? "" : ` · ${hint}`}</h4>}
           {options.length === 0
             ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
-            : <OptionCheckTileGrid>
-              {options.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl}
+            : <OptionSearch options={options} label={group.name || "Ingredientes"}>{(visible) => <OptionCheckTileGrid>
+              {visible.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl}
                 disabled={disabled} checked={half.ingredientOptionIds.includes(option.optionId)}
                 onCheckedChange={() => toggle("ingredientOptionIds", option.optionId)} />)}
-            </OptionCheckTileGrid>}
+            </OptionCheckTileGrid>}</OptionSearch>}
         </div>;
       })}
     </fieldset>}
     {setup.canAddExtras && extras.map(({ group, options }) => <fieldset key={group.groupId} className="grid gap-2">
       <legend className="text-sm font-semibold">{group.name || "Extras"}{group.maximumQuantity === 0 ? " · sin máximo" : group.maximumQuantity > 1 ? ` · máx ${group.maximumQuantity}` : ""}</legend>
-      <OptionCheckTileGrid>
-        {options.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl} currency={currency}
+      <OptionSearch options={options} label={group.name || "Extras"}>{(visible) => <OptionCheckTileGrid>
+        {visible.map((option) => <OptionCheckTile key={option.optionId} option={option} supabaseUrl={supabaseUrl} currency={currency}
           disabled={disabled} checked={half.extraOptionIds.includes(option.optionId)}
           onCheckedChange={() => toggle("extraOptionIds", option.optionId)} />)}
-      </OptionCheckTileGrid>
+      </OptionCheckTileGrid>}</OptionSearch>
     </fieldset>)}
   </section>;
 }

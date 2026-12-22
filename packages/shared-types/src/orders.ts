@@ -345,6 +345,8 @@ export interface OrderDetailRequestV1 {
 
 export interface OrderDetailModifierV1 {
   readonly modifierId: string;
+  /** Additive. `modifierId` of the package component choice of this line that owns this modifier; omitted otherwise. */
+  readonly parentModifierId?: string;
   readonly name: string;
   readonly quantity: number;
   readonly unitPriceMinor: number;
@@ -670,15 +672,18 @@ function parseDetailItem(value: unknown, currency: string): OrderDetailItemV1 | 
 }
 
 function parseDetailModifier(value: unknown): OrderDetailModifierV1 | undefined {
-  const record = exactRecord(value, ["modifierId", "name", "quantity", "unitPriceMinor"]);
+  const record = exactRecordWithOptional(value, ["modifierId", "name", "quantity", "unitPriceMinor"], ["parentModifierId"]);
   if (record === undefined) return undefined;
+  const hasParent = Object.hasOwn(record, "parentModifierId");
+  const parentModifierId = hasParent ? uuid(own(record, "parentModifierId")) : undefined;
+  if (hasParent && parentModifierId === undefined) return undefined;
   const modifierId = uuid(own(record, "modifierId"));
   const name = text(own(record, "name"), 1, 200);
   const quantity = integer(own(record, "quantity"), 1, 1_000);
   const unitPriceMinor = integer(own(record, "unitPriceMinor"), 0, Number.MAX_SAFE_INTEGER);
   return modifierId === undefined || name === undefined || quantity === undefined || unitPriceMinor === undefined
     ? undefined
-    : Object.freeze({ modifierId, name, quantity, unitPriceMinor });
+    : Object.freeze({ modifierId, name, quantity, unitPriceMinor, ...(parentModifierId === undefined ? {} : { parentModifierId }) });
 }
 
 function parseDetailTotals(value: unknown): OrderDetailTotalsV1 | undefined {

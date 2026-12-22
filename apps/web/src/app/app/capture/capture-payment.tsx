@@ -47,7 +47,15 @@ interface CapturePaymentProps {
  * server-computed `projection`, never from local arithmetic. */
 export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfillment, currency, busy,
   onSetIntent, onRefreshIntent, errorNotice }: CapturePaymentProps) {
-  const [customTender, setCustomTender] = useState("");
+  // `null` means untouched: the field then shows the saved custom amount, if any.
+  const [customTender, setCustomTender] = useState<string | null>(null);
+  const [customTip, setCustomTip] = useState<string | null>(null);
+  // Which option the operator last pressed; `null` follows what the server has saved.
+  const [tenderChoice, setTenderChoice] = useState<"custom" | "preset" | null>(null);
+  const [tipChoice, setTipChoice] = useState<"custom" | "preset" | null>(null);
+  const tenderInputRef = useRef<HTMLInputElement>(null);
+  const tipInputRef = useRef<HTMLInputElement>(null);
+  const sendingTipMinor = useRef<number | null>(null);
   const [feedback, setFeedback] = useState<{ key: string; state: "saving" | "saved" | "error" }>();
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
@@ -95,19 +103,23 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
 
   function chooseMethod(next: CapturePaymentIntentMethodV1): void {
     if (!currencySupported) return;
-    setCustomTender("");
+    setCustomTender(null);
+    setTenderChoice(null);
     void submit(`method:${next}`, next, next === "cash" ? tenderedAmountMinor : null, tipMinor);
   }
 
   function chooseTender(amountMinor: number): void {
     if (!currencySupported) return;
-    setCustomTender("");
-    void submit(`tender:${amountMinor}`, method, amountMinor, tipMinor);
+    setCustomTender(null);
+    setTenderChoice("preset");
+    void submit(`tender:${amountMinor}`, method, amountMinor, tipMinor).then(() => setTenderChoice(null));
   }
 
   function chooseTip(amountMinor: number): void {
     if (!currencySupported) return;
-    void submit(`tip:${amountMinor}`, method, tenderedAmountMinor, amountMinor);
+    setCustomTip(null);
+    setTipChoice("preset");
+    void submit(`tip:${amountMinor}`, method, tenderedAmountMinor, amountMinor).then(() => setTipChoice(null));
   }
 
   // H22: typing only updates the local field -- it never sends the intent on every valid
@@ -119,7 +131,7 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
   }
 
   function applyCustomTender(): void {
-    if (customTender.trim() === "") return;
+    if (customTender === null || customTender.trim() === "") return;
     const parsedMinor = parseMoneyInputToMinor(customTender, summaryCurrency);
     if (!shouldSubmitTender(parsedMinor, appliedTenderMinor, tenderedAmountMinor)) return;
     void submit("custom", method, parsedMinor, tipMinor).then((accepted) => {
@@ -136,11 +148,40 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
     applyCustomTender();
   }
 
-  const customTenderMinor = customTender.trim() === "" ? null : parseMoneyInputToMinor(customTender, summaryCurrency);
+  function applyCustomTip(): void {
+    if (customTip === null || customTip.trim() === "") return;
+    const parsedMinor = parseMoneyInputToMinor(customTip, summaryCurrency);
+    // Enter followed by blur must not send the same tip twice.
+    if (parsedMinor === null || parsedMinor === tipMinor || parsedMinor === sendingTipMinor.current) return;
+    sendingTipMinor.current = parsedMinor;
+    void submit("tip:custom", method, tenderedAmountMinor, parsedMinor).then(() => { sendingTipMinor.current = null; });
+  }
+
+  function handleCustomTipKeyDown(event: KeyboardEvent<HTMLInputElement>): void {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    applyCustomTip();
+  }
+
+  function openCustom(which: "tender" | "tip"): void {
+    (which === "tender" ? setTenderChoice : setTipChoice)("custom");
+    window.requestAnimationFrame(() => (which === "tender" ? tenderInputRef : tipInputRef).current?.focus());
+  }
+
+  const typedTender = customTender ?? "";
+  const savedCustomTender = tenderedAmountMinor !== null && totalMinor !== null && !suggestions.includes(tenderedAmountMinor);
+  const showCustomTender = tenderChoice === "custom" || (tenderChoice === null && savedCustomTender);
+  const savedCustomTip = !tipChips.some((chip) => chip.amountMinor === tipMinor);
+  const showCustomTip = tipChoice === "custom" || (tipChoice === null && savedCustomTip);
+  const moneyText = (amountMinor: number | null): string => amountMinor === null ? ""
+    : formatMinorForMoneyInput(amountMinor, summaryCurrency) ?? "";
+  const customTipInvalid = (customTip ?? "").trim() !== "" && parseMoneyInputToMinor(customTip ?? "", summaryCurrency) === null;
+
+  const customTenderMinor = typedTender.trim() === "" ? null : parseMoneyInputToMinor(typedTender, summaryCurrency);
   // A preset is marked only while the typed amount is empty or equals that preset (compared in minor units).
   const presetSelected = (amountMinor: number): boolean => tenderedAmountMinor === amountMinor
-    && (customTender.trim() === "" || customTenderMinor === amountMinor);
-  const customTenderInvalid = customTender.trim() !== "" && parseMoneyInputToMinor(customTender, summaryCurrency) === null;
+    && tenderChoice !== "custom" && (typedTender.trim() === "" || customTenderMinor === amountMinor);
+  const customTenderInvalid = typedTender.trim() !== "" && customTenderMinor === null;
 
   const timing = projection?.timing ?? "now";
 
@@ -171,39 +212,56 @@ export function CapturePayment({ projection, basis, intent, deliveryQuote, fulfi
     {feedback?.key.startsWith("method:") && feedback.state !== "saving" && <p role={feedback.state === "error" ? "alert" : "status"} className="mt-2 text-sm">{status(feedback.key)}</p>}
     {method === "cash" && <div className="mt-4 grid gap-2">
       <span className="text-sm font-semibold">¿Paga con?</span>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Paga con">
         {suggestions.map((amountMinor) => <button key={amountMinor} type="button" disabled={busy || !currencySupported}
           className={uiOption(presetSelected(amountMinor))}
           aria-pressed={presetSelected(amountMinor)} onClick={() => chooseTender(amountMinor)}>
           {totalMinor !== null && amountMinor === totalMinor ? "Exacto" : formatMinorUnits(amountMinor, summaryCurrency)}{status(`tender:${amountMinor}`) === "Guardando…" ? " · Guardando…" : ""}
         </button>)}
+        <button type="button" disabled={busy || !currencySupported} className={uiOption(showCustomTender)}
+          aria-pressed={showCustomTender} aria-expanded={showCustomTender} onClick={() => openCustom("tender")}>Otro monto</button>
       </div>
       {feedback?.key.startsWith("tender:") && feedback.state !== "saving" && <p role={feedback.state === "error" ? "alert" : "status"} className="text-sm">{status(feedback.key)}</p>}
-      <div className="grid gap-1 text-sm">
+      {showCustomTender && <div className="grid gap-1 text-sm">
         <FieldLabel htmlFor="capture-cash-with" hint="Billete o monto exacto con el que paga el cliente, para calcular el cambio que lleva el repartidor." label="Otro monto" />
         <div className="flex flex-wrap gap-2">
-          <input id="capture-cash-with" inputMode="decimal" className={`${input} max-w-xs`} value={customTender}
+          <input ref={tenderInputRef} id="capture-cash-with" inputMode="decimal" className={`${input} max-w-xs`} value={customTender ?? moneyText(tenderedAmountMinor)}
             disabled={busy || !currencySupported} placeholder={formatMinorForMoneyInput(0, summaryCurrency) ?? ""} onChange={handleCustomTenderChange}
             onBlur={applyCustomTender} onKeyDown={handleCustomTenderKeyDown}
             aria-invalid={customTenderInvalid} aria-describedby={customTenderInvalid ? "capture-cash-with-error" : undefined} />
-          <button type="button" className={button} disabled={busy || !currencySupported || customTender.trim() === ""}
+          <button type="button" className={button} disabled={busy || !currencySupported || typedTender.trim() === ""}
             onMouseDown={(event) => event.preventDefault()} onClick={applyCustomTender}>{status("custom") === "Guardando…" ? "Guardando…" : "Aplicar"}</button>
         </div>
-        {feedback?.key === "custom" && feedback.state !== "saving" && <p role={feedback.state === "error" ? "alert" : "status"} className="text-sm">{status("custom")}</p>}
-      </div>
-      {customTenderInvalid && <p id="capture-cash-with-error" role="alert" className="text-sm text-error">
+      </div>}
+      {feedback?.key === "custom" && feedback.state !== "saving" && <p role={feedback.state === "error" ? "alert" : "status"} className="text-sm">{status("custom")}</p>}
+      {showCustomTender && customTenderInvalid && <p id="capture-cash-with-error" role="alert" className="text-sm text-error">
         Monto inválido
       </p>}
     </div>}
     <div className="mt-4 grid gap-2">
       <span className="text-sm font-semibold">Propina (separada del total)</span>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Propina">
         {tipChips.map((chip) => <button key={chip.amountMinor} type="button" disabled={busy || !currencySupported}
-          className={uiOption(tipMinor === chip.amountMinor)}
-          aria-pressed={tipMinor === chip.amountMinor} onClick={() => chooseTip(chip.amountMinor)}>
+          className={uiOption(tipChoice !== "custom" && tipMinor === chip.amountMinor)}
+          aria-pressed={tipChoice !== "custom" && tipMinor === chip.amountMinor} onClick={() => chooseTip(chip.amountMinor)}>
           {chip.label}{status(`tip:${chip.amountMinor}`) === "Guardando…" ? " · Guardando…" : ""}
         </button>)}
+        <button type="button" disabled={busy || !currencySupported} className={uiOption(showCustomTip)}
+          aria-pressed={showCustomTip} aria-expanded={showCustomTip} onClick={() => openCustom("tip")}>Otro monto</button>
       </div>
+      {showCustomTip && <div className="grid gap-1 text-sm">
+        <FieldLabel htmlFor="capture-tip-other" hint="Propina distinta de las opciones; se suma aparte del total." label="Otra propina" />
+        <div className="flex flex-wrap gap-2">
+          <input ref={tipInputRef} id="capture-tip-other" inputMode="decimal" className={`${input} max-w-xs`}
+            value={customTip ?? moneyText(savedCustomTip ? tipMinor : null)} disabled={busy || !currencySupported}
+            placeholder={formatMinorForMoneyInput(0, summaryCurrency) ?? ""} onChange={(event) => setCustomTip(event.target.value)}
+            onBlur={applyCustomTip} onKeyDown={handleCustomTipKeyDown}
+            aria-invalid={customTipInvalid} aria-describedby={customTipInvalid ? "capture-tip-other-error" : undefined} />
+          <button type="button" className={button} disabled={busy || !currencySupported || (customTip ?? "").trim() === ""}
+            aria-label="Aplicar propina" onMouseDown={(event) => event.preventDefault()} onClick={applyCustomTip}>Aplicar</button>
+        </div>
+        {customTipInvalid && <p id="capture-tip-other-error" role="alert" className="text-sm text-error">Monto inválido</p>}
+      </div>}
       {feedback?.key.startsWith("tip:") && feedback.state !== "saving" && <p role={feedback.state === "error" ? "alert" : "status"} className="text-sm">{status(feedback.key)}</p>}
     </div>
     <div className="mt-4 grid gap-1 rounded-lg border border-border bg-bg p-3 text-sm">
