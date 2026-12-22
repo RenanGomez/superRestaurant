@@ -3,7 +3,7 @@ import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import {
   autoSelectSingleChoiceGroups, componentFreeGroupQuotaMap, effectiveGroupQuota, effectivePackageGroups,
-  packageComponentOptionName, prunePackageSelections, selectedPackageComponents,
+  packageComponentOptionName, packageSlotOptionImagePaths, prunePackageSelections, selectedPackageComponents,
 } from "./package-components.js";
 import { estimateSelectionWithQuotaMap } from "./capture-selection.js";
 
@@ -64,6 +64,13 @@ test("effective package groups include the selected component's own modifiers wi
   assert.equal(componentOnly.isPackageGroup, false);
   assert.equal(effectiveGroupQuota(componentOnly), 0);
   assert.deepEqual(effectivePackageGroups(packageProduct, catalogProducts, catalogGroups, {}).map((entry) => entry.group.groupId), ["g-ing", "g-slot"]);
+});
+
+test("package slot options resolve the component product image", () => {
+  const withPhoto = { ...miniPizza, imagePath: "restaurant/products/p/mini-pizza.jpg" };
+  const paths = packageSlotOptionImagePaths(packageProduct, [packageProduct, withPhoto], catalogGroups);
+  assert.equal(paths.get("g-slot:o-mini"), "restaurant/products/p/mini-pizza.jpg");
+  assert.equal(packageSlotOptionImagePaths(packageProduct, [packageProduct], catalogGroups).has("g-slot:o-mini"), false);
 });
 
 test("component legacy free ingredient count maps to the first base group", () => {

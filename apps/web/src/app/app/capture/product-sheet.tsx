@@ -16,8 +16,8 @@ import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import { menuImagePublicUrl } from "../../../lib/menu-images";
 import { groupsForProduct } from "../../../lib/menu-groups";
 import { freeGroupQuantityMap } from "../../../lib/menu-packages";
-import { autoSelectSingleChoiceGroups, effectiveGroupQuota, effectivePackageGroups, prunePackageSelections,
-  selectedPackageComponents } from "../../../lib/package-components";
+import { autoSelectSingleChoiceGroups, effectiveGroupQuota, effectivePackageGroups, packageSlotOptionImagePaths,
+  prunePackageSelections, selectedPackageComponents } from "../../../lib/package-components";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { buildPizzaLine, isPizzaProduct, pizzaDraftFromLine, pizzaHalfSetup, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
@@ -31,10 +31,10 @@ const optionChip = (selected: boolean, extra = "") => uiOption(selected, `flex i
 const optionCard = (selected: boolean, inactive: boolean) => `grid gap-2 rounded-lg border p-2 text-sm ${selected ? "border-accent bg-accent text-white" : "border-border bg-surface text-text"}${inactive ? " opacity-50" : ""}`;
 const sheetIconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-lg font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const sheetAddButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-accent bg-surface text-xl font-semibold text-accent transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
-const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[104px] flex-col justify-between gap-1 rounded-xl border p-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[132px] flex-col justify-between gap-1.5 rounded-xl border p-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
 const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[72px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
-const packageProgress = (complete: boolean) => complete ? "h-1.5 flex-1 rounded-full bg-accent" : "h-1.5 flex-1 rounded-full bg-border";
-const packageCheck = (selected: boolean) => selected ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-accent bg-accent text-white" : "flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-transparent";
+const packageProgress = (complete: boolean) => complete ? "h-1.5 flex-1 rounded-full bg-success" : "h-1.5 flex-1 rounded-full bg-border";
+const packageCheck = (selected: boolean) => selected ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-success bg-success text-white" : "flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-transparent";
 
 interface ProductSheetProps {
   readonly product: MenuProductV1;
@@ -277,6 +277,9 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   const selectedComponents = packageLayout
     ? selectedPackageComponents(product, catalogProducts ?? [], catalogGroups ?? groups, selections)
     : [];
+  const slotOptionImages = packageLayout
+    ? packageSlotOptionImagePaths(product, catalogProducts ?? [], catalogGroups ?? groups)
+    : new Map<string, string | null>();
   const packageComponentSections = selectedComponents.flatMap((component) => {
     const entries = packageEntries.filter((entry) => entry.componentProductIds[0] === component.product.productId);
     return entries.length === 0 ? [] : [{ component, entries }];
@@ -313,7 +316,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
       role="dialog" aria-modal="true" aria-labelledby="product-sheet-title"
       onClick={(event) => { if (event.target === event.currentTarget && !closeDisabled) onClose(); }}>
       <div className="flex max-h-[94dvh] w-full max-w-[88rem] flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-3xl">
-        <header className="flex items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6">
+        <header className="flex items-center gap-3 px-4 py-2 sm:gap-4 sm:px-6">
           {photoUrl !== null && failedPhotoUrl !== photoUrl
             ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="size-16 shrink-0 rounded-xl bg-bg/40 object-contain" />
             : <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl font-bold text-accent">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
@@ -321,7 +324,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
           <button ref={closeRef} type="button" aria-label="Cerrar (Esc)" disabled={closeDisabled} onClick={onClose}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-xl font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </header>
-        <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-3 sm:p-4">
+        <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-2 sm:p-3">
           {variantRequired && <fieldset className="grid gap-2">
             <legend className="text-sm font-semibold">Tamaño · obligatorio</legend>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -343,7 +346,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
             </div>
           </fieldset>}
           <div className={`grid items-start gap-5 ${packageTopGroups.length > 0 || packageComponentSections.length > 0 ? "lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)]" : ""}`}>
-            {(packageTopGroups.length > 0 || packageComponentSections.length > 0) && <div className="grid content-start gap-5">
+            {(packageTopGroups.length > 0 || packageComponentSections.length > 0) && <div className="grid content-start gap-3">
               {packageTopGroups.map((group) => <QuotaGroupPanel key={group.groupId} group={group}
                 chosen={selections[group.groupId] ?? []} freeQuota={listedQuotas.get(group.groupId) ?? 0}
                 currency={currency} supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection}
@@ -363,7 +366,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
             </div>}
             <aside className="grid content-start gap-4">
               <PackageComponentsPanel groups={packageComponentGroups} selections={selections} currency={currency}
-                supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection} onToggle={toggleGroupOption}>
+                supabaseUrl={supabaseUrl} slotOptionImages={slotOptionImages} disabled={busy || confirmed || lockSelection} onToggle={toggleGroupOption}>
                 {showNote && <div className="grid gap-2 border-t border-border pt-4">
                   <label htmlFor="product-sheet-note" className="flex items-center gap-2 text-sm font-semibold text-text">
                     <NoteIcon className="size-4 text-accent" />
@@ -382,7 +385,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
         {confirmed && <p role="status" aria-live="polite" className="mx-4 mb-2 rounded-lg bg-success-bg px-3 py-2 text-sm font-semibold text-text sm:mx-6">
           {confirmedTotalMinor === null ? (initialLine ? "Guardado" : "Agregado") : `${initialLine ? "Guardado" : "Agregado"} · ${formatMinorUnits(confirmedTotalMinor, currency)}`}
         </p>}
-        <footer className="flex flex-col gap-3 border-t border-border bg-surface px-4 py-2.5 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-3">
+        <footer className="flex flex-col gap-3 border-t border-border bg-surface px-4 py-2 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-2.5">
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold text-text">Cantidad</span>
             <div className="flex items-center gap-2">
@@ -607,7 +610,7 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
       : "Opcional";
   const activeOptionCount = group.options.filter((option) => option.active).length;
   const countText = chosen.length === 0 ? `${activeOptionCount} opciones` : `${chosen.length} de ${activeOptionCount} opciones`;
-  return <section data-quota-group={group.groupId} className="grid gap-2.5 rounded-2xl border border-border bg-surface p-3" aria-label={group.name}>
+  return <section data-quota-group={group.groupId} className="grid gap-2 rounded-2xl border border-border bg-surface p-2.5" aria-label={group.name}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
@@ -618,7 +621,7 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
       <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">{countText}</span>
     </div>
     {warning !== undefined && <p role="alert" className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error">{warning}</p>}
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
+    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4">
       {group.options.map((option) => {
         const selectedCount = chosen.filter((id) => id === option.optionId).length;
         const freeUnits = allocation.freeUnitsByOption.get(option.optionId) ?? 0;
@@ -675,11 +678,12 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
   </section>;
 }
 
-function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, disabled, onToggle, children }: {
+function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, slotOptionImages, disabled, onToggle, children }: {
   readonly groups: readonly MenuModifierGroupV1[];
   readonly selections: Readonly<Record<string, readonly string[]>>;
   readonly currency: string;
   readonly supabaseUrl: string;
+  readonly slotOptionImages: ReadonlyMap<string, string | null>;
   readonly disabled: boolean;
   readonly onToggle: (group: MenuModifierGroupV1, option: MenuModifierOptionV1) => void;
   readonly children?: ReactNode;
@@ -693,7 +697,7 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, dis
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><LayersIcon /></span>
         <h3 className="font-heading text-lg font-bold leading-tight text-text">Componentes del paquete</h3>
       </div>
-      <span className="shrink-0 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">{completed} de {progressGroups.length} completos</span>
+      <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${completed > 0 ? "bg-success-bg text-success" : "bg-accent-soft text-accent"}`}>{completed} de {progressGroups.length} completos</span>
     </div>
     <div className="flex gap-1.5" aria-hidden="true">
       {progressGroups.map((group) => <span key={group.groupId} className={packageProgress(isGroupSelectionComplete(group, selections[group.groupId] ?? []))} />)}
@@ -709,8 +713,8 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, dis
               <LayersIcon className="size-4 shrink-0 text-accent" />
               <span className="min-w-0 break-words">{group.name || "Opciones"} <span className="font-normal text-text-muted">· {selectionHint(group)}</span></span>
             </p>
-            {complete && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-accent">
-              <span className="flex size-4 items-center justify-center rounded-full bg-accent text-white"><CheckBadgeIcon /></span>Completo
+            {complete && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-success">
+              <span className="flex size-4 items-center justify-center rounded-full bg-success text-white"><CheckBadgeIcon /></span>Completo
             </span>}
           </div>
           <div className={activeCount === 1 ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
@@ -718,7 +722,7 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, dis
               const selected = chosen.includes(option.optionId);
               return <button key={option.optionId} type="button" aria-pressed={selected} disabled={disabled || !option.active}
                 className={packageTile(selected, !option.active)} onClick={() => onToggle(group, option)}>
-                <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
+                <OptionThumb imagePath={slotOptionImages.get(`${group.groupId}:${option.optionId}`) ?? option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
                   {option.unitPriceMinor > 0 && <span className="mt-0.5 block text-xs font-normal text-text-muted">+{formatMinorUnits(option.unitPriceMinor, currency)}</span>}
@@ -745,12 +749,12 @@ function OptionThumb({ imagePath, name, supabaseUrl, variant }: {
   const initial = name.trim().charAt(0).toLocaleUpperCase("es-MX") || "?";
   if (url !== null && failedUrl !== url) {
     return variant === "tile"
-      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-12 shrink-0 rounded-lg bg-bg/40 object-contain sm:size-14 2xl:size-[4.5rem]" />
-      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-14 shrink-0 rounded-lg bg-bg/40 object-contain 2xl:size-[4.5rem]" />;
+      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-12 shrink-0 rounded-lg bg-bg/40 object-contain sm:size-16" />
+      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-16 shrink-0 rounded-lg bg-bg/40 object-contain 2xl:size-20" />;
   }
   return variant === "tile"
-    ? <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-accent text-base font-bold text-white sm:size-14 2xl:size-[4.5rem]">{initial}</span>
-    : <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-lg font-bold text-accent 2xl:size-[4.5rem]">{initial}</span>;
+    ? <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-accent text-base font-bold text-white sm:size-16">{initial}</span>
+    : <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-2xl font-bold text-accent 2xl:size-20">{initial}</span>;
 }
 
 function CheckBadgeIcon() {

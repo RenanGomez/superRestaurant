@@ -73,6 +73,36 @@ export function selectedPackageComponents(
   return selected;
 }
 
+/**
+ * Resolves every package slot option to its component product's photo (keyed `groupId:optionId`).
+ * Generated slot options do not carry an image of their own; the catalog product does.
+ */
+export function packageSlotOptionImagePaths(
+  product: MenuProductV1,
+  catalogProducts: readonly MenuProductV1[],
+  catalogGroups: readonly MenuModifierGroupV1[],
+): ReadonlyMap<string, string | null> {
+  const paths = new Map<string, string | null>();
+  const config = product.package;
+  if (config === undefined) return paths;
+  const productsById = new Map(catalogProducts.map((candidate) => [candidate.productId, candidate]));
+  const groupsById = new Map(catalogGroups.map((group) => [group.groupId, group]));
+  for (const slot of config.slots) {
+    const slotGroup = groupsById.get(slot.groupId);
+    if (slotGroup === undefined) continue;
+    for (const option of slotGroup.options) {
+      for (const productId of slot.productIds) {
+        const candidate = productsById.get(productId);
+        if (candidate === undefined || !candidate.active || candidate.package !== undefined) continue;
+        if (packageComponentOptionName(candidate.name) !== option.name) continue;
+        paths.set(`${slotGroup.groupId}:${option.optionId}`, candidate.imagePath);
+        break;
+      }
+    }
+  }
+  return paths;
+}
+
 export interface EffectivePackageGroup {
   readonly group: MenuModifierGroupV1;
   /** Effective free quota: the larger of the package quota and any selected component's quota. */
