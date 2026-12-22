@@ -896,10 +896,10 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
   const moveVariant = (from: number, to: number): void => change({ variants: reorder(variants, from, to) });
   const activeTab = productTab === "impuesto" && tax === null ? "tamanos" : productTab;
   const freeGroupQuotas = freeGroupQuantityMap(product);
-  const reusableCatalogGroups = useMemo(() => {
-    const generated = packageGeneratedGroupIds(allProducts);
-    return catalogGroups.filter((group) => !generated.has(group.groupId));
-  }, [allProducts, catalogGroups]);
+  const packageGroupIds = useMemo(() => packageGeneratedGroupIds(allProducts), [allProducts]);
+  const reusableCatalogGroups = useMemo(() => catalogGroups.filter((group) => !packageGroupIds.has(group.groupId)), [catalogGroups, packageGroupIds]);
+  const ownGeneratedGroupIds = useMemo(() => new Set(groups.filter((group) => packageGroupIds.has(group.groupId)).map((group) => group.groupId)), [groups, packageGroupIds]);
+  const selectableCatalogGroups = useMemo(() => catalogGroups.filter((group) => !packageGroupIds.has(group.groupId) || ownGeneratedGroupIds.has(group.groupId)), [catalogGroups, packageGroupIds, ownGeneratedGroupIds]);
   const assignedReusableGroups = groupsForProduct(product, reusableCatalogGroups).length;
   const clearAllGroups = (): void => {
     const generatedIds = new Set<string>([
@@ -1031,7 +1031,7 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <GroupMultiSelect canManage={canManage} assignedGroupCount={groups.length} catalogGroups={reusableCatalogGroups} product={product} onManageGroups={onManageGroups}
+                  <GroupMultiSelect canManage={canManage} catalogGroups={selectableCatalogGroups} managedGroupIds={ownGeneratedGroupIds} product={product} onManageGroups={onManageGroups}
                     onChange={(groupId, assigned) => onProductChange(assigned
                       ? toggleGroupAssignment(product, groupId, true, reusableCatalogGroups)
                       : unassignGroup(product, groupId))} />
@@ -1057,6 +1057,7 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                     const initial = group.name.trim().charAt(0).toLocaleUpperCase("es-MX") || "G";
                     const freeQuantity = freeGroupQuotas.get(group.groupId);
                     const includedChoice = isIncludedChoiceGroup(group);
+                    const packageManaged = packageGroupIds.has(group.groupId);
                     return <li key={group.groupId} className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5">
                       <span aria-hidden="true" className="flex size-9 min-h-9 min-w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[13px] font-bold text-accent-hover">{initial}</span>
                       <span className="min-w-0 flex-1">
@@ -1066,7 +1067,10 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
                           {includedChoice && <> · <span className="font-semibold text-accent-hover">1 obligatoria</span></>}
                         </span>
                       </span>
-                      <span className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
+                      <span className="flex shrink-0 items-center gap-1.5">
+                        {packageManaged && <span className="rounded-full bg-accent-soft px-2 py-1 text-[11px] font-semibold text-accent-hover" title="Grupo generado por la pestaña Paquete">Paquete</span>}
+                        <span className={`rounded-full px-2 py-1 text-[11px] font-semibold ${group.active ? "bg-success-bg text-success" : "bg-bg text-text-muted"}`}>{group.active ? "Activo" : "Inactivo"}</span>
+                      </span>
                     </li>;
                   })}
                 </ul>
@@ -1436,10 +1440,10 @@ function measureGroupPanel(trigger: HTMLButtonElement | null): GroupPanelPlaceme
  * «Grupos de modificadores» of a product: a button that opens a checklist of every group of the catalog. Each row is a
  * 44 px `menuitemcheckbox`; the choice is applied immediately to the draft (nothing is published until «Publicar»).
  */
-function GroupMultiSelect({ assignedGroupCount, canManage, catalogGroups, onManageGroups, product, onChange }: {
-  readonly assignedGroupCount?: number | undefined;
+function GroupMultiSelect({ canManage, catalogGroups, managedGroupIds, onManageGroups, product, onChange }: {
   readonly canManage: boolean;
   readonly catalogGroups: readonly MenuModifierGroupV1[];
+  readonly managedGroupIds?: ReadonlySet<string> | undefined;
   readonly onManageGroups?: (() => void) | undefined;
   readonly product: MenuProductV1;
   readonly onChange: (groupId: string, assigned: boolean) => void;
@@ -1451,8 +1455,7 @@ function GroupMultiSelect({ assignedGroupCount, canManage, catalogGroups, onMana
   const container = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const assigned = new Set(groupsForProduct(product, catalogGroups).map((group) => group.groupId));
-  const assignedCount = assignedGroupCount ?? assigned.size;
-  const summary = assignedCount === 0 ? "Sin grupos" : assignedCount === 1 ? "1 grupo" : `${assignedCount} grupos`;
+  const summary = assigned.size === 0 ? "Sin grupos" : assigned.size === 1 ? "1 grupo" : `${assigned.size} grupos`;
   const normalizedQuery = query.trim().toLocaleLowerCase("es-MX");
   const visibleGroups = normalizedQuery === "" ? catalogGroups : catalogGroups.filter((group) => group.name.toLocaleLowerCase("es-MX").includes(normalizedQuery));
   const close = (): void => { setOpen(false); setPanelPlacement(null); setQuery(""); };
@@ -1514,11 +1517,14 @@ function GroupMultiSelect({ assignedGroupCount, canManage, catalogGroups, onMana
           : visibleGroups.length === 0 ? <p role="status" className="p-3 text-[12px] text-text-muted">No hay grupos que coincidan.</p>
             : visibleGroups.map((group) => {
             const checked = assigned.has(group.groupId);
-            return <button key={group.groupId} type="button" role="menuitemcheckbox" aria-checked={checked} disabled={!canManage}
+            const managed = managedGroupIds?.has(group.groupId) === true;
+            return <button key={group.groupId} type="button" role="menuitemcheckbox" aria-checked={checked} disabled={!canManage || managed}
+              title={managed ? "Lo administra la pestaña Paquete" : undefined}
               onClick={() => onChange(group.groupId, !checked)}
-              className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-[13px] hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60">
+              className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-left text-[13px] hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent ${managed ? "cursor-default" : "disabled:opacity-60"}`}>
               <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded border ${checked ? "border-accent bg-accent text-white" : "border-border bg-surface"}`}>{checked ? "✓" : ""}</span>
               <span className="min-w-0 flex-1 truncate">{group.name.trim() === "" ? "Grupo sin nombre" : group.name}{group.active ? "" : " (inactivo)"}</span>
+              {managed && <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-semibold text-accent-hover">Paquete</span>}
             </button>;
           })}
         {onManageGroups !== undefined && (
