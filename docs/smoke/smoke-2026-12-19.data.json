@@ -181,6 +181,10 @@
   "r2": {},
   "changes": [
     {
+      "h": "Menú: Receta sin «Personalizar durante la orden» y cupo gratuito compacto dentro del header del grupo",
+      "p": "En Receta de producto pizza/especialidad se eliminó el checkbox «Personalizar durante la orden» porque la elección en la orden ya se configura por grupo con «Elegir en la orden». El cupo de «Gratis» (número único) se movió al header del grupo junto a «Elegir en la orden» y usa un input compacto de 64×44 px en lugar de una barra a todo lo ancho; el N global de ingredientes gratis y los cupos por grupo también usan input compacto. Se añadió a AGENTS.md §14 la regla de no agregar inputs gigantes o de ancho completo para un solo número o dato corto. Verificado en Playwright: sin checkbox de personalizar en especialidad y personalizada, cupo en header de 64×44 px, inputs por grupo de 64×44 px y N de 64×44 px, consola/red limpias; gates web typecheck/lint/test verdes."
+    },
+    {
       "h": "Menú: el contador de grupos del producto coincide con el selector (incluye grupos generados del paquete)",
       "p": "Al abrir un producto con paquete, la pestaña Grupos, el botón «Grupos» y el desplegable ahora muestran el mismo total: el selector incluye los grupos generados por el paquete de ese producto (marcados con la insignia «Paquete», seleccionados y bloqueados porque se administran desde la pestaña Paquete) además de los grupos reutilizables del catálogo. En Mini Paquete con Boneless verificado en Playwright: Grupos (11), botón «Grupos · 11 grupos» y 11 elementos marcados en el desplegable (5 reutilizables + 6 del paquete); otros productos siguen viendo solo los 8 grupos reutilizables. Las tarjetas de grupos generados muestran la insignia «Paquete». Gates web typecheck/lint/test verdes."
     },
