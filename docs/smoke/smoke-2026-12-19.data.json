@@ -61,6 +61,7 @@
           "h": "Paquete en Captura: modificadores del componente y cupo gratis",
           "s": [
             "Abrir Captura, elegir Mostrador y agregar Mini Paquete",
+            "Comprobar que las miniaturas de ingredientes y componentes son grandes (56–72 px), se ven completas y que las 16 tarjetas de Ingredientes siguen visibles en 1366×824",
             "Comprobar que el grupo Ingredientes muestra «16 opciones» y las 16 tarjetas completas, y que los componentes completos son los primeros: Refresco (1) y Mini Pizza (2), con 2 de 4 completos",
             "Elegir Papas y Aderezo y pulsar Agregar sin ingredientes: debe verse la advertencia «Agrega al menos 1 ingrediente gratis para continuar.» sin cerrar el modal",
             "Elegir 1 ingrediente (Tomate): la advertencia desaparece y la línea se agrega con total $70.00; confirmar si se desea",
@@ -193,6 +194,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Captura: imágenes más grandes en el modal de paquete",
+      "p": "Las imágenes del modal de paquete se aumentaron para acercarse a la referencia: miniaturas de ingredientes de 36 px a 56 px (y 72 px en pantallas ≥1536 px), tiles de componentes de 40 px a 48 px en móvil, 56 px en escritorio y 72 px en pantallas grandes, todas con object-contain. La cabecera del grupo ahora es en una sola línea (icono, grupo, píldora Mini Pizza, subtítulo y contador) y se retiró la cabecera separada del componente para conservar las 16 tarjetas completas visibles en 1366×824 sin quedar tapadas por el footer."
+    },
     {
       "h": "Captura: 16 opciones visibles, componentes en orden y mínimo 1 ingrediente gratis",
       "p": "Ajustes al modal de paquete: (1) el contador del grupo ahora muestra «16 opciones» (y «N de 16 opciones» al elegir) y las 16 tarjetas caben completas en escritorio 1366×824 sin quedar tapadas por el footer; (2) los componentes auto-seleccionados de una sola opción se listan primero, así el progreso «2 de 4 completos» corresponde a los componentes 1 y 2 (Refresco y Mini Pizza) y no a 2 y 4; (3) el grupo con cupo gratis exige al menos 1 ingrediente: al pulsar Agregar sin ingredientes aparece la advertencia «Agrega al menos 1 ingrediente gratis para continuar.» y el modal permanece abierto; al elegir uno la advertencia desaparece y la línea se agrega correctamente ($70.00 con Tomate). También se corrigió el error de runtime en /login limpiando y reiniciando el servidor Next dev (el build de producción ejecutado mientras corría el dev había dejado el overlay «An unexpected response was received from the server»)."
