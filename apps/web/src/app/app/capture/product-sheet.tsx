@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { CAPTURE_SELECTION_LINE_MAX_QUANTITY, type BranchScope, type CaptureLineQuoteRequestV1, type CaptureLineQuoteResultV1, type LineFractionHalfV1, type LineFractionV1, type MenuModifierGroupV1, type MenuProductV1 } from "@super-restaurant/shared-types";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CAPTURE_SELECTION_LINE_MAX_QUANTITY, type BranchScope, type CaptureLineQuoteRequestV1, type CaptureLineQuoteResultV1, type LineFractionHalfV1, type LineFractionV1, type MenuModifierGroupV1, type MenuModifierOptionV1, type MenuProductV1 } from "@super-restaurant/shared-types";
 import { Field } from "../../../components/field-hint";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { visibleLineEstimate } from "../../../lib/capture-quote";
@@ -26,6 +26,12 @@ const bigButton = uiButton("secondary", "min-w-11 text-base");
 const optionButton = (selected: boolean, extra = "") => uiOption(selected, `flex w-full items-center justify-between gap-2 px-3 text-left${extra === "" ? "" : ` ${extra}`}`);
 const optionChip = (selected: boolean, extra = "") => uiOption(selected, `flex items-center justify-between gap-2 px-3 text-left${extra === "" ? "" : ` ${extra}`}`);
 const optionCard = (selected: boolean, inactive: boolean) => `grid gap-2 rounded-lg border p-2 text-sm ${selected ? "border-accent bg-accent text-white" : "border-border bg-surface text-text"}${inactive ? " opacity-50" : ""}`;
+const sheetIconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-lg font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+const sheetAddButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-accent bg-surface text-xl font-semibold text-accent transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[132px] flex-col justify-between gap-3 rounded-xl border p-3 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[52px] w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const packageProgress = (complete: boolean) => complete ? "h-1.5 flex-1 rounded-full bg-accent" : "h-1.5 flex-1 rounded-full bg-border";
+const packageCheck = (selected: boolean) => selected ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-accent bg-accent text-white" : "flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-transparent";
 
 interface ProductSheetProps {
   readonly product: MenuProductV1;
@@ -215,6 +221,128 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
     return () => { active = false; window.clearTimeout(timer); };
   }, [quoteKey, quoteLine]);
 
+  const incompleteRequired = validations.filter(({ group, validation }) => group.minimumQuantity > 0 && !validation.valid).length;
+  const groupQuota = (group: MenuModifierGroupV1): number => {
+    const value = freeGroupQuotas.get(group.groupId) ?? 0;
+    return value > 0 && group.options.some((option) => option.active && option.unitPriceMinor > 0) ? value : 0;
+  };
+  const packageLayout = product.package !== undefined && !pizzaActive && !halvesActive;
+  const packageQuotaGroups = packageLayout ? listedGroups.filter((group) => groupQuota(group) > 0) : [];
+  const packageComponentGroups = packageLayout ? listedGroups.filter((group) => groupQuota(group) === 0) : [];
+  const packageTwoColumn = packageQuotaGroups.length > 0 && packageComponentGroups.length > 0;
+  const packageSubmitLabel = busy ? busyLabel : confirmed ? (confirmedTotalMinor === null ? "Agregado" : `Agregado · ${formatMinorUnits(confirmedTotalMinor, currency)}`)
+    : sizeMissing ? "Elige un tamaño" : pizzaBuild !== null && !pizzaBuild.ok ? pizzaBuild.message : halvesMissing ? (halvesValidation.message ?? "Elige los dos sabores")
+      : !allValid ? (incompleteRequired > 1 ? `Completa ${incompleteRequired} grupos obligatorios` : incompleteRequired === 1 ? "Completa 1 grupo obligatorio" : "Completa lo obligatorio")
+        : addLabel ?? (initialLine ? "Guardar cambios" : "Agregar");
+
+  function toggleGroupOption(group: MenuModifierGroupV1, option: MenuModifierOptionV1): void {
+    if (group.maximumQuantity === 1) {
+      changeOption(group, option.optionId, option.maximumQuantity, 1);
+      return;
+    }
+    setSelections((current) => {
+      const chosen = current[group.groupId] ?? [];
+      const selectedCount = chosen.filter((id) => id === option.optionId).length;
+      if (selectedCount > 0) return { ...current, [group.groupId]: chosen.filter((id) => id !== option.optionId) };
+      if (group.maximumQuantity !== 0 && chosen.length >= group.maximumQuantity) return current;
+      if (option.maximumQuantity !== null && selectedCount >= option.maximumQuantity) return current;
+      return { ...current, [group.groupId]: [...chosen, option.optionId] };
+    });
+  }
+
+  if (packageTwoColumn) {
+    return <div ref={dialogRef} className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
+      role="dialog" aria-modal="true" aria-labelledby="product-sheet-title"
+      onClick={(event) => { if (event.target === event.currentTarget && !closeDisabled) onClose(); }}>
+      <div className="flex max-h-[94dvh] w-full max-w-[88rem] flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-3xl">
+        <header className="flex items-center gap-3 px-4 py-4 sm:gap-4 sm:px-6">
+          {photoUrl !== null && failedPhotoUrl !== photoUrl
+            ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="size-16 shrink-0 rounded-xl object-cover sm:size-20" />
+            : <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-3xl font-bold text-accent sm:size-20">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
+          <h2 id="product-sheet-title" className="min-w-0 flex-1 break-words font-heading text-xl font-bold leading-tight text-text sm:text-3xl">{product.name}</h2>
+          <button ref={closeRef} type="button" aria-label="Cerrar (Esc)" disabled={closeDisabled} onClick={onClose}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-xl font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">✕</button>
+        </header>
+        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain p-4 sm:p-6">
+          {variantRequired && <fieldset className="grid gap-2">
+            <legend className="text-sm font-semibold">Tamaño · obligatorio</legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {activeVariants.map((variant) => <button key={variant.variantId} type="button"
+                disabled={busy || confirmed || lockSelection} aria-pressed={variantId === variant.variantId}
+                className={optionButton(variantId === variant.variantId, "min-w-0")}
+                onClick={() => chooseVariant(variant.variantId)}>
+                <span className="min-w-0 break-words">{variant.name}</span><span className="shrink-0">{formatMinorUnits(variant.unitPriceMinor, currency)}</span>
+              </button>)}
+            </div>
+          </fieldset>}
+          {fractionSetup !== undefined && <fieldset className="grid gap-2">
+            <legend className="text-sm font-semibold">¿Cómo la quieres?</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {([["Entera", false], ["Mitad y mitad", true]] as const).map(([label, split]) => <button key={label} type="button"
+                disabled={busy || confirmed || lockSelection} aria-pressed={splitChosen === split}
+                className={optionButton(splitChosen === split, "justify-center")}
+                onClick={() => setSplitChosen(split)}>{label}</button>)}
+            </div>
+          </fieldset>}
+          <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)]">
+            <div className="grid content-start gap-5">
+              {packageQuotaGroups.map((group) => <QuotaGroupPanel key={group.groupId} group={group}
+                chosen={selections[group.groupId] ?? []} freeQuota={freeGroupQuotas.get(group.groupId) ?? 0}
+                currency={currency} supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection}
+                onStep={changeOption} />)}
+            </div>
+            <aside className="grid content-start gap-4">
+              <PackageComponentsPanel groups={packageComponentGroups} selections={selections} currency={currency}
+                supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection} onToggle={toggleGroupOption}>
+                {showNote && <div className="grid gap-2 border-t border-border pt-4">
+                  <label htmlFor="product-sheet-note" className="flex items-center gap-2 text-sm font-semibold text-text">
+                    <NoteIcon className="size-4 text-accent" />
+                    <span>Nota para cocina</span><span className="font-normal text-text-muted">(opcional)</span>
+                  </label>
+                  <textarea id="product-sheet-note" rows={2} maxLength={MAX_NOTE_LENGTH} disabled={busy || confirmed || lockSelection}
+                    placeholder="Ej. sin cebolla, bien cocida" value={note}
+                    onChange={(event) => setNote(event.target.value.slice(0, MAX_NOTE_LENGTH))}
+                    className="min-h-20 w-full resize-y rounded-xl border border-border bg-surface px-3 py-2 text-sm font-normal text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50" />
+                </div>}
+              </PackageComponentsPanel>
+            </aside>
+          </div>
+        </div>
+        {error && <p role="alert" className="mx-4 mb-2 rounded-lg bg-error-bg p-3 text-sm sm:mx-6">{error}</p>}
+        {confirmed && <p role="status" aria-live="polite" className="mx-4 mb-2 rounded-lg bg-success-bg px-3 py-2 text-sm font-semibold text-text sm:mx-6">
+          {confirmedTotalMinor === null ? (initialLine ? "Guardado" : "Agregado") : `${initialLine ? "Guardado" : "Agregado"} · ${formatMinorUnits(confirmedTotalMinor, currency)}`}
+        </p>}
+        <footer className="flex flex-col gap-3 border-t border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-6 sm:py-4">
+          <div className="flex items-center gap-3">
+            <span className="text-sm font-semibold text-text">Cantidad</span>
+            <div className="flex items-center gap-2">
+              <button type="button" className={sheetIconButton} aria-label="Menos" disabled={busy || confirmed || lockSelection || quantity <= 1}
+                onClick={() => setQuantity((current) => Math.max(1, current - 1))}>−</button>
+              <span className="min-w-8 text-center text-xl font-bold text-text">{quantity}</span>
+              <button type="button" className={sheetIconButton} aria-label="Más" disabled={busy || confirmed || lockSelection || quantity >= CAPTURE_SELECTION_LINE_MAX_QUANTITY}
+                onClick={() => setQuantity((current) => Math.min(CAPTURE_SELECTION_LINE_MAX_QUANTITY, current + 1))}>+</button>
+            </div>
+          </div>
+          <span aria-hidden="true" className="hidden h-10 w-px bg-border sm:block" />
+          <div className="min-w-0 flex-1" role="status">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-sm font-semibold text-text">Total estimado</span>
+              <span className="font-heading text-2xl font-bold text-accent sm:text-3xl">{visibleEstimate.minor === null ? "Se confirma al agregar" : formatMinorUnits(visibleEstimate.minor, currency)}</span>
+            </div>
+            {visibleEstimate.taxMinor !== null && visibleEstimate.taxMinor > 0 &&
+              <p className="text-xs text-text-muted">Incluye IVA {formatMinorUnits(visibleEstimate.taxMinor, currency)}</p>}
+            {quoteKey !== null && catalogConflictKey === quoteKey && <p className="text-xs text-error">El menú cambió, recarga.</p>}
+          </div>
+          <button type="button" disabled={busy || confirmed || !allValid || sizeMissing || halvesMissing || pizzaMissing}
+            onClick={() => onAdd(quantity, groupDrafts, note.trim().length === 0 ? null : note.trim(), variantId, lineFraction, pizzaLine)}
+            className="min-h-[52px] w-full rounded-xl bg-accent px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[24rem]">
+            {packageSubmitLabel}
+          </button>
+        </footer>
+      </div>
+    </div>;
+  }
+
   return <div ref={dialogRef} className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
     role="dialog" aria-modal="true" aria-labelledby="product-sheet-title"
     onClick={(event) => { if (event.target === event.currentTarget && !closeDisabled) onClose(); }}>
@@ -362,6 +490,202 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
       </footer>
     </div>
   </div>;
+}
+
+function selectionHint(group: MenuModifierGroupV1): string {
+  if (group.minimumQuantity === 0 && group.maximumQuantity === 0) return "Opcional";
+  if (group.minimumQuantity > 0 && group.minimumQuantity === group.maximumQuantity) return `Elige ${group.minimumQuantity}`;
+  if (group.maximumQuantity === 1) return group.minimumQuantity > 0 ? "Elige 1" : "Opcional";
+  if (group.maximumQuantity === 0) return group.minimumQuantity > 0 ? `Elige al menos ${group.minimumQuantity}` : "Sin máximo";
+  return group.minimumQuantity > 0 ? `Elige ${group.minimumQuantity} a ${group.maximumQuantity}` : `Hasta ${group.maximumQuantity}`;
+}
+
+function isGroupSelectionComplete(group: MenuModifierGroupV1, chosen: readonly string[]): boolean {
+  return chosen.length > 0 && validateModifierSelection(group, countModifierSelections(chosen)).valid;
+}
+
+function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disabled, onStep }: {
+  readonly group: MenuModifierGroupV1;
+  readonly chosen: readonly string[];
+  readonly freeQuota: number;
+  readonly currency: string;
+  readonly supabaseUrl: string;
+  readonly disabled: boolean;
+  readonly onStep: (group: MenuModifierGroupV1, optionId: string, maximumQuantity: number | null, delta: -1 | 1) => void;
+}) {
+  const quota = freeQuota > 0 && group.options.some((option) => option.active && option.unitPriceMinor > 0) ? freeQuota : 0;
+  const allocation = allocateGroupFreeQuota(group, chosen, freeQuota);
+  const subtitle = quota > 0
+    ? `${quota} ${quota === 1 ? "incluido" : "incluidos"} · Los adicionales tienen costo`
+    : group.minimumQuantity > 0
+      ? `${group.minimumQuantity === 1 ? "Elige 1" : `Elige al menos ${group.minimumQuantity}`}`
+      : "Opcional";
+  const maxText = `${chosen.length} / ${group.maximumQuantity === 0 ? "∞" : group.maximumQuantity}`;
+  return <section className="grid gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5" aria-label={group.name}>
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
+        <div className="min-w-0">
+          <h3 className="font-heading text-xl font-bold leading-tight text-text">{group.name || "Opciones"}</h3>
+          <p className="mt-0.5 text-sm text-text-muted">{subtitle}</p>
+        </div>
+      </div>
+      <span className="shrink-0 rounded-full bg-accent-soft px-3 py-1.5 text-base font-bold text-accent">{maxText}</span>
+    </div>
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      {group.options.map((option) => {
+        const selectedCount = chosen.filter((id) => id === option.optionId).length;
+        const freeUnits = allocation.freeUnitsByOption.get(option.optionId) ?? 0;
+        const quotaOpen = quota > 0 && !allocation.quotaExhausted;
+        const selectedFree = selectedCount > 0 && freeUnits > 0;
+        const showAsFree = option.unitPriceMinor === 0 || (quota > 0 && (quotaOpen || selectedFree));
+        const repeatable = (group.maximumQuantity === 0 || group.maximumQuantity > 1) && (option.maximumQuantity === null || option.maximumQuantity > 1);
+        const addDisabled = !option.active || disabled || (group.maximumQuantity !== 0 && chosen.length >= group.maximumQuantity)
+          || (option.maximumQuantity !== null && selectedCount >= option.maximumQuantity);
+        const content = <>
+          {selectedCount > 0 && <span aria-hidden="true" className="absolute right-2 top-2 z-10 flex size-6 items-center justify-center rounded-full bg-success text-white"><CheckBadgeIcon /></span>}
+          <div className="flex min-w-0 items-start gap-3 pr-5">
+            <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="card" />
+            <div className="min-w-0">
+              <span className="block break-words text-[13px] font-semibold leading-snug text-text">{option.name}</span>
+              {showAsFree ? <>
+                <span className="mt-0.5 block text-xs font-semibold text-success">Incluido</span>
+                {option.unitPriceMinor > 0 && <span className="block text-xs text-text-muted">+{formatMinorUnits(option.unitPriceMinor, currency)} extra</span>}
+              </> : option.unitPriceMinor > 0 ? <span className="mt-0.5 block text-xs text-text-muted">+{formatMinorUnits(option.unitPriceMinor, currency)}</span> : null}
+            </div>
+          </div>
+        </>;
+        if (!repeatable) {
+          return <button key={option.optionId} type="button" disabled={!option.active || disabled}
+            aria-pressed={selectedCount > 0} className={quotaCard(selectedCount > 0, !option.active)}
+            onClick={() => onStep(group, option.optionId, option.maximumQuantity, 1)}>{content}</button>;
+        }
+        return <div key={option.optionId} className={quotaCard(selectedCount > 0, !option.active)}>
+          {content}
+          {selectedCount > 0
+            ? <div className="flex items-center justify-between gap-1.5">
+              <button type="button" className={sheetIconButton} aria-label={`Quitar una unidad de ${option.name}`}
+                disabled={!option.active || disabled || selectedCount === 0}
+                onClick={() => onStep(group, option.optionId, option.maximumQuantity, -1)}>−</button>
+              <span className="min-w-7 text-center text-lg font-bold text-text" aria-label={`${selectedCount} unidades de ${option.name}`}>{selectedCount}</span>
+              <button type="button" className={sheetIconButton} aria-label={`Agregar una unidad de ${option.name}`}
+                disabled={addDisabled}
+                onClick={() => onStep(group, option.optionId, option.maximumQuantity, 1)}>+</button>
+            </div>
+            : <div className="flex justify-end">
+              <button type="button" className={sheetAddButton} aria-label={`Agregar una unidad de ${option.name}`}
+                disabled={addDisabled}
+                onClick={() => onStep(group, option.optionId, option.maximumQuantity, 1)}>+</button>
+            </div>}
+        </div>;
+      })}
+    </div>
+  </section>;
+}
+
+function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, disabled, onToggle, children }: {
+  readonly groups: readonly MenuModifierGroupV1[];
+  readonly selections: Readonly<Record<string, readonly string[]>>;
+  readonly currency: string;
+  readonly supabaseUrl: string;
+  readonly disabled: boolean;
+  readonly onToggle: (group: MenuModifierGroupV1, option: MenuModifierOptionV1) => void;
+  readonly children?: ReactNode;
+}) {
+  const required = groups.filter((group) => group.minimumQuantity > 0);
+  const progressGroups = required.length > 0 ? required : groups;
+  const completed = progressGroups.filter((group) => isGroupSelectionComplete(group, selections[group.groupId] ?? [])).length;
+  return <section className="grid content-start gap-4 rounded-2xl border border-border bg-surface p-4 sm:p-5">
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><LayersIcon /></span>
+        <h3 className="font-heading text-lg font-bold leading-tight text-text">Componentes del paquete</h3>
+      </div>
+      <span className="shrink-0 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">{completed} de {progressGroups.length} completos</span>
+    </div>
+    <div className="flex gap-1.5" aria-hidden="true">
+      {progressGroups.map((group) => <span key={group.groupId} className={packageProgress(isGroupSelectionComplete(group, selections[group.groupId] ?? []))} />)}
+    </div>
+    <div className="grid gap-4">
+      {groups.map((group, index) => {
+        const chosen = selections[group.groupId] ?? [];
+        const complete = isGroupSelectionComplete(group, chosen);
+        const activeCount = group.options.filter((option) => option.active).length;
+        return <div key={group.groupId} className={index === 0 ? "grid gap-2" : "grid gap-2 border-t border-border pt-4"}>
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex min-w-0 items-center gap-2 text-xs font-semibold text-text">
+              <LayersIcon className="size-4 shrink-0 text-accent" />
+              <span className="min-w-0 break-words">{group.name || "Opciones"} <span className="font-normal text-text-muted">· {selectionHint(group)}</span></span>
+            </p>
+            {complete && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-accent">
+              <span className="flex size-4 items-center justify-center rounded-full bg-accent text-white"><CheckBadgeIcon /></span>Completo
+            </span>}
+          </div>
+          <div className={activeCount === 1 ? "grid gap-2" : "grid gap-2 sm:grid-cols-2"}>
+            {group.options.map((option) => {
+              const selected = chosen.includes(option.optionId);
+              return <button key={option.optionId} type="button" aria-pressed={selected} disabled={disabled || !option.active}
+                className={packageTile(selected, !option.active)} onClick={() => onToggle(group, option)}>
+                <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
+                <span className="min-w-0 flex-1">
+                  <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
+                  {option.unitPriceMinor > 0 && <span className="mt-0.5 block text-xs font-normal text-text-muted">+{formatMinorUnits(option.unitPriceMinor, currency)}</span>}
+                </span>
+                <span className={packageCheck(selected)}><CheckBadgeIcon /></span>
+              </button>;
+            })}
+          </div>
+        </div>;
+      })}
+    </div>
+    {children}
+  </section>;
+}
+
+function OptionThumb({ imagePath, name, supabaseUrl, variant }: {
+  readonly imagePath: string | null;
+  readonly name: string;
+  readonly supabaseUrl: string;
+  readonly variant: "card" | "tile";
+}) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = menuImagePublicUrl(supabaseUrl, imagePath);
+  const initial = name.trim().charAt(0).toLocaleUpperCase("es-MX") || "?";
+  if (url !== null && failedUrl !== url) {
+    return variant === "tile"
+      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-10 shrink-0 rounded-full object-cover" />
+      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-12 shrink-0 rounded-xl object-cover" />;
+  }
+  return variant === "tile"
+    ? <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-white">{initial}</span>
+    : <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-xl font-bold text-accent">{initial}</span>;
+}
+
+function CheckBadgeIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="size-3.5" aria-hidden="true">
+    <path d="m5 12.5 4.2 4.2L19 6.8" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>;
+}
+
+function GroupBowlIcon() {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className="size-5" aria-hidden="true">
+    <path d="M4 11h16a8 8 0 0 1-16 0Z" strokeLinejoin="round" />
+    <path d="M8 8c0-1.4.9-2.7 2.2-3.2M12.5 8c0-1.8 1.1-3.1 2.7-3.4M5.5 19h13" strokeLinecap="round" />
+  </svg>;
+}
+
+function LayersIcon({ className = "size-5" }: { readonly className?: string }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className} aria-hidden="true">
+    <path d="m12 3 9 5-9 5-9-5 9-5Z" strokeLinejoin="round" />
+    <path d="m3 12 9 5 9-5M3 16l9 5 9-5" strokeLinejoin="round" strokeLinecap="round" />
+  </svg>;
+}
+
+function NoteIcon({ className = "size-4" }: { readonly className?: string }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" className={className} aria-hidden="true">
+    <path d="M5 4h14v16H5z" strokeLinejoin="round" />
+    <path d="M8 8h8M8 12h8M8 16h5" strokeLinecap="round" />
+  </svg>;
 }
 
 interface HalfColumnProps {
