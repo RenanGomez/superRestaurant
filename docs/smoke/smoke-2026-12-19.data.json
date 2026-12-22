@@ -65,7 +65,8 @@
             "Comprobar que el grupo Ingredientes muestra «16 opciones» y las 16 tarjetas completas, y que los componentes completos son los primeros: Refresco (1) y Mini Pizza (2), con 2 de 4 completos",
             "Elegir Papas y Aderezo y pulsar Agregar sin ingredientes: debe verse la advertencia «Agrega al menos 1 ingrediente gratis para continuar.» sin cerrar el modal",
             "Elegir 1 ingrediente (Tomate): la advertencia desaparece y la línea se agrega con total $70.00; confirmar si se desea",
-            "Repetir en 390×844"
+            "Repetir en 390×844",
+            "Comprobar que Mini Pizza muestra su foto, que las miniaturas son grandes y que los pasos completos (barra, píldora, etiquetas y checks) se ven en verde"
           ],
           "e": "Se ven las 16 opciones, el progreso avanza en orden 1..4, el mínimo de 1 ingrediente bloquea con advertencia y con 1 ingrediente la línea se agrega y confirma con el total correcto.",
           "checked": false
@@ -194,6 +195,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Captura: miniaturas más grandes, foto de Mini Pizza y pasos completos en verde",
+      "p": "Nueva ronda del modal de paquete: miniaturas de Ingredientes de 64 px (80 px en pantallas ≥1536 px), tiles de componentes con foto de 64 px, menos espacio vacío en las tarjetas y cabecera de grupo compacta; las opciones de slot resuelven la imagen del producto componente, por lo que Mini Pizza muestra su foto en lugar de la letra M. Los pasos completados se muestran en verde: segmentos de la barra de progreso, píldora «2 de 4 completos», etiquetas «Completo» y círculos de check. Las 16 tarjetas siguen completas en 1366×824 y sin overflow en 390×844."
+    },
     {
       "h": "Captura: imágenes más grandes en el modal de paquete",
       "p": "Las imágenes del modal de paquete se aumentaron para acercarse a la referencia: miniaturas de ingredientes de 36 px a 56 px (y 72 px en pantallas ≥1536 px), tiles de componentes de 40 px a 48 px en móvil, 56 px en escritorio y 72 px en pantallas grandes, todas con object-contain. La cabecera del grupo ahora es en una sola línea (icono, grupo, píldora Mini Pizza, subtítulo y contador) y se retiró la cabecera separada del componente para conservar las 16 tarjetas completas visibles en 1366×824 sin quedar tapadas por el footer."
