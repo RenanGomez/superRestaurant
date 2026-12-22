@@ -9,7 +9,7 @@ import type { CaptureRequestResult } from "../../../lib/capture-workspace";
 import { buildLineFraction, builtHalfIngredientLimit, effectiveHalvesSetup, estimateHalvesUnitMinor, halfExtraPriceMinor, halfLabel,
   halvesDraftFromFraction, HALF_MAX_EXTRAS, pickHalfFlavor, setHalfBuilt, toggleHalfEntry, validateHalvesDraft,
   type HalvesDraft } from "../../../lib/line-halves";
-import { countModifierSelections, estimateSelectionMinor, expandModifierSelections, toggleOrStepOption,
+import { allocateGroupFreeQuota, countModifierSelections, estimateSelectionMinor, expandModifierSelections, toggleOrStepOption,
   validateModifierSelection, type SelectionPlanLineDraft, type SelectionPlanModifierGroupDraft } from "../../../lib/capture-selection";
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import { menuImagePublicUrl } from "../../../lib/menu-images";
@@ -269,6 +269,8 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
           const displayedQuota = freeGroupQuotas.get(group.groupId) ?? 0;
           const quota = displayedQuota > 0 && group.options.some((option) => option.active && option.unitPriceMinor > 0)
             ? displayedQuota : 0;
+          const groupChosen = selections[group.groupId] ?? [];
+          const quotaAllocation = allocateGroupFreeQuota(group, groupChosen, displayedQuota);
           return <fieldset key={group.groupId} className="grid gap-2">
             <legend className="flex w-full items-center justify-between text-sm font-semibold">
               <span>{group.name}</span>
@@ -284,14 +286,22 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
             </p>}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {group.options.map((option) => {
-                const chosen = selections[group.groupId] ?? [];
+                const chosen = groupChosen;
                 const selectedCount = chosen.filter((id) => id === option.optionId).length;
+                const freeUnits = quotaAllocation.freeUnitsByOption.get(option.optionId) ?? 0;
+                const displayFree = displayedQuota > 0
+                  && (!quotaAllocation.quotaExhausted || (selectedCount > 0 && freeUnits >= selectedCount));
+                const priceText = displayedQuota > 0
+                  ? (displayFree || option.unitPriceMinor === 0
+                    ? formatMinorUnits(0, currency)
+                    : `+${formatMinorUnits(option.unitPriceMinor, currency)}`)
+                  : (option.unitPriceMinor > 0 ? `+${formatMinorUnits(option.unitPriceMinor, currency)}` : null);
                 const repeatable = (group.maximumQuantity === 0 || group.maximumQuantity > 1) && (option.maximumQuantity === null || option.maximumQuantity > 1);
                 const label = <><span className="flex min-w-0 items-center gap-2">
                     <OptionPhoto imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} />
                     <span>{option.name}</span>
                   </span>
-                  {option.unitPriceMinor > 0 && <span className="text-xs font-normal">+{formatMinorUnits(option.unitPriceMinor, currency)}</span>}</>;
+                  {priceText !== null && <span className={displayFree ? "text-xs font-normal text-success" : "text-xs font-normal"}>{priceText}</span>}</>;
                 return repeatable ? <div key={option.optionId} className={optionCard(selectedCount > 0, !option.active)}>
                   <div className="flex min-h-11 flex-wrap items-center justify-between gap-1">{label}</div>
                   <div className="flex items-center justify-between gap-2">

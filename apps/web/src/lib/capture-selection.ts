@@ -15,6 +15,36 @@ export interface SelectionPlanModifierGroupDraft {
   readonly selections: readonly SelectionPlanModifierSelectionDraft[];
 }
 
+/** Selected units that consume a group's free quota (cheapest selected options first, like the server). */
+export interface GroupFreeQuotaAllocation {
+  readonly freeUnitsByOption: ReadonlyMap<string, number>;
+  readonly quotaExhausted: boolean;
+}
+
+export function allocateGroupFreeQuota(
+  group: MenuModifierGroupV1,
+  selectedOptionIds: readonly string[],
+  quota: number,
+): GroupFreeQuotaAllocation {
+  if (!Number.isFinite(quota) || quota <= 0) return { freeUnitsByOption: new Map(), quotaExhausted: true };
+  const counts = new Map<string, number>();
+  for (const optionId of selectedOptionIds) counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
+  let remaining = quota;
+  const ordered = [...counts].map(([optionId, quantity]) => ({
+    optionId,
+    price: group.options.find((option) => option.optionId === optionId)?.unitPriceMinor ?? 0,
+    quantity,
+  })).sort((left, right) =>
+    left.price - right.price || (left.optionId < right.optionId ? -1 : left.optionId > right.optionId ? 1 : 0));
+  const freeUnitsByOption = new Map<string, number>();
+  for (const entry of ordered) {
+    const free = Math.min(entry.quantity, remaining);
+    remaining -= free;
+    freeUnitsByOption.set(entry.optionId, free);
+  }
+  return { freeUnitsByOption, quotaExhausted: selectedOptionIds.length >= quota };
+}
+
 /** The sheet tracks one entry per tap; the API requires one entry per option with its count. */
 export function countModifierSelections(optionIds: readonly string[]): readonly SelectionPlanModifierSelectionDraft[] {
   const counts = new Map<string, number>();
