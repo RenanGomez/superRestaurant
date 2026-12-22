@@ -31,8 +31,8 @@ const optionChip = (selected: boolean, extra = "") => uiOption(selected, `flex i
 const optionCard = (selected: boolean, inactive: boolean) => `grid gap-2 rounded-lg border p-2 text-sm ${selected ? "border-accent bg-accent text-white" : "border-border bg-surface text-text"}${inactive ? " opacity-50" : ""}`;
 const sheetIconButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-lg font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const sheetAddButton = "inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-accent bg-surface text-xl font-semibold text-accent transition-colors hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
-const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[104px] flex-col justify-between gap-1.5 rounded-xl border p-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
-const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[52px] w-full items-center gap-2 rounded-xl border px-2.5 py-1.5 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const quotaCard = (selected: boolean, inactive: boolean) => `relative flex min-h-[104px] flex-col justify-between gap-1 rounded-xl border p-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
+const packageTile = (selected: boolean, inactive: boolean) => `flex min-h-[72px] w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-text transition-colors ${selected ? "border-accent bg-accent-soft" : "border-border bg-surface"}${inactive ? " opacity-50" : ""}`;
 const packageProgress = (complete: boolean) => complete ? "h-1.5 flex-1 rounded-full bg-accent" : "h-1.5 flex-1 rounded-full bg-border";
 const packageCheck = (selected: boolean) => selected ? "flex size-6 shrink-0 items-center justify-center rounded-full border border-accent bg-accent text-white" : "flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-transparent";
 
@@ -315,9 +315,9 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
       <div className="flex max-h-[94dvh] w-full max-w-[88rem] flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-3xl">
         <header className="flex items-center gap-3 px-4 py-2.5 sm:gap-4 sm:px-6">
           {photoUrl !== null && failedPhotoUrl !== photoUrl
-            ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="size-14 shrink-0 rounded-xl bg-bg/40 object-contain sm:size-16" />
-            : <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl font-bold text-accent sm:size-16 sm:text-3xl">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
-          <h2 id="product-sheet-title" className="min-w-0 flex-1 break-words font-heading text-xl font-bold leading-tight text-text sm:text-2xl">{product.name}</h2>
+            ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)} className="size-16 shrink-0 rounded-xl bg-bg/40 object-contain" />
+            : <span aria-hidden="true" className="flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl font-bold text-accent">{product.name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
+          <h2 id="product-sheet-title" className="min-w-0 flex-1 break-words font-heading text-xl font-bold leading-tight text-text sm:text-3xl">{product.name}</h2>
           <button ref={closeRef} type="button" aria-label="Cerrar (Esc)" disabled={closeDisabled} onClick={onClose}
             className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-xl font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">✕</button>
         </header>
@@ -352,14 +352,8 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                 onStep={changeOption} />)}
               {packageComponentSections.map(({ component, entries }) => <section key={component.slot.slotId}
                 className="grid gap-3" aria-label={`Opciones de ${component.product.name}`}>
-                <header className="flex items-center gap-2.5 rounded-xl border border-accent/40 bg-accent-soft/60 px-3 py-2">
-                  <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-accent"><LayersIcon className="size-4" /></span>
-                  <div className="min-w-0">
-                    <h3 className="font-heading text-base font-bold leading-tight text-text">{component.product.name}</h3>
-                    <p className="text-xs text-text-muted">Incluido en el paquete · Elige sus opciones</p>
-                  </div>
-                </header>
                 {entries.map((entry) => <QuotaGroupPanel key={entry.group.groupId} group={entry.group}
+                  componentName={component.product.name}
                   chosen={selections[entry.group.groupId] ?? []} freeQuota={listedQuotas.get(entry.group.groupId) ?? 0}
                   currency={currency} supabaseUrl={supabaseUrl} disabled={busy || confirmed || lockSelection}
                   warning={quotaWarningVisible && missingQuotaEntries.some((missing) => missing.group.groupId === entry.group.groupId)
@@ -593,7 +587,7 @@ function isGroupSelectionComplete(group: MenuModifierGroupV1, chosen: readonly s
   return chosen.length > 0 && validateModifierSelection(group, countModifierSelections(chosen)).valid;
 }
 
-function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disabled, onStep, warning }: {
+function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disabled, onStep, warning, componentName }: {
   readonly group: MenuModifierGroupV1;
   readonly chosen: readonly string[];
   readonly freeQuota: number;
@@ -601,6 +595,7 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
   readonly supabaseUrl: string;
   readonly disabled: boolean;
   readonly warning?: string | undefined;
+  readonly componentName?: string | undefined;
   readonly onStep: (group: MenuModifierGroupV1, optionId: string, maximumQuantity: number | null, delta: -1 | 1) => void;
 }) {
   const quota = freeQuota > 0 && group.options.some((option) => option.active && option.unitPriceMinor > 0) ? freeQuota : 0;
@@ -613,13 +608,12 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
   const activeOptionCount = group.options.filter((option) => option.active).length;
   const countText = chosen.length === 0 ? `${activeOptionCount} opciones` : `${chosen.length} de ${activeOptionCount} opciones`;
   return <section data-quota-group={group.groupId} className="grid gap-2.5 rounded-2xl border border-border bg-surface p-3" aria-label={group.name}>
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="flex min-w-0 items-start gap-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
-        <div className="min-w-0">
-          <h3 className="font-heading text-lg font-bold leading-tight text-text">{group.name || "Opciones"}</h3>
-          <p className="mt-0.5 text-xs text-text-muted">{subtitle}</p>
-        </div>
+        <h3 className="font-heading text-xl font-bold leading-tight text-text">{group.name || "Opciones"}</h3>
+        {componentName !== undefined && <span className="rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">{componentName}</span>}
+        <p className="text-xs text-text-muted">{subtitle}</p>
       </div>
       <span className="shrink-0 rounded-full bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">{countText}</span>
     </div>
@@ -639,7 +633,7 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
           <div className="flex min-w-0 items-start gap-2 pr-5">
             <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="card" />
             <div className="min-w-0">
-              <span className="block break-words text-[12px] font-semibold leading-snug text-text">{option.name}</span>
+              <span className="block break-words text-[13px] font-semibold leading-snug text-text">{option.name}</span>
               {option.unitPriceMinor === 0
                 ? <span className="mt-0.5 block text-xs font-semibold text-success">Incluido</span>
                 : quota > 0 && selectedFree
@@ -751,12 +745,12 @@ function OptionThumb({ imagePath, name, supabaseUrl, variant }: {
   const initial = name.trim().charAt(0).toLocaleUpperCase("es-MX") || "?";
   if (url !== null && failedUrl !== url) {
     return variant === "tile"
-      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-10 shrink-0 rounded-lg bg-bg/40 object-contain" />
-      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-9 shrink-0 rounded-lg bg-bg/40 object-contain" />;
+      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-12 shrink-0 rounded-lg bg-bg/40 object-contain sm:size-14 2xl:size-[4.5rem]" />
+      : <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-14 shrink-0 rounded-lg bg-bg/40 object-contain 2xl:size-[4.5rem]" />;
   }
   return variant === "tile"
-    ? <span aria-hidden="true" className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-sm font-bold text-white">{initial}</span>
-    : <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-sm font-bold text-accent">{initial}</span>;
+    ? <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-accent text-base font-bold text-white sm:size-14 2xl:size-[4.5rem]">{initial}</span>
+    : <span aria-hidden="true" className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-lg font-bold text-accent 2xl:size-[4.5rem]">{initial}</span>;
 }
 
 function CheckBadgeIcon() {
