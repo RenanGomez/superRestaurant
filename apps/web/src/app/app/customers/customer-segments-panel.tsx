@@ -12,12 +12,13 @@ import { useRef, useState, type ReactNode } from "react";
 import { buildDirectoryPageView } from "../../../lib/customer-segments";
 import { customerInitials } from "../../../lib/customer-search-ui";
 import { loadCustomerDirectoryPageAction } from "./segments-action";
-import { ChevronLeftIcon, ChevronRightIcon, PersonIcon } from "./customer-ui-icons";
+import { ChevronLeftIcon, ChevronRightIcon, NewCaptureIcon, PersonIcon } from "./customer-ui-icons";
 
 export interface CustomerSegmentsPanelProps {
   readonly scope: BranchScope;
   readonly initial: CustomerDirectorySegmentPageV1 | null;
   readonly onOpenCustomer?: (customerId: string) => void;
+  readonly onNewCapture?: (customerId: string, customerName: string) => void;
 }
 
 type SegmentFilter = CustomerSegmentCodeV1 | null;
@@ -31,7 +32,7 @@ const FILTER_OPTIONS: readonly { readonly value: SegmentFilter; readonly label: 
   { label: "Inactivos", value: "inactive" },
 ];
 
-export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: CustomerSegmentsPanelProps): ReactNode {
+export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer, onNewCapture }: CustomerSegmentsPanelProps): ReactNode {
   const [page, setPage] = useState<CustomerDirectorySegmentPageV1 | null>(initial);
   const [activeSegment, setActiveSegment] = useState<SegmentFilter>(null);
   const [pageSize, setPageSize] = useState<CustomerDirectorySegmentPageSizeV1>(initial?.pageSize ?? 10);
@@ -168,7 +169,7 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
                 <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Pedidos</th>
                 <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Gasto</th>
                 <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Última compra</th>
-                <th scope="col" className="rounded-r-xl px-4 py-2.5 text-center text-[12.5px] font-bold text-text">Ficha</th>
+                <th scope="col" className="rounded-r-xl px-4 py-2.5 text-center text-[12.5px] font-bold text-text">Acción</th>
               </tr>
             </thead>
             <tbody>
@@ -190,11 +191,12 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer }: Custom
                     <td className="px-3 py-3 text-center tabular-nums text-text">{row.spent}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-center text-text-muted">{row.lastPurchase}</td>
                     <td className="px-4 py-3 text-center">
-                      {onOpenCustomer !== undefined && (
-                        <button type="button" aria-label={`Abrir ficha de ${row.name}`}
-                          onClick={(event) => { event.stopPropagation(); onOpenCustomer(row.customerId); }}
-                          className={`inline-flex size-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-accent-soft hover:text-accent ${FOCUS}`}>
-                          <ChevronRightIcon size={18} />
+                      {onNewCapture !== undefined && (
+                        <button type="button" aria-label={`Nueva captura para ${row.name}`}
+                          onClick={(event) => { event.stopPropagation(); onNewCapture(row.customerId, row.name); }}
+                          className={`inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-accent bg-accent px-3 text-xs font-semibold text-white transition-colors hover:border-accent-hover hover:bg-accent-hover ${FOCUS}`}>
+                          <NewCaptureIcon size={15} />
+                          Nueva captura
                         </button>
                       )}
                     </td>

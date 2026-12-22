@@ -542,7 +542,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           {visibleSearchResult.nextCursor !== null && search !== undefined && <button className={`${buttonClass} self-start`} disabled={locked} onClick={() => void run("search", { schemaVersion: 1, scope, ...search, limit: 20, cursor: visibleSearchResult.nextCursor })}>Siguiente página de coincidencias</button>}
         </div>}
       </div>
-      {canReadSegments && <CustomerSegmentsPanel scope={scope} initial={initialDirectoryPage} onOpenCustomer={openCustomer} />}
+      {canReadSegments && <CustomerSegmentsPanel scope={scope} initial={initialDirectoryPage} onOpenCustomer={openCustomer}
+        onNewCapture={(customerId, customerName) => startNewCapture(customerId, customerName)} />}
     </section>
     {createOpen && <CustomerCreateModal scope={scope} deviceId={deviceId} action={action}
       onClose={() => setCreateOpen(false)}
