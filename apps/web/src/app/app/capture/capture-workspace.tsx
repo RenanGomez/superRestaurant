@@ -49,6 +49,7 @@ import type { CaptureConfirmationContext } from "../../../lib/capture-confirmati
 import { captureReadyKey, draftRowHeading, stickyColumnTop } from "../../../lib/capture-ui";
 import { ariaKeyShortcut, dispatchShortcut, type ShortcutTable } from "../../../lib/shortcut-dispatch";
 import { takePendingCaptureCustomer } from "../../../lib/pending-capture";
+import { setUnsavedChanges } from "../../../lib/unsaved-changes";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { customerDirectoryAction } from "../customers/actions";
 import { CaptureCustomerCard } from "./capture-customer";
@@ -1426,15 +1427,28 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+  const originalNote = selectionProjection?.lines.find((line) => line.lineId === noteSheetLineId)?.note ?? "";
+  const unsavedCapture = busy || pending !== undefined || selectionBusy || selectionBusyLineId !== undefined
+    || kitchenSending || sheetProduct !== undefined
+    || (noteSheetLineId !== undefined && noteSheetDraft !== originalNote)
+    || (capture !== undefined && fulfillmentChannel === "delivery" && (instructionsDirty.current || instructionsFeedback === "saving"
+      || scheduledFor !== deliveryQuoteScheduledForInputValue(deliveryQuote)))
+    || (capture === undefined && fulfillmentChannel === "pickup" && (pickupName !== "" || pickupPhone !== ""));
+  useEffect(() => {
+    setUnsavedChanges("capture-workspace", unsavedCapture);
+    return () => setUnsavedChanges("capture-workspace", false);
+  }, [unsavedCapture]);
   if (originChooserOpen && tableChooserOpen) {
     return <CaptureTableChooser context={confirmationContext} onClose={() => setTableChooserOpen(false)} onChoose={(tableId) => {
+      if (busy || pending !== undefined || (!chooserAfterConfirm && capture !== undefined && capture.attentionLeaseId === null)) return;
       setTableChooserOpen(false);
       if (chooserAfterConfirm) { reset(); setChooserAfterConfirm(false); }
       setSelectedTableId(tableId);
       setSourceChannel("table");
       setFulfillmentChannel("dine_in");
       setOriginChooserOpen(false);
-      void createFromLanding(undefined, "table", "dine_in");
+      if (!chooserAfterConfirm && capture !== undefined) autosave("table", "dine_in");
+      else void createFromLanding(undefined, "table", "dine_in");
     }} />;
   }
   if (originChooserOpen) {
