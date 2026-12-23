@@ -4,11 +4,11 @@ import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import { FieldLabel } from "../../../components/field-hint";
+import { OrderItemExtras } from "../../../components/order-item-extras";
 import type { AddOrderItemCommandV1, LineFractionV1, MenuCatalogStateV1, MenuModifierGroupV1, MenuProductV1, OrderDetailItemV1, OrderDetailV1 } from "@super-restaurant/shared-types";
 import { captureDeviceId } from "../../../lib/capture-workspace";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import type { SelectionPlanModifierGroupDraft } from "../../../lib/capture-selection";
-import { halfTicketLines } from "../../../lib/line-halves";
 import { buildCustomerTicket, buildKitchenDocuments, type PrintDocument, type PrintHeader } from "../../../lib/print-documents";
 import { tableLabel } from "../../../lib/orders-view";
 import { PrintPreview } from "../print-preview";
@@ -538,18 +538,7 @@ export function OrderDetailPanel({ orderId, tableNames, adding, onAddingChange, 
                 <tbody>{lines.map((item) => <tr key={item.orderItemId} className="border-b border-border/70 last:border-b-0">
                   <td className="px-3 py-2 align-top">
                       <p className="text-sm font-semibold">{item.quantity} × {item.name}{item.variantName ? ` · ${item.variantName}` : ""}</p>
-                      {(item.fractionBreakdown ?? []).length > 0 && <ul className="mt-1 grid gap-1 text-sm" aria-label="Mitades">
-                        {(item.fractionBreakdown ?? []).map((half) => {
-                          const lines = halfTicketLines(half);
-                          return <li key={half.fraction}><span className="font-semibold">{lines.title}</span>
-                            {lines.details.length > 0 && <ul className="text-xs text-text-muted">{lines.details.map((detailLine) => <li key={detailLine}>{detailLine}</li>)}</ul>}
-                          </li>;
-                        })}
-                      </ul>}
-                      {item.modifiers.length > 0 && <ul className="mt-1 text-xs text-text-muted">
-                        {item.modifiers.map((modifier) => <li key={modifier.modifierId}>{modifier.name} × {modifier.quantity}</li>)}
-                      </ul>}
-                      {item.note !== null && <p className="text-xs text-text-muted">Nota: {item.note}</p>}
+                      <OrderItemExtras item={item} />
                   <div className="mt-2 flex flex-wrap gap-2">
                     {hasItemAction(item, "markReady")
                       && <button type="button" className={button} disabled={busyAction !== undefined}

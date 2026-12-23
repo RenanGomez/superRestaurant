@@ -47,24 +47,24 @@ function snapshot(lines: readonly string[]): Uint8Array {
   ]);
 }
 
-test("delivery ticket snapshot includes address and instructions, with masked phone", () => {
+test("delivery ticket snapshot includes address and instructions, with full phone", () => {
   const actual = renderHandoffTicket(base);
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Total: $240.00", "Instrucciones: Tocar timbre",
   ]));
-  assert.equal(Buffer.from(actual).includes(Buffer.from("525512349876")), false);
-  assert.equal(Buffer.from(actual).includes(Buffer.from("+52 55 1234 9876")), false);
+  assert.equal(Buffer.from(actual).includes(Buffer.from("+52 55 1234 9876")), true);
+  assert.equal(Buffer.from(actual).includes(Buffer.from("***")), false);
 });
 
 test("pickup ticket snapshot omits delivery address", () => {
   const actual = renderHandoffTicket({ ...base, order: { ...base.order, channel: "takeout" }, deliveryInstructions: null });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: takeout", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "------------------------", "2 x Pizza  $120.00",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "------------------------", "2 x Pizza  $120.00",
     "------------------------", "Subtotal: $240.00", "Descuento líneas: $0.00",
     "Descuento orden: $0.00", "Total: $240.00",
   ]));
@@ -82,7 +82,7 @@ test("discount and modifier ticket snapshot uses supplied totals", () => {
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "1 x Pizza  $120.00", "  + 1 x Queso  $20.00",
     "------------------------", "Subtotal: $140.00", "Descuento líneas: $10.00",
     "Descuento orden: $20.00", "Total: $120.00",
@@ -97,7 +97,7 @@ test("an item note renders under its line with a Nota prefix, and no note omits 
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "  Nota: Sin cebolla",
     "------------------------", "Subtotal: $240.00", "Descuento líneas: $0.00",
     "Descuento orden: $0.00", "Total: $240.00",
@@ -116,7 +116,7 @@ test("cash payment intent prints the method and exact change, byte for byte", ()
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Total: $240.00", "Pagará con: efectivo · cambio $50.00",
@@ -129,7 +129,7 @@ test("cash payment intent with no stated change omits the change suffix", () => 
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Total: $240.00", "Pagará con: efectivo",
@@ -142,7 +142,7 @@ test("card payment intent never prints a change, even if the facts carried one",
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Total: $240.00", "Pagará con: tarjeta",
@@ -155,7 +155,7 @@ test("transfer payment intent prints its label with no change", () => {
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Total: $240.00", "Pagará con: transferencia",
@@ -168,7 +168,7 @@ test("no payment intent (null or absent) prints no payment line at all, byte-ide
   assert.deepEqual(withoutField, withNull);
   assert.deepEqual(withoutField, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Total: $240.00",
@@ -183,7 +183,7 @@ test("H13: a delivery charge prints its own Envío line right before Total, byte
   });
   assert.deepEqual(actual, snapshot([
     "ENTREGA 12345678", "Canal: delivery", "Fecha: 2026-09-26T12:00:00Z",
-    "Cliente: Ana Ruiz", "Tel: ***9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
+    "Cliente: Ana Ruiz", "Tel: +52 55 1234 9876", "Calle Uno 1 2B", "CDMX, CDMX, 01000",
     "------------------------", "2 x Pizza  $120.00", "------------------------",
     "Subtotal: $240.00", "Descuento líneas: $0.00", "Descuento orden: $0.00",
     "Envío: $30.00", "Total: $270.00",

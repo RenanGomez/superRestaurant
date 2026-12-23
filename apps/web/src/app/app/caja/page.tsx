@@ -9,6 +9,7 @@ import type {
   PaymentCollectionSummaryV1,
 } from "@super-restaurant/shared-types";
 
+import { OrderItemExtras } from "../../../components/order-item-extras";
 import {
   channelLabel, formatMinorUnits, formatOrderWorkTime, requestBranchOrderWorkTray,
 } from "../../../lib/branch-order-work-tray";
@@ -285,7 +286,7 @@ function OrderSummary({
               <li key={item.orderItemId} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3 px-4 py-2.5 text-sm">
                 <div className="min-w-0">
                   <p className="break-words text-text">{item.quantity} × {item.name}{item.variantName === null || item.variantName === undefined ? "" : ` · ${item.variantName}`}</p>
-                  {item.note !== null && <p className="break-words text-xs text-text-muted">{item.note}</p>}
+                  <OrderItemExtras item={item} />
                 </div>
                 <span className="shrink-0 font-semibold tabular-nums text-text">{formatMinorUnits(item.lineTotalMinor, currency)}</span>
               </li>

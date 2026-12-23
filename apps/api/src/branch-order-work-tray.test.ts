@@ -185,7 +185,7 @@ test("the adapter rejects a malformed unassignedDeliveriesOnly before touching t
   assert.equal(queried, false);
 });
 
-test("service projects a delivery order's totals, masked customer, address and payment intent", async () => {
+test("service projects a delivery order's totals, customer phone, address and payment intent", async () => {
   const envelope = {
     schemaVersion: 1, scope, next: null,
     orders: [{
@@ -202,7 +202,7 @@ test("service projects a delivery order's totals, masked customer, address and p
   assert.equal(item?.timeZone, "America/Hermosillo");
   assert.equal(item?.fulfillmentChannel, "delivery");
   assert.equal(item?.createdAt, "2026-09-26T12:00:00.000Z");
-  assert.equal(item?.customerLabel, "Ana Pérez · ****78");
+  assert.equal(item?.customerLabel, "Ana Pérez · 55 1234 5678");
   assert.equal(item?.addressLabel, "Casa · Av. Obregón 123");
   assert.equal(item?.hasNotes, true);
   assert.equal(item?.lineCount, 1);

@@ -105,9 +105,9 @@ test("list gives the assigned courier name, phone, full address and instructions
   assert.equal(item?.remainingMinor, 9_000);
 });
 
-test("list for customers.read roles keeps the masked projection and rejects an impossible captured amount", async () => {
+test("list for customers.read roles keeps the full customer projection and rejects an impossible captured amount", async () => {
   const list = await deliveryService(["cashier"], listRow(otherCourier)).list(principal, { schemaVersion: 1, scope: validScope });
-  assert.equal(list.items[0]?.customerLabel, "Ana Pérez · ****78");
+  assert.equal(list.items[0]?.customerLabel, "Ana Pérez · 55 1234 5678");
   assert.equal(list.items[0]?.addressLabel, "Casa · Av. Obregón 123");
   assert.equal(list.items[0]?.deliveryInstructions, "Tocar timbre");
   await assert.rejects(
@@ -133,7 +133,7 @@ test("order detail without customers.read nulls the labels and instructions; wit
   assert.equal(kitchen.fulfillment.deliveryInstructions ?? null, null);
   assert.deepEqual(kitchen.fulfillment.paymentIntent, { method: "cash", tenderedAmountMinor: 20_000, tipMinor: 1_000 });
   const cashier = await detailFor(["cashier"]);
-  assert.equal(cashier.fulfillment.customerLabel, "Ana Pérez · ****78");
+  assert.equal(cashier.fulfillment.customerLabel, "Ana Pérez · 55 1234 5678");
   assert.equal(cashier.fulfillment.addressLabel, "Casa · Av. Obregón 123");
   await assert.rejects(detailFor(["courier"]));
 });

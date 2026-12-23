@@ -120,7 +120,7 @@ export class BranchOrderWorkTrayService {
  * Pure server-side projection only. Totals are read from `calculateOrderAggregateTotals` on the
  * order's own frozen aggregate -- never recalculated from the current catalog. The fulfillment
  * snapshot (when present) contributes only customer/address/payment-intent labels; PII is reduced
- * to a name plus a masked phone suffix, never the full phone or address text. `canReadCustomers`
+ * to a name plus phone (never the address text). `canReadCustomers`
  * (the caller's own `customers.read` grant, never trusted from the client) additionally nulls out
  * the customer/address labels for a role that only has `orders.read` (kitchen, viewer, auditor).
  */
@@ -207,11 +207,7 @@ function projectBranchOrderWorkItem(
 }
 
 export function buildCustomerLabel(snapshot: OrderFulfillmentSnapshotV1 | OrderFulfillmentSnapshotV2 | null): string | null {
-  const party = snapshot?.partySnapshot ?? null;
-  if (party === null) return null;
-  const digits = party.phoneDisplayValue.replaceAll(/\D/gu, "");
-  const suffix = digits.length >= 2 ? digits.slice(-2) : digits;
-  return `${party.displayName} · ****${suffix}`;
+  return buildCourierCustomerLabel(snapshot);
 }
 
 export function buildAddressLabel(snapshot: OrderFulfillmentSnapshotV1 | OrderFulfillmentSnapshotV2 | null): string | null {
@@ -222,8 +218,8 @@ export function buildAddressLabel(snapshot: OrderFulfillmentSnapshotV1 | OrderFu
 }
 
 /**
- * Full name and phone of the customer. Only for the courier assigned to that very delivery (the callers decide
- * ownership); everybody else gets the masked `buildCustomerLabel` or nothing.
+ * Full name and phone of the customer. Callers gate it on `customers.read` (or the courier assigned to that
+ * very delivery); everybody else gets nothing.
  */
 export function buildCourierCustomerLabel(snapshot: OrderFulfillmentSnapshotV1 | OrderFulfillmentSnapshotV2 | null): string | null {
   const party = snapshot?.partySnapshot ?? null;

@@ -41,11 +41,6 @@ export interface HandoffTicketInput {
   readonly paymentIntent?: HandoffTicketPaymentIntentInput | null;
 }
 
-function maskedPhone(value: string): string {
-  const digits = value.replace(/\D/gu, "");
-  return `***${digits.slice(-4)}`;
-}
-
 function addressLines(snapshot: CaptureFulfillmentSnapshotV1): string[] {
   return [
     [snapshot.streetLine, snapshot.unit].filter(Boolean).join(" "),
@@ -64,7 +59,7 @@ export function renderHandoffTicket(input: HandoffTicketInput): Uint8Array {
 
   if (input.customer !== null) {
     encoder.line(`Cliente: ${input.customer.displayName}`);
-    encoder.line(`Tel: ${maskedPhone(input.customer.phoneDisplayValue)}`);
+    encoder.line(`Tel: ${input.customer.phoneDisplayValue}`);
   }
   if (order.channel === "delivery" && input.fulfillment !== null) {
     for (const line of addressLines(input.fulfillment)) encoder.line(line);

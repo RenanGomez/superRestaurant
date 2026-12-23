@@ -10,6 +10,7 @@ import type {
   BranchScope,
   OrderDetailV1,
 } from "@super-restaurant/shared-types";
+import { OrderItemExtras } from "../../../components/order-item-extras";
 import {
   channelLabel, formatMinorUnits, formatOrderWorkTime, isPayableBranchOrderWorkStatus,
   type BranchOrderTrayRequestResult,
@@ -277,7 +278,7 @@ export function PayableOrders({ initial, scope, selectedOrderId, tableNames }: P
                   ? <ul className="divide-y divide-border/60">{activeLines.map((line) => <li key={line.orderItemId} className="flex min-w-0 items-start justify-between gap-3 py-2 text-sm">
                     <div className="min-w-0">
                       <p className="break-words text-text">{line.quantity} × {line.name}{line.variantName === null || line.variantName === undefined ? "" : ` · ${line.variantName}`}</p>
-                      {line.note !== null && <p className="break-words text-xs text-text-muted">{line.note}</p>}
+                      <OrderItemExtras item={line} />
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums text-text">{formatMinorUnits(line.lineTotalMinor, activeDetail.currency)}</span>
                   </li>)}</ul>

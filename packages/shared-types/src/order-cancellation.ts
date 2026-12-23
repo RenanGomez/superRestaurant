@@ -80,7 +80,7 @@ export interface CancelledOrderWorkItemV1 {
   /** What the order was worth before cancellation (historical, never payable); `null` when unavailable. */
   readonly totalMinor: number | null;
   readonly lineCount: number;
-  /** Masked name and phone suffix; `null` without `customers.read`. */
+  /** Customer name and phone; `null` without `customers.read`. */
   readonly customerLabel: string | null;
   readonly timeZone: string;
 }
