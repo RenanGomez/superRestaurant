@@ -210,6 +210,24 @@ test("service projects a delivery order's totals, customer phone, address and pa
   assert.deepEqual(item?.totals, { currency: "MXN", deliveryChargeMinor: 3_000, itemsTotalMinor: 10_000, tipMinor: 0, totalMinor: 13_000 });
 });
 
+test("service keeps the full customer phone when the name is at its maximum length", async () => {
+  const name = "N".repeat(120);
+  const phone = "9".repeat(80);
+  const base = deliverySnapshot();
+  const snapshot = { ...base, partySnapshot: { ...base.partySnapshot, displayName: name, phoneDisplayValue: phone } };
+  const envelope = {
+    schemaVersion: 1, scope, next: null,
+    orders: [{
+      orderId, channel: "delivery", status: "draft", version: 1, createdAt: "2026-09-26T11:55:00.000Z",
+      updatedAt: "2026-09-26T12:05:00.000Z",
+      confirmedAt: "2026-09-26T12:00:00.000Z", order: encodeOrderRecord(deliveryOrder()), snapshot,
+    }],
+  };
+  const result = await service(envelope).list({ actorId } as never, { channel: null, cursor: null, limit: 25, schemaVersion: 1, scope });
+  assert.equal(result.items[0]?.customerLabel, `${name} · ${phone}`);
+  assert.equal(result.items[0]?.customerLabel?.endsWith(phone), true);
+});
+
 test("service nulls customer/address labels for a role with orders.read but no customers.read", async () => {
   const envelope = {
     schemaVersion: 1, scope, next: null,

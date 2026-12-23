@@ -266,7 +266,7 @@ export function CustomerConsentPanel({ scope, customerId, deviceId, readAction, 
               <span className="sm:hidden">Último cambio</span>
               <span>{channel.lastEventAt}</span>
             </td>
-            <td className="col-span-2 row-start-3 sm:table-cell sm:px-3 sm:py-1.5">
+            <td className="col-span-2 row-start-3 sm:table-cell sm:px-3 sm:py-1.5 sm:text-right">
               <div className="flex flex-wrap items-center justify-end gap-3">
                 <button type="button" onClick={() => setTextChannel(channel.channel)}
                   className="inline-flex h-8 items-center text-[13px] font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Ver texto</button>

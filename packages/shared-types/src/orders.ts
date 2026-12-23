@@ -721,7 +721,7 @@ function parseDetailFulfillment(value: unknown, channel: unknown): OrderDetailFu
   const rawTableId = own(record, "tableId");
   const tableId = rawTableId === null ? null : uuid(rawTableId);
   const rawCustomerLabel = own(record, "customerLabel");
-  const customerLabel = rawCustomerLabel === null ? null : text(rawCustomerLabel, 1, 160);
+  const customerLabel = rawCustomerLabel === null ? null : text(rawCustomerLabel, 1, 203);
   const rawAddressLabel = own(record, "addressLabel");
   const addressLabel = rawAddressLabel === null ? null : text(rawAddressLabel, 1, 200);
   const rawPaymentIntent = own(record, "paymentIntent");

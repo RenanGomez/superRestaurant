@@ -108,7 +108,8 @@ type CaptureStep = "order" | "customer" | "delivery";
 
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
   reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId }: CaptureWorkspaceParameters): ReactNode {
-  const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer, chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen } = useCaptureOrigin();
+  const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer, setTable: setHeaderTable,
+    chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen } = useCaptureOrigin();
   const { pushWithTrail, collapseTrailToCurrent } = useNavigationTrail();
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
@@ -238,6 +239,16 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     if (instructionsDebounce.current) clearTimeout(instructionsDebounce.current);
   }, []);
   useEffect(() => { setHeaderOrigin(sourceChannel); }, [setHeaderOrigin, sourceChannel]);
+  const selectedTableLabel = selectedTableId === ""
+    ? undefined
+    : confirmationContext?.tables?.find((table) => table.tableId === selectedTableId)?.name ?? selectedTableId;
+  useEffect(() => {
+    setHeaderTable(sourceChannel === "table" ? selectedTableLabel : undefined);
+  }, [selectedTableLabel, setHeaderTable, sourceChannel]);
+  useEffect(() => {
+    if (capture === undefined || sourceChannel !== "table" || selectedTableId === "") return;
+    rememberDraftTable(scope, capture.captureDraftId, selectedTableId);
+  }, [capture?.captureDraftId, scope.restaurantId, scope.branchId, selectedTableId, sourceChannel]);
   useEffect(() => {
     if (capture === undefined || customer === undefined || capture.customerSnapshotRef === null) {
       setHeaderCustomer(undefined);
@@ -458,6 +469,13 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     setSelectedAddress(hydrated.fulfillmentSnapshot?.addressId);
     setSourceChannel(hydrated.sourceChannel);
     setFulfillmentChannel(hydrated.fulfillmentChannel);
+    if (hydrated.sourceChannel === "table") {
+      const remembered = capture?.captureDraftId === hydrated.detail.captureDraftId && selectedTableId !== ""
+        ? selectedTableId : readDraftTable(scope, hydrated.detail.captureDraftId);
+      setSelectedTableId(remembered ?? "");
+    } else {
+      setSelectedTableId("");
+    }
     setDeliveryInstructions(hydrated.deliveryInstructions ?? "");
     // H15: a rehydrated capture with a scheduled (non-ASAP) frozen quote must prefill the
     // scheduled-for field from that quote -- otherwise the field reads "" (ASAP) while
@@ -1360,6 +1378,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   // A counter draft without a customer never asks for one: no search, no customer step.
   const counterSale = capture !== undefined && fulfillmentChannel === "counter"
     && customer === undefined && customerSnapshot === null;
+  const tableOrigin = sourceChannel === "table";
+  const skipCustomerStep = counterSale || tableOrigin;
   // Mobile shows one step at a time; `contents` keeps desktop exactly as it was (all sections visible).
   const stepVisible = (step: CaptureStep): string =>
     capture?.status !== "draft" || mobileStep === step ? "contents" : "hidden sm:contents";
@@ -1368,7 +1388,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   useEffect(() => {
     const shortcuts: ShortcutTable = busy || kitchenSending ? { dismiss: ariaKeyShortcut("dismiss") }
       : { reset: ariaKeyShortcut("reset"), dismiss: ariaKeyShortcut("dismiss"),
-          ...(capture?.status === "draft" && !locked && !counterSale ? { search: ariaKeyShortcut("search") } : {}) };
+          ...(capture?.status === "draft" && !locked && !skipCustomerStep ? { search: ariaKeyShortcut("search") } : {}) };
     function onKeyDown(event: KeyboardEvent): void {
       if (event.defaultPrevented || event.repeat) return;
       // Escape runs a layer stack: the combobox and the product sheet close themselves first and
@@ -1440,14 +1460,14 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
       <button type="button" className={`${button} ${mobileStep === "order" ? "invisible" : ""}`} disabled={mobileStep === "order"}
         aria-hidden={mobileStep === "order"}
-        onClick={() => setMobileStep(mobileStep === "delivery" && !counterSale ? "customer" : "order")}>Atrás</button>
+        onClick={() => setMobileStep(mobileStep === "delivery" && !skipCustomerStep ? "customer" : "order")}>Atrás</button>
       <p role="status" aria-live="polite" className="grow basis-0 text-center text-sm font-semibold">
-        {mobileStep === "order" ? "Pedido" : mobileStep === "customer" ? "Cliente" : counterSale ? "Confirmar" : "Entrega"}
-        <span className="block text-xs font-normal text-text-muted">Paso {mobileStep === "order" ? 1 : mobileStep === "customer" || counterSale ? 2 : 3} de {counterSale ? 2 : 3}</span>
+        {mobileStep === "order" ? "Pedido" : mobileStep === "customer" ? "Cliente" : skipCustomerStep ? "Confirmar" : "Entrega"}
+        <span className="block text-xs font-normal text-text-muted">Paso {mobileStep === "order" ? 1 : mobileStep === "customer" || skipCustomerStep ? 2 : 3} de {skipCustomerStep ? 2 : 3}</span>
       </p>
       <button type="button" className={`${button} ${mobileStep === "delivery" ? "invisible" : ""}`} disabled={mobileStep === "delivery"}
         aria-hidden={mobileStep === "delivery"}
-        onClick={() => setMobileStep(mobileStep === "order" && !counterSale ? "customer" : "delivery")}>Continuar</button>
+        onClick={() => setMobileStep(mobileStep === "order" && !skipCustomerStep ? "customer" : "delivery")}>Continuar</button>
     </nav>}
     <div className="flex flex-wrap items-center justify-between gap-3">
       <div role={error === undefined ? "status" : "alert"} aria-live="polite"
@@ -1479,10 +1499,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>Retomar</button>
     </div>}
     <div className={capture === undefined ? "grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]" : "contents"}>
-    {(capture === undefined || (customerSnapshot === null && customer === undefined && !counterSale)) && <section className={capture === undefined ? landingPanel : panel} aria-label="Cliente y canal de la captura">
+    {(capture === undefined || (customerSnapshot === null && customer === undefined && !counterSale && !tableOrigin)) && <section className={capture === undefined ? landingPanel : panel} aria-label="Cliente y canal de la captura">
       {capture === undefined ? (
         <>
-          {!hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={busy} inputRef={searchInputRef}
+          {!hideCustomerSearch && !tableOrigin && <CaptureCustomerSearch scope={scope} disabled={busy} inputRef={searchInputRef}
             onNewCapture={(customerId) => void createFromSearchResult(customerId)}
             onSelect={selectLandingCustomer} />}
           {landingCustomer !== undefined && <div className="mt-4 rounded-xl border border-border bg-bg p-4">
@@ -1552,7 +1572,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           </div>
         </>
       ) : (
-        !hideCustomerSearch && <CaptureCustomerSearch scope={scope} disabled={locked} inputRef={searchInputRef} onSelect={read} />
+        !hideCustomerSearch && !tableOrigin && <CaptureCustomerSearch scope={scope} disabled={locked} inputRef={searchInputRef} onSelect={read} />
       )}
     </section>}
     {capture === undefined && <div className="grid min-w-0 content-start gap-4">
@@ -1673,7 +1693,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       </section>}
       </div>
       <div className="grid min-w-0 content-start gap-3">
-      {!counterSale && <div className={stepVisible("customer")}>
+      {!counterSale && !tableOrigin && <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
         {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
           selectedContact={selectedContact} selectedAddress={fulfillmentSnapshot?.addressId} addAddressRequest={addAddressRequest}
@@ -1696,8 +1716,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
             onRemove={(lineId) => void removeLine(lineId)}
             onEditNote={openNoteSheet}
             onHold={holdCapture} onNoSale={openNoSale}
-            continueLabel={counterSale ? "Continuar a confirmar" : "Continuar con cliente"}
-            onContinue={() => setMobileStep(counterSale ? "delivery" : "customer")} />
+            continueLabel={skipCustomerStep ? "Continuar a confirmar" : "Continuar con cliente"}
+            onContinue={() => setMobileStep(skipCustomerStep ? "delivery" : "customer")} />
       </div>}
       </div>
       {noteSheetLineId !== undefined && <div className="fixed inset-0 z-30 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
@@ -1904,6 +1924,20 @@ function LockBadgeIcon(): ReactNode {
 
 function ArrowRightIcon(): ReactNode {
   return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>;
+}
+
+function rememberDraftTable(scope: BranchScope, captureDraftId: string, tableId: string): void {
+  if (typeof window === "undefined") return;
+  try { window.sessionStorage.setItem(draftTableKey(scope, captureDraftId), tableId); } catch { /* Storage unavailable. */ }
+}
+
+function readDraftTable(scope: BranchScope, captureDraftId: string): string | undefined {
+  if (typeof window === "undefined") return undefined;
+  try { return window.sessionStorage.getItem(draftTableKey(scope, captureDraftId)) ?? undefined; } catch { return undefined; }
+}
+
+function draftTableKey(scope: BranchScope, captureDraftId: string): string {
+  return `superrestaurant.capture.table.v1:${scope.restaurantId}:${scope.branchId}:${captureDraftId}`;
 }
 
 function formatDraftPhone(value: string): string {

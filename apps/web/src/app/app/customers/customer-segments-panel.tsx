@@ -169,7 +169,7 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer, onNewCap
                 <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Pedidos</th>
                 <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Gasto</th>
                 <th scope="col" className="px-3 py-2.5 text-center text-[12.5px] font-bold text-text">Última compra</th>
-                <th scope="col" className="rounded-r-xl px-4 py-2.5 text-center text-[12.5px] font-bold text-text">Acción</th>
+                <th scope="col" className="rounded-r-xl px-4 py-2.5 text-right text-[12.5px] font-bold text-text">Acción</th>
               </tr>
             </thead>
             <tbody>
@@ -190,7 +190,7 @@ export function CustomerSegmentsPanel({ scope, initial, onOpenCustomer, onNewCap
                     <td className="px-3 py-3 text-center tabular-nums text-text">{row.orders}</td>
                     <td className="px-3 py-3 text-center tabular-nums text-text">{row.spent}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-center text-text-muted">{row.lastPurchase}</td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="px-4 py-3 text-right">
                       {onNewCapture !== undefined && (
                         <button type="button" aria-label={`Nueva captura para ${row.name}`}
                           onClick={(event) => { event.stopPropagation(); onNewCapture(row.customerId, row.name); }}

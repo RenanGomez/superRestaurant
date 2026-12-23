@@ -223,7 +223,7 @@ export function buildAddressLabel(snapshot: OrderFulfillmentSnapshotV1 | OrderFu
  */
 export function buildCourierCustomerLabel(snapshot: OrderFulfillmentSnapshotV1 | OrderFulfillmentSnapshotV2 | null): string | null {
   const party = snapshot?.partySnapshot ?? null;
-  return party === null ? null : bounded(`${party.displayName} · ${party.phoneDisplayValue}`, 160);
+  return party === null ? null : bounded(`${party.displayName} · ${party.phoneDisplayValue}`, 203);
 }
 
 /** Full delivery address; same ownership rule as `buildCourierCustomerLabel`. */

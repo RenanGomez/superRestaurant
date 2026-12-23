@@ -14,6 +14,8 @@ interface CaptureOriginContextValue {
   readonly setOrigin: (origin: CaptureSourceChannelV1) => void;
   readonly customer: CaptureHeaderCustomer | undefined;
   readonly setCustomer: (customer: CaptureHeaderCustomer | undefined) => void;
+  readonly table: string | undefined;
+  readonly setTable: (table: string | undefined) => void;
   readonly chooserOpen: boolean;
   readonly setChooserOpen: (open: boolean) => void;
 }
@@ -23,20 +25,23 @@ const CaptureOriginContext = createContext<CaptureOriginContextValue>({
   setOrigin: () => undefined,
   customer: undefined,
   setCustomer: () => undefined,
+  table: undefined,
+  setTable: () => undefined,
   chooserOpen: false,
   setChooserOpen: () => undefined,
 });
 
-/** Shares the chosen capture origin, selected customer and origin-chooser modal state with the page header. */
+/** Shares the chosen capture origin, selected customer, selected table and origin-chooser modal state with the page header. */
 export function CaptureOriginProvider({ children, initialChooserOpen = true }: {
   readonly children: ReactNode;
   readonly initialChooserOpen?: boolean;
 }): ReactNode {
   const [origin, setOrigin] = useState<CaptureSourceChannelV1>("phone");
   const [customer, setCustomer] = useState<CaptureHeaderCustomer>();
+  const [table, setTable] = useState<string>();
   const [chooserOpen, setChooserOpen] = useState(initialChooserOpen);
-  const value = useMemo(() => ({ chooserOpen, customer, origin, setChooserOpen, setCustomer, setOrigin }),
-    [chooserOpen, customer, origin]);
+  const value = useMemo(() => ({ chooserOpen, customer, origin, setChooserOpen, setCustomer, setOrigin, setTable, table }),
+    [chooserOpen, customer, origin, table]);
   return <CaptureOriginContext.Provider value={value}>{children}</CaptureOriginContext.Provider>;
 }
 
@@ -101,7 +106,7 @@ export function CaptureHeader({ restaurantName, branchName }: {
   readonly restaurantName: string;
   readonly branchName: string;
 }): ReactNode {
-  const { origin, customer, chooserOpen, setChooserOpen } = useCaptureOrigin();
+  const { origin, customer, table, chooserOpen, setChooserOpen } = useCaptureOrigin();
   if (chooserOpen) return null;
   return <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
     <div className="flex min-w-0 items-start gap-3 sm:gap-4">
@@ -122,7 +127,7 @@ export function CaptureHeader({ restaurantName, branchName }: {
       </div>
     </div>
     <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3">
-      <span className="inline-flex min-h-11 items-center rounded-full bg-[oklch(92%_0.03_205)] px-4 text-sm font-semibold text-[oklch(35%_0.075_205)]">{captureOriginTileLabel(origin)}</span>
+      <span className="inline-flex min-h-11 items-center rounded-full bg-[oklch(92%_0.03_205)] px-4 text-sm font-semibold text-[oklch(35%_0.075_205)]">{captureOriginTileLabel(origin)}{origin === "table" && table !== undefined && table !== "" ? ` · ${table}` : ""}</span>
       <button type="button" onClick={() => setChooserOpen(true)}
         className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text shadow-sm transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <SwapIcon />Cambiar origen

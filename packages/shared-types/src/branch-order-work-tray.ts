@@ -128,7 +128,7 @@ export function parseBranchOrderWorkItemV1(value: unknown): BranchOrderWorkItemV
   const createdAt = timestamp(own(record, "createdAt"));
   const updatedAt = timestamp(own(record, "updatedAt"));
   const timeZone = timeZoneId(own(record, "timeZone"));
-  const customerLabel = nullableText(own(record, "customerLabel"), 1, 160);
+  const customerLabel = nullableText(own(record, "customerLabel"), 1, 203);
   const addressLabel = nullableText(own(record, "addressLabel"), 1, 200);
   const totals = parseTotals(own(record, "totals"));
   const rawPaymentIntent = own(record, "paymentIntent");
