@@ -340,7 +340,7 @@ function FailLink({ orderId }: { readonly orderId: string }): ReactNode {
 function FailSheet({ action, orderId, expectedVersion, customerLabel }: { readonly action: (formData: FormData) => Promise<void>; readonly orderId: string; readonly expectedVersion: number; readonly customerLabel: string | null }): ReactNode {
   return (
     <section aria-labelledby="fail-title" className="grid gap-3 rounded-xl border border-[oklch(85%_0.06_25)] bg-surface p-4">
-      <h2 id="fail-title" className="font-heading text-[17px] font-semibold">No se pudo entregar · {item.customerLabel ?? "—"}</h2>
+      <h2 id="fail-title" className="font-heading text-[17px] font-semibold">No se pudo entregar · {customerLabel ?? "—"}</h2>
       <form action={action} className="grid gap-3">
         <AuditFields />
         <input type="hidden" name="targetState" value="failed" />
