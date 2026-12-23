@@ -452,3 +452,8 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - **Compose smoke**: además del 404 en `/api/sync/devices`, `e2e/compose-smoke/run.mjs` esperaba el encabezado «Nueva captura» que la rama base ya había quitado; UX-62 lo alinea con `openCapture`. Si sigue en rojo, revisar el resto del paso de captura y el 404 de sync en la imagen del API.
 - Journey 21 (repartidor) falló una vez en escritorio y pasó al reejecutar: posible flake del tablero del repartidor.
 - Órdenes (UX-72, P3): el motivo de «Cobrar en caja» deshabilitado queda en `title` y `sr-only`, sin foco por teclado ni tooltip táctil; el select de Modalidad repite `label` y `aria-label`.
+
+## Captura y entregas (2026-12-23)
+- P2: la mesa elegida en Captura solo vive en sessionStorage; se pierde en otra pestaña o dispositivo.
+- P2: idempotencia de `move_delivery` ante colisión concurrente entre órdenes distintas, sin probar.
+- P3: reasignar repartidor desde Fallidas se oculta a partir de dos intentos.
