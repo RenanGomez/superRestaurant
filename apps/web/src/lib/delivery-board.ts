@@ -33,12 +33,33 @@ export interface DeliveryColumns {
 }
 
 export const DELIVERY_COLUMN_LABELS: Readonly<Record<DeliveryColumnId, string>> = Object.freeze({
-  assigned: "Por enviar",
+  assigned: "Por asignar",
   en_route: "En ruta",
   failed: "Fallidas",
   to_settle: "Entregadas por liquidar",
-  unassigned: "Por enviar",
+  unassigned: "Por asignar",
 });
+
+export type DeliveryMoveTargetV1 = "assigned" | "en_route" | "delivered" | "failed";
+
+export const DELIVERY_MOVE_TARGET_LABELS: Readonly<Record<DeliveryMoveTargetV1, string>> = Object.freeze({
+  assigned: "Por asignar",
+  delivered: "Entregada",
+  en_route: "En ruta",
+  failed: "Fallida",
+});
+
+/** Other board columns a card can move to; settled has no move and pending/assigned share the first column. */
+export function moveTargetsForState(state: DeliveryStateV1 | "pending"): readonly DeliveryMoveTargetV1[] {
+  switch (state) {
+    case "pending":
+    case "assigned": return ["en_route", "delivered", "failed"];
+    case "en_route": return ["assigned", "delivered", "failed"];
+    case "delivered": return ["assigned", "en_route", "failed"];
+    case "failed": return ["assigned", "en_route", "delivered"];
+    case "settled": return [];
+  }
+}
 
 const COLUMN_BY_STATE: Readonly<Partial<Record<DeliveryStateV1, keyof DeliveryColumns>>> = Object.freeze({
   assigned: "assigned",

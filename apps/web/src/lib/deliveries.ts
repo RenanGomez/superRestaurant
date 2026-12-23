@@ -9,6 +9,7 @@ import {
   parseCompleteDeliveryCommandV1,
   parseDispatchDeliveryCommandV1,
   parseFailDeliveryCommandV1,
+  parseMoveDeliveryCommandV1,
   parseOrderDeliveryResultV1,
   parseOrderDetailRequestV1,
   parseOrderDetailV1,
@@ -27,7 +28,7 @@ import {
 export type DeliveryApiFailure = "conflict" | "invalid" | "not_found" | "unauthorized" | "unavailable";
 export type DeliveryApiResult<T> = Readonly<{ status: "ok"; value: T }> | Readonly<{ status: DeliveryApiFailure }>;
 
-export type DeliveryTransitionKind = "assign" | "complete" | "dispatch" | "fail";
+export type DeliveryTransitionKind = "assign" | "complete" | "dispatch" | "fail" | "move";
 
 export function listDeliveries(token: string, baseUrl: string, scope: BranchScope): Promise<DeliveryApiResult<BranchDeliveriesV1>> {
   const body = parseBranchDeliveriesRequestV1({ schemaVersion: 1, scope });
@@ -80,6 +81,7 @@ export function transitionDelivery(
   const command = kind === "assign" ? parseAssignDeliveryCommandV1(input)
     : kind === "dispatch" ? parseDispatchDeliveryCommandV1(input)
     : kind === "complete" ? parseCompleteDeliveryCommandV1(input)
+    : kind === "move" ? parseMoveDeliveryCommandV1(input)
     : parseFailDeliveryCommandV1(input);
   return command === undefined
     ? Promise.resolve(failure("invalid"))

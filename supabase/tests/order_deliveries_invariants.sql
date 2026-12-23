@@ -87,6 +87,7 @@ declare
   o_early uuid := gen_random_uuid();
   o_late uuid := gen_random_uuid();
   o_pre uuid := gen_random_uuid();
+  o_move uuid := gen_random_uuid();
   pay_4 uuid := gen_random_uuid();
   pay_1 uuid := gen_random_uuid();
   pay_2 uuid := gen_random_uuid();
@@ -578,6 +579,123 @@ begin
   execute 'reset role';
   update app.orders set status='open', aggregate=pg_catalog.jsonb_set(aggregate,'{status}','"open"') where id=o_fail;
 
+  -- ---- Free board moves (20261222002000): managers move both directions, settled is terminal.
+  if to_regprocedure('app_private.move_delivery(uuid,jsonb)') is not null then
+    insert into app.orders(id,restaurant_id,branch_id,channel,status,aggregate,version,created_by,updated_by)
+    values (o_move,restaurant,branch,'delivery','open',pg_catalog.jsonb_build_object(
+      'schemaVersion',1,'orderId',o_move::text,'restaurantId',restaurant::text,'branchId',branch::text,'channel','delivery',
+      'status','open','currency','MXN','timeZone','America/Hermosillo','items','[]'::jsonb),1,cashier,cashier);
+    execute 'set local role app_api';
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-viewer',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    if (app_private.move_delivery(viewer,cmd))->>'status'<>'forbidden' then raise exception 'MOVE_VIEWER_ALLOWED'; end if;
+    if (app_private.move_delivery(courier_a,cmd))->>'status'<>'forbidden' then raise exception 'MOVE_COURIER_ALLOWED'; end if;
+    if (app_private.move_delivery(foreign_actor,cmd))->>'status'<>'forbidden' then raise exception 'MOVE_FOREIGN_ALLOWED'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-settled-target',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','settled'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_SETTLED_TARGET_ALLOWED'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-pending-target',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','pending'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_PENDING_TARGET_ALLOWED'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-no-reason',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','failed'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_FAILED_WITHOUT_REASON'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-blank-reason',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','failed','reason',' '));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_FAILED_BLANK_REASON'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-extra-reason',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','delivered','reason','No responde'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_EXTRA_REASON_ACCEPTED'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-extra-key',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route','amountMinor',5));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_EXTRA_KEY_ACCEPTED'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,1,gen_random_uuid(),'k-mv-no-row-version',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_PENDING_WRONG_VERSION'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_counter,0,gen_random_uuid(),'k-mv-counter',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_COUNTER_ORDER_ALLOWED'; end if;
+    execute 'reset role';
+    if (select count(*) from app.order_deliveries where order_id=o_move)<>0
+      or (select count(*) from app.order_delivery_events where order_id=o_move)<>0
+    then raise exception 'MOVE_REFUSAL_PERSISTED'; end if;
+
+    execute 'set local role app_api';
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-pending-en-route',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    result := app_private.move_delivery(cashier,cmd);
+    if result->>'status'<>'saved' or result->'delivery'->>'state'<>'en_route'
+      or (result->'delivery'->>'version')::bigint<>1 or (result->'delivery'->>'attemptCount')::integer<>1
+      or result->'delivery'->>'courierUserId'<>'null'::jsonb or result->'delivery'->>'assignedAt'<>'null'::jsonb
+      or result->'delivery'->>'dispatchedAt'='null'::jsonb
+    then raise exception 'MOVE_PENDING_EN_ROUTE_FAILED'; end if;
+    replayed := app_private.move_delivery(cashier,cmd);
+    if replayed->>'status'<>'replayed' or replayed->'delivery' is distinct from result->'delivery'
+    then raise exception 'MOVE_REPLAY_FAILED'; end if;
+    if (app_private.move_delivery(cashier,pg_catalog.jsonb_set(cmd,'{targetState}','"delivered"')))->>'status'<>'conflict'
+    then raise exception 'MOVE_DIVERGENT_REPLAY_ACCEPTED'; end if;
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,0,gen_random_uuid(),'k-mv-stale-row',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','assigned'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict'
+    then raise exception 'MOVE_STALE_VERSION_ACCEPTED'; end if;
+
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,1,gen_random_uuid(),'k-mv-back-assigned',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','assigned'));
+    result := app_private.move_delivery(cashier,cmd);
+    if result->>'status'<>'saved' or result->'delivery'->>'state'<>'assigned'
+      or (result->'delivery'->>'version')::bigint<>2 or (result->'delivery'->>'attemptCount')::integer<>1
+      or result->'delivery'->>'courierUserId'<>'null'::jsonb or result->'delivery'->>'assignedAt'<>'null'::jsonb
+      or result->'delivery'->>'failedReason'<>'null'::jsonb or result->'delivery'->>'deliveredAt'<>'null'::jsonb
+    then raise exception 'MOVE_BACK_TO_ASSIGNED_FAILED'; end if;
+    replayed := app_private.move_delivery(cashier,cmd);
+    if replayed->>'status'<>'replayed' or replayed->'delivery' is distinct from result->'delivery'
+    then raise exception 'MOVE_ASSIGNED_REPLAY_FAILED'; end if;
+
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,2,gen_random_uuid(),'k-mv-assigned-failed',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','failed','reason','Cliente no responde'));
+    result := app_private.move_delivery(cashier,cmd);
+    if result->>'status'<>'saved' or result->'delivery'->>'state'<>'failed'
+      or (result->'delivery'->>'version')::bigint<>3 or result->'delivery'->>'failedReason'<>'Cliente no responde'
+    then raise exception 'MOVE_ASSIGNED_FAILED_FAILED'; end if;
+
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,3,gen_random_uuid(),'k-mv-failed-delivered',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','delivered'));
+    result := app_private.move_delivery(cashier,cmd);
+    if result->>'status'<>'saved' or result->'delivery'->>'state'<>'delivered'
+      or (result->'delivery'->>'version')::bigint<>4 or result->'delivery'->>'failedReason'<>'null'::jsonb
+      or result->'delivery'->>'deliveredAt'='null'::jsonb
+    then raise exception 'MOVE_FAILED_DELIVERED_FAILED'; end if;
+
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_move,4,gen_random_uuid(),'k-mv-delivered-en-route',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    result := app_private.move_delivery(cashier,cmd);
+    if result->>'status'<>'saved' or result->'delivery'->>'state'<>'en_route'
+      or (result->'delivery'->>'version')::bigint<>5 or result->'delivery'->>'deliveredAt'<>'null'::jsonb
+      or result->'delivery'->>'failedReason'<>'null'::jsonb
+    then raise exception 'MOVE_DELIVERED_EN_ROUTE_FAILED'; end if;
+    execute 'reset role';
+
+    if (select count(*) from app.order_delivery_events where order_id=o_move and operation='delivery.moved')<>5
+      or (select count(*) from app.order_deliveries where order_id=o_move)<>1
+    then raise exception 'MOVE_JOURNAL_OR_ROW_LOST'; end if;
+
+    -- Failed after two attempts still moves (no cap block) and keeps its attempt history.
+    execute 'set local role app_api';
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_fail,8,gen_random_uuid(),'k-mv-cap-en-route',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    result := app_private.move_delivery(cashier,cmd);
+    if result->>'status'<>'saved' or result->'delivery'->>'state'<>'en_route'
+      or (result->'delivery'->>'attemptCount')::integer<>2
+    then raise exception 'MOVE_BLOCKED_BY_ATTEMPT_CAP'; end if;
+
+    -- A settled delivery never moves, in any direction.
+    cmd := pg_temp.t_dcmd(restaurant,branch,o_cash,4,gen_random_uuid(),'k-mv-settled-source',device,now_text,
+      pg_catalog.jsonb_build_object('targetState','en_route'));
+    if (app_private.move_delivery(cashier,cmd))->>'status'<>'conflict' then raise exception 'MOVE_SETTLED_SOURCE_ALLOWED'; end if;
+    execute 'reset role';
+    if (select state from app.order_deliveries where order_id=o_cash)<>'settled' then raise exception 'MOVE_SETTLED_SOURCE_CHANGED'; end if;
+  end if;
+
   -- ---- Tables are not reachable by the API role or the Data API.
   begin
     execute 'set local role app_api';
@@ -590,6 +708,10 @@ begin
     or has_function_privilege('authenticated','app_private.settle_delivery(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,bigint,bigint)','execute')
     or has_function_privilege('app_api','app_private.apply_delivery_transition(uuid,text,jsonb)','execute')
     or not has_function_privilege('app_api','app_private.settle_delivery(uuid,jsonb,jsonb,jsonb,jsonb,jsonb,bigint,bigint)','execute')
+    or (to_regprocedure('app_private.move_delivery(uuid,jsonb)') is not null and (
+      not has_function_privilege('app_api','app_private.move_delivery(uuid,jsonb)','execute')
+      or has_function_privilege('authenticated','app_private.move_delivery(uuid,jsonb)','execute')
+      or has_function_privilege('anon','app_private.move_delivery(uuid,jsonb)','execute')))
   then raise exception 'DELIVERY_PRIVILEGES_WRONG'; end if;
   select count(*) into n from app.order_deliveries where restaurant_id=other_restaurant;
   if n<>0 then raise exception 'DELIVERY_FOREIGN_RESTAURANT_ROWS'; end if;

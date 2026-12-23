@@ -4,7 +4,7 @@ import test from "node:test";
 import type { BranchDeliveryItemV1 } from "@super-restaurant/shared-types";
 
 import {
-  DELIVERY_COLUMN_LABELS, canReassign, courierCollectionMessage, courierInitials, groupDeliveriesByState, mergeUnassignedDeliveryPages, paymentMethodLabel, prefillTenderedMinor, prefillTipMinor, settlesInCaja, shouldContinueUnassignedDeliveryLoad,
+  DELIVERY_COLUMN_LABELS, DELIVERY_MOVE_TARGET_LABELS, canReassign, courierCollectionMessage, courierInitials, groupDeliveriesByState, mergeUnassignedDeliveryPages, moveTargetsForState, paymentMethodLabel, prefillTenderedMinor, prefillTipMinor, settlesInCaja, shouldContinueUnassignedDeliveryLoad,
 } from "./delivery-board.js";
 
 test("unassigned tray pages skip failed and duplicate order IDs", () => {
@@ -38,9 +38,22 @@ test("groupDeliveriesByState maps delivered to the settlement column and drops p
   assert.equal(grouped.failed.length, 1);
 });
 
-test("the pending and assigned work share the Por enviar label", () => {
-  assert.equal(DELIVERY_COLUMN_LABELS.unassigned, "Por enviar");
-  assert.equal(DELIVERY_COLUMN_LABELS.assigned, "Por enviar");
+test("the pending and assigned work share the Por asignar label", () => {
+  assert.equal(DELIVERY_COLUMN_LABELS.unassigned, "Por asignar");
+  assert.equal(DELIVERY_COLUMN_LABELS.assigned, "Por asignar");
+});
+
+test("every board column moves in both directions and settled never moves", () => {
+  assert.deepEqual(moveTargetsForState("pending"), ["en_route", "delivered", "failed"]);
+  assert.deepEqual(moveTargetsForState("assigned"), ["en_route", "delivered", "failed"]);
+  assert.deepEqual(moveTargetsForState("en_route"), ["assigned", "delivered", "failed"]);
+  assert.deepEqual(moveTargetsForState("delivered"), ["assigned", "en_route", "failed"]);
+  assert.deepEqual(moveTargetsForState("failed"), ["assigned", "en_route", "delivered"]);
+  assert.deepEqual(moveTargetsForState("settled"), []);
+  assert.equal(DELIVERY_MOVE_TARGET_LABELS.assigned, "Por asignar");
+  assert.equal(DELIVERY_MOVE_TARGET_LABELS.delivered, "Entregada");
+  assert.equal(DELIVERY_MOVE_TARGET_LABELS.en_route, "En ruta");
+  assert.equal(DELIVERY_MOVE_TARGET_LABELS.failed, "Fallida");
 });
 
 test("paymentMethodLabel names every method", () => {

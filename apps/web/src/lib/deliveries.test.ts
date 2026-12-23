@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseBranchScope } from "@super-restaurant/shared-types";
-import { readDeliveryOrderDetail } from "./deliveries.js";
+import { readDeliveryOrderDetail, transitionDelivery } from "./deliveries.js";
 
 const scope = parseBranchScope({
   restaurantId: "11111111-1111-4111-8111-111111111111",
@@ -46,5 +46,34 @@ test("courier detail fails closed on forbidden and mismatched responses", async 
     assert.equal((await readDeliveryOrderDetail("token", "https://api.test", scope, orderId)).status, "unauthorized");
     globalThis.fetch = async () => new Response(JSON.stringify({ ...detail, orderId: "55555555-5555-4555-8555-555555555555" }));
     assert.equal((await readDeliveryOrderDetail("token", "https://api.test", scope, orderId)).status, "unavailable");
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("board move posts the move command to the delivery move endpoint", async () => {
+  const originalFetch = globalThis.fetch;
+  const command = {
+    schemaVersion: 1, scope, orderId, expectedVersion: 2, targetState: "assigned",
+    eventId: "66666666-6666-4666-8666-666666666666", idempotencyKey: "move-key-1",
+    deviceId: "77777777-7777-4777-8777-777777777777", occurredAt: "2026-12-22T18:00:00.000Z",
+  };
+  const delivery = {
+    schemaVersion: 1, scope, orderId, state: "assigned", version: 3, courierUserId: null, attemptCount: 1,
+    assignedAt: null, dispatchedAt: "2026-12-22T18:10:00.000Z", deliveredAt: null, failedReason: null,
+    settledPaymentId: null, settledAt: null,
+  };
+  let url = "";
+  globalThis.fetch = async (input, init) => {
+    url = String(input);
+    assert.equal(init?.method, "POST");
+    assert.deepEqual(JSON.parse(String(init?.body)), command);
+    return new Response(JSON.stringify({ delivery, replayed: false, schemaVersion: 1 }));
+  };
+  try {
+    const result = await transitionDelivery("token", "https://api.test", "move", command);
+    assert.equal(result.status, "ok");
+    if (result.status === "ok") assert.equal(result.value.delivery.state, "assigned");
+    assert.equal(url, "https://api.test/api/v1/deliveries/move");
+    assert.equal((await transitionDelivery("token", "https://api.test", "move", { ...command, targetState: "settled" })).status, "invalid");
+    assert.equal((await transitionDelivery("token", "https://api.test", "move", { ...command, targetState: "failed" })).status, "invalid");
   } finally { globalThis.fetch = originalFetch; }
 });

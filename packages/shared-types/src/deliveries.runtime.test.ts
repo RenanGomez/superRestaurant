@@ -8,6 +8,7 @@ import {
   parseCompleteDeliveryCommandV1,
   parseDispatchDeliveryCommandV1,
   parseFailDeliveryCommandV1,
+  parseMoveDeliveryCommandV1,
   parseOrderDeliveryResultV1,
   parseOrderDeliveryV1,
   parseOrderDetailV1,
@@ -49,6 +50,17 @@ expect(parseCompleteDeliveryCommandV1({ ...base, expectedVersion: 2 }) !== undef
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2, reason: "Nadie abrio" }) !== undefined, "fail parses");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2, reason: " " }) === undefined, "fail requires a reason");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2 }) === undefined, "fail requires the reason key");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "en_route" }) !== undefined, "move parses a forward target");
+expect(parseMoveDeliveryCommandV1({ ...base, expectedVersion: 2, targetState: "assigned" }) !== undefined, "move accepts an existing row");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "delivered" }) !== undefined, "move accepts delivery without a row");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "failed", reason: "Nadie abrio" }) !== undefined, "move to failed parses with a reason");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "failed" }) === undefined, "move to failed requires a reason key");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "failed", reason: " " }) === undefined, "move to failed rejects a blank reason");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "delivered", reason: "Nadie abrio" }) === undefined, "move rejects a reason on other targets");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "settled" }) === undefined, "move never reaches settled");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "pending" }) === undefined, "move never targets pending");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "en_route", extra: 1 }) === undefined, "move is exact");
+expect(parseMoveDeliveryCommandV1({ ...base, expectedVersion: -1, targetState: "en_route" }) === undefined, "move rejects a negative version");
 
 const settle = {
   ...base,

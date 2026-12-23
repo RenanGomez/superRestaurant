@@ -89,6 +89,23 @@ export async function failDeliveryAction(formData: FormData): Promise<void> {
   await runTransition("fail", formData, { reason });
 }
 
+export async function moveDeliveryAction(formData: FormData): Promise<void> {
+  const targetState = textField(formData, "targetState");
+  const orderId = uuidField(formData, "orderId");
+  if (targetState !== "assigned" && targetState !== "en_route" && targetState !== "delivered" && targetState !== "failed") {
+    redirect(`${BOARD}?error=invalid`);
+  }
+  if (targetState === "failed") {
+    const reason = textField(formData, "reason")?.trim();
+    if (reason === undefined || reason.length === 0 || reason.length > 300) {
+      redirect(`${BOARD}?fail=${orderId ?? ""}&error=reason_required`);
+    }
+    await runTransition("move", formData, { reason, targetState });
+    return;
+  }
+  await runTransition("move", formData, { targetState });
+}
+
 export async function settleDeliveryAction(formData: FormData): Promise<void> {
   const context = await authorizedContext();
   const orderId = uuidField(formData, "orderId");
@@ -165,13 +182,15 @@ async function runTransition(kind: DeliveryTransitionKind, formData: FormData, e
     ...extra,
   });
   if (result.status !== "ok") {
-    const failedSheet = kind === "fail" && result.status !== "conflict" ? `fail=${orderId}&` : "";
+    const failedSheet = (kind === "fail" || (kind === "move" && extra.targetState === "failed")) && result.status !== "conflict"
+      ? `fail=${orderId}&` : "";
     redirect(`${BOARD}?${failedSheet}error=${errorCode(result.status)}`);
   }
   revalidatePath(BOARD);
-  // A unique URL key remounts the client tray after assign, so its local page cache cannot
-  // keep showing an order that has moved to the assigned column.
-  const refresh = (kind === "assign" || kind === "dispatch") ? `&refresh=${encodeURIComponent(textField(formData, "eventId") ?? "")}` : "";
+  // A unique URL key remounts the client tray after a move out of it so its local page cache
+  // cannot keep showing an order that has moved to another column.
+  const refresh = (kind === "assign" || kind === "dispatch" || kind === "move")
+    ? `&refresh=${encodeURIComponent(textField(formData, "eventId") ?? "")}` : "";
   redirect(`${BOARD}?status=${kind}${refresh}`);
 }
 

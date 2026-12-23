@@ -7,7 +7,6 @@ import type { ReactNode } from "react";
 import { Field } from "../../../components/field-hint";
 
 import {
-  MAX_DELIVERY_ATTEMPTS,
   type BranchDeliveryItemV1,
   type BranchMemberV1,
   type BranchScope,
@@ -19,13 +18,15 @@ import { formatMinorUnits, formatOrderWorkTime } from "../../../lib/branch-order
 import { formatMinorForMoneyInput, suggestTenderAmounts } from "../../../lib/capture-payment";
 import {
   DELIVERY_COLUMN_LABELS,
-  canReassign,
+  DELIVERY_MOVE_TARGET_LABELS,
   courierInitials,
   groupDeliveriesByState,
+  moveTargetsForState,
   paymentMethodLabel,
   prefillTenderedMinor,
   prefillTipMinor,
   settlesInCaja,
+  type DeliveryMoveTargetV1,
 } from "../../../lib/delivery-board";
 import { listCouriers, listDeliveries, quoteCashPayment, readBranchTimeZone } from "../../../lib/deliveries";
 import { getCashRegisterReport } from "../../../lib/finance";
@@ -39,6 +40,7 @@ import {
   completeDeliveryAction,
   dispatchDeliveryAction,
   failDeliveryAction,
+  moveDeliveryAction,
   settleDeliveryAction,
 } from "./actions";
 import { CourierOrderDetail } from "./courier-order-detail";
@@ -60,6 +62,7 @@ const STATUS_MESSAGES: Readonly<Record<string, string>> = {
   complete: "Entrega registrada.",
   dispatch: "Salida registrada.",
   fail: "Entrega marcada como no realizada.",
+  move: "Entrega movida.",
   settled: "Entrega liquidada.",
   settled_prepaid: "Entrega cerrada; la orden ya estaba pagada.",
 };
@@ -78,6 +81,7 @@ const ERROR_MESSAGES: Readonly<Record<string, string>> = {
 const linkBase = "inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
 const primaryLink = `${linkBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
 const secondaryLink = `${linkBase} border-border bg-surface text-text hover:bg-bg`;
+const moveLink = "inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const badgeBase = "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold";
 const iconButton = "inline-flex h-11 w-11 min-h-11 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-surface text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:h-9 lg:w-9 lg:min-h-9 [&::-webkit-details-marker]:hidden";
 const menuItem = "inline-flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
@@ -155,7 +159,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
   const columns = groupDeliveriesByState(items);
   const courierList: readonly BranchMemberV1[] = couriers?.status === "ok" ? couriers.value : [];
   const settleItem = canManage && settleId !== undefined ? items.find((entry) => entry.delivery.orderId === settleId && entry.delivery.state === "delivered") : undefined;
-  const failItem = failId !== undefined ? items.find((entry) => entry.delivery.orderId === failId && (entry.delivery.state === "assigned" || entry.delivery.state === "en_route")) : undefined;
+  const failItem = failId !== undefined ? items.find((entry) => entry.delivery.orderId === failId && entry.delivery.state !== "settled") : undefined;
 
   return shell(
     <>
@@ -167,47 +171,54 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
           sessionId: validUuid(cookieStore.get(CASH_REGISTER_SESSION_COOKIE)?.value),
         }} />
       )}
-      {failItem !== undefined && <FailSheet item={failItem} />}
+      {failItem !== undefined && <FailSheet action={canManage ? moveDeliveryAction : failDeliveryAction} item={failItem} />}
       {canManage && couriers?.status !== "ok" && couriers !== undefined && (
         <p role="alert" className="rounded-xl border border-[oklch(85%_0.06_25)] bg-error-bg p-3 text-[13px]">No se pudo leer la lista de repartidores; no podrás asignar hasta actualizar.</p>
       )}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {canManage ? <UnassignedDeliveries key={validUuid(scalar(params.refresh)) ?? "initial"} action={unassignedDeliveriesAction} assignAction={assignDeliveryAction} dispatchAction={dispatchDeliveryAction} couriers={courierList} scope={scope} assignedCount={columns.assigned.length}>
-          {columns.assigned.map((item) => <DragCard key={item.delivery.orderId} destination="en_route" formId={`dispatch-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
-            <TransitionButton action={dispatchDeliveryAction} item={item} idle="Enviado" pending="Guardando..." />
+        <DropColumn targetState="assigned">
+        {canManage ? <UnassignedDeliveries key={validUuid(scalar(params.refresh)) ?? "initial"} action={unassignedDeliveriesAction} assignAction={assignDeliveryAction} moveAction={moveDeliveryAction} couriers={courierList} scope={scope} assignedCount={columns.assigned.length}>
+          {columns.assigned.map((item) => <DragCard key={item.delivery.orderId} canFail forms={moveForms(item.delivery.orderId)} fromState="assigned" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
+            <MoveControls item={item} />
           </DeliveryCard></DragCard>)}
-        </UnassignedDeliveries> : <Column id="unassigned" count={columns.assigned.length}>{columns.assigned.map((item) => <DragCard key={item.delivery.orderId} destination="en_route" formId={`dispatch-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}><TransitionButton action={dispatchDeliveryAction} item={item} idle="Enviado" pending="Guardando..." /></DeliveryCard></DragCard>)}</Column>}
-        <DropColumn destination="en_route">
+        </UnassignedDeliveries> : <Column id="unassigned" count={columns.assigned.length}>{columns.assigned.map((item) => <DragCard key={item.delivery.orderId} forms={{ en_route: `dispatch-${item.delivery.orderId}` }} fromState="assigned" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}><TransitionButton action={dispatchDeliveryAction} item={item} idle="Enviado" pending="Guardando..." /></DeliveryCard></DragCard>)}</Column>}
+        </DropColumn>
+        <DropColumn targetState="en_route">
         <Column id="en_route" count={columns.en_route.length}>
           {columns.en_route.length === 0 ? <ColumnEmpty /> : columns.en_route.map((item) => (
-            <DragCard key={item.delivery.orderId} destination="to_settle" formId={`complete-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}>
-              <TransitionButton action={completeDeliveryAction} item={item} idle="Entregada" pending="Guardando…" />
-              <MoreMenu><FailLink orderId={item.delivery.orderId} /></MoreMenu>
+            <DragCard key={item.delivery.orderId} canFail={canManage} forms={canManage ? moveForms(item.delivery.orderId) : { delivered: `complete-${item.delivery.orderId}` }} fromState="en_route" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}>
+              {canManage
+                ? <MoveControls item={item} />
+                : <><TransitionButton action={completeDeliveryAction} item={item} idle="Entregada" pending="Guardando…" /><MoreMenu><FailLink orderId={item.delivery.orderId} /></MoreMenu></>}
             </DeliveryCard></DragCard>
           ))}
         </Column>
         </DropColumn>
-        <DropColumn destination="to_settle">
+        <DropColumn targetState="delivered">
         <Column id="to_settle" count={columns.to_settle.length}>
           {columns.to_settle.length === 0 ? <ColumnEmpty /> : columns.to_settle.map((item) => (
-            <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
-              {canManage
-                ? <Link href={`/app/deliveries?settle=${item.delivery.orderId}`} className={primaryLink}>Liquidar</Link>
-                : <p className="text-[12px] text-text-muted">Pendiente de liquidar en caja.</p>}
+            canManage ? <DragCard key={item.delivery.orderId} canFail forms={moveForms(item.delivery.orderId)} fromState="delivered" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
+              <MoveControls item={item} />
+              <Link href={`/app/deliveries?settle=${item.delivery.orderId}`} className={primaryLink}>Liquidar</Link>
+            </DeliveryCard></DragCard> : <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
+              <p className="text-[12px] text-text-muted">Pendiente de liquidar en caja.</p>
             </DeliveryCard>
           ))}
         </Column>
         </DropColumn>
+        <DropColumn targetState="failed">
         <Column id="failed" count={columns.failed.length}>
           {columns.failed.length === 0 ? <ColumnEmpty /> : columns.failed.map((item) => (
-            <DragCard key={item.delivery.orderId} destination="en_route" formId={`dispatch-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}>
+            canManage ? <DragCard key={item.delivery.orderId} canFail forms={moveForms(item.delivery.orderId)} fromState="failed" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
               {item.delivery.failedReason !== null && <p className="w-full break-words text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
-              {canManage && canReassign(item, MAX_DELIVERY_ATTEMPTS)
-                ? <TransitionButton action={dispatchDeliveryAction} item={item} idle="Reenviar" pending="Guardando..." />
-                : <p className="text-[12px] text-text-muted">{canManage ? "Sin más intentos: resuélvela desde Órdenes." : "Sin acciones."}</p>}
-            </DeliveryCard></DragCard>
+              <MoveControls item={item} />
+            </DeliveryCard></DragCard> : <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
+              {item.delivery.failedReason !== null && <p className="w-full break-words text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
+              <p className="text-[12px] text-text-muted">Sin acciones.</p>
+            </DeliveryCard>
           ))}
         </Column>
+        </DropColumn>
       </div>
     </>,
   );
@@ -292,16 +303,43 @@ function TransitionButton({ action, idle, item, pending }: {
   );
 }
 
+function moveForms(orderId: string): Readonly<Record<string, string>> {
+  return {
+    assigned: `move-assigned-${orderId}`,
+    delivered: `move-delivered-${orderId}`,
+    en_route: `move-en-route-${orderId}`,
+  };
+}
+
+function MoveControls({ item }: { readonly item: BranchDeliveryItemV1 }): ReactNode {
+  return <>{moveTargetsForState(item.delivery.state).map((target) => target === "failed"
+    ? <Link key={target} href={`/app/deliveries?fail=${item.delivery.orderId}`} className={moveLink}>{DELIVERY_MOVE_TARGET_LABELS[target]}</Link>
+    : <MoveButton key={target} item={item} target={target} />)}</>;
+}
+
+function MoveButton({ item, target }: { readonly item: BranchDeliveryItemV1; readonly target: DeliveryMoveTargetV1 }): ReactNode {
+  return (
+    <form id={`move-${target}-${item.delivery.orderId}`} action={moveDeliveryAction}>
+      <AuditFields />
+      <input type="hidden" name="orderId" value={item.delivery.orderId} />
+      <input type="hidden" name="expectedVersion" value={item.delivery.version} />
+      <input type="hidden" name="targetState" value={target} />
+      <DeliverySubmitButton idle={DELIVERY_MOVE_TARGET_LABELS[target]} pending="Guardando…" tone="secondary" />
+    </form>
+  );
+}
+
 function FailLink({ orderId }: { readonly orderId: string }): ReactNode {
   return <Link href={`/app/deliveries?fail=${orderId}`} className={menuItem}>No se pudo</Link>;
 }
 
-function FailSheet({ item }: { readonly item: BranchDeliveryItemV1 }): ReactNode {
+function FailSheet({ action, item }: { readonly action: (formData: FormData) => Promise<void>; readonly item: BranchDeliveryItemV1 }): ReactNode {
   return (
     <section aria-labelledby="fail-title" className="grid gap-3 rounded-xl border border-[oklch(85%_0.06_25)] bg-surface p-4">
       <h2 id="fail-title" className="font-heading text-[17px] font-semibold">No se pudo entregar · {item.customerLabel ?? "—"}</h2>
-      <form action={failDeliveryAction} className="grid gap-3">
+      <form action={action} className="grid gap-3">
         <AuditFields />
+        <input type="hidden" name="targetState" value="failed" />
         <input type="hidden" name="orderId" value={item.delivery.orderId} />
         <input type="hidden" name="expectedVersion" value={item.delivery.version} />
         <Field id="delivery-action-reason" className="grid gap-1.5 text-[12px] font-semibold" hint="Por qué se registra esta acción sobre la entrega (no entregada, cliente ausente, etc.). Queda en la auditoría." label="Motivo"><textarea id="delivery-action-reason" required name="reason" maxLength={300} rows={3} className="min-h-24 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" /></Field>

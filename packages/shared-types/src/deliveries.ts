@@ -57,6 +57,13 @@ export type CompleteDeliveryCommandV1 = DeliveryTransitionBaseV1;
 export interface FailDeliveryCommandV1 extends DeliveryTransitionBaseV1 {
   readonly reason: string;
 }
+/** Targets reachable by a board move: assigned is the first column; settled is never a target. */
+export const DELIVERY_MOVE_TARGET_STATES = Object.freeze(["assigned", "en_route", "delivered", "failed"] as const);
+export type DeliveryMoveTargetStateV1 = (typeof DELIVERY_MOVE_TARGET_STATES)[number];
+export interface MoveDeliveryCommandV1 extends DeliveryTransitionBaseV1 {
+  readonly reason?: string;
+  readonly targetState: DeliveryMoveTargetStateV1;
+}
 
 /**
  * Settles a delivered Order in the cash register. Amount and method are never client input: the
@@ -150,6 +157,23 @@ export function parseFailDeliveryCommandV1(value: unknown): FailDeliveryCommandV
   const reason = record === undefined ? undefined : boundedText(own(record, "reason"), 1, 300);
   return base === undefined || base.expectedVersion < 1 || reason === undefined
     ? undefined : Object.freeze({ ...base, reason });
+}
+
+export function parseMoveDeliveryCommandV1(value: unknown): MoveDeliveryCommandV1 | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  const targetState = own(value as Readonly<Record<string, unknown>>, "targetState");
+  if (typeof targetState !== "string" || !(DELIVERY_MOVE_TARGET_STATES as readonly string[]).includes(targetState)) {
+    return undefined;
+  }
+  const record = exactRecord(value, targetState === "failed"
+    ? [...BASE_KEYS, "targetState", "reason"] : [...BASE_KEYS, "targetState"]);
+  const base = record === undefined ? undefined : parseBase(record);
+  if (record === undefined || base === undefined) return undefined;
+  if (targetState === "failed") {
+    const reason = boundedText(own(record, "reason"), 1, 300);
+    return reason === undefined ? undefined : Object.freeze({ ...base, reason, targetState });
+  }
+  return Object.freeze({ ...base, targetState: targetState as DeliveryMoveTargetStateV1 });
 }
 
 export function parseSettleDeliveryCommandV1(value: unknown): SettleDeliveryCommandV1 | undefined {
