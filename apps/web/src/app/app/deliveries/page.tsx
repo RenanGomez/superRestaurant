@@ -33,7 +33,7 @@ import { getCashRegisterReport } from "../../../lib/finance";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../lib/memberships";
 import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../lib/request-context";
 import { CASH_REGISTER_COOKIE, CASH_REGISTER_SESSION_COOKIE, DEVICE_COOKIE } from "../caja/context";
-import { DragCard, DropColumn } from "./board-drag";
+import { BoardRefresh, DragCard, DropColumn } from "./board-drag";
 import {
   assignDeliveryAction,
   unassignedDeliveriesAction,
@@ -46,7 +46,7 @@ import {
 import { CourierOrderDetail } from "./courier-order-detail";
 import { DELIVERY_STATE_BADGES, splitCustomerContact } from "./delivery-display";
 import { DeliverySubmitButton } from "./submit-button";
-import { UnassignedDeliveries } from "./unassigned-deliveries";
+import { AssignForm, UnassignedDeliveries } from "./unassigned-deliveries";
 
 export const dynamic = "force-dynamic";
 
@@ -163,6 +163,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
 
   return shell(
     <>
+      <BoardRefresh />
       {settleItem !== undefined && (
         <SettleSheet item={settleItem} params={params} scope={scope} session={{
           accessToken: session.access_token, apiBaseUrl: env.apiBaseUrl,
@@ -171,7 +172,8 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
           sessionId: validUuid(cookieStore.get(CASH_REGISTER_SESSION_COOKIE)?.value),
         }} />
       )}
-      {failItem !== undefined && <FailSheet action={canManage ? moveDeliveryAction : failDeliveryAction} item={failItem} />}
+      {failItem !== undefined && <FailSheet action={canManage ? moveDeliveryAction : failDeliveryAction} orderId={failItem.delivery.orderId} expectedVersion={failItem.delivery.version} customerLabel={failItem.customerLabel} />}
+      {canManage && failId !== undefined && failItem === undefined && <FailSheet action={moveDeliveryAction} orderId={failId} expectedVersion={0} customerLabel={null} />}
       {canManage && couriers?.status !== "ok" && couriers !== undefined && (
         <p role="alert" className="rounded-xl border border-[oklch(85%_0.06_25)] bg-error-bg p-3 text-[13px]">No se pudo leer la lista de repartidores; no podrás asignar hasta actualizar.</p>
       )}
@@ -180,6 +182,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
         {canManage ? <UnassignedDeliveries key={validUuid(scalar(params.refresh)) ?? "initial"} action={unassignedDeliveriesAction} assignAction={assignDeliveryAction} moveAction={moveDeliveryAction} couriers={courierList} scope={scope} assignedCount={columns.assigned.length}>
           {columns.assigned.map((item) => <DragCard key={item.delivery.orderId} canFail forms={moveForms(item.delivery.orderId)} fromState="assigned" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
             <MoveControls item={item} />
+            {courierList.length > 0 && <details><summary>Asignar repartidor</summary><AssignForm assignAction={assignDeliveryAction} couriers={courierList} orderId={item.delivery.orderId} expectedVersion={item.delivery.version} /></details>}
           </DeliveryCard></DragCard>)}
         </UnassignedDeliveries> : <Column id="unassigned" count={columns.assigned.length}>{columns.assigned.map((item) => <DragCard key={item.delivery.orderId} forms={{ en_route: `dispatch-${item.delivery.orderId}` }} fromState="assigned" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}><TransitionButton action={dispatchDeliveryAction} item={item} idle="Enviado" pending="Guardando..." /></DeliveryCard></DragCard>)}</Column>}
         </DropColumn>
@@ -212,6 +215,7 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
             canManage ? <DragCard key={item.delivery.orderId} canFail forms={moveForms(item.delivery.orderId)} fromState="failed" orderId={item.delivery.orderId}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
               {item.delivery.failedReason !== null && <p className="w-full break-words text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
               <MoveControls item={item} />
+              {courierList.length > 0 && item.delivery.attemptCount < 2 && <details><summary>Reasignar repartidor</summary><AssignForm assignAction={assignDeliveryAction} couriers={courierList} orderId={item.delivery.orderId} expectedVersion={item.delivery.version} /></details>}
             </DeliveryCard></DragCard> : <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
               {item.delivery.failedReason !== null && <p className="w-full break-words text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
               <p className="text-[12px] text-text-muted">Sin acciones.</p>
@@ -307,7 +311,7 @@ function moveForms(orderId: string): Readonly<Record<string, string>> {
   return {
     assigned: `move-assigned-${orderId}`,
     delivered: `move-delivered-${orderId}`,
-    en_route: `move-en-route-${orderId}`,
+    en_route: `move-en_route-${orderId}`,
   };
 }
 
@@ -333,15 +337,15 @@ function FailLink({ orderId }: { readonly orderId: string }): ReactNode {
   return <Link href={`/app/deliveries?fail=${orderId}`} className={menuItem}>No se pudo</Link>;
 }
 
-function FailSheet({ action, item }: { readonly action: (formData: FormData) => Promise<void>; readonly item: BranchDeliveryItemV1 }): ReactNode {
+function FailSheet({ action, orderId, expectedVersion, customerLabel }: { readonly action: (formData: FormData) => Promise<void>; readonly orderId: string; readonly expectedVersion: number; readonly customerLabel: string | null }): ReactNode {
   return (
     <section aria-labelledby="fail-title" className="grid gap-3 rounded-xl border border-[oklch(85%_0.06_25)] bg-surface p-4">
       <h2 id="fail-title" className="font-heading text-[17px] font-semibold">No se pudo entregar · {item.customerLabel ?? "—"}</h2>
       <form action={action} className="grid gap-3">
         <AuditFields />
         <input type="hidden" name="targetState" value="failed" />
-        <input type="hidden" name="orderId" value={item.delivery.orderId} />
-        <input type="hidden" name="expectedVersion" value={item.delivery.version} />
+        <input type="hidden" name="orderId" value={orderId} />
+        <input type="hidden" name="expectedVersion" value={expectedVersion} />
         <Field id="delivery-action-reason" className="grid gap-1.5 text-[12px] font-semibold" hint="Por qué se registra esta acción sobre la entrega (no entregada, cliente ausente, etc.). Queda en la auditoría." label="Motivo"><textarea id="delivery-action-reason" required name="reason" maxLength={300} rows={3} className="min-h-24 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" /></Field>
         <div className="flex flex-wrap gap-2">
           <DeliverySubmitButton idle="Marcar como no entregada" pending="Guardando…" tone="danger" />

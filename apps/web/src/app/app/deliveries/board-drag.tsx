@@ -1,6 +1,7 @@
 "use client";
 
-import type { DragEvent, ReactNode } from "react";
+import { useEffect, useTransition, type DragEvent, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 
 export type BoardDragForms = Readonly<Partial<Record<string, string>>>;
 
@@ -46,4 +47,17 @@ export function DropColumn({ children, targetState }: { readonly children: React
     const form = document.getElementById(formId);
     if (form instanceof HTMLFormElement) form.requestSubmit();
   }}>{children}</div>;
+}
+
+export function BoardRefresh() {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  useEffect(() => {
+    function refreshWhenVisible(): void {
+      if (document.visibilityState === "visible") startTransition(() => router.refresh());
+    }
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => document.removeEventListener("visibilitychange", refreshWhenVisible);
+  }, [router]);
+  return null;
 }

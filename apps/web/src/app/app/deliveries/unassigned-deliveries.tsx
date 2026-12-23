@@ -139,10 +139,11 @@ function MoveForm({ action, expectedVersion, orderId, target }: {
   </form>;
 }
 
-function AssignForm({ assignAction, couriers, orderId }: {
+export function AssignForm({ assignAction, couriers, orderId, expectedVersion = 0 }: {
   readonly assignAction: (formData: FormData) => Promise<void>;
   readonly couriers: readonly BranchMemberV1[];
   readonly orderId: string;
+  readonly expectedVersion?: number;
 }) {
   const labelId = useId();
   const chipClass = "relative inline-flex h-9 cursor-pointer items-center rounded-full border border-border bg-surface px-3 text-xs font-semibold text-text before:absolute before:-inset-1 before:content-[''] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-white";
@@ -153,7 +154,7 @@ function AssignForm({ assignAction, couriers, orderId }: {
     (form.elements.namedItem("occurredAt") as HTMLInputElement).value = new Date().toISOString();
   }} className="grid min-w-0 gap-1.5">
     <input type="hidden" name="eventId" /><input type="hidden" name="idempotencyKey" /><input type="hidden" name="occurredAt" />
-    <input type="hidden" name="orderId" value={orderId} /><input type="hidden" name="expectedVersion" value="0" />
+    <input type="hidden" name="orderId" value={orderId} /><input type="hidden" name="expectedVersion" value={expectedVersion} />
     <span id={labelId} className="text-[12px] font-semibold text-text-muted">Asignar a</span>
     <div className="flex min-w-0 flex-wrap items-center gap-2">
       <div role="radiogroup" aria-labelledby={labelId} className="flex min-w-0 flex-wrap items-center gap-2">

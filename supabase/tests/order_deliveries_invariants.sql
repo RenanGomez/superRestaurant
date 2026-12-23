@@ -626,8 +626,8 @@ begin
     result := app_private.move_delivery(cashier,cmd);
     if result->>'status'<>'saved' or result->'delivery'->>'state'<>'en_route'
       or (result->'delivery'->>'version')::bigint<>1 or (result->'delivery'->>'attemptCount')::integer<>1
-      or result->'delivery'->>'courierUserId'<>'null'::jsonb or result->'delivery'->>'assignedAt'<>'null'::jsonb
-      or result->'delivery'->>'dispatchedAt'='null'::jsonb
+      or result->'delivery'->'courierUserId'<>'null'::jsonb or result->'delivery'->'assignedAt'<>'null'::jsonb
+      or result->'delivery'->'dispatchedAt'='null'::jsonb
     then raise exception 'MOVE_PENDING_EN_ROUTE_FAILED'; end if;
     replayed := app_private.move_delivery(cashier,cmd);
     if replayed->>'status'<>'replayed' or replayed->'delivery' is distinct from result->'delivery'
@@ -644,8 +644,8 @@ begin
     result := app_private.move_delivery(cashier,cmd);
     if result->>'status'<>'saved' or result->'delivery'->>'state'<>'assigned'
       or (result->'delivery'->>'version')::bigint<>2 or (result->'delivery'->>'attemptCount')::integer<>1
-      or result->'delivery'->>'courierUserId'<>'null'::jsonb or result->'delivery'->>'assignedAt'<>'null'::jsonb
-      or result->'delivery'->>'failedReason'<>'null'::jsonb or result->'delivery'->>'deliveredAt'<>'null'::jsonb
+      or result->'delivery'->'courierUserId'<>'null'::jsonb or result->'delivery'->'assignedAt'<>'null'::jsonb
+      or result->'delivery'->'failedReason'<>'null'::jsonb or result->'delivery'->'deliveredAt'<>'null'::jsonb
     then raise exception 'MOVE_BACK_TO_ASSIGNED_FAILED'; end if;
     replayed := app_private.move_delivery(cashier,cmd);
     if replayed->>'status'<>'replayed' or replayed->'delivery' is distinct from result->'delivery'
@@ -662,16 +662,16 @@ begin
       pg_catalog.jsonb_build_object('targetState','delivered'));
     result := app_private.move_delivery(cashier,cmd);
     if result->>'status'<>'saved' or result->'delivery'->>'state'<>'delivered'
-      or (result->'delivery'->>'version')::bigint<>4 or result->'delivery'->>'failedReason'<>'null'::jsonb
-      or result->'delivery'->>'deliveredAt'='null'::jsonb
+      or (result->'delivery'->>'version')::bigint<>4 or result->'delivery'->'failedReason'<>'null'::jsonb
+      or result->'delivery'->'deliveredAt'='null'::jsonb
     then raise exception 'MOVE_FAILED_DELIVERED_FAILED'; end if;
 
     cmd := pg_temp.t_dcmd(restaurant,branch,o_move,4,gen_random_uuid(),'k-mv-delivered-en-route',device,now_text,
       pg_catalog.jsonb_build_object('targetState','en_route'));
     result := app_private.move_delivery(cashier,cmd);
     if result->>'status'<>'saved' or result->'delivery'->>'state'<>'en_route'
-      or (result->'delivery'->>'version')::bigint<>5 or result->'delivery'->>'deliveredAt'<>'null'::jsonb
-      or result->'delivery'->>'failedReason'<>'null'::jsonb
+      or (result->'delivery'->>'version')::bigint<>5 or result->'delivery'->'deliveredAt'<>'null'::jsonb
+      or result->'delivery'->'failedReason'<>'null'::jsonb
     then raise exception 'MOVE_DELIVERED_EN_ROUTE_FAILED'; end if;
     execute 'reset role';
 
