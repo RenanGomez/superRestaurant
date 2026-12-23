@@ -37,6 +37,8 @@ test("drafts are kept unless the server explicitly reports zero lines", () => {
   assert.equal(isRecoverableCaptureDraft(v2({ totalMinor: 0, currency: "MXN" })), true, "a zero total is still a priced selection");
   assert.equal(isRecoverableCaptureDraft({ ...v2({}), lineCount: 0 } as CaptureTrayItemV2), false,
     "an explicit zero line count hides the row");
+  assert.equal(isRecoverableCaptureDraft({ ...v2({ customer: { displayName: "Ana", phone: "555" } }), lineCount: 0 } as CaptureTrayItemV2), true,
+    "a draft with a customer remains recoverable even with zero lines");
 });
 test("lease renewal requires a visible, recently active workspace even after the old expiry", () => {
   const now = Date.parse("2026-10-03T12:00:00.000Z");

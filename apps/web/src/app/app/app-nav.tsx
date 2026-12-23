@@ -47,12 +47,13 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, defaultExpanded }
   const buttonClass = uiButton();
   const { markResetNavigation, collapseTrailToCurrent } = useNavigationTrail();
   const guardNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string): void => {
-    if (href === pathname) {
+    if (href === pathname && href !== "/app/capture") {
       collapseTrailToCurrent();
       return;
     }
     if (!hasUnsavedChanges()) {
       markResetNavigation();
+      if (href === "/app/capture" && pathname === href) { event.preventDefault(); window.location.assign(href); }
       return;
     }
     event.preventDefault();
@@ -181,7 +182,8 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, defaultExpanded }
                 setPendingHref(undefined);
                 if (href !== undefined) {
                   markResetNavigation();
-                  router.push(href);
+                  if (href === "/app/capture" && pathname === href) window.location.assign(href);
+                  else router.push(href);
                 }
               }}>Salir</button>
             </div>

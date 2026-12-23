@@ -82,10 +82,11 @@ export function shortCaptureDraftId(captureDraftId: string): string {
  * No current tray summary proves a draft is empty: V1 carries no content facts at all, and in V2 a
  * null customer only means none was frozen while `totalMinor === null` only means the server could
  * not price the selection (no plan, stale catalog, or missing `catalog.read`). Hide a row only when
- * the server explicitly reports zero lines; otherwise keeping it is the safe choice.
+ * the server explicitly reports zero lines and no customer; otherwise keeping it is the safe choice.
  */
 export function isRecoverableCaptureDraft(item: CaptureDraftSummaryV1 | CaptureTrayItemV2): boolean {
-  return (item as { readonly lineCount?: unknown }).lineCount !== 0;
+  return (item as { readonly lineCount?: unknown }).lineCount !== 0
+    || !("customer" in item) || item.customer !== null;
 }
 export function shouldRenewLease(now: number, lastInteractionAt: number, visible: boolean, expiresAt: string): boolean {
   const expiry = Date.parse(expiresAt);

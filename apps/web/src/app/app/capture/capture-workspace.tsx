@@ -60,6 +60,7 @@ import {
 import type { CaptureWorkspaceOperation, CaptureWorkspaceResult } from "./actions";
 import { useCaptureOrigin } from "./capture-origin";
 import { CaptureOriginChooser } from "./capture-origin-chooser";
+import { CaptureTableChooser } from "./capture-table-chooser";
 import { CaptureTransfer } from "./capture-transfer";
 import { CaptureDeliveryInstructions } from "./capture-delivery-instructions";
 import { CaptureConfirmed } from "./capture-confirmed";
@@ -175,6 +176,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const [deliveryInstructions, setDeliveryInstructions] = useState("");
   const [deliveryInstructionSuggestions, setDeliveryInstructionSuggestions] = useState<readonly CaptureDeliveryInstructionSuggestionV1[]>([]);
   const [selectedTableId, setSelectedTableId] = useState("");
+  const [tableChooserOpen, setTableChooserOpen] = useState(false);
   const [scheduledFor, setScheduledFor] = useState("");
   const [deliveryQuote, setDeliveryQuote] = useState<DeliveryQuoteV1 | null>(null);
   const [paymentIntent, setPaymentIntentState] = useState<CapturePaymentIntentV1 | null>(null);
@@ -842,6 +844,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   }
 
   function chooseCaptureOrigin(origin: CaptureSourceChannelV1 | null): void {
+    if (origin === "table") { setTableChooserOpen(true); return; }
     const chosen: CaptureSourceChannelV1 = origin ?? "phone";
     setSourceChannel(chosen);
     if (chooserAfterConfirm) {
@@ -1403,6 +1406,17 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
+  if (originChooserOpen && tableChooserOpen) {
+    return <CaptureTableChooser context={confirmationContext} onClose={() => setTableChooserOpen(false)} onChoose={(tableId) => {
+      setTableChooserOpen(false);
+      if (chooserAfterConfirm) { reset(); setChooserAfterConfirm(false); }
+      setSelectedTableId(tableId);
+      setSourceChannel("table");
+      setFulfillmentChannel("dine_in");
+      setOriginChooserOpen(false);
+      void createFromLanding(undefined, "table", "dine_in");
+    }} />;
+  }
   if (originChooserOpen) {
     return <CaptureOriginChooser busy={busy} disabled={busy}
       focusRef={phoneOriginRef} onChoose={chooseCaptureOrigin} />;

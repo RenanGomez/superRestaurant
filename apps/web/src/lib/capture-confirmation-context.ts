@@ -13,6 +13,7 @@ export interface CaptureConfirmationContext {
   readonly shifts: readonly OperationalShiftSummaryV1[];
   /** Null means the authoritative layout could not be read; an empty array is a valid layout without tables. */
   readonly tables: readonly DiningTableV1[] | null;
+  readonly zones?: readonly { readonly zoneId: string; readonly name: string }[];
   readonly timeZone: string;
 }
 
@@ -37,7 +38,8 @@ export async function getCaptureConfirmationContext(
     return undefined;
   }
   const tables = layout === undefined ? null : Object.freeze(layout.zones.flatMap((zone) => zone.tables));
-  return Object.freeze({ currency: menu.catalog.currency, shifts: shifts.shifts, tables, timeZone: branchContext.timeZone });
+  return Object.freeze({ currency: menu.catalog.currency, shifts: shifts.shifts, tables,
+    zones: layout?.zones.map(({ zoneId, name }) => ({ zoneId, name })) ?? [], timeZone: branchContext.timeZone });
 }
 
 async function request<T>(
