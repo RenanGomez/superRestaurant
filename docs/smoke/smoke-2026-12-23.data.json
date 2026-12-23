@@ -1,5 +1,5 @@
 {
-  "sub": "Ronda 2026-12-23: correcciones de Captura, Caja, Clientes y Entregas. Nada está verificado en navegador; las dos migraciones de entregas siguen sin aplicar.",
+  "sub": "Ronda 2026-12-23: correcciones de Captura, Caja, Clientes y Entregas. Migraciones de entregas aplicadas en desarrollo; nada está verificado en navegador.",
   "sections": [
     {
       "t": "Correcciones 2026-12-23",
@@ -50,8 +50,7 @@
             "Volver a la pestaña"
           ],
           "e": "La orden cambia de columna, no aparece «Cargando entregas…» y el teléfono se ve entero.",
-          "checked": false,
-          "block": "Faltan las migraciones 20261222001000 y 20261222002000 y reiniciar la API."
+          "checked": false
         }
       ]
     },
@@ -263,7 +262,7 @@
   "changes": [
     {
       "h": "Captura, Caja, Clientes y Entregas",
-      "p": "Teléfono completo, contenido de paquetes en caja, modal de mesas, recarga de Captura, filtro de borradores vacíos y tablero de entregas con movimiento libre (migraciones sin aplicar)."
+      "p": "Teléfono completo, contenido de paquetes en caja, modal de mesas, recarga de Captura, filtro de borradores vacíos y tablero de entregas con movimiento libre (migraciones aplicadas en desarrollo)."
     },
     {
       "h": "Captura: ticket con ingredientes junto a Mini Pizza, scroll de página completa, conversión desbloqueable y lease de 30 min",
@@ -407,10 +406,6 @@
     }
   ],
   "decisions": [
-    {
-      "h": "Aplicar las migraciones de entregas en dev y reiniciar la API local",
-      "p": "Faltan las migraciones 20261222001000 y 20261222002000 y reiniciar la API."
-    },
     {
       "h": "Renovar la sesión de Playwright",
       "p": "La verificación visual autenticada exige que el dueño ejecute `pnpm e2e:auth` en `apps/web` e inicie sesión; el agente no introduce credenciales."
