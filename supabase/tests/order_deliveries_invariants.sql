@@ -538,13 +538,24 @@ begin
   if not exists (select 1 from pg_catalog.jsonb_array_elements(result->'deliveries') d
     where d->'delivery'->>'orderId'=o_pre::text and d->>'orderStatus'='paid')
   then raise exception 'DELIVERY_PREPAID_NOT_LISTED'; end if;
-  result := app_private.assign_delivery(cashier,pg_temp.t_dcmd(restaurant,branch,o_pre,0,gen_random_uuid(),'k-p-assign',device,now_text,pg_catalog.jsonb_build_object('courierUserId',courier_a::text)));
-  if result->>'status'<>'saved' then raise exception 'DELIVERY_PREPAID_ASSIGN_REFUSED'; end if;
-  result := app_private.dispatch_delivery(courier_a,pg_temp.t_dcmd(restaurant,branch,o_pre,1,gen_random_uuid(),'k-p-dispatch',device,now_text,'{}'));
-  result := app_private.complete_delivery(courier_a,pg_temp.t_dcmd(restaurant,branch,o_pre,2,gen_random_uuid(),'k-p-complete',device,now_text,'{}'));
+  cmd := pg_temp.t_dcmd(restaurant,branch,o_pre,0,gen_random_uuid(),'k-p-dispatch',device,now_text,'{}');
+  if (app_private.dispatch_delivery(courier_a,cmd))->>'status'<>'forbidden' then raise exception 'DELIVERY_COURIER_DISPATCHED_PENDING'; end if;
+  if (app_private.dispatch_delivery(foreign_actor,cmd))->>'status'<>'forbidden' then raise exception 'DELIVERY_FOREIGN_BRANCH_DISPATCHED'; end if;
+  result := app_private.dispatch_delivery(cashier,cmd);
+  if result->>'status'<>'saved' or result->'delivery'->>'state'<>'en_route'
+    or result->'delivery'->'courierUserId'<>'null'::jsonb or result->'delivery'->'assignedAt'<>'null'::jsonb
+    or (result->'delivery'->>'attemptCount')::integer<>1 then raise exception 'DELIVERY_DIRECT_DISPATCH_FAILED'; end if;
+  replayed := app_private.dispatch_delivery(cashier,cmd);
+  if replayed->>'status'<>'replayed' or replayed->'delivery' is distinct from result->'delivery' then raise exception 'DELIVERY_DIRECT_REPLAY_FAILED'; end if;
+  cmd := pg_temp.t_dcmd(restaurant,branch,o_pre,1,gen_random_uuid(),'k-p-complete-forbidden',device,now_text,'{}');
+  if (app_private.complete_delivery(courier_b,cmd))->>'status'<>'forbidden' then raise exception 'DELIVERY_NULL_COURIER_MOVED'; end if;
+  result := app_private.fail_delivery(cashier,pg_temp.t_dcmd(restaurant,branch,o_pre,1,gen_random_uuid(),'k-p-fail',device,now_text,pg_catalog.jsonb_build_object('reason','retry')));
+  result := app_private.dispatch_delivery(cashier,pg_temp.t_dcmd(restaurant,branch,o_pre,2,gen_random_uuid(),'k-p-retry',device,now_text,'{}'));
+  if result->>'status'<>'saved' or (result->'delivery'->>'attemptCount')::integer<>2 then raise exception 'DELIVERY_DIRECT_RETRY_FAILED'; end if;
+  result := app_private.complete_delivery(cashier,pg_temp.t_dcmd(restaurant,branch,o_pre,3,gen_random_uuid(),'k-p-complete',device,now_text,'{}'));
   if result->'delivery'->>'state'<>'delivered' then raise exception 'DELIVERY_PREPAID_NOT_DELIVERED'; end if;
   -- Settlement must carry no tender or tip, and does not need a payment.
-  cmd := pg_temp.t_settle(restaurant,branch,o_pre,3,v_session,1,3,gen_random_uuid(),1,gen_random_uuid(),'k-p-settle',device,now_text,'null'::jsonb,'null'::jsonb);
+  cmd := pg_temp.t_settle(restaurant,branch,o_pre,4,v_session,1,3,gen_random_uuid(),1,gen_random_uuid(),'k-p-settle',device,now_text,'null'::jsonb,'null'::jsonb);
   if (app_private.settle_prepaid_delivery(cashier,pg_catalog.jsonb_set(cmd,'{tipMinor}','100')))->>'status'<>'conflict'
   then raise exception 'DELIVERY_PREPAID_SETTLE_WITH_TIP_ACCEPTED'; end if;
   if (app_private.settle_prepaid_delivery(courier_a,cmd))->>'status'<>'forbidden' then raise exception 'DELIVERY_PREPAID_COURIER_SETTLED'; end if;

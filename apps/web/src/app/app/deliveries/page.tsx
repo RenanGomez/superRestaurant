@@ -32,7 +32,7 @@ import { getCashRegisterReport } from "../../../lib/finance";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../lib/memberships";
 import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../lib/request-context";
 import { CASH_REGISTER_COOKIE, CASH_REGISTER_SESSION_COOKIE, DEVICE_COOKIE } from "../caja/context";
-import { FocusRevalidate } from "../focus-revalidate";
+import { DragCard, DropColumn } from "./board-drag";
 import {
   assignDeliveryAction,
   unassignedDeliveriesAction,
@@ -79,7 +79,6 @@ const linkBase = "inline-flex min-h-11 items-center justify-center gap-1.5 white
 const primaryLink = `${linkBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
 const secondaryLink = `${linkBase} border-border bg-surface text-text hover:bg-bg`;
 const badgeBase = "inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold";
-const selectClass = "min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-2 text-xs font-medium text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
 const iconButton = "inline-flex h-11 w-11 min-h-11 cursor-pointer list-none items-center justify-center rounded-lg border border-border bg-surface text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:h-9 lg:w-9 lg:min-h-9 [&::-webkit-details-marker]:hidden";
 const menuItem = "inline-flex min-h-11 w-full items-center gap-2 rounded-lg px-3 text-xs font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9";
 
@@ -127,7 +126,6 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
   );
   const shell = (children: ReactNode): ReactNode => (
     <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
-      <FocusRevalidate />
       {header}
       {status !== undefined && STATUS_MESSAGES[status] !== undefined && (
         <p role="status" className="rounded-xl border border-[oklch(85%_0.06_155)] bg-[oklch(95%_0.04_155)] p-3 text-[13px] font-medium text-[oklch(33%_0.1_155)]">
@@ -174,25 +172,22 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
         <p role="alert" className="rounded-xl border border-[oklch(85%_0.06_25)] bg-error-bg p-3 text-[13px]">No se pudo leer la lista de repartidores; no podrás asignar hasta actualizar.</p>
       )}
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        {canManage && (
-          <UnassignedDeliveries key={validUuid(scalar(params.refresh)) ?? "initial"} action={unassignedDeliveriesAction} assignAction={assignDeliveryAction} couriers={courierList} scope={scope} />
-        )}
-        <Column id="assigned" count={columns.assigned.length}>
-          {columns.assigned.length === 0 ? <ColumnEmpty /> : columns.assigned.map((item) => (
-            <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
-              <TransitionButton action={dispatchDeliveryAction} item={item} idle="Salió" pending="Guardando…" />
-              <MoreMenu><FailLink orderId={item.delivery.orderId} /></MoreMenu>
-            </DeliveryCard>
-          ))}
-        </Column>
+        {canManage ? <UnassignedDeliveries key={validUuid(scalar(params.refresh)) ?? "initial"} action={unassignedDeliveriesAction} assignAction={assignDeliveryAction} dispatchAction={dispatchDeliveryAction} couriers={courierList} scope={scope} assignedCount={columns.assigned.length}>
+          {columns.assigned.map((item) => <DragCard key={item.delivery.orderId} destination="en_route" formId={`dispatch-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={false}>
+            <TransitionButton action={dispatchDeliveryAction} item={item} idle="Enviado" pending="Guardando..." />
+          </DeliveryCard></DragCard>)}
+        </UnassignedDeliveries> : <Column id="unassigned" count={columns.assigned.length}>{columns.assigned.map((item) => <DragCard key={item.delivery.orderId} destination="en_route" formId={`dispatch-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}><TransitionButton action={dispatchDeliveryAction} item={item} idle="Enviado" pending="Guardando..." /></DeliveryCard></DragCard>)}</Column>}
+        <DropColumn destination="en_route">
         <Column id="en_route" count={columns.en_route.length}>
           {columns.en_route.length === 0 ? <ColumnEmpty /> : columns.en_route.map((item) => (
-            <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
+            <DragCard key={item.delivery.orderId} destination="to_settle" formId={`complete-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}>
               <TransitionButton action={completeDeliveryAction} item={item} idle="Entregada" pending="Guardando…" />
               <MoreMenu><FailLink orderId={item.delivery.orderId} /></MoreMenu>
-            </DeliveryCard>
+            </DeliveryCard></DragCard>
           ))}
         </Column>
+        </DropColumn>
+        <DropColumn destination="to_settle">
         <Column id="to_settle" count={columns.to_settle.length}>
           {columns.to_settle.length === 0 ? <ColumnEmpty /> : columns.to_settle.map((item) => (
             <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
@@ -202,14 +197,15 @@ export default async function DeliveriesPage({ searchParams }: DeliveriesPagePro
             </DeliveryCard>
           ))}
         </Column>
+        </DropColumn>
         <Column id="failed" count={columns.failed.length}>
           {columns.failed.length === 0 ? <ColumnEmpty /> : columns.failed.map((item) => (
-            <DeliveryCard key={item.delivery.orderId} item={item} timeZone={timeZone} showCourierDetail={isCourier}>
+            <DragCard key={item.delivery.orderId} destination="en_route" formId={`dispatch-${item.delivery.orderId}`}><DeliveryCard item={item} timeZone={timeZone} showCourierDetail={isCourier}>
               {item.delivery.failedReason !== null && <p className="w-full break-words text-[12px] text-text-muted">Motivo: {item.delivery.failedReason}</p>}
               {canManage && canReassign(item, MAX_DELIVERY_ATTEMPTS)
-                ? <CourierPicker orderId={item.delivery.orderId} version={item.delivery.version} couriers={courierList} label="Reasignar a" />
+                ? <TransitionButton action={dispatchDeliveryAction} item={item} idle="Reenviar" pending="Guardando..." />
                 : <p className="text-[12px] text-text-muted">{canManage ? "Sin más intentos: resuélvela desde Órdenes." : "Sin acciones."}</p>}
-            </DeliveryCard>
+            </DeliveryCard></DragCard>
           ))}
         </Column>
       </div>
@@ -249,7 +245,7 @@ function DeliveryCard({ children, item, timeZone, showCourierDetail }: { readonl
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {badge !== undefined && <span className={`${badgeBase} ${badge.tone}`}>{badge.label}</span>}
-          <span title={courier} aria-label={`Repartidor ${courier}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-white">{courierInitials(courier)}</span>
+          {item.delivery.courierUserId !== null && <span title={courier} aria-label={`Repartidor ${courier}`} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent text-[11px] font-bold text-white">{courierInitials(courier)}</span>}
         </div>
       </div>
       <p className="flex items-center gap-1.5 text-[12px] text-text-muted"><ClockIcon />{promise === null ? "Sin hora prometida" : `Prometida ${formatOrderWorkTime(promise, timeZone)}`}</p>
@@ -280,35 +276,6 @@ function MoreMenu({ children, label = "Más acciones" }: { readonly children: Re
   );
 }
 
-function CourierPicker({ couriers, label = "Asignar a", orderId, version }: {
-  readonly couriers: readonly BranchMemberV1[];
-  readonly label?: string;
-  readonly orderId: string;
-  readonly version: number;
-}): ReactNode {
-  if (couriers.length === 0) {
-    return <p className="text-[12px] text-text-muted">No hay repartidores activos; asigna el rol en Accesos.</p>;
-  }
-  const selectId = `courier-${orderId}`;
-  return (
-    <form action={assignDeliveryAction} className="grid w-full min-w-0 gap-1.5 sm:max-w-xs">
-      <AuditFields />
-      <input type="hidden" name="orderId" value={orderId} />
-      <input type="hidden" name="expectedVersion" value={version} />
-      <label htmlFor={selectId} className="text-[12px] font-semibold text-text-muted">{label}</label>
-      <div className="flex min-w-0 items-center gap-1.5">
-        <select id={selectId} name="courierUserId" defaultValue={couriers[0]?.userId} className={selectClass}>
-          {couriers.map((courier) => {
-            const name = courier.displayName?.trim() || "Repartidor sin nombre";
-            return <option key={courier.userId} value={courier.userId}>{name}</option>;
-          })}
-        </select>
-        <DeliverySubmitButton idle="Asignar" pending="Guardando…" />
-      </div>
-    </form>
-  );
-}
-
 function TransitionButton({ action, idle, item, pending }: {
   readonly action: (formData: FormData) => Promise<void>;
   readonly idle: string;
@@ -316,7 +283,7 @@ function TransitionButton({ action, idle, item, pending }: {
   readonly pending: string;
 }): ReactNode {
   return (
-    <form action={action}>
+    <form id={`${action === dispatchDeliveryAction ? "dispatch" : "complete"}-${item.delivery.orderId}`} action={action}>
       <AuditFields />
       <input type="hidden" name="orderId" value={item.delivery.orderId} />
       <input type="hidden" name="expectedVersion" value={item.delivery.version} />

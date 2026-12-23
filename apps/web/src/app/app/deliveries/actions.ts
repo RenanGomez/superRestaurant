@@ -171,7 +171,7 @@ async function runTransition(kind: DeliveryTransitionKind, formData: FormData, e
   revalidatePath(BOARD);
   // A unique URL key remounts the client tray after assign, so its local page cache cannot
   // keep showing an order that has moved to the assigned column.
-  const refresh = kind === "assign" ? `&refresh=${encodeURIComponent(textField(formData, "eventId") ?? "")}` : "";
+  const refresh = (kind === "assign" || kind === "dispatch") ? `&refresh=${encodeURIComponent(textField(formData, "eventId") ?? "")}` : "";
   redirect(`${BOARD}?status=${kind}${refresh}`);
 }
 

@@ -33,11 +33,11 @@ export interface DeliveryColumns {
 }
 
 export const DELIVERY_COLUMN_LABELS: Readonly<Record<DeliveryColumnId, string>> = Object.freeze({
-  assigned: "Asignadas",
+  assigned: "Por enviar",
   en_route: "En ruta",
   failed: "Fallidas",
   to_settle: "Entregadas por liquidar",
-  unassigned: "Por asignar",
+  unassigned: "Por enviar",
 });
 
 const COLUMN_BY_STATE: Readonly<Partial<Record<DeliveryStateV1, keyof DeliveryColumns>>> = Object.freeze({

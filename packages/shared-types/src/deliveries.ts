@@ -136,11 +136,12 @@ export function parseAssignDeliveryCommandV1(value: unknown): AssignDeliveryComm
 export function parseDispatchDeliveryCommandV1(value: unknown): DispatchDeliveryCommandV1 | undefined {
   const record = exactRecord(value, BASE_KEYS);
   const base = record === undefined ? undefined : parseBase(record);
-  return base === undefined || base.expectedVersion < 1 ? undefined : base;
+  return base;
 }
 
 export function parseCompleteDeliveryCommandV1(value: unknown): CompleteDeliveryCommandV1 | undefined {
-  return parseDispatchDeliveryCommandV1(value);
+  const base = parseDispatchDeliveryCommandV1(value);
+  return base === undefined || base.expectedVersion < 1 ? undefined : base;
 }
 
 export function parseFailDeliveryCommandV1(value: unknown): FailDeliveryCommandV1 | undefined {

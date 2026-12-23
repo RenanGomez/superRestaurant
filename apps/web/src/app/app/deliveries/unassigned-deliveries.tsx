@@ -5,6 +5,7 @@ import type { BranchMemberV1, BranchOrderWorkItemV1, BranchOrderWorkTrayV1, Bran
 import { formatMinorUnits, formatOrderWorkTime, shouldApplyBranchOrderWorkTrayResponse, type BranchOrderTrayRequestResult } from "../../../lib/branch-order-work-tray";
 import { mergeUnassignedDeliveryPages, paymentMethodLabel, shouldContinueUnassignedDeliveryLoad } from "../../../lib/delivery-board";
 import { splitCustomerContact } from "./delivery-display";
+import { DragCard } from "./board-drag";
 import { DeliverySubmitButton } from "./submit-button";
 
 type Cursor = BranchOrderWorkTrayV1["nextCursor"];
@@ -19,8 +20,11 @@ function MapPinIcon(): ReactNode {
   return <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></svg>;
 }
 
-export function UnassignedDeliveries({ action, assignAction, couriers, scope }: {
+export function UnassignedDeliveries({ action, assignAction, dispatchAction, children, assignedCount, couriers, scope }: {
   readonly action: (input: unknown) => Promise<BranchOrderTrayRequestResult>;
+  readonly children: ReactNode;
+  readonly assignedCount: number;
+  readonly dispatchAction: (formData: FormData) => Promise<void>;
   readonly assignAction: (formData: FormData) => Promise<void>;
   readonly couriers: readonly BranchMemberV1[];
   readonly scope: BranchScope;
@@ -76,20 +80,20 @@ export function UnassignedDeliveries({ action, assignAction, couriers, scope }: 
 
   return <section aria-labelledby="col-unassigned" className="grid min-w-0 content-start gap-2 rounded-xl border border-border bg-bg p-3">
     <h2 id="col-unassigned" className="flex items-center justify-between gap-2 px-1 font-heading text-[14px] font-semibold text-text">
-      Por asignar <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-surface px-2 text-[11px] font-semibold tabular-nums text-text-muted">{items.length}</span>
+      Por enviar <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-surface px-2 text-[11px] font-semibold tabular-nums text-text-muted">{items.length + assignedCount}</span>
     </h2>
     {error && <p role="alert" className="rounded-lg bg-error-bg p-3 text-[13px]">No se pudo cargar toda la lista. Reintenta.</p>}
     {!loaded && <p role="status" className="px-1 text-[13px] text-text-muted">Cargando entregas…</p>}
-    {loaded && items.length === 0 && <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[13px] text-text-muted">Nada por aquí.</p>}
+    {loaded && items.length === 0 && assignedCount === 0 && <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[13px] text-text-muted">Nada por aquí.</p>}
     {items.map((order) => {
       const contact = splitCustomerContact(order.customerLabel);
-      return <article key={order.orderId} className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-3 text-[13px] shadow-[0_2px_8px_oklch(20%_0.02_250_/_0.04)]">
+      return <DragCard key={order.orderId} destination="en_route" formId={`dispatch-${order.orderId}`}><article className="grid min-w-0 gap-2 rounded-lg border border-border bg-surface p-3 text-[13px] shadow-[0_2px_8px_oklch(20%_0.02_250_/_0.04)]">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className="break-words font-semibold text-text">{contact.name}</p>
             {contact.phone !== null && <p className="text-[12px] tabular-nums text-text-muted"><span>Tel. </span>{contact.phone}</p>}
           </div>
-          <span className={`${badgeBase} shrink-0 bg-bg text-text-muted`}>Por asignar</span>
+          <span className={`${badgeBase} shrink-0 bg-bg text-text-muted`}>Por enviar</span>
         </div>
         <div className="flex items-center justify-between gap-2 text-[12px] text-text-muted">
           <p className="flex min-w-0 items-center gap-1.5"><ClockIcon /><span className="truncate">Pedido {formatOrderWorkTime(order.createdAt, order.timeZone)}</span></p>
@@ -100,9 +104,16 @@ export function UnassignedDeliveries({ action, assignAction, couriers, scope }: 
           ? `${paymentMethodLabel("cash")} · Recibe ${formatMinorUnits(order.paymentIntent.tenderedAmountMinor, order.totals.currency)}`
           : paymentMethodLabel(order.paymentIntent.method)}</p>}
         {order.status === "paid" && <p className="text-[12px]"><span className="font-semibold">Pagada</span></p>}
-        {couriers.length === 0 ? <p className="text-[12px] text-text-muted">No hay repartidores activos; asigna el rol en Accesos.</p> : <AssignForm assignAction={assignAction} couriers={couriers} orderId={order.orderId} />}
-      </article>;
+        <form id={`dispatch-${order.orderId}`} action={dispatchAction} onSubmit={(event) => {
+          const form = event.currentTarget;
+          (form.elements.namedItem("eventId") as HTMLInputElement).value = crypto.randomUUID();
+          (form.elements.namedItem("idempotencyKey") as HTMLInputElement).value = crypto.randomUUID();
+          (form.elements.namedItem("occurredAt") as HTMLInputElement).value = new Date().toISOString();
+        }}><input type="hidden" name="eventId" /><input type="hidden" name="idempotencyKey" /><input type="hidden" name="occurredAt" /><input type="hidden" name="orderId" value={order.orderId} /><input type="hidden" name="expectedVersion" value="0" /><DeliverySubmitButton idle="Enviado" pending="Guardando..." /></form>
+        {couriers.length > 0 && <details><summary>Asignar repartidor</summary><AssignForm assignAction={assignAction} couriers={couriers} orderId={order.orderId} /></details>}
+      </article></DragCard>;
     })}
+    {children}
     {error && <button type="button" className={actionButton} disabled={busy} onClick={refresh}>Reintentar</button>}
     {nextCursor !== null && !error && <button type="button" className={actionButton} disabled={busy} onClick={() => void load(nextCursor, false)}>Cargar más</button>}
   </section>;

@@ -4,7 +4,7 @@ import test from "node:test";
 import type { BranchDeliveryItemV1 } from "@super-restaurant/shared-types";
 
 import {
-  canReassign, courierCollectionMessage, courierInitials, groupDeliveriesByState, mergeUnassignedDeliveryPages, paymentMethodLabel, prefillTenderedMinor, prefillTipMinor, settlesInCaja, shouldContinueUnassignedDeliveryLoad,
+  DELIVERY_COLUMN_LABELS, canReassign, courierCollectionMessage, courierInitials, groupDeliveriesByState, mergeUnassignedDeliveryPages, paymentMethodLabel, prefillTenderedMinor, prefillTipMinor, settlesInCaja, shouldContinueUnassignedDeliveryLoad,
 } from "./delivery-board.js";
 
 test("unassigned tray pages skip failed and duplicate order IDs", () => {
@@ -36,6 +36,11 @@ test("groupDeliveriesByState maps delivered to the settlement column and drops p
   assert.equal(grouped.en_route.length, 1);
   assert.equal(grouped.to_settle.length, 2);
   assert.equal(grouped.failed.length, 1);
+});
+
+test("the pending and assigned work share the Por enviar label", () => {
+  assert.equal(DELIVERY_COLUMN_LABELS.unassigned, "Por enviar");
+  assert.equal(DELIVERY_COLUMN_LABELS.assigned, "Por enviar");
 });
 
 test("paymentMethodLabel names every method", () => {

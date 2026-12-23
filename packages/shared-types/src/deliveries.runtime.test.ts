@@ -42,8 +42,9 @@ expect(parseAssignDeliveryCommandV1({ ...base, courierUserId: courierId }) !== u
 expect(parseAssignDeliveryCommandV1({ ...base, courierUserId: "x" }) === undefined, "assign rejects a non-UUID courier");
 expect(parseAssignDeliveryCommandV1({ ...base }) === undefined, "assign requires a courier");
 expect(parseAssignDeliveryCommandV1({ ...base, courierUserId: courierId, extra: 1 }) === undefined, "assign is exact");
-expect(parseDispatchDeliveryCommandV1({ ...base, expectedVersion: 0 }) === undefined, "dispatch needs an existing row");
+expect(parseDispatchDeliveryCommandV1({ ...base, expectedVersion: 0 }) !== undefined, "dispatch accepts pending");
 expect(parseDispatchDeliveryCommandV1({ ...base, expectedVersion: 1 }) !== undefined, "dispatch parses");
+expect(parseCompleteDeliveryCommandV1({ ...base, expectedVersion: 0 }) === undefined, "complete requires a row");
 expect(parseCompleteDeliveryCommandV1({ ...base, expectedVersion: 2 }) !== undefined, "complete parses");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2, reason: "Nadie abrio" }) !== undefined, "fail parses");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2, reason: " " }) === undefined, "fail requires a reason");
@@ -82,6 +83,7 @@ const delivery = {
   state: "assigned",
   version: 1,
 };
+expect(parseOrderDeliveryV1({ ...delivery, state: "en_route", courierUserId: null, assignedAt: null, attemptCount: 1, dispatchedAt: "2026-10-06T18:10:00.000Z" }) !== undefined, "delivery without courier parses");
 expect(parseOrderDeliveryV1(delivery) !== undefined, "assigned delivery parses");
 expect(parseOrderDeliveryV1({ ...delivery, state: "pending", version: 0, courierUserId: null, assignedAt: null }) !== undefined, "virtual pending parses");
 expect(parseOrderDeliveryV1({ ...delivery, state: "pending" }) === undefined, "pending with a version is invalid");

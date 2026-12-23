@@ -72,6 +72,17 @@ test("delivery transitions authorize by permission: managers assign, couriers mo
   await assertCode(serviceFor(["cashier"], port).assign(principal, { ...assignCommand, amountMinor: 1 }), "request");
 });
 
+test("cashier can dispatch a pending delivery without a courier", async () => {
+  const view = { ...deliveryView("en_route", 1), assignedAt: null, courierUserId: null, attemptCount: 1, dispatchedAt: "2026-10-06T18:10:00.000Z" };
+  const port = portWith({ transition: async (_actor, kind, command) => {
+    assert.equal(kind, "dispatch");
+    assert.deepEqual(command, base);
+    return { delivery: view as never, replayed: false, schemaVersion: 1 };
+  } });
+  assert.equal((await serviceFor(["cashier"], port).dispatch(principal, base)).delivery.courierUserId, null);
+  await assertCode(serviceFor(["courier"], portWith({ transition: async () => "forbidden" })).dispatch(principal, base), "authorization");
+});
+
 test("delivery transitions map SQL refusals and hide persistence failures", async () => {
   const refuse = (value: "conflict" | "forbidden") => portWith({ transition: async () => value });
   await assertCode(serviceFor(["cashier"], refuse("conflict")).assign(principal, assignCommand), "conflict");
