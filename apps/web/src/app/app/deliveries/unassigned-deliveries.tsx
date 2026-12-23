@@ -33,9 +33,9 @@ export function UnassignedDeliveries({ action, assignAction, couriers, scope }: 
   const cursorRef = useRef<Cursor>(null);
   const requestSeqRef = useRef(0);
 
-  async function load(cursor: Cursor, replace: boolean): Promise<void> {
+  async function load(cursor: Cursor, replace: boolean, silent = false): Promise<void> {
     const requestSeq = ++requestSeqRef.current;
-    if (replace) {
+    if (replace && !silent) {
       setItems([]); setNextCursor(null); cursorRef.current = null; setLoaded(false);
     }
     setBusy(true); setError(false);
@@ -48,10 +48,12 @@ export function UnassignedDeliveries({ action, assignAction, couriers, scope }: 
       if (!shouldApplyBranchOrderWorkTrayResponse({ cursor: requestedCursor, replace, requestSeq }, requestSeqRef.current, cursorRef.current)) return;
       if (!result.ok) { setError(true); setLoaded(true); break; }
       visible = mergeUnassignedDeliveryPages(visible, result.value.items);
-      setItems(visible);
-      setNextCursor(result.value.nextCursor);
-      cursorRef.current = result.value.nextCursor;
-      setLoaded(true);
+      if (!silent || !shouldContinueUnassignedDeliveryLoad(visible.length, result.value.nextCursor, requestedCursor)) {
+        setItems(visible);
+        setNextCursor(result.value.nextCursor);
+        cursorRef.current = result.value.nextCursor;
+        setLoaded(true);
+      }
       if (!shouldContinueUnassignedDeliveryLoad(visible.length, result.value.nextCursor, requestedCursor)) break;
       requestedCursor = result.value.nextCursor;
     }
@@ -61,12 +63,13 @@ export function UnassignedDeliveries({ action, assignAction, couriers, scope }: 
   function refresh(): void { void load(null, true); }
   useEffect(() => {
     refresh();
-    function onVisibilityChange(): void { if (document.visibilityState === "visible") refresh(); }
-    window.addEventListener("focus", refresh);
+    function refreshSilently(): void { void load(null, true, true); }
+    function onVisibilityChange(): void { if (document.visibilityState === "visible") refreshSilently(); }
+    window.addEventListener("focus", refreshSilently);
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       requestSeqRef.current++;
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", refreshSilently);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [scope.restaurantId, scope.branchId]);
