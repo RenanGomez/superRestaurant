@@ -490,6 +490,7 @@ function validDomainCatalog(
         name: group.name,
         options: group.options.map((option) => ({
           active: option.active,
+          ...(option.alwaysCharged === true ? { alwaysCharged: true } : {}),
           id: option.optionId,
           ...(option.maximumQuantity === null ? {} : { maximumQuantity: option.maximumQuantity }),
           name: option.name,

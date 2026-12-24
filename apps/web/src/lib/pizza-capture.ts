@@ -70,7 +70,35 @@ function sameHalfPicks(left: PizzaHalfDraft | PizzaHalfV2, right: PizzaHalfDraft
     && sameIds(left.removedIngredientOptionIds, right.removedIngredientOptionIds);
 }
 
-/** Toggles one option id of a role in a half. Duplicates never accumulate. */
+function countOf(ids: readonly string[], optionId: string): number {
+  return ids.reduce((total, id) => total + (id === optionId ? 1 : 0), 0);
+}
+
+/** One portion more or less of an option. Both maximums count portions (0 or `null` is unlimited). */
+export function stepPizzaOption(
+  half: PizzaHalfDraft, role: PizzaOptionRole, optionId: string, delta: -1 | 1, groupOptionIds: readonly string[],
+  groupMaximum: number, optionMaximum: number | null = null,
+): PizzaHalfDraft {
+  const current = half[role];
+  if (delta === -1) {
+    const index = current.lastIndexOf(optionId);
+    return index < 0 ? half : { ...half, [role]: current.filter((_, position) => position !== index) };
+  }
+  if (groupMaximum === 1) return { ...half, [role]: [...current.filter((id) => !groupOptionIds.includes(id)), optionId] };
+  if (groupMaximum > 1 && current.filter((id) => groupOptionIds.includes(id)).length >= groupMaximum) return half;
+  if (optionMaximum !== null && countOf(current, optionId) >= optionMaximum) return half;
+  return { ...half, [role]: [...current, optionId] };
+}
+
+/** Removes or restores a recipe ingredient; a removed one cannot keep added portions. */
+export function togglePizzaRemoved(half: PizzaHalfDraft, optionId: string): PizzaHalfDraft {
+  const next = togglePizzaOption(half, "removedIngredientOptionIds", optionId);
+  if (!next.removedIngredientOptionIds.includes(optionId)) return next;
+  return { ...next, extraOptionIds: next.extraOptionIds.filter((id) => id !== optionId),
+    ingredientOptionIds: next.ingredientOptionIds.filter((id) => id !== optionId) };
+}
+
+/** Takes every portion of the option off, or adds one. */
 export function togglePizzaOption(half: PizzaHalfDraft, role: PizzaOptionRole, optionId: string): PizzaHalfDraft {
   const current = half[role];
   const next = current.includes(optionId) ? current.filter((id) => id !== optionId) : [...current, optionId];
@@ -193,7 +221,8 @@ export function normalizePizzaChoices(
     return {
       ...picks,
       extraOptionIds: picks.extraOptionIds.filter((id) => !ids.has(id)),
-      ingredientOptionIds: [...new Set([...picks.ingredientOptionIds, ...picks.extraOptionIds.filter((id) => ids.has(id))])],
+      ingredientOptionIds: [...picks.ingredientOptionIds,
+        ...picks.extraOptionIds.filter((id) => ids.has(id) && !picks.ingredientOptionIds.includes(id))],
       removedIngredientOptionIds: picks.removedIngredientOptionIds.filter((id) => !ids.has(id)),
     };
   };
@@ -254,13 +283,19 @@ export function pizzaHalfSetup(product: MenuProductV1, catalogGroups: readonly M
   const choiceGroups = choiceGroupIds.flatMap((groupId) => {
     const group = catalogGroups.find((candidate) => candidate.groupId === groupId);
     if (group === undefined) return [];
-    const options = group.options.filter((option) => option.active
-      && (custom || (!recipeIds.has(option.optionId) && !alternativeIds.has(option.optionId))));
+    // A specialty's recipe ingredient can be asked for again, as an additional portion.
+    const options = group.options.filter((option) => option.active && (custom || !alternativeIds.has(option.optionId)));
     return [{ group, options }];
   });
   const freeGroupCounts = new Map((product.freeModifierGroupCounts ?? []).map((entry) => [entry.groupId, entry.freeQuantity] as const));
   // Alternatives are offered only by their choice (also as additional), never twice.
-  const extraOptions = looseExtras(product, catalogGroups, orderChoiceSet).filter(({ option }) => !alternativeIds.has(option.optionId));
+  const loose = looseExtras(product, catalogGroups, orderChoiceSet).filter(({ option }) => !alternativeIds.has(option.optionId));
+  // A specialty also sells one more portion of each recipe ingredient: as an ingredient where a group is open at order
+  // time (above), as an extra otherwise.
+  const offered = new Set([...loose.map(({ option }) => option.optionId),
+    ...choiceGroups.flatMap(({ options }) => options.map((option) => option.optionId))]);
+  const extraOptions = custom ? loose : [...loose, ...baseGroups.flatMap(({ group, options }) =>
+    options.filter((option) => recipeIds.has(option.optionId) && !offered.has(option.optionId)).map((option) => ({ group, option })))];
   return {
     baseGroups,
     canAddExtras: extraOptions.length > 0,
@@ -335,6 +370,9 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
   const recipeIds = new Set(setup.recipeOptions.map((option) => option.optionId));
   if (half.removedIngredientOptionIds.some((id) => !recipeIds.has(id))) return `${name}: sólo se pueden quitar ingredientes de la receta.`;
   if (half.removedIngredientOptionIds.length > 0 && !setup.canRemove) return `${name}: no se pueden quitar ingredientes.`;
+  if (half.removedIngredientOptionIds.some((id) => half.ingredientOptionIds.includes(id) || half.extraOptionIds.includes(id))) {
+    return `${name}: un ingrediente quitado no puede agregarse a la vez.`;
+  }
   const extraIds = new Set(setup.extraOptions.map(({ option }) => option.optionId));
   if (half.extraOptionIds.some((id) => !extraIds.has(id))) return `${name}: un extra ya no está disponible.`;
   if (half.extraOptionIds.some((id) => half.ingredientOptionIds.includes(id))) return `${name}: un ingrediente no puede ser extra a la vez.`;
@@ -345,7 +383,8 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
     const offered = setup.extraOptions.filter(({ group: owner }) => owner.groupId === group.groupId).map(({ option }) => option.optionId);
     const chosen = half.extraOptionIds.filter((id) => offered.includes(id)).length;
     if (group.maximumQuantity !== 0 && chosen > group.maximumQuantity) return `${group.name || "Extras"}: máximo ${group.maximumQuantity}.`;
-    if ((product.pizzaMode === "custom" || product.customizeAtOrder) && chosen < group.minimumQuantity) {
+    // A group that only offers one more portion of the recipe asks for no minimum.
+    if ((product.pizzaMode === "custom" || product.customizeAtOrder) && offered.some((id) => !recipeIds.has(id)) && chosen < group.minimumQuantity) {
       return `${group.name || "Extras"}: elige al menos ${group.minimumQuantity}.`;
     }
   }
@@ -533,8 +572,12 @@ export interface PizzaQuotaView {
   readonly baseIndex: number;
   /** Whether the option's line in that role pays its price. An option is paid once, on one half or both. */
   readonly pays: (role: PizzaChargeRole, optionId: string) => boolean;
-  /** `half:option` keys swapped for a removed recipe ingredient, with what each pays instead. */
+  /** `half:option` keys with portions swapped for a removed recipe ingredient, with what they pay instead. */
   readonly replaced: ReadonlyMap<string, number>;
+  /** `half:option` → what the pick adds to the total, on the one half that carries it. */
+  readonly pickCharges: ReadonlyMap<string, number>;
+  /** `half:option` → a recipe ingredient the base flavor does not bring. */
+  readonly recipeCharges: ReadonlyMap<string, number>;
   /** Per half, what each still unused replacement would pay. */
   readonly replacementsLeft: readonly (readonly number[])[];
 }
@@ -553,9 +596,24 @@ function priceFromBase(chosen: readonly PizzaViewHalf[], baseIndex: number): Piz
   const includedByHalf = chosen.map((half) => pizzaChoicePicks(half.setup, half.picks).included);
   const baseRecipe = broughtByRecipe(base, includedByHalf[baseIndex]!);
   const baseBrings = new Set([...baseRecipe, ...base.picks.ingredientOptionIds, ...base.picks.extraOptionIds]);
-  const covered = (index: number, optionId: string): boolean => !whole && index !== baseIndex && baseRecipe.has(optionId);
+  /**
+   * Numbers of the portions a half asks for in a role, as the domain numbers them: the portion its own kept recipe
+   * brings is the first one, so asking for that ingredient again is an additional portion.
+   */
+  const portionsOf = (index: number, role: PizzaChargeRole, optionId: string): readonly number[] => {
+    const offset = keptRecipeIds(halves[index]!).has(optionId) ? 1 : 0;
+    return Array.from({ length: countOf(halves[index]!.picks[roleList(role)], optionId) }, (_, position) => offset + position + 1);
+  };
+  /** The base recipe brings the first portion to the other half. */
+  const covered = (index: number, optionId: string, portion: number): boolean =>
+    !whole && index !== baseIndex && portion === 1 && baseRecipe.has(optionId);
 
-  const freeRule = halves.filter(({ product, picks }) => product.pizzaMode === "custom" || picks.ingredientOptionIds.length > 0);
+  // An always charged option uses no free slot, so it does not decide the quota either.
+  const alwaysCharged = new Set(halves.flatMap(({ setup }) => [...setup.choiceGroups.flatMap(({ options: list }) => list),
+    ...setup.recipeOptions, ...setup.extraOptions.map(({ option }) => option)])
+    .filter((option) => option.alwaysCharged === true).map((option) => option.optionId));
+  const freeRule = halves.filter(({ product, picks }) => product.pizzaMode === "custom"
+    || picks.ingredientOptionIds.some((id) => !alwaysCharged.has(id)));
   // With nothing chosen on a specialty yet, the labels already follow the quota it would open.
   const source = [...(freeRule.length > 0 ? freeRule : halves.filter(({ setup }) => setup.canChooseIngredients))]
     .sort((left, right) => right.basePriceMinor - left.basePriceMinor
@@ -571,8 +629,9 @@ function priceFromBase(chosen: readonly PizzaViewHalf[], baseIndex: number): Piz
   ]).map(({ group, option }) => [option.optionId, { groupId: group.groupId, price: option.unitPriceMinor }] as const));
   const priceOf = (optionId: string): number => options.get(optionId)?.price ?? 0;
 
-  // Every removed recipe ingredient lets the dearest other ingredient of that half pay what the removed one did.
+  // Every removed recipe ingredient lets the dearest other portion of that half pay what the removed one did.
   const replaced = new Map<string, number>();
+  const swaps = new Map<string, number>();
   const replacementsLeft = halves.map((half, index) => {
     if (half.product.pizzaMode !== "specialty") return [];
     const removed = new Set(half.picks.removedIngredientOptionIds);
@@ -580,59 +639,96 @@ function priceFromBase(chosen: readonly PizzaViewHalf[], baseIndex: number): Piz
       .map((option) => whole || index === baseIndex || baseBrings.has(option.optionId) ? 0 : option.unitPriceMinor)
       .sort((left, right) => left - right);
     const ingredientGroups = new Set(baseGroupIds(half.product));
-    // An option the other half pays anyway is not worth a swap, unless that half may swap it too.
+    const choiceIds = choiceOptionIds(half.setup);
+    // A portion the other half pays anyway is not worth a swap, unless that half may swap it too.
     const other = halves[1 - index];
     const otherSwaps = other?.product.pizzaMode === "specialty"
       && other.setup.recipeOptions.some((option) => other.picks.removedIngredientOptionIds.includes(option.optionId));
-    const paidByOther = (id: string): boolean => other !== undefined && !otherSwaps && !covered(1 - index, id)
-      && (other.picks.ingredientOptionIds.includes(id) || other.picks.extraOptionIds.includes(id));
-    const candidates = [...half.picks.ingredientOptionIds, ...half.picks.extraOptionIds]
-      .filter((id) => ingredientGroups.has(options.get(id)?.groupId ?? "") && !removed.has(id) && !covered(index, id) && !paidByOther(id))
-      .sort((left, right) => priceOf(right) - priceOf(left) || (left < right ? -1 : 1));
+    const paidByOther = (id: string, portion: number): boolean => other !== undefined
+      && (!otherSwaps || choiceOptionIds(other.setup).has(id)) && !covered(1 - index, id, portion)
+      && (portionsOf(1 - index, "ingredient", id).includes(portion) || portionsOf(1 - index, "extra", id).includes(portion));
+    const candidates = [...new Set([...half.picks.ingredientOptionIds, ...half.picks.extraOptionIds])]
+      .filter((id) => ingredientGroups.has(options.get(id)?.groupId ?? "") && !removed.has(id) && !choiceIds.has(id) && !alwaysCharged.has(id))
+      .flatMap((id) => [...portionsOf(index, "ingredient", id), ...portionsOf(index, "extra", id)]
+        .filter((portion) => !covered(index, id, portion) && !paidByOther(id, portion)).map((portion) => ({ id, portion })))
+      .sort((left, right) => priceOf(right.id) - priceOf(left.id) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+        || left.portion - right.portion);
     caps.slice(0, candidates.length).forEach((cap, position) => {
-      const id = candidates[position]!;
-      if (cap < priceOf(id)) replaced.set(`${index}:${id}`, cap);
+      const { id, portion } = candidates[position]!;
+      if (cap >= priceOf(id)) return;
+      swaps.set(`${index}:${id}:${portion}`, cap);
+      replaced.set(`${index}:${id}`, (replaced.get(`${index}:${id}`) ?? 0) + cap);
     });
     return caps.slice(candidates.length);
   });
 
-  const ownPays = (role: PizzaChargeRole, optionId: string): boolean => halves.some((half, index) =>
-    half.picks[roleList(role)].includes(optionId) && !covered(index, optionId) && !replaced.has(`${index}:${optionId}`));
-  // An ingredient on one half and an extra on the other is paid once, by the extra.
-  const pays = (role: PizzaChargeRole, optionId: string): boolean =>
-    ownPays(role, optionId) && (role === "extra" || !ownPays("extra", optionId));
+  /** Portions paying their own price, each with the first half that asks for it (which shows the amount). */
+  const paidPortions = (role: PizzaChargeRole, optionId: string): ReadonlyMap<number, number> => {
+    const paid = new Map<number, number>();
+    halves.forEach((_, index) => {
+      for (const portion of portionsOf(index, role, optionId)) {
+        if (!paid.has(portion) && !covered(index, optionId, portion) && !swaps.has(`${index}:${optionId}:${portion}`)) paid.set(portion, index);
+      }
+    });
+    return paid;
+  };
+  // The k-th portion of both halves is the same one; between an ingredient and the same extra, the extra pays.
+  const charged = (role: PizzaChargeRole, optionId: string): readonly (readonly [number, number])[] => {
+    const extras = paidPortions("extra", optionId);
+    return [...role === "extra" ? extras : paidPortions("ingredient", optionId)]
+      .filter(([portion]) => role === "extra" || !extras.has(portion)).sort(([left], [right]) => left - right);
+  };
+  const pays = (role: PizzaChargeRole, optionId: string): boolean => charged(role, optionId).length > 0;
 
   const chosenIds = (role: PizzaChargeRole): readonly string[] => [...new Set(halves.flatMap((half) => half.picks[roleList(role)]))];
-  const ordered = chosenIds("ingredient").filter((id) => pays("ingredient", id))
+  const ordered = chosenIds("ingredient").filter((id) => !alwaysCharged.has(id))
     .map((id) => ({ groupId: options.get(id)?.groupId ?? "", id, price: priceOf(id) }))
     .sort((left, right) => left.price - right.price
       || (left.groupId < right.groupId ? -1 : left.groupId > right.groupId ? 1 : 0) || (left.id < right.id ? -1 : 1));
-  const freeIds = new Set<string>();
+  // Every portion takes its own free slot, the cheapest first.
+  const freePortions = new Set<string>();
   const usedByGroup = new Map<string, number>();
   for (const entry of ordered) {
-    const groupUsed = usedByGroup.get(entry.groupId) ?? 0;
-    if (perGroup ? groupUsed >= (groupQuotas.get(entry.groupId) ?? 0) : freeIds.size >= quota) continue;
-    usedByGroup.set(entry.groupId, groupUsed + 1);
-    freeIds.add(entry.id);
+    for (const [portion] of charged("ingredient", entry.id)) {
+      const groupUsed = usedByGroup.get(entry.groupId) ?? 0;
+      if (perGroup ? groupUsed >= (groupQuotas.get(entry.groupId) ?? 0) : freePortions.size >= quota) break;
+      usedByGroup.set(entry.groupId, groupUsed + 1);
+      freePortions.add(`${entry.id}:${portion}`);
+    }
   }
+  const freeIds = new Set(ordered.filter(({ id }) => pays("ingredient", id)
+    && charged("ingredient", id).every(([portion]) => freePortions.has(`${id}:${portion}`))).map(({ id }) => id));
 
   let chargesMinor = 0;
+  const pickCharges = new Map<string, number>();
+  const recipeCharges = new Map<string, number>();
+  const charge = (into: Map<string, number>, key: string, minor: number): void => {
+    if (minor === 0) return;
+    into.set(key, (into.get(key) ?? 0) + minor);
+    chargesMinor += minor;
+  };
   for (const id of new Set([...chosenIds("ingredient"), ...chosenIds("extra")])) {
-    // Unless its own price is paid (or took a free slot), each half that swapped it pays its swap.
-    chargesMinor += pays("extra", id) || (pays("ingredient", id) && !freeIds.has(id)) ? priceOf(id)
-      : ownPays("ingredient", id) || ownPays("extra", id) ? 0
-        : halves.reduce((sum, _, index) => sum + (replaced.get(`${index}:${id}`) ?? 0), 0);
+    for (const [, index] of charged("extra", id)) charge(pickCharges, `${index}:${id}`, priceOf(id));
+    for (const [portion, index] of charged("ingredient", id)) {
+      if (!freePortions.has(`${id}:${portion}`)) charge(pickCharges, `${index}:${id}`, priceOf(id));
+    }
+    // Unless a portion pays its own price (or took a free slot), each half that swapped it pays its swap.
+    const own = new Set([...paidPortions("ingredient", id).keys(), ...paidPortions("extra", id).keys()]);
+    for (const [key, cap] of swaps) {
+      const [index, optionId, portion] = key.split(":");
+      if (optionId === id && !own.has(Number(portion))) charge(pickCharges, `${index}:${id}`, cap);
+    }
   }
   const other = halves[1 - baseIndex];
   if (!whole && other !== undefined) {
     const recipePrices = new Map([...other.setup.recipeOptions, ...other.setup.recipeChoices.flatMap((choice) => choice.options.map(({ option }) => option))]
       .map((option) => [option.optionId, option.unitPriceMinor] as const));
     for (const id of broughtByRecipe(other, includedByHalf[1 - baseIndex]!)) {
-      if (!baseBrings.has(id)) chargesMinor += recipePrices.get(id) ?? 0;
+      if (!baseBrings.has(id)) charge(recipeCharges, `${1 - baseIndex}:${id}`, recipePrices.get(id) ?? 0);
     }
   }
-  return { baseIndex, chargesMinor, freeIds, groupQuotas, pays, perGroup, quota, replaced, replacementsLeft,
-    used: freeIds.size, usedByGroup };
+  return { baseIndex, chargesMinor, freeIds, groupQuotas, pays, perGroup, pickCharges, quota, recipeCharges, replaced,
+    replacementsLeft, used: freePortions.size, usedByGroup };
 }
 
 /** The dearest flavor sets the base; on equal prices, the one giving the smaller total, then half-a. */
@@ -769,12 +865,12 @@ export function pizzaSharedMissingGroupIds(
   halves: readonly PizzaViewHalf[], ingredientGroupIds: ReadonlySet<string>,
 ): ReadonlySet<string> {
   return new Set(halves.flatMap(({ product, setup, picks }) => {
-    const chosen = new Set([...picks.ingredientOptionIds, ...picks.extraOptionIds]);
+    const chosen = [...picks.ingredientOptionIds, ...picks.extraOptionIds];
     const required = product.pizzaMode === "custom" || product.customizeAtOrder === true;
     return pizzaSharedOptions(setup, ingredientGroupIds).filter(({ group, role }, _, offer) =>
       (role === "ingredientOptionIds" || required)
-      && offer.filter((entry) => entry.role === role && entry.group.groupId === group.groupId && chosen.has(entry.option.optionId))
-        .length < group.minimumQuantity)
+      && offer.filter((entry) => entry.role === role && entry.group.groupId === group.groupId)
+        .reduce((total, entry) => total + countOf(chosen, entry.option.optionId), 0) < group.minimumQuantity)
       .map(({ group }) => group.groupId);
   }));
 }
@@ -794,22 +890,37 @@ export function pizzaSharedOptions(setup: PizzaHalfSetup, ingredientGroupIds: Re
   ].filter(({ group }) => !ingredientGroupIds.has(group.groupId));
 }
 
-/** Writes `chosen` whole-pizza options into a half, each under the role its product offers it with. */
+/** Writes the chosen portions of whole-pizza options into a half, under the role its product offers each with. */
 function withShared(
-  half: PizzaHalfDraft, offer: readonly PizzaSharedOption[], known: ReadonlySet<string>, chosen: ReadonlySet<string>,
+  half: PizzaHalfDraft, offer: readonly PizzaSharedOption[], known: ReadonlySet<string>, chosen: ReadonlyMap<string, number>,
 ): PizzaHalfDraft {
-  const next = (role: "ingredientOptionIds" | "extraOptionIds"): readonly string[] => [
-    ...half[role].filter((id) => !known.has(id) || chosen.has(id)),
-    ...offer.filter((entry) => entry.role === role && chosen.has(entry.option.optionId)
-      && !half.ingredientOptionIds.includes(entry.option.optionId) && !half.extraOptionIds.includes(entry.option.optionId))
-      .map((entry) => entry.option.optionId),
-  ];
-  return { ...half, extraOptionIds: next("extraOptionIds"), ingredientOptionIds: next("ingredientOptionIds") };
+  const lists = { extraOptionIds: [] as string[], ingredientOptionIds: [] as string[] };
+  const placed = new Map<string, number>();
+  for (const role of ["ingredientOptionIds", "extraOptionIds"] as const) {
+    for (const id of half[role]) {
+      const count = placed.get(id) ?? 0;
+      if (known.has(id) && count >= (chosen.get(id) ?? 0)) continue;
+      placed.set(id, count + 1);
+      lists[role].push(id);
+    }
+  }
+  for (const [id, quantity] of chosen) {
+    const role = half.ingredientOptionIds.includes(id) ? "ingredientOptionIds" : half.extraOptionIds.includes(id) ? "extraOptionIds"
+      : offer.find((entry) => entry.option.optionId === id)?.role;
+    if (role === undefined || role === "removedIngredientOptionIds" || !offer.some((entry) => entry.option.optionId === id)) continue;
+    for (let count = placed.get(id) ?? 0; count < quantity; count += 1) lists[role].push(id);
+  }
+  return { ...half, ...lists };
 }
 
-function chosenShared(draft: PizzaDraft, known: ReadonlySet<string>): ReadonlySet<string> {
-  return new Set([draft.a, ...(draft.b === null ? [] : [draft.b])]
-    .flatMap((half) => [...half.ingredientOptionIds, ...half.extraOptionIds]).filter((id) => known.has(id)));
+/** Portions of each whole-pizza option: the most either half carries. */
+function chosenShared(draft: PizzaDraft, known: ReadonlySet<string>): Map<string, number> {
+  const chosen = new Map<string, number>();
+  for (const half of [draft.a, ...(draft.b === null ? [] : [draft.b])]) {
+    const ids = [...half.ingredientOptionIds, ...half.extraOptionIds];
+    for (const id of ids) if (known.has(id)) chosen.set(id, Math.max(chosen.get(id) ?? 0, countOf(ids, id)));
+  }
+  return chosen;
 }
 
 /** Whole-pizza options are picked once: both halves of a split pizza carry them (when their product offers them). */
@@ -822,23 +933,143 @@ export function mirrorPizzaShared(
   return { ...draft, a: withShared(draft.a, offerA, known, chosen), b: withShared(draft.b, offerB, known, chosen) };
 }
 
-/** Adds or removes a whole-pizza option on every half; a group maximum of 1 swaps the previous pick. */
+/**
+ * One portion more or less of a whole-pizza option on every half, within the group and option maximums (both count
+ * portions); a group maximum of 1 swaps the previous pick.
+ */
+export function stepPizzaShared(
+  draft: PizzaDraft, offerA: readonly PizzaSharedOption[], offerB: readonly PizzaSharedOption[], optionId: string, delta: -1 | 1,
+): PizzaDraft {
+  const offer = [...offerA, ...offerB];
+  const found = offer.find((entry) => entry.option.optionId === optionId);
+  if (found === undefined) return draft;
+  const { group, option } = found;
+  const known = new Set(offer.map((entry) => entry.option.optionId));
+  const groupIds = new Set(offer.filter((entry) => entry.group.groupId === group.groupId).map((entry) => entry.option.optionId));
+  const chosen = chosenShared(draft, known);
+  const count = chosen.get(optionId) ?? 0;
+  if (delta === -1) {
+    if (count === 0) return draft;
+    if (count === 1) chosen.delete(optionId);
+    else chosen.set(optionId, count - 1);
+  } else if (group.maximumQuantity === 1) {
+    for (const id of groupIds) chosen.delete(id);
+    chosen.set(optionId, 1);
+  } else {
+    const inGroup = [...chosen].reduce((total, [id, quantity]) => total + (groupIds.has(id) ? quantity : 0), 0);
+    if (group.maximumQuantity > 1 && inGroup >= group.maximumQuantity) return draft;
+    if (option.maximumQuantity !== null && count >= option.maximumQuantity) return draft;
+    chosen.set(optionId, count + 1);
+  }
+  const without = (half: PizzaHalfDraft): PizzaHalfDraft => withShared(half, [], known, chosen);
+  return { ...draft, a: withShared(without(draft.a), offerA, known, chosen),
+    b: draft.b === null ? null : withShared(without(draft.b), offerB, known, chosen) };
+}
+
+/** Takes every portion of a whole-pizza option off, or adds one. */
 export function togglePizzaShared(
   draft: PizzaDraft, offerA: readonly PizzaSharedOption[], offerB: readonly PizzaSharedOption[], optionId: string,
 ): PizzaDraft {
-  const offer = [...offerA, ...offerB];
-  const group = offer.find((entry) => entry.option.optionId === optionId)?.group;
-  if (group === undefined) return draft;
-  const known = new Set(offer.map(({ option }) => option.optionId));
-  const groupIds = new Set(offer.filter((entry) => entry.group.groupId === group.groupId).map(({ option }) => option.optionId));
-  const chosen = new Set(chosenShared(draft, known));
-  if (chosen.has(optionId)) chosen.delete(optionId);
-  else {
-    const inGroup = [...chosen].filter((id) => groupIds.has(id));
-    if (group.maximumQuantity === 1) for (const id of inGroup) chosen.delete(id);
-    else if (group.maximumQuantity > 1 && inGroup.length >= group.maximumQuantity) return draft;
-    chosen.add(optionId);
-  }
-  return { ...draft, a: withShared(draft.a, offerA, known, chosen),
-    b: draft.b === null ? null : withShared(draft.b, offerB, known, chosen) };
+  const known = new Set([...offerA, ...offerB].map(({ option }) => option.optionId));
+  let next = draft;
+  const count = chosenShared(draft, known).get(optionId) ?? 0;
+  if (count === 0) return stepPizzaShared(draft, offerA, offerB, optionId, 1);
+  for (let portion = 0; portion < count; portion += 1) next = stepPizzaShared(next, offerA, offerB, optionId, -1);
+  return next;
+}
+
+/** One thing the pizza carries (or had removed), as the «Tu pizza» summary lists it. */
+export interface PizzaSummaryItem {
+  readonly optionId: string;
+  readonly name: string;
+  readonly kind: "recipe" | "removed" | "choice" | "ingredient" | "extra";
+  /** Portions. */
+  readonly quantity: number;
+  /** What it adds to the pizza total; the chips of a pizza add up to it. */
+  readonly chargeMinor: number;
+  /** Its price is already counted on the other half. */
+  readonly chargedElsewhere: boolean;
+  /** Pick list to toggle to take it off; `null` for the recipe itself. */
+  readonly role: PizzaOptionRole | null;
+}
+
+/** What one half carries, without the whole-pizza options (`sharedOptionIds` of either half). */
+export function pizzaHalfSummary(input: {
+  readonly own: PizzaViewHalf;
+  readonly other: PizzaViewHalf | null;
+  readonly ownIsSecond: boolean;
+  readonly split: boolean;
+}): readonly PizzaSummaryItem[] {
+  const { own, other, ownIsSecond, split } = input;
+  const { picks, product, setup } = own;
+  const shared = new Set([...own.sharedOptionIds ?? [], ...other?.sharedOptionIds ?? []]);
+  const view = pizzaQuotaView(!split ? [own, own] : other === null ? [own] : ownIsSecond ? [other, own] : [own, other]);
+  const index = split && ownIsSecond && other !== null ? 1 : 0;
+  const recipeAmount = (optionId: string) => ({ chargedElsewhere: false,
+    chargeMinor: view.recipeCharges.get(`${index}:${optionId}`) ?? 0 });
+  // The total pays an addition once: the half that does not carry the amount says so.
+  const pickAmount = (optionId: string) => {
+    const chargeMinor = view.pickCharges.get(`${index}:${optionId}`) ?? 0;
+    return { chargedElsewhere: chargeMinor === 0 && (view.pickCharges.get(`${1 - index}:${optionId}`) ?? 0) > 0, chargeMinor };
+  };
+  const recipe = (product.pizzaMode !== "specialty" ? [] : setup.recipeOptions).map((option): PizzaSummaryItem => {
+    const removed = picks.removedIngredientOptionIds.includes(option.optionId);
+    return { ...recipeAmount(option.optionId), kind: removed ? "removed" : "recipe", name: option.name,
+      optionId: option.optionId, quantity: 1, role: null };
+  });
+  const { additional, included } = pizzaChoicePicks(setup, picks);
+  const choices = setup.recipeChoices.flatMap((choice) => choice.options)
+    .filter(({ option }) => included.has(option.optionId) || additional.has(option.optionId))
+    .map(({ option }): PizzaSummaryItem => ({
+      ...(included.has(option.optionId) ? recipeAmount(option.optionId) : pickAmount(option.optionId)),
+      kind: "choice", name: option.name, optionId: option.optionId, quantity: 1, role: "ingredientOptionIds" }));
+  const added = (role: PizzaChargeRole, offered: readonly MenuModifierOptionV1[]): readonly PizzaSummaryItem[] =>
+    [...new Set(picks[roleList(role)])].flatMap((optionId) => {
+      const option = offered.find((entry) => entry.optionId === optionId);
+      if (option === undefined || shared.has(optionId) || included.has(optionId) || additional.has(optionId)) return [];
+      return [{ ...pickAmount(optionId), kind: role, name: option.name, optionId,
+        quantity: countOf(picks[roleList(role)], optionId), role: roleList(role) }];
+    });
+  return [...recipe, ...choices, ...added("ingredient", setup.choiceGroups.flatMap(({ options }) => options)),
+    ...added("extra", setup.extraOptions.map(({ option }) => option))];
+}
+
+/** Whole-pizza options (crust, dressing…) listed once, priced as their cards are. */
+export function pizzaSharedSummary(
+  sideA: PizzaViewHalf, sideB: PizzaViewHalf | null, ingredientGroupIds: ReadonlySet<string>,
+): readonly PizzaSummaryItem[] {
+  const halves = sideB === null ? [sideA] : [sideA, sideB];
+  const chosen = new Set(halves.flatMap(({ picks }) => [...picks.ingredientOptionIds, ...picks.extraOptionIds]));
+  const view = pizzaQuotaView(sideB === null ? [sideA, sideA] : halves);
+  const offer = new Map(halves.flatMap(({ setup }) => pizzaSharedOptions(setup, ingredientGroupIds))
+    .map((entry) => [entry.option.optionId, entry] as const));
+  return [...offer.values()].filter(({ option }) => chosen.has(option.optionId)).map(({ option, role }) => ({
+    chargedElsewhere: false,
+    chargeMinor: [0, 1].reduce((total, index) => total + (view.pickCharges.get(`${index}:${option.optionId}`) ?? 0), 0),
+    kind: role === "extraOptionIds" ? "extra" : "ingredient", name: option.name, optionId: option.optionId, role,
+    quantity: Math.max(...halves.map(({ picks }) => countOf([...picks.ingredientOptionIds, ...picks.extraOptionIds], option.optionId))),
+  }));
+}
+
+/** A unit (or units) of an ordinary, non pizza group of the product. */
+export interface PizzaOrdinaryItem {
+  readonly group: MenuModifierGroupV1;
+  readonly optionId: string;
+  readonly name: string;
+  readonly quantity: number;
+  readonly chargeMinor: number;
+}
+
+/** Full price per unit: the server ignores free quotas on the ordinary groups of a pizza. */
+export function pizzaOrdinarySummary(
+  groups: readonly MenuModifierGroupV1[], selections: Readonly<Record<string, readonly string[]>>,
+): readonly PizzaOrdinaryItem[] {
+  return groups.flatMap((group) => {
+    const chosen = selections[group.groupId] ?? [];
+    return group.options.flatMap((option) => {
+      const quantity = chosen.filter((id) => id === option.optionId).length;
+      if (quantity === 0) return [];
+      return [{ chargeMinor: quantity * option.unitPriceMinor, group, name: option.name, optionId: option.optionId, quantity }];
+    });
+  });
 }

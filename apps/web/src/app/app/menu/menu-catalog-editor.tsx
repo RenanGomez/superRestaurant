@@ -1631,6 +1631,13 @@ function ModifierGroupEditor({ assignedProductCount, canManage, currency, editor
   const change = (patch: Partial<MenuModifierGroupV1>): void => onChange({ ...group, ...patch });
   const changeOption = (optionId: string, patch: Partial<MenuModifierOptionV1>): void =>
     onChange({ ...group, options: group.options.map((option) => option.optionId === optionId ? { ...option, ...patch } : option) });
+  /** Unchecked drops the key, so an untouched option keeps the same draft. */
+  const setAlwaysCharged = (optionId: string, checked: boolean): void => onChange({ ...group, options: group.options.map((option) => {
+    if (option.optionId !== optionId) return option;
+    const next = { ...option, alwaysCharged: true };
+    if (!checked) Reflect.deleteProperty(next, "alwaysCharged");
+    return next;
+  }) });
   const moveOption = (fromIndex: number, toIndex: number): void => {
     const next = [...group.options];
     if (!Number.isInteger(fromIndex) || !Number.isInteger(toIndex) || fromIndex < 0 || fromIndex >= next.length || toIndex < 0 || toIndex >= next.length || fromIndex === toIndex) return;
@@ -1702,18 +1709,19 @@ function ModifierGroupEditor({ assignedProductCount, canManage, currency, editor
           <p role="status" className="mt-3 rounded-xl border border-dashed border-border p-4 text-center text-[13px] text-text-muted">Agrega al menos una opción para este grupo.</p>
         ) : (
           <div className="mt-3 overflow-hidden rounded-xl border border-border">
-            <div className="hidden grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_7rem_8.5rem_4.5rem_3rem] items-center gap-3 bg-accent-soft/60 px-3 py-3 text-[13px] font-semibold text-text lg:grid">
+            <div className="hidden grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_7rem_8.5rem_8rem_4.5rem_3rem] items-center gap-3 bg-accent-soft/60 px-3 py-3 text-[13px] font-semibold text-text lg:grid">
               <span aria-hidden="true" />
               <span>Imagen</span>
               <span>Opción</span>
               <span>Precio</span>
               <span className="inline-flex items-center gap-1.5 whitespace-nowrap">Máximo opcional <FieldHint label="Máximo opcional" text="Cuántas veces puede repetirse esta opción. Déjalo vacío para usar el máximo total del grupo." /></span>
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">Siempre se cobra <FieldHint label="Siempre se cobra" text="Nunca entra en los gratis." /></span>
               <span>Activo</span>
               <span className="sr-only">Eliminar</span>
             </div>
             {group.options.map((option, optionIndex) => (
               <div key={option.optionId} {...reorderRowProps(`options-${group.groupId}`, optionIndex)}
-                className="grid grid-cols-1 gap-3 border-t border-border px-3 py-3 first:border-t-0 lg:grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_7rem_8.5rem_4.5rem_3rem] lg:items-center">
+                className="grid grid-cols-1 gap-3 border-t border-border px-3 py-3 first:border-t-0 lg:grid-cols-[2.5rem_3.5rem_minmax(0,1fr)_7rem_8.5rem_8rem_4.5rem_3rem] lg:items-center">
                 <span className="inline-flex items-center">
                   {canManage && <ReorderHandle count={group.options.length} disabled={!canManage} index={optionIndex} listKey={`options-${group.groupId}`} onMove={moveOption} />}
                 </span>
@@ -1724,6 +1732,11 @@ function ModifierGroupEditor({ assignedProductCount, canManage, currency, editor
                 <TextInput disabled={!canManage} label="Opción" labelClassName="lg:sr-only" maxLength={80} value={option.name} onChange={(name) => changeOption(option.optionId, { name })} />
                 <MoneyInput disabled={!canManage} label="Precio" labelClassName="lg:sr-only" currency={currency} value={option.unitPriceMinor} onChange={(unitPriceMinor) => changeOption(option.optionId, { unitPriceMinor })} />
                 <NullableNumberInput disabled={!canManage} label="Máximo opcional" labelClassName="lg:sr-only" min={1} max={1_000} placeholder="—" value={option.maximumQuantity} onChange={(maximumQuantity) => changeOption(option.optionId, { maximumQuantity })} />
+                <div className="flex min-h-11 items-center gap-1 lg:justify-center">
+                  <TableCheckbox ariaLabel={`Siempre se cobra: ${option.name || "opción"}`} disabled={!canManage} checked={option.alwaysCharged === true}
+                    onChange={(alwaysCharged) => setAlwaysCharged(option.optionId, alwaysCharged)} />
+                  <span className="text-[13px] lg:hidden">Siempre se cobra <span className="block text-[12px] text-text-muted">Nunca entra en los gratis.</span></span>
+                </div>
                 <div className="flex min-h-11 items-center lg:justify-center">
                   <TableCheckbox ariaLabel={`Activo: ${option.name || "opción"}`} disabled={!canManage} checked={option.active} onChange={(active) => changeOption(option.optionId, { active })} />
                 </div>

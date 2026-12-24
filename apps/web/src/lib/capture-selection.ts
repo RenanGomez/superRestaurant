@@ -28,7 +28,10 @@ export function allocateGroupFreeQuota(
 ): GroupFreeQuotaAllocation {
   if (!Number.isFinite(quota) || quota <= 0) return { freeUnitsByOption: new Map(), quotaExhausted: true };
   const counts = new Map<string, number>();
-  for (const optionId of selectedOptionIds) counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
+  // An always charged option never takes a free slot.
+  const eligible = selectedOptionIds.filter((optionId) =>
+    group.options.find((option) => option.optionId === optionId)?.alwaysCharged !== true);
+  for (const optionId of eligible) counts.set(optionId, (counts.get(optionId) ?? 0) + 1);
   let remaining = quota;
   const ordered = [...counts].map(([optionId, quantity]) => ({
     optionId,
@@ -42,7 +45,7 @@ export function allocateGroupFreeQuota(
     remaining -= free;
     freeUnitsByOption.set(entry.optionId, free);
   }
-  return { freeUnitsByOption, quotaExhausted: selectedOptionIds.length >= quota };
+  return { freeUnitsByOption, quotaExhausted: eligible.length >= quota };
 }
 
 /** The sheet tracks one entry per tap; the API requires one entry per option with its count. */
@@ -122,7 +125,8 @@ export function estimateSelectionWithQuotaMap(
     for (const optionId of chosen) {
       const option = group.options.find((candidate) => candidate.optionId === optionId);
       if (option === undefined || !Number.isSafeInteger(option.unitPriceMinor)) return null;
-      entries.push({ optionId: option.optionId, price: option.unitPriceMinor });
+      if (option.alwaysCharged === true) unit += option.unitPriceMinor;
+      else entries.push({ optionId: option.optionId, price: option.unitPriceMinor });
     }
     const quota = quotas.get(group.groupId) ?? 0;
     if (quota <= 0) {

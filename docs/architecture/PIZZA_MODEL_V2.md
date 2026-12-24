@@ -178,3 +178,13 @@ Pruebas: `packages/shared-types/src/menu-pizza-v2.runtime.test.ts`, `packages/do
 ### 7. Orden de capas
 
 `B1a` shared-types + domain (tipos, normalización, invariantes y unitarias: varios grupos base, N repartido, extras por opción, opción base/extra rechazada, parser legado) → `B1b` SQL (edición en sitio o migración nueva según §0.3, incluida la deuda de pertenencia de opciones) → `B1c` API (`capture-pizza-pricing.ts`, `capture-pizza-plan.ts`, `menu-catalog-domain.ts`, codec) y contract test → `B1d` mobile (solo tipos). `B2` (editor) arranca tras `B1a`; `B4` (captura) tras `B1c`. Nada de este delta toca la regla de precio ni el snapshot de mitades.
+
+## Delta: porciones repetidas y opciones que siempre se cobran (2026-12-23)
+
+Migración `20261224000100_pizza_portions_always_charged.sql`; regla en `packages/domain/src/fraction-pricing.ts` y `modifiers.ts`. Misma `ruleVersion` y `schemaVersion`.
+
+- **Porciones.** Un id repetido en `ingredientOptionIds` o `extraOptionIds` es una porción más. Cada porción cuenta para los gratis, para el máximo del grupo (por mitad) y para el máximo de la opción. Las porciones se numeran por mitad y la k-ésima de A y de B es la misma, así que se paga max(A, B).
+- **Receta.** El ingrediente que trae la receta de una mitad es su primera porción; pedirlo otra vez es una porción adicional. La receta de la base cubre solo la primera porción de la otra mitad. Una especialidad acepta en `extraOptionIds` los ingredientes que su receta conserva, aunque no estén en `product.extraOptionIds`.
+- **`alwaysCharged`** (opción de modificador, `app.menu_modifier_options.always_charged`): no usa ni recibe cupo gratis, no decide N y no reemplaza a un quitado, en pizza, paquetes y cualquier grupo con cupo. Solo la incluye la receta de una especialidad (también para la otra mitad, su primera porción).
+- **Criterios a favor del cliente.** Un quitado reemplaza una porción, la que la otra mitad no paga. En una elección de receta, `pick` cuenta porciones. Una porción adicional pedida en un grupo de elección al ordenar puede usar el cupo gratis que tenga ese producto.
+- **Snapshot.** Un cargo por opción y rol; `amount` suma sus porciones, `quantities` (paralelo a `fractions`) aparece solo si alguna mitad lleva más de una, y `freeAssignmentOrder` repite el id por cada porción gratis. El modificador congelado y la comanda dicen «Tomate x2».

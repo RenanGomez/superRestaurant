@@ -91,6 +91,15 @@ test("package lines price their selected component's own modifiers with the comp
     [DRESSING, RANCH, 1, 1_500],
   ]);
 
+  // Tomate marked as always charged stays out of the quota: one of the two free slots goes to the only Queso.
+  const marked = { ...catalog, modifierGroups: catalog.modifierGroups.map((group) => ({ ...group,
+    options: group.options.map((entry) => (entry.optionId === TOMATO ? { ...entry, alwaysCharged: true } : entry)) })) };
+  const charged = createMenuProductPriceSnapshot(resolvePackageLinePricing(marked, toDomainMenuCatalog(marked, RESTAURANT), line), {
+    currency: "MXN", productId: PACKAGE, restaurantId: RESTAURANT, variantId: null, fraction: null,
+  }, line.modifierGroups);
+  assert.deepEqual(charged.modifiers.filter((modifier) => modifier.groupId === INGREDIENTS)
+    .map((modifier) => [modifier.modifierId, modifier.quantity, modifier.unitPrice.amountMinor]), [[TOMATO, 2, 1_500], [CHEESE, 1, 0]]);
+
   const command = parseConfirmCaptureDraftCommandV2({
     schemaVersion: 2, scope: { restaurantId: RESTAURANT, branchId: BRANCH }, captureDraftId: DRAFT, expectedVersion: 1,
     eventId: "00000000-0000-4000-8000-000000000010", idempotencyKey: "00000000-0000-4000-8000-000000000011",

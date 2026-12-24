@@ -46,6 +46,8 @@ export interface ModifierOptionCatalog {
   readonly unitPrice: Money;
   readonly active: boolean;
   readonly maximumQuantity?: number;
+  /** Never free: it neither uses nor receives the group's free quota. */
+  readonly alwaysCharged?: boolean;
 }
 
 /** One selected catalog option. Repeating an option is forbidden; increase quantity instead. */
@@ -125,6 +127,8 @@ function validateModifierGroupCatalogCanonical(group: ModifierGroupCatalog): Val
       throw new InvalidModifierOptionMaximumError(option.id, option.maximumQuantity);
     }
 
+    if (option.alwaysCharged !== undefined) assertBoolean(option.alwaysCharged, "modifier option alwaysCharged");
+
     const unitPrice = new Money(option.unitPrice.amountMinor, option.unitPrice.currency);
     if (unitPrice.amountMinor < 0) {
       throw new NegativeMoneyAmountError("modifier unit price");
@@ -141,6 +145,7 @@ function validateModifierGroupCatalogCanonical(group: ModifierGroupCatalog): Val
       unitPrice,
       active: option.active,
       ...(option.maximumQuantity === undefined ? {} : { maximumQuantity: option.maximumQuantity }),
+      ...(option.alwaysCharged === true ? { alwaysCharged: true } : {}),
     });
   });
 
@@ -233,11 +238,12 @@ function createModifierSelectionSnapshotCanonical(
   }
 
   // Quota allocation is deterministic and shared with the SQL confirmation recheck: the cheapest
-  // selected units of the group are free first (ties by option id), and extra units keep their price.
+  // selected units of the group are free first (ties by option id), and extra units keep their price. Always charged options
+  // stay out of the quota.
   const freeByOption = new Map<string, { free: number; paid: number }>();
   if (freeQuantity > 0) {
     let remaining = freeQuantity;
-    const cheapestFirst = [...resolved].sort((left, right) =>
+    const cheapestFirst = resolved.filter(({ option }) => option.alwaysCharged !== true).sort((left, right) =>
       left.option.unitPrice.amountMinor - right.option.unitPrice.amountMinor
       || compareCodeUnits(left.option.id, right.option.id));
     for (const { option, quantity } of cheapestFirst) {
@@ -321,12 +327,14 @@ function normalizeModifierOptionCatalog(value: unknown): ModifierOptionCatalog {
   const name = ownData(option, "name", "modifier option name");
   const active = ownData(option, "active", "modifier option active");
   const maximumQuantity = optionalOwnData(option, "maximumQuantity", "modifier option maximumQuantity");
+  const alwaysCharged = optionalOwnData(option, "alwaysCharged", "modifier option alwaysCharged");
   return deepFreeze({
     id: id as string,
     name: name as string,
     unitPrice: normalizeMoney(ownData(option, "unitPrice", "modifier unit price"), "modifier unit price"),
     active: active as boolean,
     ...(maximumQuantity === undefined ? {} : { maximumQuantity: maximumQuantity as number }),
+    ...(alwaysCharged === undefined ? {} : { alwaysCharged: alwaysCharged as boolean }),
   });
 }
 

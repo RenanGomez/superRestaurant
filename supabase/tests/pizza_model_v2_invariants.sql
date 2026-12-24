@@ -48,7 +48,9 @@ create function pg_temp.pizza_snapshot(
         'modifierId','pizza-'||(charge.value->>'role')||':'
           ||(case when pg_catalog.jsonb_array_length(charge.value->'fractions')=2 then 'both' else charge.value->'fractions'->>0 end)
           ||':'||(charge.value->>'optionId'),
-        'name',charge.value->>'name',
+        'name',(charge.value->>'name')||coalesce(' x'||(
+          select pg_catalog.max(portion.value::integer)::text
+          from pg_catalog.jsonb_array_elements_text(charge.value->'quantities') portion(value)),''),
         'groupId',case charge.value->>'role' when 'ingredient' then 'pizza-ingredient' else 'pizza-extra' end,
         'groupName',(charge.value->>'role')||':'
           ||(case when pg_catalog.jsonb_array_length(charge.value->'fractions')=2 then 'both' else charge.value->'fractions'->>0 end),
@@ -341,6 +343,97 @@ begin
     then raise exception 'PIZZA_V2_VECTOR_%_SWAPPED_%',scenario->>'n',vector::text; end if;
   end loop;
 
+  -- vectors 44+ (20261224000100): repeated portions and options that are always charged
+  for scenario in select value from pg_catalog.jsonb_array_elements(pg_catalog.jsonb_build_array(
+    -- 44: a whole custom pizza with double pepperoni and 2 free slots costs its base
+    pg_catalog.jsonb_build_object('n',44,'total',1000,'free_order','["pep","pep"]'::jsonb,
+      'charges','[["ingredient","pep",true,0,[2,2]]]'::jsonb,
+      'a','{"basePriceMinor":1000,"extras":[],"fraction":"half-a","freeIngredientCount":2,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven"}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":2,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 45: the third portion costs its price
+    pg_catalog.jsonb_build_object('n',45,'total',2500,'free_order','["pep","pep"]'::jsonb,
+      'charges','[["ingredient","pep",false,1500,[3,3]]]'::jsonb,
+      'a','{"basePriceMinor":1000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","freeModifierGroupCounts":[{"freeQuantity":2,"groupId":"group-ingredients"}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold","freeModifierGroupCounts":[{"freeQuantity":2,"groupId":"group-ingredients"}]}'::jsonb),
+    -- 46: one portion on each half is one; two on the same half are two
+    pg_catalog.jsonb_build_object('n',46,'total',5500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",false,3000,[2,1]],["ingredient","pine",false,1500,null]]'::jsonb,
+      'a','{"basePriceMinor":1000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven"}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 47: the base recipe covers the first portion of the other half only
+    pg_catalog.jsonb_build_object('n',47,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",false,1500,[2]]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 48: more of a recipe ingredient is charged, on both halves once
+    pg_catalog.jsonb_build_object('n',48,'total',18000,'free_order','[]'::jsonb,
+      'charges','[["extra","pep",false,1500,null],["recipe","pine",false,1500,null]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":14000,"extras":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}]}'::jsonb),
+    -- 49: more of a recipe ingredient on the cheaper half is charged even when the base brings one
+    pg_catalog.jsonb_build_object('n',49,'total',18000,'free_order','[]'::jsonb,
+      'charges','[["extra","pep",false,1500,null],["recipe","pine",false,1500,null]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":14000,"extras":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}]}'::jsonb),
+    -- 50: an always charged option takes no free slot and leaves them to the others
+    pg_catalog.jsonb_build_object('n',50,'total',2000,'free_order','["pep","pep"]'::jsonb,
+      'charges','[["ingredient","extra-cheese",false,1000,null],["ingredient","pep",true,0,[2,2]]]'::jsonb,
+      'a','{"basePriceMinor":1000,"extras":[],"fraction":"half-a","freeIngredientCount":2,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven"}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":2,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true},{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500}],"kind":"custom","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 51: an always charged option never replaces a removed ingredient
+    pg_catalog.jsonb_build_object('n',51,'total',16000,'free_order','[]'::jsonb,
+      'charges','[["extra","extra-cheese",false,1000,null]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true}],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":["pep"],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 52: the replacement goes to the next option
+    pg_catalog.jsonb_build_object('n',52,'total',19000,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",true,0,null],["extra","shrimp",false,4000,null]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion shrimp","optionId":"shrimp","priceMinor":4000,"alwaysCharged":true},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":["pep"],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 53: an always charged option of the recipe stays included, also for the other half
+    pg_catalog.jsonb_build_object('n',53,'total',16000,'free_order','[]'::jsonb,
+      'charges','[["ingredient","extra-cheese",false,1000,[2]]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true},{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true}],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 54: a specialty with only an always charged pick does not decide N
+    pg_catalog.jsonb_build_object('n',54,'total',16000,'free_order','["pine"]'::jsonb,
+      'charges','[["ingredient","extra-cheese",false,1000,null],["ingredient","pine",true,0,null]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion extra-cheese","optionId":"extra-cheese","priceMinor":1000,"alwaysCharged":true}],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":1,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 55: one removal replaces one portion
+    pg_catalog.jsonb_build_object('n',55,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",false,1500,[2]]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":["pep"],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 56: the replacement is the portion the other half does not pay
+    pg_catalog.jsonb_build_object('n',56,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pine",true,0,null],["extra","pine",false,1500,[2]]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":["pep"],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":1000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"kind":"custom","productId":"ffffffff-0000-4000-8000-000000000002","productName":"Pizza half-b","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-cold"}'::jsonb),
+    -- 57: repeating the answer of a recipe choice charges the portions beyond pick
+    pg_catalog.jsonb_build_object('n',57,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","green",false,1500,[2,2]]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion green","optionId":"green","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion green","optionId":"green","priceMinor":1500}],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}],"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+      'b','{"basePriceMinor":15000,"extras":[],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[{"groupId":"group-ingredients","name":"Opcion green","optionId":"green","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion green","optionId":"green","priceMinor":1500}],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}],"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb),
+    -- 58: halves that only differ in portions are not a whole pizza
+    pg_catalog.jsonb_build_object('n',58,'total',18000,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",false,3000,[1,2]]]'::jsonb,
+      'a','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"fraction":"half-a","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb,
+      'b','{"basePriceMinor":15000,"extras":[{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion pine","optionId":"pine","priceMinor":1500}],"fraction":"half-b","freeIngredientCount":0,"ingredientGroupIds":["group-ingredients"],"ingredients":[],"kind":"specialty","productId":"00000000-0000-4000-8000-000000000001","productName":"Pizza half-a","removedIngredientOptionIds":[],"sizeId":"size-large","sizeName":"Grande","stationId":"station-oven","recipeIngredients":[{"groupId":"group-ingredients","name":"Opcion pep","optionId":"pep","priceMinor":1500},{"groupId":"group-ingredients","name":"Opcion mushroom","optionId":"mushroom","priceMinor":1000}]}'::jsonb)
+  )) loop
+    vector := pg_temp.price(scenario->'a',scenario->'b');
+    if vector#>'{total,amountMinor}' is distinct from scenario->'total'
+      or vector->'freeAssignmentOrder' is distinct from scenario->'free_order'
+      or (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(charge.value->'role',charge.value->'optionId',
+            charge.value->'free',charge.value#>'{amount,amountMinor}',charge.value->'quantities') order by charge.ordinality)
+          from pg_catalog.jsonb_array_elements(vector->'charges') with ordinality charge(value,ordinality))
+        is distinct from scenario->'charges'
+    then raise exception 'PIZZA_V2_VECTOR_%_%',scenario->>'n',vector::text; end if;
+    vector := pg_temp.price((scenario->'b')||'{"fraction":"half-a"}'::jsonb,(scenario->'a')||'{"fraction":"half-b"}'::jsonb);
+    if vector#>'{total,amountMinor}' is distinct from scenario->'total'
+    then raise exception 'PIZZA_V2_VECTOR_%_SWAPPED_%',scenario->>'n',vector::text; end if;
+  end loop;
+
   -- a required recipe choice without its answer is a named error on the half that lacks it
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
@@ -377,13 +470,10 @@ begin
   if vector ? 'total' or vector#>>'{issues,0,code}' <> 'pizza_ingredient_price_conflict'
   then raise exception 'PIZZA_V2_VECTOR_10_%',vector::text; end if;
 
-  -- more domain issue codes: custom with removals, duplicates, role clash, legacy/unknown versions
+  -- more domain issue codes: custom with removals, role clash, legacy/unknown versions
   for scenario in select value from pg_catalog.jsonb_array_elements(pg_catalog.jsonb_build_array(
     pg_catalog.jsonb_build_object('code','removal_not_allowed','a',
       pg_temp.half('half-a','p1','custom',1000,0,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array('A')),
-      'b',pg_temp.half('half-b','p2','custom',1000,0)),
-    pg_catalog.jsonb_build_object('code','option_duplicate','a',
-      pg_temp.half('half-a','p1','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('A',100),pg_temp.opt('A',100))),
       'b',pg_temp.half('half-b','p2','custom',1000,0)),
     pg_catalog.jsonb_build_object('code','option_role_conflict','a',
       pg_temp.half('half-a','p1','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('A',100)),
@@ -543,7 +633,7 @@ begin
     execute 'set local role app_api';
     select s.status,s.state into save_status,save_state from app_private.save_menu_catalog(
       actor,restaurant_a,branch_a,save_event,save_key,device,now_at,3,save_catalog,'MXN',
-      pg_catalog.jsonb_set(payload,'{products,0}',
+      pg_catalog.jsonb_set(pg_catalog.jsonb_set(payload,'{modifierGroups,0,options,0,alwaysCharged}','true'::jsonb),'{products,0}',
       (payload#>'{products,0}')||pg_catalog.jsonb_build_object('pizzaMode','specialty','freeIngredientCount',0,
         'customizeAtOrder',false,'defaultIngredientOptionIds',pg_catalog.jsonb_build_array(so_3::text),'recipeChoices',
         pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_2::text),'pick',1,'required',true))))) s;
@@ -553,6 +643,13 @@ begin
         pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_2::text),'pick',1,'required',true))
       or (save_state#>'{catalog,products,1}') ? 'recipeChoices'
     then raise exception 'PIZZA_V2_RECIPE_CHOICE_ROUNDTRIP_%',save_state#>'{catalog,products}'; end if;
+    -- the flag is stored on its option only, and every other option keeps no key (20261224000100)
+    if (select pg_catalog.jsonb_agg(entry.value->'optionId')
+        from pg_catalog.jsonb_array_elements(save_state#>'{catalog,modifierGroups}') as grp(value)
+        cross join lateral pg_catalog.jsonb_array_elements(grp.value->'options') as entry(value)
+        where entry.value ? 'alwaysCharged' and entry.value->'alwaysCharged' = 'true'::jsonb)
+      is distinct from pg_catalog.jsonb_build_array(payload#>'{modifierGroups,0,options,0,optionId}')
+    then raise exception 'PIZZA_V2_ALWAYS_CHARGED_ROUNDTRIP_%',save_state#>'{catalog,modifierGroups}'; end if;
     vector := pg_catalog.jsonb_build_object('productId',sp_custom::text,'variantId',null,'pizza',pg_catalog.jsonb_build_object(
       'ruleVersion','pizza-halves-v2','halves',(
         select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('fraction',side.name,'productId',sp_custom::text,'variantId',null,
@@ -929,14 +1026,15 @@ begin
     pg_catalog.jsonb_build_object('label','removal_outside_recipe','expect','conflict',
       'a',pg_catalog.jsonb_build_object('product',spec,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed',pg_catalog.jsonb_build_array(o_b)),
       'b',pg_catalog.jsonb_build_object('product',p1,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
-    -- an ingredient of the extra group is not a base ingredient; an unknown option; the same option twice
+    -- an ingredient of the extra group is not a base ingredient; an unknown option
     pg_catalog.jsonb_build_object('label','ingredient_outside_base_group','expect','conflict',
       'a',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(o_e),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p2,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
     pg_catalog.jsonb_build_object('label','ingredient_unknown','expect','conflict',
       'a',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(gen_random_uuid()),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p2,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
-    pg_catalog.jsonb_build_object('label','ingredient_duplicated','expect','conflict','reason','option_duplicate',
+    -- the same option twice is two portions: the N=2 of the dearer half frees both -> 1200
+    pg_catalog.jsonb_build_object('label','ingredient_repeated_ok','expect','applied','total',1200,'free_order',pg_catalog.jsonb_build_array(o_a,o_a),
       'a',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(o_a,o_a),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p2,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
     -- a half that is not a V2 product, an unknown product, and a product of another restaurant: the plan

@@ -1474,7 +1474,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     className={error === undefined ? "min-w-0 flex-1 text-sm text-text-muted" : "min-w-0 flex-1 rounded-lg border border-border bg-error-bg p-4 text-sm"}>
     {busy ? "Guardando en el servidor…" : error === undefined ? capture === undefined
       ? linkedDraft === undefined ? "Crea o recupera un borrador para comenzar." : "Borrador cargado; pulsa Retomar para continuar."
-      : "Borrador abierto."
+      : <span className="sr-only">Borrador abierto.</span>
       : menuConflict ? "El menú cambió; vuelve a cargar."
       : confirmQuoteInvalid ? "La cotización de entrega falta, venció o no cubre la dirección"
       : errorOperation === "renew" && errorCode === "CAPTURE_LEASE_TAKEN" ? "Otra estación tomó esta captura"
@@ -1493,9 +1493,11 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     <button type="button" className={button} disabled={locked} onClick={() => setAddAddressRequest((current) => current + 1)}>Agregar dirección</button>
   </> : null;
   const statusPortalTarget = error === undefined ? statusSlot : null;
-  const actionsPortalTarget = actionButtons === null ? null : actionsSlot;
+  // Customer actions live at the top of the customer card; without that card they stay in the header.
+  const actionsInCard = actionButtons !== null && !counterSale && !tableOrigin;
+  const actionsPortalTarget = actionButtons === null || actionsInCard ? null : actionsSlot;
   const inlineStatus = statusPortalTarget === null;
-  const inlineActions = actionButtons !== null && actionsPortalTarget === null;
+  const inlineActions = actionButtons !== null && !actionsInCard && actionsPortalTarget === null;
   return <div className={`flex flex-col gap-4 ${capture?.status === "draft" && mobileStep === "order" ? "pb-24 sm:pb-0" : ""}`} aria-busy={busy}>
     {capture?.status === "draft" && <nav ref={stepNavRef} tabIndex={-1} aria-label="Pasos de la captura"
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
@@ -1703,7 +1705,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,28rem)] lg:items-start">
       <div className={stepVisible("order")}>
       {capture.status === "draft" && <section ref={menuColumnRef} className={`${panel} flex min-h-[520px] min-w-0 flex-col overflow-hidden p-0 lg:sticky lg:top-[var(--capture-menu-top,0px)]`} data-testid="capture-menu-section">
-        <h2 className="p-4 font-heading text-lg font-semibold">Pedido</h2>
+        <h2 className="sr-only">Pedido</h2>
         {selectionFeedback !== undefined && <p className="px-4 pb-2 text-sm" role={selectionFeedback === "saving" || selectionFeedback === "saved" ? "status" : "alert"}>
           {selectionFeedback === "saving" ? "Guardando pedido…" : selectionFeedback === "saved" ? "Pedido guardado" : selectionFeedback}
         </p>}
@@ -1718,7 +1720,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
       <div className="grid min-w-0 content-start gap-3">
       {!counterSale && !tableOrigin && <div className={stepVisible("customer")}>
       <section id="capture-customer-section" tabIndex={-1} aria-label="Cliente" className={`${panel} scroll-mt-20 focus-visible:outline-2 focus-visible:outline-accent`}>
-        {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer}
+        {customer === undefined ? <h2 className="font-heading text-lg font-semibold">Cliente</h2> : <CaptureCustomerCard scope={scope} deviceId={deviceId} locked={locked} detail={customer} toolbar={actionsInCard ? actionButtons : undefined}
           selectedContact={selectedContact} selectedAddress={fulfillmentSnapshot?.addressId} addAddressRequest={addAddressRequest}
           customerSaved={capture?.customerSnapshotRef !== null && capture?.customerSnapshotRef !== undefined
             && (customerSnapshot === null || customerSnapshot.customerId === customer.customer.customerId)}

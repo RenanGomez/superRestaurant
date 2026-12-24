@@ -177,8 +177,10 @@ expect(parseCaptureSelectionPlanProjectionV1(withPizza({ ...pizzaPicks,
   halves: [{ ...pizzaHalf("half-a"), ingredientOptionIds: ["x"] }, pizzaHalf("half-b")] })) === undefined,
   "projection pizza rejects non-uuid option ids");
 const halfWith = (picks: Record<string, unknown>) => withPizza({ ...pizzaPicks, halves: [{ ...pizzaHalf("half-a"), ...picks }, pizzaHalf("half-b")] });
-expect(parseCaptureSelectionPlanProjectionV1(halfWith({ ingredientOptionIds: [optionId, optionId] })) === undefined,
-  "projection pizza rejects duplicate ids inside a role");
+expect(parseCaptureSelectionPlanProjectionV1(halfWith({ ingredientOptionIds: [optionId, optionId] }))
+  ?.lines[0]?.pizza?.halves[0].ingredientOptionIds.length === 2, "projection pizza keeps a repeated id as one more portion");
+expect(parseCaptureSelectionPlanProjectionV1(halfWith({ ingredientOptionIds: [], removedIngredientOptionIds: [optionId, optionId] })) === undefined,
+  "projection pizza rejects a repeated removal");
 expect(parseCaptureSelectionPlanProjectionV1(halfWith({ extraOptionIds: [optionId] })) === undefined,
   "projection pizza rejects an option that is both ingredient and extra");
 expect(parseCaptureSelectionPlanProjectionV1(halfWith({ removedIngredientOptionIds: [optionId] })) === undefined,

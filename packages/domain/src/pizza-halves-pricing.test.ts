@@ -211,7 +211,7 @@ test("vector 10: the same optionId with different prices in both halves is a nam
 });
 
 /*
- * Vectors 11-43: what each half brings, charges and replaces. Mirrored one by one in
+ * Vectors 11-58: what each half brings, charges and replaces. Mirrored one by one in
  * supabase/tests/pizza_model_v2_invariants.sql.
  */
 const PEP = opt("pep", 1500);
@@ -225,6 +225,7 @@ const CRUST = opt("crust", 4001, "group-crust");
 const GREEN = opt("green", 1500);
 const JALAPENO = opt("jalapeno", 2000);
 const PEPPER_CHOICE = [{ optionIds: ["green", "jalapeno"], pick: 1, required: true }];
+const EXTRA_CHEESE: PizzaHalfOptionPrice = { ...opt("extra-cheese", 1000), alwaysCharged: true };
 const TWO_FREE = [{ freeQuantity: 2, groupId: GROUP }];
 const conse = (overrides: Partial<PizzaHalfInputV2> = {}) =>
   half("half-a", "specialty", { basePriceMinor: 15_000, recipeIngredients: [PEP, MUSHROOM], ...overrides });
@@ -235,6 +236,8 @@ const coveredVectors: readonly {
   readonly halves: readonly [PizzaHalfInputV2, PizzaHalfInputV2];
   readonly total: number;
   readonly charges: readonly (readonly [role: string, optionId: string, halves: number, free: boolean, amount: number])[];
+  /** Portions per half of the charges that repeat an option, by `role:optionId`. */
+  readonly quantities?: Readonly<Record<string, readonly number[]>>;
   readonly freeOrder: readonly string[];
 }[] = [
   { name: "11: $150 specialty with pepperoni + pepperoni, pineapple and ham (2 free) is $150",
@@ -342,6 +345,57 @@ const coveredVectors: readonly {
   { name: "43: an option beyond pick on one half keeps the free slot of the other half from paying it",
     halves: [conse({ ingredients: [GREEN, JALAPENO], recipeChoices: PEPPER_CHOICE }), half("half-b", "custom", { freeIngredientCount: 1, ingredients: [GREEN] })],
     charges: [["ingredient", "green", 2, false, 1_500], ["ingredient", "jalapeno", 1, true, 0]], freeOrder: [], total: 16_500 },
+  { name: "44: a whole custom pizza with double pepperoni and 2 free slots costs its base",
+    halves: [half("half-a", "custom", { freeIngredientCount: 2, ingredients: [PEP, PEP], productId: UUID_LOW }),
+      half("half-b", "custom", { freeIngredientCount: 2, ingredients: [PEP, PEP], productId: UUID_LOW })],
+    charges: [["ingredient", "pep", 2, true, 0]], freeOrder: ["pep", "pep"], quantities: { "ingredient:pep": [2, 2] }, total: 1_000 },
+  { name: "45: the third portion costs its price",
+    halves: [half("half-a", "custom", { freeModifierGroupCounts: TWO_FREE, ingredients: [PEP, PEP, PEP], productId: UUID_LOW }),
+      half("half-b", "custom", { freeModifierGroupCounts: TWO_FREE, ingredients: [PEP, PEP, PEP], productId: UUID_LOW })],
+    charges: [["ingredient", "pep", 2, false, 1_500]], freeOrder: ["pep", "pep"], quantities: { "ingredient:pep": [3, 3] }, total: 2_500 },
+  { name: "46: one portion on each half is one; two on the same half are two",
+    halves: [half("half-a", "custom", { ingredients: [PEP, PEP, PINE] }), half("half-b", "custom", { ingredients: [PEP, PINE] })],
+    charges: [["ingredient", "pep", 2, false, 3_000], ["ingredient", "pine", 2, false, 1_500]], freeOrder: [],
+    quantities: { "ingredient:pep": [2, 1] }, total: 5_500 },
+  { name: "47: the base recipe covers the first portion of the other half only",
+    halves: [conse(), half("half-b", "custom", { ingredients: [PEP, PEP] })],
+    charges: [["ingredient", "pep", 1, false, 1_500]], freeOrder: [], quantities: { "ingredient:pep": [2] }, total: 16_500 },
+  { name: "48: more of a recipe ingredient is charged, on both halves once",
+    halves: [conse({ extras: [PEP] }), hawaiana({ extras: [PEP] })],
+    charges: [["extra", "pep", 2, false, 1_500], ["recipe", "pine", 1, false, 1_500]], freeOrder: [], total: 18_000 },
+  { name: "49: more of a recipe ingredient on the cheaper half is charged even when the base brings one",
+    halves: [conse(), hawaiana({ extras: [PEP] })],
+    charges: [["extra", "pep", 1, false, 1_500], ["recipe", "pine", 1, false, 1_500]], freeOrder: [], total: 18_000 },
+  { name: "50: an always charged option takes no free slot and leaves them to the others",
+    halves: [half("half-a", "custom", { freeIngredientCount: 2, ingredients: [EXTRA_CHEESE, PEP, PEP], productId: UUID_LOW }),
+      half("half-b", "custom", { freeIngredientCount: 2, ingredients: [PEP, EXTRA_CHEESE, PEP], productId: UUID_LOW })],
+    charges: [["ingredient", "extra-cheese", 2, false, 1_000], ["ingredient", "pep", 2, true, 0]], freeOrder: ["pep", "pep"],
+    quantities: { "ingredient:pep": [2, 2] }, total: 2_000 },
+  { name: "51: an always charged option never replaces a removed ingredient",
+    halves: [conse({ extras: [EXTRA_CHEESE], removedIngredientOptionIds: ["pep"] }), half("half-b", "custom")],
+    charges: [["extra", "extra-cheese", 1, false, 1_000]], freeOrder: [], total: 16_000 },
+  { name: "52: the replacement goes to the next option",
+    halves: [conse({ extras: [{ ...SHRIMP, alwaysCharged: true }, PINE], removedIngredientOptionIds: ["pep"] }), half("half-b", "custom")],
+    charges: [["extra", "pine", 1, true, 0], ["extra", "shrimp", 1, false, 4_000]], freeOrder: [], total: 19_000 },
+  { name: "53: an always charged option of the recipe stays included, also for the other half",
+    halves: [conse({ recipeIngredients: [EXTRA_CHEESE] }), half("half-b", "custom", { ingredients: [EXTRA_CHEESE, EXTRA_CHEESE] })],
+    charges: [["ingredient", "extra-cheese", 1, false, 1_000]], freeOrder: [], quantities: { "ingredient:extra-cheese": [2] }, total: 16_000 },
+  { name: "54: a specialty with only an always charged pick does not decide N",
+    halves: [conse({ ingredients: [EXTRA_CHEESE] }), half("half-b", "custom", { freeIngredientCount: 1, ingredients: [PINE] })],
+    charges: [["ingredient", "extra-cheese", 1, false, 1_000], ["ingredient", "pine", 1, true, 0]], freeOrder: ["pine"], total: 16_000 },
+  { name: "55: one removal replaces one portion",
+    halves: [conse({ extras: [PINE, PINE], removedIngredientOptionIds: ["pep"] }), half("half-b", "custom")],
+    charges: [["extra", "pine", 1, false, 1_500]], freeOrder: [], quantities: { "extra:pine": [2] }, total: 16_500 },
+  { name: "56: the replacement is the portion the other half does not pay",
+    halves: [conse({ extras: [PINE, PINE], removedIngredientOptionIds: ["pep"] }), half("half-b", "custom", { ingredients: [PINE] })],
+    charges: [["ingredient", "pine", 1, true, 0], ["extra", "pine", 1, false, 1_500]], freeOrder: [], quantities: { "extra:pine": [2] }, total: 16_500 },
+  { name: "57: repeating the answer of a recipe choice charges the portions beyond pick",
+    halves: [conse({ ingredients: [GREEN, GREEN], recipeChoices: PEPPER_CHOICE }),
+      conse({ fraction: "half-b", ingredients: [GREEN, GREEN], recipeChoices: PEPPER_CHOICE })],
+    charges: [["ingredient", "green", 2, false, 1_500]], freeOrder: [], quantities: { "ingredient:green": [2, 2] }, total: 16_500 },
+  { name: "58: halves that only differ in portions are not a whole pizza",
+    halves: [conse({ extras: [PINE] }), conse({ extras: [PINE, PINE], fraction: "half-b" })],
+    charges: [["extra", "pine", 2, false, 3_000]], freeOrder: [], quantities: { "extra:pine": [1, 2] }, total: 18_000 },
 ];
 
 test("a required recipe choice is demanded on every half that uses the specialty", () => {
@@ -378,12 +432,15 @@ for (const vector of coveredVectors) {
   test(`vector ${vector.name}`, () => {
     const snapshot = snapshotOf(vector.halves);
     assert.deepEqual(snapshot.charges.map((entry) => [entry.role, entry.optionId, entry.fractions.length, entry.free, entry.amount.amountMinor]), vector.charges);
+    assert.deepEqual(Object.fromEntries(snapshot.charges.flatMap((entry) =>
+      entry.quantities === undefined ? [] : [[`${entry.role}:${entry.optionId}`, entry.quantities]])), vector.quantities ?? {});
     assert.deepEqual(snapshot.freeAssignmentOrder, vector.freeOrder);
     assert.equal(snapshot.total.amountMinor, vector.total);
     // The side of each pizza never changes the total, and the frozen shape still reads back.
     const [first, second] = vector.halves;
     assert.equal(totalOf([{ ...second, fraction: "half-a" }, { ...first, fraction: "half-b" }]), vector.total);
-    assert.equal(readPizzaHalvesPriceSnapshot(JSON.parse(JSON.stringify(snapshot))).total.amountMinor, vector.total);
+    const stored = JSON.parse(JSON.stringify(snapshot));
+    assert.deepEqual(JSON.parse(JSON.stringify(readPizzaHalvesPriceSnapshot(stored))), stored);
   });
 }
 
@@ -407,7 +464,16 @@ test("a specialty's removed ingredients give no discount and are frozen in the s
   assert.equal(Object.isFrozen(result.charges), true);
 });
 
-test("rule violations: roles, duplicates, kinds and halves", () => {
+test("the snapshot reader rejects malformed portions", () => {
+  const stored = JSON.parse(JSON.stringify(snapshotOf([half("half-a", "custom", { ingredients: [PEP, PEP] }), half("half-b", "custom")])));
+  assert.deepEqual(stored.charges[0].quantities, [2]);
+  for (const quantities of [[2, 1], [0], [1.5], ["2"], [], null]) {
+    assert.throws(() => readPizzaHalvesPriceSnapshot({ ...stored, charges: [{ ...stored.charges[0], quantities }] }), DomainError);
+  }
+  assert.throws(() => price([half("half-a", "custom", { ingredients: [{ ...PEP, alwaysCharged: "yes" as unknown as boolean }] }), half("half-b", "custom")]), DomainError);
+});
+
+test("rule violations: roles, kinds and halves", () => {
   assert.deepEqual(codesOf([
     half("half-a", "custom", { extras: [opt("A", 100)], ingredients: [opt("A", 100)] }),
     half("half-b", "custom"),
@@ -417,10 +483,6 @@ test("rule violations: roles, duplicates, kinds and halves", () => {
     half("half-a", "custom", { ingredients: [opt("A", 100)] }),
     half("half-b", "custom", { extras: [opt("A", 101)] }),
   ]), ["option_role_conflict"]);
-  assert.deepEqual(codesOf([
-    half("half-a", "custom", { ingredients: [A, A] }),
-    half("half-b", "custom"),
-  ]), ["option_duplicate"]);
   assert.deepEqual(codesOf([
     half("half-a", "custom", { removedIngredientOptionIds: ["x"] }),
     half("half-b", "custom"),

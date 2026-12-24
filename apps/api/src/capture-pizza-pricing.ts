@@ -52,7 +52,18 @@ function pizzaGroupIds(
 function optionPrice(group: ValidatedGroup, optionId: string): PizzaHalfOptionPrice {
   const option = group.options.find((candidate) => candidate.id === optionId);
   if (option === undefined || !option.active || !group.active) return fail("option");
-  return { groupId: group.id, name: option.name, optionId: option.id, priceMinor: option.unitPrice.amountMinor };
+  return {
+    ...(option.alwaysCharged === true ? { alwaysCharged: true } : {}),
+    groupId: group.id, name: option.name, optionId: option.id, priceMinor: option.unitPrice.amountMinor,
+  };
+}
+
+/** Portions (repeated ids) of each option of one half against the option's own maximum. */
+function assertOptionMaximums(catalog: ValidatedMenuCatalog, chosen: readonly PizzaHalfOptionPrice[], reason: string): void {
+  for (const { groupId, optionId } of chosen) {
+    const maximum = catalog.modifierGroups.find((group) => group.id === groupId)?.options.find((option) => option.id === optionId)?.maximumQuantity;
+    if (maximum !== undefined && chosen.filter((entry) => entry.optionId === optionId).length > maximum) fail(reason);
+  }
 }
 
 function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): { input: PizzaHalfInputV2; sizeKey: string; taxKey: string; removedNames: ReadonlyMap<string, string> } {
@@ -100,6 +111,7 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
       return fail("ingredient_quantity");
     }
   }
+  assertOptionMaximums(catalog, ingredients, "ingredient_quantity");
   const removedNames = new Map(half.removedIngredientOptionIds.map((id) => {
     const option = baseGroups.flatMap((group) => group.options).find((candidate) => candidate.id === id);
     return option === undefined ? fail("removal_not_in_base_group") : [id, option.name] as const;
@@ -107,9 +119,13 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
 
   // Extras are the product's loose charged options, whatever group offers them and even when that group
   // is also a base group; the role is decided by the list the option arrives in, never by its group.
+  // A specialty also sells one more portion of an ingredient its recipe keeps.
   const offeredExtraOptionIds = product.extraOptionIds ?? [];
   const extras = half.extraOptionIds.map((id) => {
-    if (!offeredExtraOptionIds.includes(id)) return fail("option");
+    if (!offeredExtraOptionIds.includes(id)) {
+      return (product.pizzaMode === "specialty" && !half.removedIngredientOptionIds.includes(id)
+        ? recipeIngredients.find((option) => option.optionId === id) : undefined) ?? fail("option");
+    }
     const group = catalog.modifierGroups.find((candidate) => candidate.options.some((option) => option.id === id));
     return group === undefined ? fail("extra_group") : optionPrice(group, id);
   });
@@ -121,10 +137,13 @@ function resolveHalf(catalog: ValidatedMenuCatalog, half: CapturePizzaHalfV2): {
   }
   for (const group of extraGroups.values()) {
     const chosen = extras.filter((extra) => extra.groupId === group.id).length;
-    if ((group.maximumQuantity !== 0 && chosen > group.maximumQuantity) || ((product.pizzaMode === "custom" || customizeAtOrder) && chosen < group.minimumQuantity)) {
+    const offered = group.options.some((option) => offeredExtraOptionIds.includes(option.id));
+    if ((group.maximumQuantity !== 0 && chosen > group.maximumQuantity)
+      || (offered && (product.pizzaMode === "custom" || customizeAtOrder) && chosen < group.minimumQuantity)) {
       return fail("extra_quantity");
     }
   }
+  assertOptionMaximums(catalog, extras, "extra_quantity");
 
   return {
     input: {
@@ -219,13 +238,15 @@ export function pricePizzaLineSnapshot(
   const catalogVersion = catalog.catalogVersion;
   const charged: ModifierPriceSnapshot[] = pizzaHalves.charges.map((charge) => {
     const scope = charge.fractions.length === 2 ? "both" : charge.fractions[0];
+    const portions = Math.max(1, ...(charge.quantities ?? []));
     return {
       groupCatalogVersion: catalogVersion,
       // Same mapping as confirm_capture_draft_v3: only `ingredient` has its own group.
       groupId: charge.role === "ingredient" ? "pizza-ingredient" : "pizza-extra",
       groupName: `${charge.role}:${scope}`,
       modifierId: `pizza-${charge.role}:${scope}:${charge.optionId}`,
-      name: charge.name,
+      // `amount` already adds up every portion (some may be free), so the count goes in the name.
+      name: portions > 1 ? `${charge.name} x${portions}` : charge.name,
       quantity: 1,
       unitPrice: charge.amount,
     };

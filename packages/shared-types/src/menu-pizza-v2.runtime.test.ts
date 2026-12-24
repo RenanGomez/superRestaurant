@@ -191,6 +191,18 @@ const draftOf = (item: Json): Json => {
 expect(parseMenuCatalogDraftV1(draftOf(withChoices([choice([optionA, optionB])])))?.products[0]?.recipeChoices?.length === 1, "a draft keeps its recipe choices");
 expect(parseMenuCatalogDraftV1(draftOf(product({ pizzaMode: "specialty", baseGroupIds: [baseGroupId] }))) !== undefined, "a draft without the field still parses");
 
+// Options that are always charged: only `true` is kept, so catalogs without the field read the same.
+const withAlwaysCharged = (alwaysCharged?: unknown): Json => {
+  const base = command([product({})]);
+  const [first, ...rest] = base.modifierGroups as Json[];
+  const [option, ...others] = first!.options as Json[];
+  return { ...base, modifierGroups: [{ ...first, options: [{ ...option, ...(alwaysCharged === undefined ? {} : { alwaysCharged }) }, ...others] }, ...rest] };
+};
+const flagged = (value?: unknown): string => JSON.stringify(parseSaveMenuCatalogCommandV1(withAlwaysCharged(value))?.modifierGroups);
+expect(flagged(true)?.split('"alwaysCharged":true').length === 2, "an always charged option keeps its flag");
+expect(flagged() !== undefined && flagged(false) === flagged() && !flagged().includes("alwaysCharged"), "false and absent read the same");
+expect(!accepts(withAlwaysCharged("yes")) && !accepts(withAlwaysCharged(null)), "the flag must be a boolean");
+
 // Package builder metadata (slots + free groups) round-trips through the product parser.
 const packageSlotGroup = extraGroupId;
 const packageFreeGroup = veggieGroupId;

@@ -5,11 +5,13 @@ import { useState, type ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import { defaultSecondHalfProduct, matchingVariantId, pickHalfProduct, splitPizzaDraft, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaIngredientGroupIds, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
-  pizzaSharedMissingGroupIds, pizzaSharedOptions, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaQuotaView, type PizzaViewHalf } from "../../../lib/pizza-capture";
+  pizzaSharedMissingGroupIds, pizzaSharedOptions,
+  pizzaHalfSummary, pizzaSharedSummary, stepPizzaOption, stepPizzaShared, togglePizzaRemoved, togglePizzaOption, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaQuotaView, type PizzaViewHalf } from "../../../lib/pizza-capture";
 import { uiOption } from "../../../lib/ui-classes";
 import { OptionSearch } from "./option-search";
 import { PizzaHalvesIcon, PizzaWholeIcon } from "./pizza-icons";
-import { GroupBowlIcon, LayersIcon, OptionThumb, packageTile, quotaCard, selectionHint } from "./sheet-parts";
+import { PizzaSummary, type PizzaSummaryBlock, type PizzaSummaryChip } from "./pizza-summary";
+import { GroupBowlIcon, LayersIcon, OptionThumb, packageTile, quotaCard, selectionHint, sheetIconButton } from "./sheet-parts";
 
 const cardGrid = "grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4";
 const panel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5";
@@ -27,7 +29,7 @@ function sizePriceMinor(product: MenuProductV1, sizeName: string | null): number
  * Pizza V2 of a product: whole, or two halves (each half its own pizza), one half per tab. Option labels only hint
  * at the server rule; the line amount is never computed here.
  */
-export function PizzaSection({ catalogGroups, currency, disabled, draft, otherProducts, product, quantity, serverQuote, sizeName, sizeMissing, message, sizePicker, additionalPanels, note, onChange }: {
+export function PizzaSection({ catalogGroups, currency, disabled, draft, otherProducts, product, quantity, serverQuote, sizeName, sizeMissing, message, sizePicker, additionalPanels, additionalChips, note, onChange }: {
   readonly catalogGroups: readonly MenuModifierGroupV1[];
   readonly currency: string;
   readonly disabled: boolean;
@@ -45,6 +47,8 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
   readonly sizePicker: ReactNode;
   /** Ordinary (non pizza) groups of the product. */
   readonly additionalPanels: ReactNode | false;
+  /** What is chosen in those groups, for the summary. */
+  readonly additionalChips: readonly PizzaSummaryChip[];
   readonly note: ReactNode;
   readonly onChange: (draft: PizzaDraft) => void;
 }): ReactNode {
@@ -76,20 +80,17 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
   const freeLeft = quota.perGroup
     ? freeLeftByGroup.length === 0 ? null : freeLeftByGroup.reduce((total, [, left]) => total + left, 0)
     : quota.quota > 0 ? Math.max(0, quota.quota - quota.used) : null;
-  const quotaOpen = (groupId: string): boolean => quota.perGroup
-    ? (quota.groupQuotas.get(groupId) ?? 0) > (quota.usedByGroup.get(groupId) ?? 0) : quota.quota > quota.used;
   /** What adding an option raises the pizza by: with the quota used up, a tie would otherwise read as free. */
-  const addedMinor = (next: PizzaDraft): number => {
-    const price = (draftValue: PizzaDraft): number => {
-      const first = { ...sideA, picks: draftValue.a };
-      return pizzaHalvesUnitMinor(!draftValue.split ? [first, first]
-        : sideB === null ? [first] : [first, { ...sideB, picks: draftValue.b ?? sideB.picks }]);
-    };
-    return Math.max(0, price(next) - price(draft));
+  const draftPrice = (value: PizzaDraft): number => {
+    const first = { ...sideA, picks: value.a };
+    return pizzaHalvesUnitMinor(!value.split ? [first, first]
+      : sideB === null ? [first] : [first, { ...sideB, picks: value.b ?? sideB.picks }]);
   };
+  const addedMinor = (next: PizzaDraft): number => Math.max(0, draftPrice(next) - draftPrice(draft));
   const freeText = (minor: number): string => minor === 0 ? "Gratis" : `+${formatMinorUnits(minor, currency)}`;
   const halfTitle = activeTab === "a" ? "Mitad A" : "Mitad B";
-  const change = (next: PizzaHalfDraft): void => onChange(activeTab === "a" ? { ...draft, a: next } : { ...draft, b: next });
+  const withOwn = (next: PizzaHalfDraft): PizzaDraft => activeTab === "a" ? { ...draft, a: next } : { ...draft, b: next };
+  const change = (next: PizzaHalfDraft): void => onChange(withOwn(next));
 
   const ingredientChoices = own?.setup.choiceGroups.filter(({ group }) => ingredientGroupIds.has(group.groupId)) ?? [];
   const extraCards = own === null ? [] : groupExtras(own.setup.extraOptions.filter(({ group }) => ingredientGroupIds.has(group.groupId)));
@@ -99,8 +100,8 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
   const sharedGroups = groupExtras([...offerA, ...offerB].filter((entry, index, all) =>
     all.findIndex((other) => other.option.optionId === entry.option.optionId) === index));
   // Both halves carry them, but one half may be the only one offering an option.
-  const sharedChosen = new Set([draft.a, ...(sideB === null ? [] : [sideB.picks])]
-    .flatMap((picks) => [...picks.ingredientOptionIds, ...picks.extraOptionIds]));
+  const sharedCount = (optionId: string): number => Math.max(...[draft.a, ...(sideB === null ? [] : [sideB.picks])]
+    .map((picks) => [...picks.ingredientOptionIds, ...picks.extraOptionIds].filter((id) => id === optionId).length));
   const sharedMissing = pizzaSharedMissingGroupIds([sideA, ...(sideB === null ? [] : [sideB])], ingredientGroupIds);
 
   const toggle = (role: PizzaOptionRole, group: MenuModifierGroupV1 | null, options: readonly MenuModifierOptionV1[], optionId: string): void => {
@@ -109,64 +110,83 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
   };
   const optionView = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], option: MenuModifierOptionV1) => {
     const list = role === "ingredient" ? "ingredientOptionIds" : "extraOptionIds";
-    const selected = own?.picks[list].includes(option.optionId) ?? false;
-    const conflict = own?.picks[role === "ingredient" ? "extraOptionIds" : "ingredientOptionIds"].includes(option.optionId) ?? false;
-    const count = options.filter((entry) => own?.picks[list].includes(entry.optionId)).length;
-    const full = group.maximumQuantity > 1 && count >= group.maximumQuantity;
+    const optionIds = options.map((entry) => entry.optionId);
+    const count = own?.picks[list].filter((id) => id === option.optionId).length ?? 0;
+    const selected = count > 0;
+    const removed = own?.picks.removedIngredientOptionIds.includes(option.optionId) ?? false;
+    const conflict = removed || (own?.picks[role === "ingredient" ? "extraOptionIds" : "ingredientOptionIds"].includes(option.optionId) ?? false);
+    const full = group.maximumQuantity > 1 && (own?.picks[list].filter((id) => optionIds.includes(id)).length ?? 0) >= group.maximumQuantity;
+    const repeatable = group.maximumQuantity !== 1 && option.maximumQuantity !== 1;
+    const optionFull = option.maximumQuantity !== null && count >= option.maximumQuantity;
+    const step = (delta: -1 | 1): void => {
+      if (own !== null) change(stepPizzaOption(own.picks, list, option.optionId, delta, optionIds, group.maximumQuantity, option.maximumQuantity));
+    };
     const charge = own === null ? null : pizzaOptionCharge({ own, other, ownIsSecond: activeTab === "b", split: draft.split, role, optionId: option.optionId });
     const zero = formatMinorUnits(0, currency);
+    const index = draft.split && activeTab === "b" && sideB !== null ? 1 : 0;
+    const chargedMinor = quota.pickCharges.get(`${index}:${option.optionId}`) ?? 0;
     let text: string;
-    let included = false;
-    if (charge?.kind === "replacement") {
-      text = `Reemplazo · ${charge.payMinor === 0 ? zero : `+${formatMinorUnits(charge.payMinor, currency)}`}`;
-      included = true;
+    let included = true;
+    if (removed) { text = "Quitado de la receta"; included = false; }
+    else if (charge?.kind === "replacement") {
+      const pay = selected ? chargedMinor : charge.payMinor;
+      text = `Reemplazo · ${pay === 0 ? zero : `+${formatMinorUnits(pay, currency)}`}`;
     }
-    else if (charge?.kind === "other-half") { text = `Ya en la otra mitad · ${zero}`; included = true; }
-    else if (charge?.kind === "as-extra") { text = `Se cobra como extra · ${zero}`; included = true; }
-    else if (option.unitPriceMinor === 0) { text = "Incluido"; included = true; }
-    else if (charge?.kind === "free") {
-      const added = selected || quotaOpen(group.groupId) || own === null ? 0
-        : addedMinor(activeTab === "a" ? { ...draft, a: togglePizzaOptionWithin(own.picks, list, option.optionId, [], 0) }
-          : { ...draft, b: togglePizzaOptionWithin(own.picks, list, option.optionId, [], 0) });
-      text = freeText(added);
-      included = added === 0;
+    else if (charge?.kind === "other-half") text = `Ya en la otra mitad · ${zero}`;
+    else if (charge?.kind === "as-extra") text = `Se cobra como extra · ${zero}`;
+    else if (option.unitPriceMinor === 0) text = "Incluido";
+    else {
+      const minor = selected || own === null ? chargedMinor : addedMinor(withOwn(stepPizzaOption(own.picks, list, option.optionId, 1, optionIds, 0)));
+      text = selected && minor === 0 && (quota.pickCharges.get(`${1 - index}:${option.optionId}`) ?? 0) > 0 ? `Ya cobrado · ${zero}` : freeText(minor);
+      included = minor === 0;
     }
-    else text = `+${formatMinorUnits(option.unitPriceMinor, currency)}`;
-    return { selected, text, included, disabled: disabled || (!selected && (conflict || full)), onToggle: () => toggle(list, group, options, option.optionId) };
+    return { selected, text, included, count, repeatable,
+      disabled: disabled || (!selected && (conflict || full)),
+      addDisabled: disabled || conflict || full || optionFull,
+      removeDisabled: disabled,
+      onPress: () => { if (repeatable) step(1); else toggle(list, group, options, option.optionId); },
+      onStep: step };
   };
-  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], title: string, hint: string) =>
+  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], title: string, hint: string, notice: ReactNode = null) =>
     <section key={`${activeTab}:${role}:${group.groupId}`} className={panel} aria-label={title}>
-      <PanelHeading title={title} hint={hint} />
+      <PanelHeading title={title} hint={hint} notice={notice} />
       {options.length === 0
         ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
         : <OptionSearch options={options} label={group.name || title}>{(visible) => <div className={cardGrid}>
           {visible.map((option) => {
             const view = optionView(role, group, options, option);
             return <IngredientCard key={option.optionId} name={option.name} imagePath={option.imagePath} supabaseUrl={supabaseUrl}
-              selected={view.selected} disabled={view.disabled} text={view.text} included={view.included} onClick={view.onToggle} />;
+              selected={view.selected} disabled={view.disabled} text={view.text} included={view.included} onClick={view.onPress}
+              stepper={view.selected && view.repeatable ? { count: view.count, addDisabled: view.addDisabled,
+                removeDisabled: view.removeDisabled, onStep: view.onStep } : undefined} />;
           })}
         </div>}</OptionSearch>}
     </section>;
 
   /** A whole-pizza option is priced once, whether one half or both offer it. */
   const sharedView = (group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], option: MenuModifierOptionV1) => {
-    const selected = sharedChosen.has(option.optionId);
-    const count = options.filter((entry) => sharedChosen.has(entry.optionId)).length;
-    const next = selected ? draft : togglePizzaShared({ ...draft, a: { ...draft.a,
-      ingredientOptionIds: draft.a.ingredientOptionIds.filter((id) => !options.some((entry) => entry.optionId === id)),
-      extraOptionIds: draft.a.extraOptionIds.filter((id) => !options.some((entry) => entry.optionId === id)) } }, offerA, offerB, option.optionId);
-    const nextA = { ...sideA, picks: next.a };
-    const view = pizzaQuotaView(sideB === null ? [nextA, nextA] : [nextA, { ...sideB, picks: next.b ?? sideB.picks }]);
-    const free = view.freeIds.has(option.optionId);
-    // The domain lets a specialty's removed ingredient pay for any option of its base groups: show what it charges.
-    const swaps = [0, 1].flatMap((index) => view.replaced.get(`${index}:${option.optionId}`) ?? []);
-    const payMinor = swaps.length > 0 && !view.pays("ingredient", option.optionId) && !view.pays("extra", option.optionId)
-      ? Math.max(...swaps) : option.unitPriceMinor;
-    const text = option.unitPriceMinor === 0 ? "Incluido"
-      : free ? freeText(selected || quotaOpen(group.groupId) ? 0 : addedMinor(next))
-        : payMinor === 0 ? formatMinorUnits(0, currency) : `+${formatMinorUnits(payMinor, currency)}`;
-    return { selected, text, disabled: disabled || (!selected && group.maximumQuantity > 1 && count >= group.maximumQuantity),
-      onToggle: () => onChange(togglePizzaShared(draft, offerA, offerB, option.optionId)) };
+    const ids = options.map((entry) => entry.optionId);
+    const count = sharedCount(option.optionId);
+    const selected = count > 0;
+    const full = group.maximumQuantity > 1 && ids.reduce((total, id) => total + sharedCount(id), 0) >= group.maximumQuantity;
+    const repeatable = group.maximumQuantity !== 1 && option.maximumQuantity !== 1;
+    const optionFull = option.maximumQuantity !== null && count >= option.maximumQuantity;
+    const charged = [0, 1].reduce((total, index) => total + (quota.pickCharges.get(`${index}:${option.optionId}`) ?? 0), 0);
+    let text: string;
+    if (option.unitPriceMinor === 0) text = "Incluido";
+    else if (selected) text = freeText(charged);
+    else {
+      // With a single pick per group the new one replaces the old: compare against the group left empty.
+      const empty = group.maximumQuantity !== 1 ? draft
+        : ids.filter((id) => sharedCount(id) > 0).reduce((value, id) => togglePizzaShared(value, offerA, offerB, id), draft);
+      text = freeText(Math.max(0, draftPrice(stepPizzaShared(empty, offerA, offerB, option.optionId, 1)) - draftPrice(empty)));
+    }
+    const step = (delta: -1 | 1): void => onChange(stepPizzaShared(draft, offerA, offerB, option.optionId, delta));
+    return { selected, text, count, repeatable,
+      disabled: disabled || (!selected && full),
+      addDisabled: disabled || full || optionFull,
+      onPress: () => { if (!repeatable) onChange(togglePizzaShared(draft, offerA, offerB, option.optionId)); else if (!full && !optionFull) step(1); },
+      onStep: step };
   };
 
   /** One «elección» of the half: full-card buttons, selection shown by color and a thick border. */
@@ -238,12 +258,33 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
     const text = removed ? "Quitado" : option.unitPriceMinor === 0 || charge === "included" ? "Incluido"
       : charge === "paid" ? `+${formatMinorUnits(option.unitPriceMinor, currency)}` : formatMinorUnits(0, currency);
     return <button key={option.optionId} type="button" aria-label={`Sin ${option.name}`} aria-pressed={removed} disabled={disabled}
-      className={recipeChipClass(removed)} onClick={() => toggle("removedIngredientOptionIds", null, half.setup.recipeOptions, option.optionId)}>
+      className={recipeChipClass(removed)} onClick={() => change(togglePizzaRemoved(half.picks, option.optionId))}>
       <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="chip" />
       <span className={removed ? "text-[13px] font-semibold text-text-muted line-through" : "text-[13px] font-semibold text-text"}>{option.name}</span>
       <span className="text-xs text-text-muted">{text}</span>
     </button>;
   };
+
+  const halfBlock = (key: "a" | "b", title: string, half: Side | null): PizzaSummaryBlock => {
+    const onSelect = draft.split ? () => { setTab(key); setChangingFlavor(false); } : null;
+    if (half === null) return { key, title: `${title} · elegir sabor`, onSelect, chips: [] };
+    const second = key === "b";
+    const chips = pizzaHalfSummary({ own: half, other: second ? sideA : sideB, ownIsSecond: second, split: draft.split })
+      .map(({ role, ...item }): PizzaSummaryChip => ({ ...item, key: `${item.kind}:${item.optionId}`,
+        onRemove: role === null ? null : () => {
+          const picks = togglePizzaOption(half.picks, role, item.optionId);
+          onChange(second ? { ...draft, b: picks } : { ...draft, a: picks });
+        } }));
+    return { key, title: draft.split ? `${title} · ${half.product.name}` : half.product.name, onSelect, chips };
+  };
+  const summaryBlocks = draft.split ? [halfBlock("a", "Mitad A", sideA), halfBlock("b", "Mitad B", sideB)]
+    : [halfBlock("a", product.name, sideA)];
+  const wholeChips: readonly PizzaSummaryChip[] = [
+    ...pizzaSharedSummary(sideA, sideB, ingredientGroupIds).map((item) => ({ ...item,
+      key: `shared:${item.optionId}`,
+      onRemove: () => onChange(togglePizzaShared(draft, offerA, offerB, item.optionId)) })),
+    ...additionalChips,
+  ];
 
   return <div className="grid gap-3" data-testid="pizza-v2-section">
     <div className="grid grid-cols-2 gap-2" role="group" aria-label="¿Cómo la quieres?">
@@ -269,7 +310,8 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
         <button key={key} type="button" role="tab" aria-selected={activeTab === key} className={uiOption(activeTab === key, "min-w-0 break-words px-3")}
           onClick={() => { setTab(key); setChangingFlavor(false); }}>{label}</button>)}
     </div>}
-    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)]">
+    {/* Flex on narrow screens so the summary can stick over the whole column (a grid area would pin it in place). */}
+    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)] lg:items-start">
       <section className="grid content-start gap-3" aria-label={draft.split ? halfTitle : product.name}>
         {activeTab === "b" && (own === null || changingFlavor) && flavorCards}
         {activeTab === "b" && own !== null && !changingFlavor && secondCandidates.some((candidate) => candidate.productId !== own.product.productId)
@@ -287,25 +329,29 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
             </p>}
         </section>}
         {own !== null && !(activeTab === "b" && changingFlavor) && choiceSections(own)}
-        {freeLeft !== null && (ingredientChoices.length > 0) && !(activeTab === "b" && (own === null || changingFlavor)) &&
-          <p role="status" className={`rounded-xl border px-3 py-2 text-sm font-semibold ${freeLeft > 0 ? "border-success bg-success-bg text-success" : "border-border bg-bg text-text"}`}>
-            {freeLeft === 0 ? "Ya usaste los gratis; los adicionales tienen costo"
-              : freeLeft === 1 ? "Te queda 1 ingrediente gratis" : `Te quedan ${freeLeft} ingredientes gratis`}
-            {draft.split && " (por pizza, entre ambas mitades)"}
-          </p>}
-        {ingredientChoices.map(({ group, options }) => {
+        {ingredientChoices.map(({ group, options }, index) => {
           const limit = quota.perGroup ? quota.groupQuotas.get(group.groupId) ?? 0 : quota.quota;
-          return cards("ingredient", group, options, group.name || "Ingredientes", `${selectionHint(group)}${quotaHint(quota, group.groupId, limit)}`);
+          // The count is for the whole pizza, so only the first ingredient panel shows it.
+          const notice = index === 0 && freeLeft !== null && !(activeTab === "b" && (own === null || changingFlavor))
+            ? <span role="status" className={`min-w-0 break-words text-xs font-semibold ${freeLeft > 0 ? "text-success" : "text-text-muted"}`}>
+              · {freeLeft === 0 ? "Ya usaste los gratis" : freeLeft === 1 ? "Te queda 1 ingrediente gratis" : `Te quedan ${freeLeft} ingredientes gratis`}
+              {draft.split && " · por pizza"}
+            </span>
+            : null;
+          return cards("ingredient", group, options, group.name || "Ingredientes", `${selectionHint(group)}${quotaHint(quota, group.groupId, limit)}`, notice);
         })}
         {extraCards.map(({ group, options }) => cards("extra", group, options, group.name || "Extras", selectionHint(group)))}
       </section>
-      <aside className="grid content-start gap-4">
+      <aside className="contents lg:grid lg:content-start lg:gap-4 lg:self-stretch">
+        <PizzaSummary blocks={summaryBlocks} wholeChips={wholeChips} currency={currency} disabled={disabled} />
         <section className="grid content-start gap-4 rounded-2xl border border-border bg-surface p-4" aria-label="Adicionales">
           {hasAdditional && <div className="flex min-w-0 items-center gap-2">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><LayersIcon /></span>
-            <h3 className="font-heading text-lg font-bold leading-tight text-text">Adicionales</h3>
+            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+              <h3 className="font-heading text-lg font-bold leading-tight text-text">Adicionales</h3>
+              {draft.split && <p className="text-xs font-semibold text-text-muted">Para toda la pizza</p>}
+            </div>
           </div>}
-          {draft.split && hasAdditional && <p className="text-sm font-semibold text-text">Para toda la pizza</p>}
           {sharedGroups.map(({ group, options }) => <div key={group.groupId} className="grid gap-2">
             <p className="text-xs font-semibold text-text">{group.name || "Extras"} <span className="font-normal text-text-muted">· {selectionHint(group)}</span></p>
             {sharedMissing.has(group.groupId) && <p role="status" className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-xs font-semibold text-error">
@@ -314,26 +360,22 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
             <OptionSearch options={options} label={group.name || "Extras"}>{(visible) => <div className="grid gap-2 sm:grid-cols-2">
               {visible.map((option) => {
                 const view = sharedView(group, options, option);
-                return <button key={option.optionId} type="button" aria-pressed={view.selected} disabled={view.disabled}
-                  className={packageTile(view.selected, view.disabled)} onClick={view.onToggle}>
-                  <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
-                    <span className="mt-0.5 block text-xs font-normal text-text-muted">{view.text}</span>
-                  </span>
-                </button>;
+                return <div key={option.optionId} className="grid content-start gap-1">
+                  <button type="button" aria-pressed={view.selected} disabled={view.disabled}
+                    className={packageTile(view.selected, view.disabled)} onClick={view.onPress}>
+                    <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
+                      <span className="mt-0.5 block text-xs font-normal text-text-muted">{view.text}</span>
+                    </span>
+                  </button>
+                  {view.selected && view.repeatable && <QuantityStepper name={option.name} count={view.count}
+                    addDisabled={view.addDisabled} removeDisabled={disabled} onStep={view.onStep} />}
+                </div>;
               })}
             </div>}</OptionSearch>
           </div>)}
           {additionalPanels}
-          {draft.split && <div className="grid gap-2 border-t border-border pt-4" aria-label="Resumen de mitades">
-            {([["a", "Mitad A", sideA], ["b", "Mitad B", sideB]] as const).map(([key, title, half]) => <button key={key} type="button"
-              className="min-h-11 rounded-lg border border-border bg-surface px-3 py-2 text-left text-xs text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent"
-              onClick={() => { setTab(key); setChangingFlavor(false); }}>
-              <span className="block break-words text-sm font-semibold">{title}: {half?.product.name ?? "elegir sabor"}</span>
-              {half !== null && <span className="block break-words text-text-muted">{halfSummary(half)}</span>}
-            </button>)}
-          </div>}
           {charges.length > 0 && <ul className="grid gap-0.5 border-t border-border pt-4 text-xs text-text-muted" aria-label="Cargos de la pizza">
             {charges.map((modifier) => <li key={`${modifier.groupId}:${modifier.optionId}`}>
               {modifier.name} +{formatMinorUnits(modifier.unitPriceMinor * modifier.quantity * quantity, currency)}</li>)}
@@ -356,19 +398,6 @@ function quotaHint(quota: PizzaQuotaView, groupId: string, limit: number): strin
   return ` · ${used} de ${limit} incluidos`;
 }
 
-function halfSummary({ setup, picks, sharedOptionIds }: Side): string {
-  const { additional } = pizzaChoicePicks(setup, picks);
-  const names = new Map([...setup.recipeChoices.flatMap((choice) => choice.options.map(({ option }) => option)),
-    ...setup.choiceGroups.flatMap(({ options }) => options), ...setup.extraOptions.map(({ option }) => option), ...setup.recipeOptions]
-    .map((option) => [option.optionId, option.name] as const));
-  const named = (ids: readonly string[], prefix = ""): readonly string[] => ids.flatMap((id) => {
-    const name = sharedOptionIds?.has(id) ? undefined : names.get(id);
-    return name === undefined ? [] : [`${prefix}${name}`];
-  });
-  const parts = [...named(picks.ingredientOptionIds.filter((id) => !additional.has(id))), ...named([...additional], "+ "), ...named(picks.extraOptionIds, "+ "), ...named(picks.removedIngredientOptionIds, "Sin ")];
-  return parts.length === 0 ? "Sin cambios" : parts.join(", ");
-}
-
 function groupExtras(options: readonly { readonly group: MenuModifierGroupV1; readonly option: MenuModifierOptionV1 }[]
 ): readonly { readonly group: MenuModifierGroupV1; readonly options: readonly MenuModifierOptionV1[] }[] {
   const byGroup = new Map<string, { group: MenuModifierGroupV1; options: MenuModifierOptionV1[] }>();
@@ -380,16 +409,34 @@ function groupExtras(options: readonly { readonly group: MenuModifierGroupV1; re
   return [...byGroup.values()];
 }
 
-function PanelHeading({ title, hint }: { readonly title: string; readonly hint: string }) {
+function PanelHeading({ title, hint, notice = null }: { readonly title: string; readonly hint: string; readonly notice?: ReactNode }) {
   return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
     <h3 className="font-heading text-xl font-bold leading-tight text-text">{title}</h3>
     <p className="text-xs text-text-muted">{hint}</p>
+    {notice}
   </div>;
 }
 
-/** One ingredient (or flavor) card. */
-function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text, included, onClick }: {
+interface Stepper {
+  readonly count: number;
+  readonly addDisabled: boolean;
+  readonly removeDisabled: boolean;
+  readonly onStep: (delta: -1 | 1) => void;
+}
+
+function QuantityStepper({ name, count, addDisabled, removeDisabled, onStep }: Stepper & { readonly name: string }) {
+  return <div className="flex items-center justify-center gap-1.5">
+    <button type="button" className={sheetIconButton} aria-label={`Quitar una unidad de ${name}`} disabled={removeDisabled}
+      onClick={() => onStep(-1)}>−</button>
+    <span className="min-w-7 text-center text-lg font-bold text-text" aria-label={`${count} unidades de ${name}`}>{count}</span>
+    <button type="button" className={sheetIconButton} aria-label={`Agregar una unidad de ${name}`} disabled={addDisabled}
+      onClick={() => onStep(1)}>+</button>
+  </div>;
+}
+
+/** One ingredient (or flavor) card. With a `stepper` the card holds its own buttons: add by tapping, or − n +. */
+function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text, included, onClick, stepper }: {
   readonly name: string;
   readonly imagePath: string | null;
   readonly supabaseUrl: string;
@@ -397,16 +444,23 @@ function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text
   readonly disabled: boolean;
   readonly text: string;
   readonly included: boolean;
+  readonly stepper?: Stepper | undefined;
   readonly onClick: () => void;
 }) {
+  const body = <span className="flex min-w-0 items-start gap-2">
+    <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="card" />
+    <span className="block min-w-0">
+      <span className="block break-words text-[13px] font-semibold leading-snug text-text">{name}</span>
+      <span className={included ? "mt-0.5 block text-xs font-semibold text-success" : "mt-0.5 block text-xs text-text-muted"}>{text}</span>
+    </span>
+  </span>;
+  if (stepper !== undefined) return <div className={quotaCard(selected, disabled)}>
+    <button type="button" disabled={stepper.addDisabled} onClick={onClick}
+      className="min-h-11 w-full grow content-start rounded-lg text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default">{body}</button>
+    <QuantityStepper name={name} {...stepper} />
+  </div>;
   return <button type="button" aria-pressed={selected} disabled={disabled} className={quotaCard(selected, disabled)} onClick={onClick}>
-    <div className="flex min-w-0 items-start gap-2">
-      <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="card" />
-      <div className="min-w-0">
-        <span className="block break-words text-[13px] font-semibold leading-snug text-text">{name}</span>
-        <span className={included ? "mt-0.5 block text-xs font-semibold text-success" : "mt-0.5 block text-xs text-text-muted"}>{text}</span>
-      </div>
-    </div>
+    {body}
     <span aria-hidden="true" className="flex justify-end">
       {selected ? <span className="size-6" /> : <span className={addMark}>+</span>}
     </span>

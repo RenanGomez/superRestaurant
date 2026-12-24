@@ -1,3 +1,13 @@
+## Porciones repetidas, «Siempre se cobra», resumen por mitad y captura (2026-12-24)
+
+- **Rama:** `fix/captura-ux-2026-12-22`.
+- **Pizza:** un ingrediente puede pedirse varias veces; cada porción cuenta para los gratis. Entre mitades se paga el máximo de A y B. Resumen «Tu pizza» por mitad; aviso de gratis en el encabezado.
+- **Opción «Siempre se cobra»** (`alwaysCharged`): nunca gratis ni reemplazo gratis.
+- **Captura:** acciones de cliente arriba de las direcciones y direcciones compactas.
+- **Migración aplicada en `zwbyiefqeujstyzysydn` (autorizada por el dueño; ensayo con rollback y registro en historial):** `20261224000100`. Columna y 6 funciones verificadas contra el archivo; consulta de humo de precios en verde.
+- **Menú publicado:** v45 (Extra Queso marcado).
+- **Pendiente (menor, de la revisión):** contar opciones distintas en elecciones «elige 2» vía API; tope de 60 ids en los botones; app móvil y pestañas anteriores no leen un catálogo con las opciones nuevas; e2e sin correr.
+
 ## Configurador de pizza, reglas de precio y elecciones en receta (2026-12-24)
 
 - **Rama:** `fix/captura-ux-2026-12-22`.

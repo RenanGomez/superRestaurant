@@ -504,6 +504,11 @@ export const MENU_PRODUCT_MAX_MODIFIER_GROUPS = 200;
 
 export interface MenuModifierOptionV1 {
   readonly active: boolean;
+  /**
+   * Never free: it uses no free slot and replaces no removed ingredient, on pizzas, packages or any group with a
+   * free quota. Optional on input; the normalized output carries it only when `true`.
+   */
+  readonly alwaysCharged?: boolean;
   readonly imagePath: string | null;
   readonly maximumQuantity: number | null;
   readonly name: string;
@@ -2014,10 +2019,6 @@ function parseExactRecordWithOptionalKeys(
 }
 
 /** Input may omit imagePath (older producers); the normalized output always carries it. */
-function parseExactRecordWithOptionalImagePath(value: unknown, keys: readonly string[]): PlainRecord | undefined {
-  return parseExactPlainRecord(value, [...keys, "imagePath"]) ?? parseExactPlainRecord(value, keys);
-}
-
 function parseMenuImagePath(record: PlainRecord, segment: "groups" | "options" | "products"): string | null | undefined {
   if (!Object.hasOwn(record, "imagePath")) return null;
   const value = ownValue(record, "imagePath");
@@ -2100,9 +2101,9 @@ function parseMenuModifierGroupV1(value: unknown): MenuModifierGroupV1 | undefin
 }
 
 function parseMenuModifierOptionV1(value: unknown): MenuModifierOptionV1 | undefined {
-  const record = parseExactRecordWithOptionalImagePath(value, [
+  const record = parseExactRecordWithOptionalKeys(value, [
     "optionId", "name", "unitPriceMinor", "active", "maximumQuantity",
-  ]);
+  ], ["imagePath", "alwaysCharged"]);
   if (record === undefined) return undefined;
   const optionId = parseUuid(ownValue(record, "optionId"));
   const name = parseDisplayName(ownValue(record, "name"), 80);
@@ -2111,6 +2112,7 @@ function parseMenuModifierOptionV1(value: unknown): MenuModifierOptionV1 | undef
   const rawMaximum = ownValue(record, "maximumQuantity");
   const maximumQuantity = rawMaximum === null ? null : parseBoundedInteger(rawMaximum, 1, 1_000);
   const imagePath = parseMenuImagePath(record, "options");
+  const alwaysCharged = Object.hasOwn(record, "alwaysCharged") ? ownValue(record, "alwaysCharged") : false;
   if (
     optionId === undefined
     || name === undefined
@@ -2118,8 +2120,9 @@ function parseMenuModifierOptionV1(value: unknown): MenuModifierOptionV1 | undef
     || typeof active !== "boolean"
     || maximumQuantity === undefined
     || imagePath === undefined
+    || typeof alwaysCharged !== "boolean"
   ) return undefined;
-  return Object.freeze({ active, imagePath, maximumQuantity, name, optionId, unitPriceMinor });
+  return Object.freeze({ active, ...(alwaysCharged ? { alwaysCharged } : {}), imagePath, maximumQuantity, name, optionId, unitPriceMinor });
 }
 
 function compareMenuEntityOrder(

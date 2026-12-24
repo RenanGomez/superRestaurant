@@ -44,6 +44,12 @@ test("halves are normalized to half-a then half-b, whatever the wire order", () 
   assert.deepEqual(parsed?.pizzaByLineId.get(U(1))?.halves.map((entry) => entry.fraction), ["half-a", "half-b"]);
 });
 
+test("a repeated id is one more portion of that option", () => {
+  const parsed = parseReplaceCaptureSelectionPlanCommandV2(command([line({ pizza: pizza({ extraOptionIds: [U(102), U(102)], ingredientOptionIds: [U(100), U(100)] }) })]));
+  const first = parsed?.pizzaByLineId.get(U(1))?.halves[0];
+  assert.deepEqual([first?.ingredientOptionIds, first?.extraOptionIds], [[U(100), U(100)], [U(102), U(102)]]);
+});
+
 test("negative cases fail closed", () => {
   const bad: unknown[] = [
     command([line()], 3),
@@ -52,7 +58,7 @@ test("negative cases fail closed", () => {
     command([line({ pizza: { ...pizza(), halves: [half("half-a", 10), half("half-a", 20)] } })]),
     command([line({ pizza: pizza({ extraOptionIds: [U(100)] }) })]),
     command([line({ pizza: pizza({ removedIngredientOptionIds: [U(100)] }) })]),
-    command([line({ pizza: pizza({ ingredientOptionIds: [U(100), U(100)] }) })]),
+    command([line({ pizza: pizza({ removedIngredientOptionIds: [U(101), U(101)] }) })]),
     command([line({ pizza: pizza({ ingredientOptionIds: ["nope"] }) })]),
     command([line({ pizza: { ...pizza(), extra: 1 } })]),
     command([line({ productId: U(99) })]),

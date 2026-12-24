@@ -75,6 +75,17 @@ test("modifier selection creates deeply immutable OrderItemPriceSnapshot-compati
   assert.equal(result.modifiers[0]!.unitPrice.amountMinor, 125);
 });
 
+test("an always charged option neither uses nor receives the free quota of its group", () => {
+  const group = { ...toppings, options: [{ ...toppings.options[0], alwaysCharged: true }, toppings.options[1]] };
+  const priced = (cheese: boolean) => createModifierSelectionSnapshot({ ...group, options: [{ ...group.options[0]!, alwaysCharged: cheese }, group.options[1]!] },
+    selectionContext, [{ optionId: "cheese", quantity: 1 }, { optionId: "jalapeno", quantity: 2 }], 2)
+    .modifiers.map((entry) => [entry.modifierId, entry.quantity, entry.unitPrice.amountMinor]);
+  assert.deepEqual(priced(true), [["cheese", 1, 125], ["jalapeno", 2, 0]]);
+  assert.deepEqual(createModifierSelectionSnapshot(group, selectionContext, [{ optionId: "cheese", quantity: 1 }], 2).total, new Money(125, "MXN"));
+  assert.deepEqual(createModifierSelectionSnapshot(toppings, selectionContext, [{ optionId: "cheese", quantity: 1 }], 2).total, new Money(0, "MXN"));
+  assert.deepEqual(priced(false), [["cheese", 1, 125], ["jalapeno", 2, 0]]);
+});
+
 test("modifier selections enforce group minimum and maximum over total quantities", () => {
   assert.throws(() => createModifierSelectionSnapshot(toppings, selectionContext, []), ModifierGroupMinimumNotMetError);
   assert.throws(

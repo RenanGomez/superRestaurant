@@ -133,7 +133,7 @@ export function CaptureHeader({ restaurantName, branchName }: {
           </>}
         </h1>
         <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p className="break-words text-sm text-text-muted">{branchName} · Conexión requerida · El borrador aún no es una orden.</p>
+          <p className="break-words text-sm text-text-muted">{branchName}</p>
           <div ref={setStatusSlot} className="min-w-0 empty:hidden" />
         </div>
       </div>

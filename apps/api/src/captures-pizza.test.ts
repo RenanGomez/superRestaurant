@@ -6,7 +6,7 @@ import { parseBranchScope, parseConfirmCaptureDraftCommandV2, type MembershipRol
 import { MembershipAuthorizationService } from "./auth/membership-authorization.js";
 import { parseCapturePizzaLineV2 } from "./capture-pizza-plan.js";
 import { materializeCaptureOrder, materializeCaptureSelectionOrder } from "./capture-repeat-order-plan.js";
-import { encodeOrderRecord } from "./persistence/order-persistence-codec.js";
+import { decodeOrderRecord, encodeOrderRecord } from "./persistence/order-persistence-codec.js";
 import { pricePizzaLineSnapshot, PizzaLinePricingError } from "./capture-pizza-pricing.js";
 import {
   CaptureApplicationError, CaptureLineQuoteRejectedError, CaptureSelectionPlanService, CaptureService,
@@ -233,6 +233,56 @@ test("a recipe choice is included in the specialty, shown to the kitchen and req
     { ...catalogPort, read: async () => ({ schemaVersion: 1 as const, scope, catalog: liveWith(true) }) });
   await assert.rejects(service.quoteLinePrice(principal, quoteRequest({ productId: CONSE, pizza: pizzaLine(conse([]), conse([])) })),
     (error: unknown) => error instanceof CaptureLineQuoteRejectedError && error.reason === "recipe_choice_missing");
+});
+
+test("repeated portions: they use the free slots, honor the maximums, freeze their count and reach the kitchen", async () => {
+  const withOptions = (change: (entry: { readonly optionId: string }) => Record<string, unknown>) => ({
+    ...catalog, modifierGroups: catalog.modifierGroups.map((group) => ({ ...group, options: group.options.map((entry) => ({ ...entry, ...change(entry) })) })),
+  }) as unknown as MenuCatalogV1;
+  const price = (live: MenuCatalogV1, a: Record<string, unknown>, b: Record<string, unknown> = a) => pricePizzaLineSnapshot(
+    toDomainMenuCatalog(live, scope.restaurantId), scope.restaurantId, { modifierGroups: [], productId: PIZZA, variantId: null }, parseCapturePizzaLineV2(pizzaLine(a, b))!);
+  const picks = (...ids: readonly string[]) => ({ ingredientOptionIds: ids });
+  const invalid = (reason: string) => (error: unknown) => error instanceof PizzaLinePricingError && error.reason === reason;
+
+  const whole = price(catalog, picks(CHEESE, CHEESE, CHEESE)); // one free, two charged
+  assert.equal(whole.pizzaHalves?.total.amountMinor, 12_000);
+  assert.deepEqual(whole.pizzaHalves?.charges[0]?.quantities, [3, 3]);
+  const uneven = price(catalog, picks(HAM, HAM), picks(HAM)); // max(2, 1): one free, one charged
+  assert.equal(uneven.pizzaHalves?.total.amountMinor, 12_000);
+  assert.deepEqual(uneven.modifiers.map((modifier) => [modifier.modifierId, modifier.name, modifier.quantity, modifier.unitPrice.amountMinor]),
+    [[`pizza-ingredient:both:${HAM}`, "Jamon x2", 1, 2_000]]);
+  assert.deepEqual(describeHalves(uneven).map((half) => half.extras), [["Jamon x2"], ["Jamon"]]);
+
+  assert.equal(price(withOptions((entry) => ({ alwaysCharged: entry.optionId === CHEESE })), picks(CHEESE, HAM)).pizzaHalves?.total.amountMinor, 11_000);
+  assert.throws(() => price(catalog, picks(CHEESE, CHEESE, CHEESE, HAM, HAM)), invalid("ingredient_quantity")); // the group allows 4 portions
+  const capped = withOptions((entry) => (entry.optionId === HAM || entry.optionId === BACON ? { maximumQuantity: 1 } : {}));
+  assert.throws(() => price(capped, picks(HAM, HAM)), invalid("ingredient_quantity"));
+  assert.throws(() => price(capped, { ...picks(), extraOptionIds: [BACON, BACON] }), invalid("extra_quantity"));
+
+  // The stored order keeps the count: encode, decode and encode again are identical.
+  const pizza = parseCapturePizzaLineV2(pizzaLine(picks(HAM, HAM), picks(HAM)));
+  assert.ok(pizza && confirmCommand);
+  const encoded = encodeOrderRecord(materializeCaptureSelectionOrder(confirmCommand, principal.actorId, "counter", wirePlan, catalog, null, new Map([[LINE, pizza]])).order);
+  assert.deepEqual(encodeOrderRecord(decodeOrderRecord(JSON.parse(JSON.stringify(encoded)))), encoded);
+
+  const { persisted, service } = planHarness();
+  const result = await service.replace(principal, planCommand([planLine({ pizza: pizzaLine(picks(HAM, HAM), picks(HAM)) })]));
+  assert.deepEqual((persisted() as { plan: { lines: { pizza: { halves: { ingredientOptionIds: string[] }[] } }[] } }).plan.lines[0]?.pizza.halves[0]?.ingredientOptionIds, [HAM, HAM]);
+  assert.deepEqual(result.selectionProjection?.lines[0]?.pizza, pizza);
+});
+
+test("a specialty charges more of an ingredient its recipe keeps, without offering it as an extra", () => {
+  const [custom] = catalog.products;
+  const CONSE = "ec5e7c30-edac-4b79-bf8c-e363b041c5a0";
+  const live = { ...catalog, modifierGroups: catalog.modifierGroups.map((group) => ({ ...group, productId: null })), products: [
+    { ...custom, baseGroupIds: [BASE_GROUP], customizeAtOrder: false, defaultIngredientOptionIds: [HAM], extraOptionIds: [], freeIngredientCount: 0,
+      modifierGroupIds: [BASE_GROUP], pizzaMode: "specialty", productId: CONSE, unitPriceMinor: 15_000 }] } as unknown as MenuCatalogV1;
+  const price = (half: Record<string, unknown>) => pricePizzaLineSnapshot(toDomainMenuCatalog(live, scope.restaurantId), scope.restaurantId,
+    { modifierGroups: [], productId: CONSE, variantId: null },
+    parseCapturePizzaLineV2(pizzaLine({ ingredientOptionIds: [], productId: CONSE, ...half }, { ingredientOptionIds: [], productId: CONSE, ...half }))!);
+  assert.equal(price({ extraOptionIds: [HAM] }).pizzaHalves?.total.amountMinor, 17_000);
+  assert.equal(price({ extraOptionIds: [HAM, HAM] }).pizzaHalves?.total.amountMinor, 19_000);
+  assert.throws(() => price({ extraOptionIds: [CHEESE] }), PizzaLinePricingError);
 });
 
 test("line quote of a pizza V2 line charges exactly the frozen pizzaHalves total", async () => {

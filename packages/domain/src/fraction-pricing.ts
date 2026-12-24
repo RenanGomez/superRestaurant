@@ -680,9 +680,13 @@ function deepFreeze<T>(value: T, seen = new WeakSet<object>()): T {
  *           expensive options are swapped first; asking again for a removed ingredient is not a swap; no N spent
  *   N     = freeIngredientCount of the most expensive custom half (ties: smaller productId, then half-a);
  *           with a single custom half (mixed selection) it is that half's N, applied only to its ingredients
- *   ingredients are deduplicated by optionId BEFORE applying N (one option in both halves counts once)
- *   the first N unique ingredients still payable by (price asc, groupId, optionId) are free
- *   every charged ingredient or extra costs its full price once, whether it goes on one half or on both
+ *   portions: an option may be repeated on a half. Its portions are numbered per half, starting after the one its own
+ *           kept recipe brings (asking for a recipe ingredient again is an additional portion); the k-th portion of
+ *           both halves is the same one, so an option is paid max(half-a, half-b) times. "Option" below is a portion
+ *   the first N portions still payable by (price asc, groupId, optionId) are free
+ *   every charged portion costs its full price once, whether it goes on one half or on both
+ *   an `alwaysCharged` option never takes a free slot, decides N or replaces a removed ingredient; it is only
+ *           included when a specialty's recipe brings it
  *   extras never consume N
  *   an ingredient of one half that is an extra of the other covers the whole pizza: the extra pays it once, in full
  *   two identical halves are a whole pizza: the recipe is included and every other charged option costs its full price
@@ -704,8 +708,10 @@ export interface PizzaHalfOptionPrice {
   readonly optionId: string;
   readonly groupId: string;
   readonly name: string;
-  /** Full-pizza price of the option; a half carries half of it (rounded up per option). */
+  /** Full price of one portion, on one half or on both. */
   readonly priceMinor: number;
+  /** Never free: it takes no free slot and replaces nothing. */
+  readonly alwaysCharged?: boolean;
 }
 
 export interface PizzaHalfFreeGroupQuantity {
@@ -737,8 +743,9 @@ export interface PizzaHalfInputV2 {
   readonly freeIngredientCount: number;
   /** Per-group free quotas; when present they replace `freeIngredientCount` for the chosen ingredients. */
   readonly freeModifierGroupCounts?: readonly PizzaHalfFreeGroupQuantity[];
-  /** Custom or order-choice ingredients: the chosen ingredients. */
+  /** Custom or order-choice ingredients: the chosen ingredients, one entry per portion. */
   readonly ingredients: readonly PizzaHalfOptionPrice[];
+  /** One entry per portion. */
   readonly extras: readonly PizzaHalfOptionPrice[];
   /** Specialty only: removed recipe ingredients; removal never discounts. */
   readonly removedIngredientOptionIds: readonly string[];
@@ -765,7 +772,6 @@ export type PizzaHalvesPricingIssueCode =
   | "halves_mismatch"
   | "specialty_ingredients_not_allowed"
   | "removal_not_allowed"
-  | "option_duplicate"
   | "option_role_conflict"
   | "recipe_choice_missing"
   | "pizza_ingredient_price_conflict"
@@ -785,7 +791,9 @@ export interface PizzaHalvesChargeSnapshot {
   /** `recipe`: an ingredient of the cheaper half's own recipe that the base half does not bring. */
   readonly role: "ingredient" | "extra" | "recipe";
   readonly fractions: readonly PizzaHalfFraction[];
-  /** Not charged: it took a free slot (then listed in `freeAssignmentOrder`), the base half's recipe brings it, it replaces an included ingredient, it is a chosen part of the recipe, or its extra pays it. */
+  /** Portions chosen on each half, in the order of `fractions`; present only when some half has more than one. */
+  readonly quantities?: readonly number[];
+  /** No portion is charged: it took a free slot (then listed in `freeAssignmentOrder`), the base half's recipe brings it, it replaces an included ingredient, it is a chosen part of the recipe, or its extra pays it. */
   readonly free: boolean;
   readonly amount: Money;
 }
@@ -801,7 +809,7 @@ export interface PizzaHalvesPriceSnapshotV2 {
   /** N applied, and the half it came from (`null` when no half is custom). */
   readonly freeIngredientCount: number;
   readonly freeIngredientCountFraction: PizzaHalfFraction | null;
-  /** optionIds that were free, in assignment order. */
+  /** optionIds that were free, in assignment order; repeated once per free portion. */
   readonly freeAssignmentOrder: readonly string[];
   readonly charges: readonly PizzaHalvesChargeSnapshot[];
   readonly halves: readonly {
@@ -835,6 +843,18 @@ export function resolvePizzaHalvesPricing(
 }
 
 type MergedOption = { readonly option: PizzaHalfOptionPrice; readonly fractions: PizzaHalfFraction[] };
+type MergedPortion = MergedOption & { readonly portion: number };
+
+/** One chosen portion. `choice`: it answers a recipe choice, within `pick` (part of the recipe) or over it. */
+interface PizzaPortion {
+  readonly option: PizzaHalfOptionPrice;
+  readonly role: "ingredient" | "extra";
+  readonly portion: number;
+  readonly choice?: "pick" | "over";
+}
+
+const portionKey = (optionId: string, portion: number): string => `${optionId}:${portion}`;
+const keyOf = (entry: { readonly option: PizzaHalfOptionPrice; readonly portion: number }): string => portionKey(entry.option.optionId, entry.portion);
 
 function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
   const leftIds = new Set(left);
@@ -842,12 +862,17 @@ function sameIdSet(left: readonly string[], right: readonly string[]): boolean {
   return leftIds.size === rightIds.size && [...leftIds].every((id) => rightIds.has(id));
 }
 
-/** Two identical halves are how a whole pizza is sent. */
+function sameIdList(left: readonly string[], right: readonly string[]): boolean {
+  const sorted = [...right].sort(compareCodeUnits);
+  return left.length === right.length && [...left].sort(compareCodeUnits).every((id, index) => id === sorted[index]);
+}
+
+/** Two identical halves (same portions too) are how a whole pizza is sent. */
 function isWholePizza(first: PizzaHalfInputV2, second: PizzaHalfInputV2): boolean {
   const ids = (options: readonly PizzaHalfOptionPrice[]): readonly string[] => options.map((option) => option.optionId);
   return first.productId === second.productId && first.sizeId === second.sizeId && first.kind === second.kind
-    && sameIdSet(ids(first.ingredients), ids(second.ingredients))
-    && sameIdSet(ids(first.extras), ids(second.extras))
+    && sameIdList(ids(first.ingredients), ids(second.ingredients))
+    && sameIdList(ids(first.extras), ids(second.extras))
     && sameIdSet(first.removedIngredientOptionIds, second.removedIngredientOptionIds);
 }
 
@@ -857,12 +882,24 @@ function keptRecipe(half: PizzaHalfInputV2): readonly PizzaHalfOptionPrice[] {
     : (half.recipeIngredients ?? []).filter((option) => !half.removedIngredientOptionIds.includes(option.optionId));
 }
 
-/** Chosen options of a half that belong to a recipe choice: `true` when included, `false` when beyond `pick`. */
-function chosenRecipe(half: PizzaHalfInputV2): ReadonlyMap<string, boolean> {
-  return new Map((half.recipeChoices ?? []).flatMap((choice) => half.ingredients
-    .filter((option) => choice.optionIds.includes(option.optionId))
-    .sort((left, right) => right.priceMinor - left.priceMinor || compareCodeUnits(left.optionId, right.optionId))
-    .map((option, index) => [option.optionId, index < choice.pick] as const)));
+/** Every chosen portion of a half; the one its own kept recipe brings is always the first of that option. */
+function portionsOf(half: PizzaHalfInputV2): readonly PizzaPortion[] {
+  const recipe = new Set(keptRecipe(half).map((option) => option.optionId));
+  const numbered = (role: PizzaPortion["role"], options: readonly PizzaHalfOptionPrice[]): readonly PizzaPortion[] => options.map((option, index) => ({
+    option,
+    portion: options.slice(0, index + 1).filter((entry) => entry.optionId === option.optionId).length + (recipe.has(option.optionId) ? 1 : 0),
+    role,
+  }));
+  const ingredients = numbered("ingredient", half.ingredients);
+  const choices = new Map((half.recipeChoices ?? []).flatMap((choice) => ingredients
+    .filter(({ option }) => choice.optionIds.includes(option.optionId))
+    .sort((left, right) => right.option.priceMinor - left.option.priceMinor
+      || compareCodeUnits(left.option.optionId, right.option.optionId) || left.portion - right.portion)
+    .map((entry, index) => [keyOf(entry), index < choice.pick ? "pick" as const : "over" as const] as const)));
+  return [...ingredients.map((entry): PizzaPortion => {
+    const choice = choices.get(keyOf(entry));
+    return choice === undefined ? entry : { ...entry, choice };
+  }), ...numbered("extra", half.extras)];
 }
 
 function resolvePizzaHalvesPricingCanonical(
@@ -890,11 +927,6 @@ function resolvePizzaHalvesPricingCanonical(
   for (const half of halves) {
     if (half.kind === "custom" && half.removedIngredientOptionIds.length > 0) {
       issues.push({ code: "removal_not_allowed", fraction: half.fraction, detail: "only a specialty can remove recipe ingredients" });
-    }
-    for (const [role, options] of [["ingredient", half.ingredients], ["extra", half.extras]] as const) {
-      if (!unique(options.map((option) => option.optionId))) {
-        issues.push({ code: "option_duplicate", fraction: half.fraction, detail: `an ${role} was selected more than once on the same half` });
-      }
     }
     for (const choice of half.recipeChoices ?? []) {
       const available = choice.optionIds.filter((id) => half.availableChoiceOptionIds?.includes(id) ?? true).length;
@@ -939,10 +971,15 @@ function resolvePizzaHalvesPricingCanonical(
 
   // N: from the most expensive free-rule half (custom or one choosing order ingredients); equal
   // prices fall to the smaller productId, then half-a.
-  const choicesByHalf = new Map(halves.map((half) => [half.fraction, chosenRecipe(half)] as const));
-  const recipeChoice = (fraction: PizzaHalfFraction, optionId: string): boolean | undefined => choicesByHalf.get(fraction)?.get(optionId);
+  // An always charged option uses no free slot, so it does not decide N either.
+  const portionsByHalf = new Map(halves.map((half) => [half.fraction, portionsOf(half)] as const));
+  const choicesByHalf = new Map([...portionsByHalf].map(([fraction, portions]) => [fraction, new Map(portions.flatMap((entry) =>
+    entry.choice === undefined ? [] : [[keyOf(entry), entry.choice] as const]))] as const));
+  const recipeChoice = (fraction: PizzaHalfFraction, key: string): "pick" | "over" | undefined => choicesByHalf.get(fraction)?.get(key);
+  const alwaysCharged = new Set(halves.flatMap((half) => [...half.ingredients, ...half.extras])
+    .filter((option) => option.alwaysCharged === true).map((option) => option.optionId));
   const freeRuleHalves = halves.filter((half) => half.kind === "custom"
-    || half.ingredients.some((option) => recipeChoice(half.fraction, option.optionId) === undefined));
+    || portionsByHalf.get(half.fraction)!.some((entry) => entry.role === "ingredient" && entry.choice === undefined && !alwaysCharged.has(entry.option.optionId)));
   const nHalf = freeRuleHalves.length === 0
     ? null
     : [...freeRuleHalves].sort((left, right) =>
@@ -958,84 +995,119 @@ function resolvePizzaHalvesPricingCanonical(
     left.option.priceMinor - right.option.priceMinor
     || compareCodeUnits(left.option.groupId, right.option.groupId)
     || compareCodeUnits(left.option.optionId, right.option.optionId));
+  const mergePortions = (role: PizzaPortion["role"]): ReadonlyMap<string, MergedPortion> => {
+    const merged = new Map<string, MergedPortion>();
+    for (const [fraction, portions] of portionsByHalf) {
+      for (const entry of portions) {
+        if (entry.role !== role) continue;
+        const existing = merged.get(keyOf(entry));
+        if (existing === undefined) merged.set(keyOf(entry), { fractions: [fraction], option: entry.option, portion: entry.portion });
+        else existing.fractions.push(fraction);
+      }
+    }
+    return merged;
+  };
+  const ingredientPortions = mergePortions("ingredient");
+  const extraPortions = mergePortions("extra");
+  const orderedPortions = [...ingredientPortions.values()].sort((left, right) =>
+    left.option.priceMinor - right.option.priceMinor
+    || compareCodeUnits(left.option.groupId, right.option.groupId)
+    || compareCodeUnits(left.option.optionId, right.option.optionId)
+    || left.portion - right.portion);
   const orderedExtras = [...extras.values()].sort((left, right) => compareCodeUnits(left.option.optionId, right.option.optionId));
 
   const priceFrom = (baseHalf: PizzaHalfInputV2) => {
-    const baseRecipe = new Set([...keptRecipe(baseHalf), ...baseHalf.ingredients.filter((option) => recipeChoice(baseHalf.fraction, option.optionId) === true)]
-      .map((option) => option.optionId));
-    const baseBrings = new Set([...baseRecipe, ...[...baseHalf.ingredients, ...baseHalf.extras].map((option) => option.optionId)]);
-    const covered = (fraction: PizzaHalfFraction, optionId: string): boolean =>
-      !wholePizza && fraction !== baseHalf.fraction && baseRecipe.has(optionId);
+    const basePortions = portionsByHalf.get(baseHalf.fraction)!;
+    const baseRecipe = new Set([...keptRecipe(baseHalf).map((option) => portionKey(option.optionId, 1)),
+      ...basePortions.filter((entry) => entry.choice === "pick").map(keyOf)]);
+    const baseBrings = new Set([...baseRecipe, ...basePortions.map(keyOf)]);
+    const covered = (fraction: PizzaHalfFraction, key: string): boolean =>
+      !wholePizza && fraction !== baseHalf.fraction && baseRecipe.has(key);
     // A chosen part of the recipe is included like the rest of that half's recipe.
-    const includedChoice = (fraction: PizzaHalfFraction, optionId: string): boolean => recipeChoice(fraction, optionId) === true
-      && (wholePizza || fraction === baseHalf.fraction || baseBrings.has(optionId));
+    const includedChoice = (fraction: PizzaHalfFraction, key: string): boolean => recipeChoice(fraction, key) === "pick"
+      && (wholePizza || fraction === baseHalf.fraction || baseBrings.has(key));
 
-    // Replacements: what each swapped choice of a half pays instead of its own price.
+    // Replacements: what each swapped portion of a half pays instead of its own price.
     const replaced = new Map<string, number>();
-    const key = (fraction: PizzaHalfFraction, optionId: string): string => `${fraction}:${optionId}`;
+    const swapKey = (fraction: PizzaHalfFraction, key: string): string => `${fraction}:${key}`;
     for (const half of halves) {
       if (half.kind !== "specialty") continue;
       const removed = new Set(half.removedIngredientOptionIds);
-      const included = (optionId: string): boolean => wholePizza || half.fraction === baseHalf.fraction || baseBrings.has(optionId);
+      const included = (optionId: string): boolean => wholePizza || half.fraction === baseHalf.fraction || baseBrings.has(portionKey(optionId, 1));
       const originals = (half.recipeIngredients ?? []).filter((option) => removed.has(option.optionId))
         .map((option) => included(option.optionId) ? 0 : option.priceMinor)
         .sort((left, right) => left - right);
-      // An option the other half pays anyway is not worth a swap, unless that half may swap it too.
+      // A portion the other half pays anyway is not worth a swap, unless that half may swap it too.
       const other = halves.find((candidate) => candidate.fraction !== half.fraction)!;
       const otherSwaps = other.kind === "specialty"
         && (other.recipeIngredients ?? []).some((option) => other.removedIngredientOptionIds.includes(option.optionId));
-      const paidByOther = (optionId: string): boolean => recipeChoice(other.fraction, optionId) !== true
-        && (!otherSwaps || recipeChoice(other.fraction, optionId) === false) && !covered(other.fraction, optionId)
-        && [...other.ingredients, ...other.extras].some((option) => option.optionId === optionId);
-      const candidates = [...half.ingredients, ...half.extras]
-        .filter((option) => recipeChoice(half.fraction, option.optionId) === undefined && (half.ingredientGroupIds ?? []).includes(option.groupId)
-          && !removed.has(option.optionId) && !covered(half.fraction, option.optionId) && !paidByOther(option.optionId))
-        .sort((left, right) => right.priceMinor - left.priceMinor || compareCodeUnits(left.optionId, right.optionId));
+      const paidByOther = (key: string): boolean => recipeChoice(other.fraction, key) !== "pick"
+        && (!otherSwaps || recipeChoice(other.fraction, key) === "over") && !covered(other.fraction, key)
+        && portionsByHalf.get(other.fraction)!.some((entry) => keyOf(entry) === key);
+      const candidates = portionsByHalf.get(half.fraction)!
+        .filter((entry) => entry.choice === undefined && (half.ingredientGroupIds ?? []).includes(entry.option.groupId)
+          && !alwaysCharged.has(entry.option.optionId) && !removed.has(entry.option.optionId)
+          && !covered(half.fraction, keyOf(entry)) && !paidByOther(keyOf(entry)))
+        .sort((left, right) => right.option.priceMinor - left.option.priceMinor
+          || compareCodeUnits(left.option.optionId, right.option.optionId) || left.portion - right.portion);
       originals.slice(0, candidates.length).forEach((cap, index) => {
         const candidate = candidates[index]!;
-        if (cap < candidate.priceMinor) replaced.set(key(half.fraction, candidate.optionId), cap);
+        if (cap < candidate.option.priceMinor) replaced.set(swapKey(half.fraction, keyOf(candidate)), cap);
       });
     }
 
-    // An option is charged once at its own price while any half that chose it neither gets it from the base
+    // A portion is charged once at its own price while any half that chose it neither gets it from the base
     // recipe nor swaps it; between an ingredient and the same extra on the other half, the extra pays.
-    const isPaid = (entry: MergedOption | undefined): boolean => entry !== undefined && entry.fractions.some((fraction) =>
-      !covered(fraction, entry.option.optionId) && !includedChoice(fraction, entry.option.optionId) && !replaced.has(key(fraction, entry.option.optionId)));
-    const ingredientPays = (entry: MergedOption): boolean => isPaid(entry) && !isPaid(extras.get(entry.option.optionId));
-    // What a recipe choice still has to pay is never forgiven by a free slot.
-    const slotless = ({ fractions: chosen, option }: MergedOption): boolean => chosen.some((fraction) =>
-      recipeChoice(fraction, option.optionId) !== undefined && !covered(fraction, option.optionId) && !includedChoice(fraction, option.optionId));
+    const isPaid = (entry: MergedPortion | undefined): boolean => entry !== undefined && entry.fractions.some((fraction) =>
+      !covered(fraction, keyOf(entry)) && !includedChoice(fraction, keyOf(entry)) && !replaced.has(swapKey(fraction, keyOf(entry))));
+    const ingredientPays = (entry: MergedPortion): boolean => isPaid(entry) && !isPaid(extraPortions.get(keyOf(entry)));
+    // What a recipe choice still has to pay, or an option that is always charged, is never forgiven by a free slot.
+    const slotless = (entry: MergedPortion): boolean => alwaysCharged.has(entry.option.optionId) || entry.fractions.some((fraction) =>
+      recipeChoice(fraction, keyOf(entry)) !== undefined && !covered(fraction, keyOf(entry)) && !includedChoice(fraction, keyOf(entry)));
 
     const freeAssignmentOrder: string[] = [];
+    const freePortions = new Set<string>();
     const freeByGroup = new Map<string, number>();
-    for (const { option } of ordered.filter((entry) => ingredientPays(entry) && !slotless(entry))) {
+    for (const entry of orderedPortions.filter((candidate) => ingredientPays(candidate) && !slotless(candidate))) {
+      const { option } = entry;
       const used = perGroupMode ? freeByGroup.get(option.groupId) ?? 0 : freeAssignmentOrder.length;
       if (used >= (perGroupMode ? groupQuotas.get(option.groupId) ?? 0 : freeCount)) continue;
       freeByGroup.set(option.groupId, used + 1);
       freeAssignmentOrder.push(option.optionId);
+      freePortions.add(keyOf(entry));
     }
 
     const charges: PizzaHalvesChargeSnapshot[] = [];
-    const charge = (role: "ingredient" | "extra", { fractions: chosen, option }: MergedOption, pays: boolean): void => {
-      // What the swaps of this option cost, unless its own price is already being paid (or took a free slot).
-      const swapped = isPaid(ingredients.get(option.optionId)) || isPaid(extras.get(option.optionId)) ? 0
-        : chosen.reduce((sum, fraction) => sum + (replaced.get(key(fraction, option.optionId)) ?? 0), 0);
+    // One entry per option and role: it adds up what each of its portions costs.
+    const charge = (role: "ingredient" | "extra", { fractions: chosen, option }: MergedOption): void => {
+      const amounts = [...(role === "ingredient" ? ingredientPortions : extraPortions).values()]
+        .filter((entry) => entry.option.optionId === option.optionId)
+        .map((entry) => {
+          const key = keyOf(entry);
+          const pays = role === "extra" ? isPaid(entry) : ingredientPays(entry) && !freePortions.has(key);
+          // What the swaps of this portion cost, unless its own price is already being paid (or took a free slot).
+          const swapped = isPaid(ingredientPortions.get(key)) || isPaid(extraPortions.get(key)) ? 0
+            : entry.fractions.reduce((sum, fraction) => sum + (replaced.get(swapKey(fraction, key)) ?? 0), 0);
+          return { free: !pays && swapped === 0, minor: pays ? option.priceMinor : swapped };
+        });
+      const fractions = [...chosen].sort(compareCodeUnits);
+      const quantities = fractions.map((fraction) => portionsByHalf.get(fraction)!
+        .filter((entry) => entry.role === role && entry.option.optionId === option.optionId).length);
       charges.push({
-        amount: new Money(pays ? option.priceMinor : swapped, currency),
-        fractions: [...chosen].sort(compareCodeUnits),
-        free: !pays && swapped === 0,
+        amount: amounts.reduce((sum, entry) => sum.add(new Money(entry.minor, currency)), new Money(0, currency)),
+        fractions,
+        free: amounts.every((entry) => entry.free),
         groupId: option.groupId,
         name: option.name,
         optionId: option.optionId,
+        ...(quantities.some((quantity) => quantity > 1) ? { quantities } : {}),
         role,
       });
     };
-    for (const entry of ordered) {
-      charge("ingredient", entry, ingredientPays(entry) && !freeAssignmentOrder.includes(entry.option.optionId));
-    }
-    for (const entry of orderedExtras) charge("extra", entry, isPaid(entry));
+    for (const entry of ordered) charge("ingredient", entry);
+    for (const entry of orderedExtras) charge("extra", entry);
     const otherHalf = halves.find((half) => half.fraction !== baseHalf.fraction)!;
-    const ownRecipe = wholePizza ? [] : keptRecipe(otherHalf).filter((option) => !baseBrings.has(option.optionId));
+    const ownRecipe = wholePizza ? [] : keptRecipe(otherHalf).filter((option) => !baseBrings.has(portionKey(option.optionId, 1)));
     for (const option of [...ownRecipe].sort((left, right) => compareCodeUnits(left.optionId, right.optionId))) {
       charges.push({
         amount: new Money(option.priceMinor, currency),
@@ -1117,7 +1189,10 @@ function normalizePizzaHalf(value: unknown, currency: string): PizzaHalfInputV2 
     const option = asPlainRecord(optionValue, `pizza half ${key} option`);
     const priceMinor = new Money(ownData(option, "priceMinor", "pizza option priceMinor") as number, currency).amountMinor;
     if (priceMinor < 0) throw new InvalidSnapshotError("pizza option priceMinor");
+    const alwaysCharged = optionalOwnData(option, "alwaysCharged", "pizza option alwaysCharged");
+    if (alwaysCharged !== undefined && typeof alwaysCharged !== "boolean") throw new InvalidSnapshotError("pizza option alwaysCharged");
     return {
+      ...(alwaysCharged === true ? { alwaysCharged } : {}),
       groupId: assertTextReturn(ownData(option, "groupId", "pizza option groupId"), "pizza option groupId"),
       name: assertTextReturn(ownData(option, "name", "pizza option name"), "pizza option name"),
       optionId: assertTextReturn(ownData(option, "optionId", "pizza option optionId"), "pizza option optionId"),
@@ -1235,14 +1310,23 @@ export function readPizzaHalvesPriceSnapshot(value: unknown): PizzaHalvesPriceSn
       const role = ownData(charge, "role", "pizza halves snapshot role");
       const free = ownData(charge, "free", "pizza halves snapshot free");
       if ((role !== "ingredient" && role !== "extra" && role !== "recipe") || typeof free !== "boolean") throw new InvalidSnapshotError("pizza halves snapshot charge");
+      const fractions = ownDataArray(charge, "fractions", "pizza halves snapshot charge fractions")
+        .map((item) => fraction(item, "pizza halves snapshot charge fraction"));
+      const quantities = Object.hasOwn(charge, "quantities")
+        ? ownDataArray(charge, "quantities", "pizza halves snapshot quantities").map((quantity) => {
+          if (typeof quantity !== "number" || !Number.isSafeInteger(quantity) || quantity < 1) throw new InvalidSnapshotError("pizza halves snapshot quantities");
+          return quantity;
+        })
+        : undefined;
+      if (quantities !== undefined && quantities.length !== fractions.length) throw new InvalidSnapshotError("pizza halves snapshot quantities");
       return {
         amount: money(ownData(charge, "amount", "pizza halves snapshot amount"), "pizza halves snapshot amount"),
-        fractions: ownDataArray(charge, "fractions", "pizza halves snapshot charge fractions")
-          .map((item) => fraction(item, "pizza halves snapshot charge fraction")),
+        fractions,
         free,
         groupId: assertTextReturn(ownData(charge, "groupId", "pizza halves snapshot groupId"), "pizza halves snapshot groupId"),
         name: assertTextReturn(ownData(charge, "name", "pizza halves snapshot charge name"), "pizza halves snapshot charge name"),
         optionId: assertTextReturn(ownData(charge, "optionId", "pizza halves snapshot optionId"), "pizza halves snapshot optionId"),
+        ...(quantities === undefined ? {} : { quantities }),
         role,
       } satisfies PizzaHalvesChargeSnapshot;
     });

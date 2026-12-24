@@ -51,12 +51,14 @@ export interface CaptureCustomerCardProps {
   readonly onDetail: (detail: CustomerDirectoryDetailV1) => void;
   readonly onSelectPhone: (contactId: string) => void;
   readonly onUseAddress: (addressId: string, version: number) => Promise<"ok" | "busy" | "error">;
-  /** Incremented by the header action to open the new-address form. */
+  /** Incremented by the toolbar action to open the new-address form. */
   readonly addAddressRequest?: number | undefined;
+  /** Customer actions shown in one row at the top of the card. */
+  readonly toolbar?: ReactNode;
 }
 
 export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedContact, customerSaved, selectedAddress,
-  directoryAction, onDetail, onSelectPhone, onUseAddress, addAddressRequest }: CaptureCustomerCardProps): ReactNode {
+  directoryAction, onDetail, onSelectPhone, onUseAddress, addAddressRequest, toolbar }: CaptureCustomerCardProps): ReactNode {
   const [working, setWorking] = useState<string>();
   const [note, setNote] = useState<RowNote>();
   const [editing, setEditing] = useState<string>();
@@ -182,8 +184,13 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
   const activeAddress = selectedAddress === undefined
     ? undefined : detail.addresses.find((item) => item.addressId === selectedAddress);
 
+  const toolbarRow = toolbar !== undefined && toolbar !== null
+    && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">{toolbar}</div>;
+
   if (customerSaved && phone !== undefined && activeAddress !== undefined && editing === undefined && !showAllAddresses) {
-    return <div data-testid="capture-customer-card" className="-m-4 rounded-xl bg-success-bg p-4 sm:-m-5 sm:p-5">
+    return <div data-testid="capture-customer-card">
+      {toolbarRow}
+      <div className={toolbarRow === false ? "-m-4 rounded-xl bg-success-bg p-4 sm:-m-5 sm:p-5" : "rounded-lg bg-success-bg p-3"}>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
           <span className="font-semibold">{detail.customer.displayName}</span>
@@ -197,18 +204,19 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
           onClick={() => { setNote(undefined); setShowAllAddresses(true); }}>Cambiar</button>
       </div>
       {noteFor("card")}
+      </div>
     </div>;
   }
 
   return <div data-testid="capture-customer-card">
+    {toolbarRow}
     {!(customerSaved && phone !== undefined) && <div className="mb-4">
       <h3 className="font-heading text-base font-semibold">{detail.customer.displayName}</h3>
       <p className="mt-1 text-sm text-text-muted">{detail.customer.phones.length > 1 ? "Elige el teléfono del cliente para este pedido." : "Usa el teléfono del cliente para este pedido."}</p>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">{detail.customer.phones.map((item) => <button key={item.contactId} type="button" className={`${button} text-left`}
         disabled={locked || working !== undefined} onClick={() => onSelectPhone(item.contactId)}>{item.label}: {item.displayValue}</button>)}</div>
     </div>}
-    <h4 className="text-sm font-semibold">Direcciones</h4>
-    <p className="mt-1 text-xs text-text-muted">La cobertura se confirma al cotizar la entrega.</p>
+    <h4 className="sr-only">Direcciones</h4>
     {!customerSaved && detail.addresses.length > 0 && <p className="mt-1 text-xs text-text-muted">Elige primero el teléfono para poder usar una dirección.</p>}
     {detail.addresses.length === 0 && <p className="mt-2 text-sm">Este cliente no tiene direcciones. Agrega una para el domicilio.</p>}
     <div className="mt-2 grid gap-2">{detail.addresses.map((item) => {
@@ -221,7 +229,7 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
             <strong className="font-semibold">{item.address.label}</strong>
             <span className="break-words">{[item.address.streetLine, item.address.unit].filter(Boolean).join(" ")}</span>
             <span className="break-words text-text-muted">{[item.address.neighborhood, item.address.locality, item.address.postalCode].filter(Boolean).join(", ")}</span>
-            <span className="text-xs font-semibold">{rowNote?.blocked === "coverage" ? rowNote.text
+            <span className="basis-full text-xs font-semibold">{rowNote?.blocked === "coverage" ? rowNote.text
               : item.validatedForRequestedBranch && rowNote?.blocked !== "validation" ? "Validada para esta sucursal" : "Sin validar"}{inUse ? " · En uso en esta captura" : ""}</span>
           </p>
           {editing === item.addressId && <div className="mt-3"><AddressForm item={item} scope={scope} disabled={disabled}

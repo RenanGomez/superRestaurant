@@ -20,7 +20,7 @@ import { autoSelectSingleChoiceGroups, effectiveGroupQuota, effectivePackageGrou
   prunePackageSelections, selectedPackageComponents } from "../../../lib/package-components";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { trapFocusIndex } from "../../../lib/focus-trap";
-import { buildPizzaLine, isPizzaProduct, mirrorPizzaShared, normalizePizzaChoices, pizzaDraftFromLine, pizzaDraftUnitMinor, pizzaHalfSetup, pizzaIngredientGroupIds, pizzaSharedOptions, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
+import { buildPizzaLine, isPizzaProduct, mirrorPizzaShared, normalizePizzaChoices, pizzaDraftFromLine, pizzaDraftUnitMinor, pizzaHalfSetup, pizzaOrdinarySummary, pizzaIngredientGroupIds, pizzaSharedOptions, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
 import { OptionSearch } from "./option-search";
 import { PizzaSection } from "./pizza-section";
 import { GroupBowlIcon, LayersIcon, NoteField, OptionThumb, packageTile, quotaCard, selectionHint, SheetFooter, SheetFrame, sheetAddButton, sheetIconButton } from "./sheet-parts";
@@ -394,6 +394,9 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
         serverQuote={serverEstimate !== null && serverEstimate.key === quoteKey ? serverEstimate.value : null}
         sizeName={selectedVariant?.name ?? null} sizeMissing={sizeMissing} sizePicker={sizePicker} onChange={setPizzaDraft}
         message={pizzaBuild !== null && !pizzaBuild.ok && !sizeMissing ? pizzaBuild.message : null} note={noteField}
+        additionalChips={pizzaOrdinarySummary(listedGroups, selections).map(({ group, ...item }) => ({ ...item,
+          key: `${group.groupId}:${item.optionId}`, kind: "extra" as const,
+          onRemove: () => changeOption(group, item.optionId, null, -1) }))}
         additionalPanels={listedGroups.length > 0 && <div className="grid gap-4">
           {listedGroups.map((group) => <AdditionalGroup key={group.groupId} group={group}
             chosen={selections[group.groupId] ?? []} freeQuota={listedQuotas.get(group.groupId) ?? 0}
@@ -504,7 +507,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
                 const chosen = groupChosen;
                 const selectedCount = chosen.filter((id) => id === option.optionId).length;
                 const freeUnits = quotaAllocation.freeUnitsByOption.get(option.optionId) ?? 0;
-                const displayFree = displayedQuota > 0
+                const displayFree = displayedQuota > 0 && option.alwaysCharged !== true
                   && (!quotaAllocation.quotaExhausted || (selectedCount > 0 && freeUnits >= selectedCount));
                 const priceText = displayedQuota > 0
                   ? (displayFree || option.unitPriceMinor === 0
@@ -631,7 +634,7 @@ function QuotaGroupPanel({ group, chosen, freeQuota, currency, supabaseUrl, disa
                     <span className="mt-0.5 block text-xs font-semibold text-success">Incluido</span>
                     {paidUnits > 0 && <span className="block text-xs text-text-muted">+{formatMinorUnits(option.unitPriceMinor, currency)} extra</span>}
                   </>
-                  : quota > 0 && quotaOpen && selectedCount === 0
+                  : quota > 0 && quotaOpen && selectedCount === 0 && option.alwaysCharged !== true
                     ? <span className="mt-0.5 block text-xs text-text-muted">{formatMinorUnits(0, currency)}</span>
                     : <span className="mt-0.5 block text-xs text-text-muted">+{formatMinorUnits(option.unitPriceMinor, currency)}</span>}
             </div>
@@ -748,7 +751,7 @@ function AdditionalGroup({ group, chosen, freeQuota, currency, supabaseUrl, disa
               <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
               {option.unitPriceMinor > 0 && <span className="mt-0.5 block text-xs font-normal text-text-muted">{
                 (count > 0 && (allocation.freeUnitsByOption.get(option.optionId) ?? 0) >= count) ? "Incluido"
-                  : count === 0 && freeQuota > 0 && !allocation.quotaExhausted ? formatMinorUnits(0, currency)
+                  : count === 0 && freeQuota > 0 && !allocation.quotaExhausted && option.alwaysCharged !== true ? formatMinorUnits(0, currency)
                     : `+${formatMinorUnits(option.unitPriceMinor, currency)}`}</span>}
             </span>
           </button>

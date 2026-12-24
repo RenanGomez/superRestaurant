@@ -6,13 +6,14 @@ import {
   buildSelectionPlan,
   countModifierSelections,
   estimateSelectionMinor,
+  estimateSelectionWithQuotaMap,
   expandModifierSelections,
   groupProductsByCategory,
   toggleOrStepOption,
   validateModifierSelection,
   type SelectionPlanLineDraft,
 } from "./capture-selection.js";
-import type { MenuCatalogV1, MenuModifierGroupV1 } from "@super-restaurant/shared-types";
+import type { MenuCatalogV1, MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import { menuProductPriceLabel, variantNameFor, variantValidationError } from "./menu-variants.js";
 
 const catalogVersion = "11111111-1111-4111-8111-111111111111";
@@ -281,4 +282,15 @@ test("allocateGroupFreeQuota marks all options free until the quota is exhausted
   const extra = allocateGroupFreeQuota(group, [optionId, optionId2, optionId2], 2);
   assert.equal(extra.quotaExhausted, true);
   assert.deepEqual([extra.freeUnitsByOption.get(optionId), extra.freeUnitsByOption.get(optionId2)], [1, 1]);
+});
+
+test("an always charged option pays its price and leaves the free slots alone", () => {
+  const group = { active: true, displayOrder: 0, groupId: "g", maximumQuantity: 0, minimumQuantity: 0, name: "Ingredientes", options: [
+    { active: true, displayOrder: 0, imagePath: null, maximumQuantity: null, name: "Queso", optionId: "queso", unitPriceMinor: 100, alwaysCharged: true },
+    { active: true, displayOrder: 1, imagePath: null, maximumQuantity: null, name: "Jamón", optionId: "jamon", unitPriceMinor: 300 },
+  ] } as unknown as MenuModifierGroupV1;
+  const allocation = allocateGroupFreeQuota(group, ["queso", "jamon", "jamon"], 1);
+  assert.deepEqual([allocation.freeUnitsByOption.get("queso") ?? 0, allocation.freeUnitsByOption.get("jamon")], [0, 1]);
+  const product = { unitPriceMinor: 1000, variants: [] } as unknown as MenuProductV1;
+  assert.equal(estimateSelectionWithQuotaMap(product, [group], new Map([["g", 1]]), { g: ["queso", "jamon", "jamon"] }, 1), 1000 + 100 + 300);
 });

@@ -26,14 +26,21 @@ import {
   pizzaChoiceName,
   pizzaChoicePicks,
   pizzaHalvesUnitMinor,
+  pizzaHalfSummary,
+  pizzaSharedSummary,
+  pizzaOrdinarySummary,
   pizzaSharedMissingGroupIds,
   pizzaSharedOptions,
   togglePizzaShared,
   pizzaDraftUnitMinor,
   pizzaQuotaView,
+  stepPizzaOption,
+  stepPizzaShared,
+  togglePizzaRemoved,
   withPlanPizza,
   type PizzaLineV2,
 } from "./pizza-capture.js";
+import { estimateSelectionWithQuotaMap } from "./capture-selection.js";
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const [P1, P2, V_M, V_L, V2_M, G_BASE, G_EXTRA, O1, O2, O3, X1, G_VEG, O4] = [id(1), id(2), id(3), id(4), id(5), id(6), id(7), id(8), id(9), id(10), id(11), id(12), id(13)];
@@ -415,7 +422,8 @@ const conseHalf = (product: MenuProductV1, ingredientOptionIds: readonly string[
 
 test("recipe choices: required blocks, the first pick is included and the rest pays in full", () => {
   const setup = pizzaHalfSetup(conse, [choiceGroup]);
-  assert.equal(setup.extraOptions.length, 0);
+  // Alternatives are never extras; only the kept recipe is sold again as one more portion.
+  assert.deepEqual(setup.extraOptions.map(({ option }) => option.optionId), setup.recipeOptions.map((option) => option.optionId));
   assert.equal(pizzaChoiceName(setup.recipeChoices[0]!), "Pimiento verde o Jalapeño");
   assert.match(pizzaHalfIssue(conse, [choiceGroup], emptyPizzaHalf(P2)) ?? "", /elige 1 entre Pimiento verde o Jalapeño/u);
   assert.equal(pizzaHalfIssue(conse, [choiceGroup], { ...emptyPizzaHalf(P2), ingredientOptionIds: [O3, O2] }), null);
@@ -476,4 +484,153 @@ test("splitting preselects half B once, keeps what was chosen and still enforces
   assert.equal(buildPizzaLine(picked, context).ok, true);
   assert.deepEqual(splitPizzaDraft(splitPizzaDraft(picked, false, undefined), true, specialty), picked);
   assert.equal(splitPizzaDraft(whole, true, undefined).b, null);
+});
+
+test("pizzaHalfSummary lists what each half carries with what it charges", () => {
+  const own = viewHalf("custom", { extraOptionIds: [X1], ingredientOptionIds: [O1, O4] }, { baseGroupIds: [G_BASE, G_VEG], extraOptionIds: [X1], freeIngredientCount: 1 });
+  const items = pizzaHalfSummary({ other: null, own, ownIsSecond: false, split: false });
+  assert.deepEqual(items.map(({ chargeMinor, kind, name }) => [name, kind, chargeMinor]),
+    [["Jamon", "ingredient", 0], ["Champiñón", "ingredient", 500], ["Orilla", "extra", 1500]]);
+  // Whole-pizza options are listed once, apart from the halves.
+  const sharedOwn = { ...own, sharedOptionIds: new Set([X1]) };
+  assert.equal(pizzaHalfSummary({ other: null, own: sharedOwn, ownIsSecond: false, split: false }).some((item) => item.optionId === X1), false);
+});
+
+test("pizzaHalfSummary marks a specialty's removed recipe and pizzaSharedSummary prices whole-pizza picks", () => {
+  const half = viewHalf("specialty", { extraOptionIds: [X1], removedIngredientOptionIds: [O4] },
+    { baseGroupIds: [G_BASE, G_VEG], defaultIngredientOptionIds: [O1, O4], extraOptionIds: [X1] });
+  const items = pizzaHalfSummary({ other: null, own: { ...half, sharedOptionIds: new Set([X1]) }, ownIsSecond: false, split: false });
+  assert.deepEqual(items.map(({ kind, name, role }) => [name, kind, role]), [["Jamon", "recipe", null], ["Champiñón", "removed", null]]);
+  const shared = pizzaSharedSummary(half, null, new Set([G_BASE, G_VEG]));
+  assert.deepEqual(shared.map(({ chargeMinor, name }) => [name, chargeMinor]), [["Orilla", 1500]]);
+});
+
+test("pizzaOrdinarySummary charges every unit, as the total does", () => {
+  const selections = { [G_VEG]: [O4, O4] };
+  const items = pizzaOrdinarySummary([veggieGroup], selections);
+  assert.deepEqual(items.map(({ chargeMinor, name, quantity }) => [name, quantity, chargeMinor]), [["Champiñón", 2, 1000]]);
+  const priced = { ...custom, unitPriceMinor: 10_000, variants: [] } as unknown as MenuProductV1;
+  assert.equal(estimateSelectionWithQuotaMap(priced, [veggieGroup], new Map(), selections, 1), 10_000 + 1000);
+});
+
+test("an addition paid once shows its amount on one half only", () => {
+  const paid = { baseGroupIds: [G_BASE, G_VEG], freeIngredientCount: 0 };
+  const a = viewHalf("custom", { ingredientOptionIds: [O4] }, paid);
+  const b = viewHalf("custom", { ingredientOptionIds: [O4] }, { ...paid, productId: P2 });
+  const first = pizzaHalfSummary({ other: b, own: a, ownIsSecond: false, split: true });
+  const second = pizzaHalfSummary({ other: a, own: b, ownIsSecond: true, split: true });
+  assert.deepEqual([first[0]?.chargeMinor, first[0]?.chargedElsewhere], [500, false]);
+  assert.deepEqual([second[0]?.chargeMinor, second[0]?.chargedElsewhere], [0, true]);
+});
+
+test("the summary chips of any pizza add up to what its total charges", () => {
+  const sized = [G_BASE, G_VEG];
+  const dear = [option(O1, "Jamon", 300), option(O2, "Queso", 200), option(O3, "Piña", 100)];
+  const catalog = [{ ...baseGroup, maximumQuantity: 0, minimumQuantity: 0, options: dear }, veggieGroup, extraGroup] as MenuModifierGroupV1[];
+  const make = (mode: "custom" | "specialty", productId: string, price: number, picks: Partial<ReturnType<typeof emptyPizzaHalf>>, free: number) => {
+    const product = { active: true, baseGroupIds: sized, customizeAtOrder: true, defaultIngredientOptionIds: mode === "specialty" ? [O1, O4] : [],
+      extraOptionIds: [X1, O2, O4], freeIngredientCount: free,
+      recipeChoices: mode === "specialty" ? [{ optionIds: [O2, O3], pick: 1, required: false }] : [], name: mode, pizzaMode: mode, productId, unitPriceMinor: price } as unknown as MenuProductV1;
+    return { basePriceMinor: price, picks: { ...emptyPizzaHalf(productId), ...picks }, product,
+      setup: pizzaHalfSetup(product, catalog), sharedOptionIds: new Set([X1]) };
+  };
+  // Alternatives of a choice only travel as ingredients (`normalizePizzaChoices`), so a specialty never has them as extra.
+  const custom0 = [{}, { ingredientOptionIds: [O1, O2] }, { ingredientOptionIds: [O4], extraOptionIds: [O2, X1] },
+    { ingredientOptionIds: [O2, O3, O4] }, { extraOptionIds: [O4, X1] }];
+  const specialties = [{}, { removedIngredientOptionIds: [O4] }, { removedIngredientOptionIds: [O1, O4], extraOptionIds: [O4, X1] },
+    { extraOptionIds: [O4] }, { removedIngredientOptionIds: [O1], extraOptionIds: [O4] },
+    { ingredientOptionIds: [O2] }, { ingredientOptionIds: [O2, O3], removedIngredientOptionIds: [O4] }];
+  const halves = [
+    ...custom0.flatMap((picks) => [0, 1].map((free) => make("custom", P1, 10_000, picks, free))),
+    ...specialties.flatMap((picks) => [10_000, 12_000].map((price) => make("specialty", P2, price, picks, 0))),
+  ];
+  const sum = (items: readonly { readonly chargeMinor: number }[]) => items.reduce((total, item) => total + item.chargeMinor, 0);
+  for (const a of halves) {
+    for (const b of [null, ...halves]) {
+      const split = b !== null;
+      const total = pizzaHalvesUnitMinor(b === null ? [a, a] : [a, b]) - Math.max(a.basePriceMinor, b?.basePriceMinor ?? 0);
+      const chips = sum(pizzaHalfSummary({ other: b, own: a, ownIsSecond: false, split }))
+        + (b === null ? 0 : sum(pizzaHalfSummary({ other: a, own: b, ownIsSecond: true, split })))
+        + sum(pizzaSharedSummary(a, b, new Set(sized)));
+      assert.equal(chips, total, JSON.stringify([a.product.pizzaMode, a.picks, b?.product.pizzaMode, b?.picks]));
+    }
+  }
+});
+
+const portionGroup = { ...baseGroup, maximumQuantity: 6, minimumQuantity: 0,
+  options: [option(O1, "Jamon", 200), { ...option(O2, "Queso", 300), alwaysCharged: true }] } as unknown as MenuModifierGroupV1;
+const portionHalf = (mode: "custom" | "specialty", productId: string, picks: Partial<ReturnType<typeof emptyPizzaHalf>>, free = 2, recipe: readonly string[] = []) => {
+  const product = { active: true, baseGroupIds: [G_BASE], customizeAtOrder: true, defaultIngredientOptionIds: recipe, extraOptionIds: [],
+    freeIngredientCount: free, name: mode, orderChoiceGroupIds: mode === "specialty" ? [G_BASE] : [], pizzaMode: mode, productId,
+    unitPriceMinor: 10_000 } as unknown as MenuProductV1;
+  return { basePriceMinor: 10_000, picks: { ...emptyPizzaHalf(productId), ...picks }, product, setup: pizzaHalfSetup(product, [portionGroup]) };
+};
+
+test("every portion takes a free slot and the group maximum counts portions", () => {
+  let half = emptyPizzaHalf(P1);
+  for (let tap = 0; tap < 4; tap += 1) half = stepPizzaOption(half, "ingredientOptionIds", O1, 1, [O1, O2], 3);
+  assert.deepEqual(half.ingredientOptionIds, [O1, O1, O1]);
+  assert.deepEqual(stepPizzaOption(half, "ingredientOptionIds", O1, -1, [O1, O2], 3).ingredientOptionIds, [O1, O1]);
+  assert.equal(stepPizzaOption(half, "extraOptionIds", X1, 1, [X1], 0, 0), half);
+  const own = portionHalf("custom", P1, half);
+  assert.equal(pizzaHalvesUnitMinor([own, own]), 10_200);
+  assert.equal(pizzaQuotaView([own, own]).used, 2);
+  const items = pizzaHalfSummary({ other: null, own, ownIsSecond: false, split: false });
+  assert.deepEqual(items.map(({ chargeMinor, quantity }) => [quantity, chargeMinor]), [[3, 200]]);
+});
+
+test("halves charge the most portions either one carries", () => {
+  const a = portionHalf("custom", P1, { ingredientOptionIds: [O1] }, 0);
+  const b = portionHalf("custom", P2, { ingredientOptionIds: [O1, O1, O1] }, 0);
+  assert.equal(pizzaHalvesUnitMinor([a, b]), 10_600);
+  const first = pizzaHalfSummary({ other: b, own: a, ownIsSecond: false, split: true });
+  const second = pizzaHalfSummary({ other: a, own: b, ownIsSecond: true, split: true });
+  assert.deepEqual([first[0]?.chargeMinor, second[0]?.chargeMinor, second[0]?.quantity], [200, 400, 3]);
+});
+
+test("an always charged option is never free nor a free replacement", () => {
+  const own = portionHalf("custom", P1, { ingredientOptionIds: [O2, O2, O1] });
+  assert.equal(pizzaHalvesUnitMinor([own, own]), 10_600);
+  assert.equal(pizzaOptionCharge({ own, other: null, ownIsSecond: false, split: false, role: "ingredient", optionId: O2 }).kind, "paid");
+  const swapped = portionHalf("specialty", P2, { ingredientOptionIds: [O2], removedIngredientOptionIds: [O1] }, 0, [O1]);
+  assert.equal(pizzaHalvesUnitMinor([swapped, swapped]), 10_300);
+});
+
+test("adding a recipe ingredient is an additional portion", () => {
+  const own = portionHalf("specialty", P2, { ingredientOptionIds: [O1] }, 0, [O1]);
+  assert.deepEqual(own.setup.choiceGroups[0]?.options.map((entry) => entry.optionId), [O1, O2]);
+  assert.equal(pizzaHalvesUnitMinor([own, own]), 10_200);
+  const removed = togglePizzaRemoved(own.picks, O1);
+  assert.deepEqual([removed.removedIngredientOptionIds, removed.ingredientOptionIds], [[O1], []]);
+});
+
+test("whole-pizza options step on both halves within the option maximum", () => {
+  const offer = [{ group: { ...extraGroup, maximumQuantity: 0 } as MenuModifierGroupV1,
+    option: { ...option(X1, "Orilla", 1500), maximumQuantity: 2 }, role: "extraOptionIds" as const }];
+  let draft = { a: emptyPizzaHalf(P1), b: emptyPizzaHalf(P2), split: true } as Parameters<typeof stepPizzaShared>[0];
+  for (let tap = 0; tap < 3; tap += 1) draft = stepPizzaShared(draft, offer, offer, X1, 1);
+  assert.deepEqual([draft.a.extraOptionIds, draft.b?.extraOptionIds], [[X1, X1], [X1, X1]]);
+  assert.deepEqual(stepPizzaShared(draft, offer, offer, X1, -1).b?.extraOptionIds, [X1]);
+  assert.deepEqual(togglePizzaShared(draft, offer, offer, X1).a.extraOptionIds, []);
+});
+
+test("portions are numbered after the recipe, as the domain numbers them", () => {
+  const withRecipe = portionHalf("specialty", P2, { ingredientOptionIds: [O1] }, 0, [O1]);
+  const plain = portionHalf("custom", P1, { ingredientOptionIds: [O1] }, 0);
+  const dearRecipe = { ...plain, basePriceMinor: 9_000 };
+  // Base is the specialty: its recipe brings the first portion to the other half; its own extra portion is paid.
+  assert.equal(pizzaHalvesUnitMinor([withRecipe, dearRecipe]), 10_200);
+  // Base is the custom half: both the second portion of the specialty and the first of the custom one are paid.
+  assert.equal(pizzaHalvesUnitMinor([{ ...withRecipe, basePriceMinor: 9_000 }, plain]), 10_400);
+});
+
+test("a specialty without open groups sells one more recipe portion as an extra", () => {
+  const product = { active: true, baseGroupIds: [G_BASE], customizeAtOrder: true, defaultIngredientOptionIds: [O1], extraOptionIds: [],
+    freeIngredientCount: 0, name: "Jamón", pizzaMode: "specialty", productId: P2, unitPriceMinor: 10_000 } as unknown as MenuProductV1;
+  const required = [{ ...portionGroup, minimumQuantity: 1 }] as MenuModifierGroupV1[];
+  const setup = pizzaHalfSetup(product, required);
+  assert.deepEqual(setup.extraOptions.map(({ option }) => option.optionId), [O1]);
+  assert.equal(pizzaHalfIssue(product, required, emptyPizzaHalf(P2)), null);
+  const own = { basePriceMinor: 10_000, picks: { ...emptyPizzaHalf(P2), extraOptionIds: [O1, O1] }, product, setup };
+  assert.equal(pizzaHalvesUnitMinor([own, own]), 10_400);
 });
