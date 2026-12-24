@@ -4,7 +4,7 @@ import type { CaptureLineQuoteResultV1, MenuModifierGroupV1, MenuModifierOptionV
 import { useState, type ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
-import { defaultSecondHalfProduct, matchingVariantId, pickHalfProduct, splitPizzaDraft, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaIngredientGroupIds, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
+import { changePizzaHalfA, defaultSecondHalfProduct, matchingVariantId, pickSecondHalf, splitPizzaDraft, switchPizzaHalfA, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaIngredientGroupIds, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
   pizzaSharedMissingGroupIds, pizzaSharedOptions,
   pizzaHalfSummary, pizzaSharedSummary, stepPizzaOption, stepPizzaShared, togglePizzaRemoved, togglePizzaOption, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaQuotaView, type PizzaViewHalf } from "../../../lib/pizza-capture";
 import { uiOption } from "../../../lib/ui-classes";
@@ -63,6 +63,8 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
     ? "1 pizza no aparece porque tiene un tamaño distinto." : `${hidden} pizzas no aparecen porque tienen tamaños distintos.`;
   const productB = draft.b === null ? undefined : otherProducts.find((candidate) => candidate.productId === draft.b?.productId);
   const ingredientGroupIds = pizzaIngredientGroupIds([product, ...otherProducts], catalogGroups);
+  // Half B inherits what is added to half A.
+  const inherit = { catalogGroups, sizeName, productsById: new Map([...otherProducts, product].map((entry) => [entry.productId, entry] as const)) };
   const side = (entry: MenuProductV1, picks: PizzaHalfDraft): Side => {
     const setup = pizzaHalfSetup(entry, catalogGroups);
     return { product: entry, setup, picks, basePriceMinor: sizePriceMinor(entry, sizeName),
@@ -90,7 +92,7 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
   const freeText = (minor: number): string => minor === 0 ? "Gratis" : `+${formatMinorUnits(minor, currency)}`;
   const halfTitle = activeTab === "a" ? "Mitad A" : "Mitad B";
   const withOwn = (next: PizzaHalfDraft): PizzaDraft => activeTab === "a" ? { ...draft, a: next } : { ...draft, b: next };
-  const change = (next: PizzaHalfDraft): void => onChange(withOwn(next));
+  const change = (next: PizzaHalfDraft): void => onChange(activeTab === "a" ? changePizzaHalfA(draft, next, inherit) : withOwn(next));
 
   const ingredientChoices = own?.setup.choiceGroups.filter(({ group }) => ingredientGroupIds.has(group.groupId)) ?? [];
   const extraCards = own === null ? [] : groupExtras(own.setup.extraOptions.filter(({ group }) => ingredientGroupIds.has(group.groupId)));
@@ -147,9 +149,9 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
       onPress: () => { if (repeatable) step(1); else toggle(list, group, options, option.optionId); },
       onStep: step };
   };
-  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], title: string, hint: string, notice: ReactNode = null) =>
+  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], title: string, hint: string, notice: ReactNode = null, action: ReactNode = null) =>
     <section key={`${activeTab}:${role}:${group.groupId}`} className={panel} aria-label={title}>
-      <PanelHeading title={title} hint={hint} notice={notice} />
+      <PanelHeading title={title} hint={hint} notice={notice} action={action} />
       {options.length === 0
         ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
         : <OptionSearch options={options} label={group.name || title}>{(visible) => <div className={cardGrid}>
@@ -233,22 +235,29 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
     });
   };
 
-  const flavorCards = <section className={panel} aria-label="Sabor de la mitad B">
-    <PanelHeading title="Sabor de la mitad B" hint="Elige 1" />
+  const choosingFlavor = draft.split && (own === null || changingFlavor);
+  const flavorCards = <section className={panel} aria-label={`Sabor de la ${halfTitle.replace("M", "m")}`}>
+    <PanelHeading title={`Sabor de la ${halfTitle.replace("M", "m")}`} hint="Elige 1" />
     {hiddenNotice !== null && <p className="text-xs text-text-muted">{hiddenNotice}</p>}
     <OptionSearch options={secondCandidates} label="Sabores">{(visible) => <div className={cardGrid}>
       {visible.map((candidate) => {
-        const selected = draft.b?.productId === candidate.productId;
+        const selected = (activeTab === "a" ? draft.a : draft.b)?.productId === candidate.productId;
         return <IngredientCard key={candidate.productId} name={candidate.name} imagePath={candidate.imagePath} supabaseUrl={supabaseUrl}
           selected={selected} disabled={disabled} text={formatMinorUnits(sizePriceMinor(candidate, sizeName), currency)} included={false}
           onClick={() => {
             setChangingFlavor(false);
-            if (!selected) onChange({ ...draft, b: pickHalfProduct(candidate.productId) });
+            if (!selected) onChange((activeTab === "a" ? switchPizzaHalfA : pickSecondHalf)(draft, candidate.productId, inherit));
           }} />;
       })}
     </div>}</OptionSearch>
   </section>;
 
+  // Sits in the title bar of the half's first panel: «Receta» on a specialty, the first ingredient panel otherwise.
+  const flavorButton = draft.split && own !== null && !changingFlavor && secondCandidates.some((candidate) => candidate.productId !== own.product.productId)
+    ? <button type="button" disabled={disabled} className={uiOption(false, "ml-auto shrink-0 px-3")}
+      onClick={() => setChangingFlavor(true)}>{own.product.pizzaMode === "specialty" ? "Cambiar sabor" : "Elegir especialidad"}</button>
+    : null;
+  const hasRecipePanel = own !== null && own.product.pizzaMode === "specialty";
   const hasAdditional = sharedGroups.length > 0 || additionalPanels !== false;
   const charges = serverQuote?.modifiers.filter((modifier) => modifier.unitPriceMinor > 0) ?? [];
   const replacementsLeft = quota.replacementsLeft[activeTab === "a" ? 0 : 1] ?? [];
@@ -273,7 +282,7 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
       .map(({ role, ...item }): PizzaSummaryChip => ({ ...item, key: `${item.kind}:${item.optionId}`,
         onRemove: role === null ? null : () => {
           const picks = togglePizzaOption(half.picks, role, item.optionId);
-          onChange(second ? { ...draft, b: picks } : { ...draft, a: picks });
+          onChange(second ? { ...draft, b: picks } : changePizzaHalfA(draft, picks, inherit));
         } }));
     return { key, title: draft.split ? `${title} · ${half.product.name}` : half.product.name, onSelect, chips };
   };
@@ -294,7 +303,7 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
         onClick={() => {
           setTab(split && draft.b === null ? "b" : "a");
           setChangingFlavor(false);
-          onChange(splitPizzaDraft(draft, split, defaultSecondHalfProduct(product, secondCandidates, sizeName)));
+          onChange(splitPizzaDraft(draft, split, defaultSecondHalfProduct(product, secondCandidates, sizeName), inherit));
         }}>
         {split ? <PizzaHalvesIcon className="size-12 shrink-0" /> : <PizzaWholeIcon className="size-12 shrink-0" />}
         <span className="min-w-0 break-words">{label}</span>
@@ -310,15 +319,12 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
         <button key={key} type="button" role="tab" aria-selected={activeTab === key} className={uiOption(activeTab === key, "min-w-0 break-words px-3")}
           onClick={() => { setTab(key); setChangingFlavor(false); }}>{label}</button>)}
     </div>}
-    {/* Flex on narrow screens so the summary can stick over the whole column (a grid area would pin it in place). */}
-    <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)] lg:items-start">
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)] lg:items-start">
       <section className="grid content-start gap-3" aria-label={draft.split ? halfTitle : product.name}>
-        {activeTab === "b" && (own === null || changingFlavor) && flavorCards}
-        {activeTab === "b" && own !== null && !changingFlavor && secondCandidates.some((candidate) => candidate.productId !== own.product.productId)
-          && <button type="button" disabled={disabled} className={uiOption(false, "justify-self-start")}
-            onClick={() => setChangingFlavor(true)}>{own.product.pizzaMode === "specialty" ? "Cambiar sabor" : "Elegir especialidad"}</button>}
+        {choosingFlavor && flavorCards}
+        {!hasRecipePanel && ingredientChoices.length === 0 && flavorButton}
         {own !== null && own.product.pizzaMode === "specialty" && <section key={`${activeTab}:recipe`} className={panel} aria-label="Receta">
-          <PanelHeading title="Receta" hint="Toca para quitar o restaurar" />
+          <PanelHeading title="Receta" hint="Toca para quitar o restaurar" action={flavorButton} />
           {own.setup.recipeOptions.length === 0 && own.setup.recipeChoices.length === 0
             ? <p className="text-xs text-text-muted">Sin ingredientes de receta configurados.</p>
             : <div className="flex flex-wrap gap-1.5">{own.setup.recipeOptions.map((option) => recipeChip(option, own))}</div>}
@@ -328,21 +334,22 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
                 ? "agrega otro ingrediente sin costo." : "agrega otro ingrediente sin pagar más que por el quitado."}
             </p>}
         </section>}
-        {own !== null && !(activeTab === "b" && changingFlavor) && choiceSections(own)}
+        {own !== null && !choosingFlavor && choiceSections(own)}
         {ingredientChoices.map(({ group, options }, index) => {
           const limit = quota.perGroup ? quota.groupQuotas.get(group.groupId) ?? 0 : quota.quota;
           // The count is for the whole pizza, so only the first ingredient panel shows it.
-          const notice = index === 0 && freeLeft !== null && !(activeTab === "b" && (own === null || changingFlavor))
+          const notice = index === 0 && freeLeft !== null && !choosingFlavor
             ? <span role="status" className={`min-w-0 break-words text-xs font-semibold ${freeLeft > 0 ? "text-success" : "text-text-muted"}`}>
               · {freeLeft === 0 ? "Ya usaste los gratis" : freeLeft === 1 ? "Te queda 1 ingrediente gratis" : `Te quedan ${freeLeft} ingredientes gratis`}
               {draft.split && " · por pizza"}
             </span>
             : null;
-          return cards("ingredient", group, options, group.name || "Ingredientes", `${selectionHint(group)}${quotaHint(quota, group.groupId, limit)}`, notice);
+          return cards("ingredient", group, options, group.name || "Ingredientes", `${selectionHint(group)}${quotaHint(quota, group.groupId, limit)}`, notice,
+            index === 0 && !hasRecipePanel ? flavorButton : null);
         })}
         {extraCards.map(({ group, options }) => cards("extra", group, options, group.name || "Extras", selectionHint(group)))}
       </section>
-      <aside className="contents lg:grid lg:content-start lg:gap-4 lg:self-stretch">
+      <aside className="grid content-start gap-4">
         <PizzaSummary blocks={summaryBlocks} wholeChips={wholeChips} currency={currency} disabled={disabled} />
         <section className="grid content-start gap-4 rounded-2xl border border-border bg-surface p-4" aria-label="Adicionales">
           {hasAdditional && <div className="flex min-w-0 items-center gap-2">
@@ -409,12 +416,13 @@ function groupExtras(options: readonly { readonly group: MenuModifierGroupV1; re
   return [...byGroup.values()];
 }
 
-function PanelHeading({ title, hint, notice = null }: { readonly title: string; readonly hint: string; readonly notice?: ReactNode }) {
+function PanelHeading({ title, hint, notice = null, action = null }: { readonly title: string; readonly hint: string; readonly notice?: ReactNode; readonly action?: ReactNode }) {
   return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
     <h3 className="font-heading text-xl font-bold leading-tight text-text">{title}</h3>
     <p className="text-xs text-text-muted">{hint}</p>
     {notice}
+    {action}
   </div>;
 }
 

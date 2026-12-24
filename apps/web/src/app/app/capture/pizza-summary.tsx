@@ -31,8 +31,7 @@ function chipLabel({ kind, name, quantity }: PizzaSummaryChip): string {
 }
 
 /**
- * «Tu pizza»: what each half carries, always at hand. It sticks to the top of the sheet; on narrow screens it
- * starts folded to one line per half.
+ * «Tu pizza»: what each half carries, above «Adicionales». On narrow screens it starts folded to one line per half.
  */
 export function PizzaSummary({ blocks, wholeChips, currency, disabled }: {
   readonly blocks: readonly PizzaSummaryBlock[];
@@ -63,7 +62,7 @@ export function PizzaSummary({ blocks, wholeChips, currency, disabled }: {
   const fold = open ? "" : "max-lg:hidden";
 
   return <section aria-label="Tu pizza" data-testid="pizza-summary"
-    className="sticky -top-2 z-10 order-first grid max-h-[45dvh] content-start gap-2 overflow-y-auto rounded-2xl border border-accent bg-surface p-2.5 shadow-md sm:-top-3 lg:order-none">
+    className="grid content-start gap-2 rounded-2xl border border-accent bg-surface p-2.5">
     <div className="flex items-center justify-between gap-2">
       <h3 className="font-heading text-base font-bold leading-tight text-text">Tu pizza</h3>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}

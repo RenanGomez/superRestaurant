@@ -1,3 +1,11 @@
+## Mitades: herencia A→B, especialidad en ambas mitades y resumen (2026-12-24)
+
+- **Rama:** `fix/captura-ux-2026-12-22`. Sólo `apps/web`; sin migraciones.
+- Lo agregado en Mitad A se hereda a la B sin cambiar el precio; no se toca B en modo «Entera».
+- «Elegir especialidad / Cambiar sabor» en la barra de Ingredientes de A y B; cambiar A cambia el producto de la línea.
+- «Tu pizza» ya no es sticky.
+- **Verificación:** typecheck, lint y test web. Sin prueba visual ni contra API del cambio de sabor en A (probar editando una línea). Revisión cruzada de ese cambio en curso al subir.
+
 ## Porciones repetidas, «Siempre se cobra», resumen por mitad y captura (2026-12-24)
 
 - **Rama:** `fix/captura-ux-2026-12-22`.

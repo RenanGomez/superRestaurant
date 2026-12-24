@@ -121,9 +121,109 @@ export function defaultSecondHalfProduct(
   return (priced.find(({ product }) => product.productId === productA.productId) ?? priced[0])?.product;
 }
 
-/** Whole or two halves. A half B already chosen is kept; otherwise it starts as `second`, without picks. */
-export function splitPizzaDraft(draft: PizzaDraft, split: boolean, second: MenuProductV1 | undefined): PizzaDraft {
-  return { ...draft, split, b: draft.b ?? (split && second !== undefined ? emptyPizzaHalf(second.productId) : null) };
+/**
+ * Carries to half B the portions added to (or taken off) half A since `previousA`. One portion more is added to B
+ * when B offers that ingredient, its maximums allow it and the price does not move; portions taken off A leave B only
+ * while B still had as many as A. A whole pizza leaves the half B it kept untouched. Recipe removals, recipe choices and whole-pizza options are never carried.
+ */
+export function followPizzaHalfA(previousA: PizzaHalfDraft, draft: PizzaDraft, context: PizzaInheritContext): PizzaDraft {
+  const halfB = draft.b;
+  if (!draft.split || halfB === null) return draft;
+  const productA = context.productsById.get(draft.a.productId);
+  const productB = context.productsById.get(halfB.productId);
+  if (productA === undefined || productB === undefined) return draft;
+  const setupA = pizzaHalfSetup(productA, context.catalogGroups);
+  const setupB = pizzaHalfSetup(productB, context.catalogGroups);
+  const ingredientGroupIds = pizzaIngredientGroupIds([...context.productsById.values()], context.catalogGroups);
+  // Where half B offers each ingredient, with the options that share its group maximum.
+  const offer = [
+    ...setupB.choiceGroups.flatMap(({ group, options }) => options.map((option) =>
+      ({ group, option, role: "ingredientOptionIds" as const, ids: options.map((entry) => entry.optionId) }))),
+    ...setupB.extraOptions.map(({ group, option }) => ({ group, option, role: "extraOptionIds" as const,
+      ids: setupB.extraOptions.filter((entry) => entry.group.groupId === group.groupId).map((entry) => entry.option.optionId) })),
+  ].filter(({ group }) => ingredientGroupIds.has(group.groupId));
+  const choicesA = choiceOptionIds(setupA);
+  const picksOf = (half: PizzaHalfDraft): readonly string[] => [...half.ingredientOptionIds, ...half.extraOptionIds];
+  const inRecipe = (product: MenuProductV1, setup: PizzaHalfSetup, half: PizzaHalfDraft, optionId: string): boolean =>
+    product.pizzaMode === "specialty" && !half.removedIngredientOptionIds.includes(optionId)
+    && setup.recipeOptions.some((option) => option.optionId === optionId);
+  const priceWith = (b: PizzaHalfDraft): number | null => pizzaDraftUnitMinor({ a: draft.a, b, split: true }, context);
+
+  const changes = [...new Set([...picksOf(draft.a), ...picksOf(previousA)])]
+    .filter((optionId) => !choicesA.has(optionId) && offer.some((entry) => entry.option.optionId === optionId))
+    .map((optionId) => {
+      // What A adds that B's recipe already brings, and A's does not, is on B already.
+      const wanted = (half: PizzaHalfDraft): number => Math.max(0, countOf(picksOf(half), optionId)
+        - (inRecipe(productB, setupB, halfB, optionId) && !inRecipe(productA, setupA, half, optionId) ? 1 : 0));
+      return { optionId, before: wanted(previousA), after: wanted(draft.a) };
+    });
+  let b = halfB;
+  // Removals first: they free the room a swap in a single-pick group needs.
+  for (const { optionId, before, after } of changes) {
+    if (after >= before || countOf(picksOf(halfB), optionId) !== before) continue;
+    for (let portion = after; portion < before; portion += 1) {
+      const role: PizzaOptionRole = b.extraOptionIds.includes(optionId) ? "extraOptionIds" : "ingredientOptionIds";
+      b = stepPizzaOption(b, role, optionId, -1, [], 0);
+    }
+  }
+  for (const { optionId, before, after } of changes) {
+    for (let portion = before; portion < after; portion += 1) {
+      if (b.removedIngredientOptionIds.includes(optionId)) break;
+      const role: PizzaOptionRole = draft.a.ingredientOptionIds.includes(optionId) ? "ingredientOptionIds" : "extraOptionIds";
+      // Same role as on A when B has it; the two roles never hold the same ingredient.
+      const held = b.ingredientOptionIds.includes(optionId) ? "ingredientOptionIds"
+        : b.extraOptionIds.includes(optionId) ? "extraOptionIds" : null;
+      const offers = offer.filter((entry) => entry.option.optionId === optionId && (held === null || entry.role === held));
+      const found = offers.find((entry) => entry.role === role) ?? offers[0];
+      if (found === undefined) break;
+      const { group, ids, option } = found;
+      if (group.maximumQuantity > 0 && b[found.role].filter((id) => ids.includes(id)).length >= group.maximumQuantity) break;
+      if (option.maximumQuantity !== null && countOf(b[found.role], optionId) >= option.maximumQuantity) break;
+      const next = { ...b, [found.role]: [...b[found.role], optionId] };
+      const price = priceWith(b);
+      if (price === null || priceWith(next) !== price) break;
+      b = next;
+    }
+  }
+  return b === halfB ? draft : { ...draft, b };
+}
+
+/** A new flavor on half B: its own picks are dropped and what half A added is inherited again. */
+export function pickSecondHalf(draft: PizzaDraft, productId: string, context: PizzaInheritContext): PizzaDraft {
+  return followPizzaHalfA(emptyPizzaHalf(draft.a.productId), { ...draft, b: pickHalfProduct(productId) }, context);
+}
+
+/**
+ * A new flavor on half A: its picks are dropped, what half B only had by inheritance goes with them, and the
+ * whole-pizza options stay as far as the new product offers them.
+ */
+export function switchPizzaHalfA(draft: PizzaDraft, productId: string, context: PizzaInheritContext): PizzaDraft {
+  const next = context.productsById.get(productId);
+  if (next === undefined || productId === draft.a.productId) return draft;
+  const cleared = followPizzaHalfA(draft.a, { ...draft, a: emptyPizzaHalf(draft.a.productId) }, context);
+  const offer = pizzaSharedOptions(pizzaHalfSetup(next, context.catalogGroups),
+    pizzaIngredientGroupIds([...context.productsById.values()], context.catalogGroups));
+  let a = emptyPizzaHalf(productId);
+  for (const optionId of [...draft.a.ingredientOptionIds, ...draft.a.extraOptionIds]) {
+    const entry = offer.find((candidate) => candidate.option.optionId === optionId);
+    if (entry !== undefined) a = { ...a, [entry.role]: [...a[entry.role], optionId] };
+  }
+  return { ...cleared, a };
+}
+
+/** Changes the picks of half A; half B follows. */
+export function changePizzaHalfA(draft: PizzaDraft, a: PizzaHalfDraft, context: PizzaInheritContext): PizzaDraft {
+  return followPizzaHalfA(draft.a, { ...draft, a }, context);
+}
+
+/**
+ * Whole or two halves. A half B already chosen is kept; otherwise it starts as `second`, with what half A added.
+ */
+export function splitPizzaDraft(
+  draft: PizzaDraft, split: boolean, second: MenuProductV1 | undefined, context: PizzaInheritContext,
+): PizzaDraft {
+  if (split && draft.b === null && second !== undefined) return pickSecondHalf({ ...draft, split }, second.productId, context);
+  return { ...draft, split };
 }
 
 /** Switching the product of a half drops every pick: they belong to the previous product's groups. */
@@ -390,6 +490,9 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
   }
   return null;
 }
+
+/** What half B needs to inherit from half A. */
+export type PizzaInheritContext = Omit<PizzaBuildContext, "variantIdA">;
 
 export interface PizzaBuildContext {
   /** Name of the size picked on half A (`null` when the product has no sizes). */

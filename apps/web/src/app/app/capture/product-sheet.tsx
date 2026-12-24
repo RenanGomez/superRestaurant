@@ -20,7 +20,7 @@ import { autoSelectSingleChoiceGroups, effectiveGroupQuota, effectivePackageGrou
   prunePackageSelections, selectedPackageComponents } from "../../../lib/package-components";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { trapFocusIndex } from "../../../lib/focus-trap";
-import { buildPizzaLine, isPizzaProduct, mirrorPizzaShared, normalizePizzaChoices, pizzaDraftFromLine, pizzaDraftUnitMinor, pizzaHalfSetup, pizzaOrdinarySummary, pizzaIngredientGroupIds, pizzaSharedOptions, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
+import { matchingVariantId, buildPizzaLine, isPizzaProduct, mirrorPizzaShared, normalizePizzaChoices, pizzaDraftFromLine, pizzaDraftUnitMinor, pizzaHalfSetup, pizzaOrdinarySummary, pizzaIngredientGroupIds, pizzaSharedOptions, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
 import { OptionSearch } from "./option-search";
 import { PizzaSection } from "./pizza-section";
 import { GroupBowlIcon, LayersIcon, NoteField, OptionThumb, packageTile, quotaCard, selectionHint, SheetFooter, SheetFrame, sheetAddButton, sheetIconButton } from "./sheet-parts";
@@ -66,10 +66,14 @@ type CaptureLineQuoteRequest = CaptureLineQuoteRequestV1 & { readonly pizza?: Pi
 const MAX_NOTE_LENGTH = 200;
 
 /** In-app "hoja" for choosing a product's modifier groups; never uses `window.prompt`. */
-export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalogProducts, catalogGroups, groups, currency, busy, busyLabel = "Calculando…", addLabel, lockSelection = false, closeDisabled = false, showNote = true, showVariants = false, confirmedTotalMinor, initialLine, initialVariantId, error, onClose, onAdd }: ProductSheetProps) {
+export function ProductSheet({ product: openedProduct, scope, catalogVersion, quoteLine, catalogProducts, catalogGroups, groups, currency, busy, busyLabel = "Calculando…", addLabel, lockSelection = false, closeDisabled = false, showNote = true, showVariants = false, confirmedTotalMinor, initialLine, initialVariantId, error, onClose, onAdd }: ProductSheetProps) {
   const supabaseUrl = useMenuImageBaseUrl();
   const confirmed = confirmedTotalMinor !== undefined;
   const [quantity, setQuantity] = useState(initialLine?.quantity ?? 1);
+  const [pizzaDraft, setPizzaDraft] = useState<PizzaDraft>(() => pizzaDraftFromLine(initialLine?.pizza, openedProduct.productId));
+  // A pizza is sold as the product of its half A, which may differ from the one that opened the sheet.
+  const product = (isPizzaProduct(openedProduct) && pizzaDraft.a.productId !== openedProduct.productId
+    ? catalogProducts?.find((candidate) => candidate.productId === pizzaDraft.a.productId) : undefined) ?? openedProduct;
   const activeVariants = showVariants ? (product.variants ?? []).filter((variant) => variant.active).sort((a, b) => a.displayOrder - b.displayOrder) : [];
   const [chosenVariantId, setVariantId] = useState<string | null>(() => {
     const wanted = initialVariantId ?? initialLine?.variantId ?? null;
@@ -94,14 +98,13 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   const [splitChosen, setSplitChosen] = useState(initialLine?.fraction !== undefined);
   const [halves, setHalves] = useState<HalvesDraft>(() => halvesDraftFromFraction(initialLine?.fraction));
   const pizzaActive = isPizzaProduct(product) && catalogGroups !== undefined;
-  const [pizzaDraft, setPizzaDraft] = useState<PizzaDraft>(() => pizzaDraftFromLine(initialLine?.pizza, product.productId));
   const closeRef = useRef<HTMLButtonElement>(null);
   const [serverEstimate, setServerEstimate] = useState<{ readonly key: string; readonly value: CaptureLineQuoteResultV1 } | null>(null);
   const [catalogConflictKey, setCatalogConflictKey] = useState<string | null>(null);
   const [quoteRejection, setQuoteRejection] = useState<{ readonly key: string; readonly message: string } | null>(null);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   const photoUrl = menuImagePublicUrl(supabaseUrl, product.imagePath);
-  const assignedGroups = groupsForProduct(product, groups);
+  const assignedGroups = groupsForProduct(product, product === openedProduct ? groups : catalogGroups ?? groups);
   const freeGroupQuotas = useMemo(() => freeGroupQuantityMap(product), [product]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -163,7 +166,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
   // The product's own setup (also without sizes); a size's legacy setup only while the product has none.
   const fractionSetup = pizzaActive ? undefined : effectiveHalvesSetup(product, selectedVariant);
   const pizzaOtherProducts = useMemo(() => (catalogProducts ?? []).filter((candidate) => candidate.active && isPizzaProduct(candidate)), [catalogProducts]);
-  const pizzaProducts = new Map([...(catalogProducts ?? []), product].map((entry) => [entry.productId, entry] as const));
+  const pizzaProducts = new Map([...(catalogProducts ?? []), openedProduct].map((entry) => [entry.productId, entry] as const));
   // Crust, dressing… are picked once and travel on both halves.
   const sharedOffer = (productId: string | undefined) => {
     const half = productId === undefined ? undefined : pizzaProducts.get(productId);
@@ -347,6 +350,13 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
     });
   }
 
+  /** A new flavor on half A is another product: the same size is one of its own variants. */
+  function changePizza(next: PizzaDraft): void {
+    const nextProduct = next.a.productId === product.productId ? undefined : pizzaProducts.get(next.a.productId);
+    if (nextProduct !== undefined) setVariantId(matchingVariantId(nextProduct, selectedVariant?.name ?? null) ?? null);
+    setPizzaDraft(next);
+  }
+
   const locked = busy || confirmed || lockSelection;
   const noteField = showNote && <NoteField value={note} maxLength={MAX_NOTE_LENGTH} disabled={locked} onChange={setNote} />;
   const sheetFooter = <>
@@ -392,7 +402,7 @@ export function ProductSheet({ product, scope, catalogVersion, quoteLine, catalo
       <PizzaSection catalogGroups={catalogGroups} currency={currency} disabled={locked}
         draft={effectivePizzaDraft} otherProducts={pizzaOtherProducts} product={product} quantity={quantity}
         serverQuote={serverEstimate !== null && serverEstimate.key === quoteKey ? serverEstimate.value : null}
-        sizeName={selectedVariant?.name ?? null} sizeMissing={sizeMissing} sizePicker={sizePicker} onChange={setPizzaDraft}
+        sizeName={selectedVariant?.name ?? null} sizeMissing={sizeMissing} sizePicker={sizePicker} onChange={changePizza}
         message={pizzaBuild !== null && !pizzaBuild.ok && !sizeMissing ? pizzaBuild.message : null} note={noteField}
         additionalChips={pizzaOrdinarySummary(listedGroups, selections).map(({ group, ...item }) => ({ ...item,
           key: `${group.groupId}:${item.optionId}`, kind: "extra" as const,

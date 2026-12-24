@@ -652,7 +652,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     pizza: PizzaLineV2 | null = null,
   ): Promise<void> {
     if (sheetProduct === undefined) return;
-    const productId = sheetProduct.productId;
+    // A pizza line is half A's product, which the sheet lets the operator change.
+    const productId = pizza?.halves[0].productId ?? sheetProduct.productId;
     const lineId = sheetEditLine?.lineId ?? crypto.randomUUID();
     const currentLines = selectionDraftLines();
     if (currentLines === undefined) { setSheetError("No se pudo conservar una línea dividida del pedido; recarga el menú."); return; }

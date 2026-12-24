@@ -5,6 +5,9 @@ import {
   buildPizzaLine,
   defaultSecondHalfProduct,
   splitPizzaDraft,
+  switchPizzaHalfA,
+  changePizzaHalfA,
+  pickSecondHalf,
   emptyPizzaHalf,
   matchingVariantId,
   parsePizzaLineV2,
@@ -51,9 +54,10 @@ const veggieGroup = { active: true, displayOrder: 1, groupId: G_VEG, maximumQuan
 const extraGroup = { active: true, displayOrder: 2, groupId: G_EXTRA, maximumQuantity: 1, minimumQuantity: 0, name: "Extras", options: [option(X1, "Orilla", 1500)] } as unknown as MenuModifierGroupV1;
 const groups = [baseGroup, veggieGroup, extraGroup];
 
-const custom = { active: true, baseGroupIds: [G_BASE, G_VEG], customizeAtOrder: false, defaultIngredientOptionIds: [], extraOptionIds: [X1], freeIngredientCount: 1, name: "Armable", pizzaMode: "custom", productId: P1, variants: [{ active: true, name: "Mediana", variantId: V_M }, { active: true, name: "Grande", variantId: V_L }] } as unknown as MenuProductV1;
-const specialty = { active: true, baseGroupIds: [G_BASE, G_VEG], customizeAtOrder: true, defaultIngredientOptionIds: [O1, O4], extraOptionIds: [X1], freeIngredientCount: 0, name: "Hawaiana", pizzaMode: "specialty", productId: P2, variants: [{ active: true, name: "mediana", variantId: V2_M }] } as unknown as MenuProductV1;
+const custom = { active: true, baseGroupIds: [G_BASE, G_VEG], customizeAtOrder: false, defaultIngredientOptionIds: [], extraOptionIds: [X1], freeIngredientCount: 1, name: "Armable", pizzaMode: "custom", productId: P1, unitPriceMinor: 10_000, variants: [{ active: true, name: "Mediana", variantId: V_M }, { active: true, name: "Grande", variantId: V_L }] } as unknown as MenuProductV1;
+const specialty = { active: true, baseGroupIds: [G_BASE, G_VEG], customizeAtOrder: true, defaultIngredientOptionIds: [O1, O4], extraOptionIds: [X1], freeIngredientCount: 0, name: "Hawaiana", pizzaMode: "specialty", productId: P2, unitPriceMinor: 10_000, variants: [{ active: true, name: "mediana", variantId: V2_M }] } as unknown as MenuProductV1;
 const productsById = new Map([[P1, custom], [P2, specialty]]);
+const inheritSizes = { catalogGroups: groups, productsById, sizeName: "Mediana" };
 
 test("matchingVariantId matches the size by name, case-insensitively", () => {
   assert.equal(matchingVariantId(specialty, "Mediana"), V2_M);
@@ -472,18 +476,18 @@ test("half B starts as the custom pizza of half A, otherwise the dearest custom 
 
 test("splitting preselects half B once, keeps what was chosen and still enforces group minimums", () => {
   const whole = { ...pizzaDraftFromLine(undefined, P1), a: { ...emptyPizzaHalf(P1), ingredientOptionIds: [O1] } };
-  const split = splitPizzaDraft(whole, true, custom);
-  assert.deepEqual(split, { a: whole.a, b: emptyPizzaHalf(P1), split: true });
+  const split = splitPizzaDraft(whole, true, custom, inheritSizes);
+  assert.deepEqual(split, { a: whole.a, b: { ...emptyPizzaHalf(P1), ingredientOptionIds: [O1] }, split: true });
   const armable = { ...custom, variants: [{ active: true, name: "Mediana", unitPriceMinor: 10000, variantId: V_M }] } as unknown as MenuProductV1;
   const context = { catalogGroups: groups, productsById: new Map([[P1, armable]]), sizeName: "Mediana", variantIdA: V_M };
-  const missing = buildPizzaLine(split, context);
+  const missing = buildPizzaLine({ ...split, b: emptyPizzaHalf(P1) }, context);
   assert.equal(missing.ok, false);
   assert.match(missing.ok ? "" : missing.message, /al menos 1 de Ingredientes/u);
   assert.equal(pizzaDraftUnitMinor(split, context), 10000);
   const picked = { ...split, b: { ...emptyPizzaHalf(P1), ingredientOptionIds: [O2] } };
   assert.equal(buildPizzaLine(picked, context).ok, true);
-  assert.deepEqual(splitPizzaDraft(splitPizzaDraft(picked, false, undefined), true, specialty), picked);
-  assert.equal(splitPizzaDraft(whole, true, undefined).b, null);
+  assert.deepEqual(splitPizzaDraft(splitPizzaDraft(picked, false, undefined, inheritSizes), true, specialty, inheritSizes), picked);
+  assert.equal(splitPizzaDraft(whole, true, undefined, inheritSizes).b, null);
 });
 
 test("pizzaHalfSummary lists what each half carries with what it charges", () => {
@@ -633,4 +637,112 @@ test("a specialty without open groups sells one more recipe portion as an extra"
   assert.equal(pizzaHalfIssue(product, required, emptyPizzaHalf(P2)), null);
   const own = { basePriceMinor: 10_000, picks: { ...emptyPizzaHalf(P2), extraOptionIds: [O1, O1] }, product, setup };
   assert.equal(pizzaHalvesUnitMinor([own, own]), 10_400);
+});
+
+const inheritGroup = { ...baseGroup, maximumQuantity: 3, options: [option(O1, "Jamon", 100), option(O2, "Piña", 200), option(O3, "Tocino", 300)]
+  .map((entry) => ({ ...entry, maximumQuantity: 2 })) } as unknown as MenuModifierGroupV1;
+const pizza = (productId: string, mode: "custom" | "specialty", recipe: readonly string[] = [], extra: Partial<MenuProductV1> = {}) => ({
+  active: true, baseGroupIds: [G_BASE], customizeAtOrder: true, defaultIngredientOptionIds: recipe, extraOptionIds: [], freeIngredientCount: 0,
+  name: mode, orderChoiceGroupIds: mode === "custom" ? [] : [G_BASE], pizzaMode: mode, productId, unitPriceMinor: 10_000, ...extra,
+} as unknown as MenuProductV1);
+const [IC1, IC2, IS1, IS2] = [id(31), id(32), id(33), id(34)];
+
+function inheriting(products: readonly MenuProductV1[], group: MenuModifierGroupV1 = inheritGroup) {
+  return { catalogGroups: [group], productsById: new Map(products.map((entry) => [entry.productId, entry] as const)), sizeName: null };
+}
+const halfA = (productId: string, ...ids: readonly string[]) => ({ ...emptyPizzaHalf(productId), ingredientOptionIds: ids });
+
+/** Adds to A one pick at a time on a split pizza, and checks that inheriting never moves the price. */
+function addedToA(context: ReturnType<typeof inheriting>, a: string, b: string, ...ids: readonly string[]) {
+  let draft = splitPizzaDraft({ a: emptyPizzaHalf(a), b: null, split: false }, true, context.productsById.get(b), context);
+  for (const optionId of ids) {
+    const before = draft.b!;
+    draft = changePizzaHalfA(draft, { ...draft.a, ingredientOptionIds: [...draft.a.ingredientOptionIds, optionId] }, context);
+    assert.equal(pizzaDraftUnitMinor(draft, context), pizzaDraftUnitMinor({ ...draft, b: before }, context));
+  }
+  return draft;
+}
+
+test("what is added to half A is selected on half B, and taken off while B has not changed it", () => {
+  const context = inheriting([pizza(IC1, "custom"), pizza(IC2, "custom")]);
+  const added = addedToA(context, IC1, IC2, O1, O1, O2);
+  assert.deepEqual(added.b?.ingredientOptionIds, [O1, O1, O2]);
+  const less = changePizzaHalfA(added, halfA(IC1, O1, O2), context);
+  assert.deepEqual(less.b?.ingredientOptionIds, [O1, O2]);
+  // The operator changes B: A no longer takes that ingredient off it, and B never changes A.
+  const touched = { ...added, b: halfA(IC2, O1, O2) };
+  const kept = changePizzaHalfA(touched, halfA(IC1, O1, O2), context);
+  assert.deepEqual([kept.a.ingredientOptionIds, kept.b?.ingredientOptionIds], [[O1, O2], [O1, O2]]);
+  assert.deepEqual(changePizzaHalfA(touched, halfA(IC1, O2), context).b?.ingredientOptionIds, [O1, O2]);
+});
+
+test("half B is born, and born again on a new flavor, with what half A added", () => {
+  const context = inheriting([pizza(IC1, "custom"), pizza(IC2, "custom")]);
+  const whole = { a: halfA(IC1, O1, O2), b: null, split: false };
+  const split = splitPizzaDraft(whole, true, context.productsById.get(IC2), context);
+  assert.deepEqual(split.b, halfA(IC2, O1, O2));
+  assert.equal(pizzaDraftUnitMinor(split, context), pizzaDraftUnitMinor({ ...split, b: halfA(IC2) }, context));
+  assert.deepEqual(pickSecondHalf({ ...split, b: halfA(IC2, O3) }, IC1, context).b, halfA(IC1, O1, O2));
+});
+
+test("a whole pizza leaves the half B it kept as it was", () => {
+  const context = inheriting([pizza(IC1, "custom"), pizza(IC2, "custom")]);
+  const whole = splitPizzaDraft({ a: halfA(IC1, O1), b: halfA(IC2, O1, O2), split: true }, false, undefined, context);
+  const changed = changePizzaHalfA(changePizzaHalfA(whole, halfA(IC1), context), halfA(IC1, O3), context);
+  assert.deepEqual(changed.b, halfA(IC2, O1, O2));
+  assert.deepEqual(splitPizzaDraft(changed, true, context.productsById.get(IC2), context).b, halfA(IC2, O1, O2));
+});
+
+test("half B does not inherit past its maximums, what it does not offer or recipe removals", () => {
+  const single = { ...inheritGroup, maximumQuantity: 1 } as MenuModifierGroupV1;
+  const one = inheriting([pizza(IC1, "custom"), pizza(IC2, "custom")], single);
+  const first = addedToA(one, IC1, IC2, O1);
+  assert.deepEqual(changePizzaHalfA(first, halfA(IC1, O2), one).b, halfA(IC2, O2));
+  assert.deepEqual(changePizzaHalfA({ ...first, b: halfA(IC2, O3) }, halfA(IC1, O2), one).b, halfA(IC2, O3));
+  const closed = inheriting([pizza(IC1, "custom"), pizza(IS1, "specialty", [O1], { orderChoiceGroupIds: [] })]);
+  assert.deepEqual(addedToA(closed, IC1, IS1, O2).b, emptyPizzaHalf(IS1));
+  const removal = inheriting([pizza(IS1, "specialty", [O1]), pizza(IS2, "specialty", [O1])]);
+  const split = splitPizzaDraft({ a: emptyPizzaHalf(IS1), b: null, split: false }, true, removal.productsById.get(IS2), removal);
+  assert.deepEqual(changePizzaHalfA(split, togglePizzaRemoved(split.a, O1), removal).b, emptyPizzaHalf(IS2));
+});
+
+test("inheriting never changes the price: specialty on B, free quota, always charged and replacements", () => {
+  // B's recipe already brings it: no extra portion there; the next one is added.
+  const brought = inheriting([pizza(IC1, "custom"), pizza(IS1, "specialty", [O1])]);
+  assert.deepEqual(addedToA(brought, IC1, IS1, O1).b, emptyPizzaHalf(IS1));
+  assert.deepEqual(addedToA(brought, IC1, IS1, O1, O1, O2).b?.ingredientOptionIds, [O1, O2]);
+  // A specialty without open groups takes it as the extra it offers.
+  const asExtra = inheriting([pizza(IC1, "custom"), pizza(IS1, "specialty", [O1], { extraOptionIds: [O2], orderChoiceGroupIds: [] })]);
+  assert.deepEqual(addedToA(asExtra, IC1, IS1, O2).b?.extraOptionIds, [O2]);
+  const quota = inheriting([pizza(IC1, "custom", [], { freeIngredientCount: 2 }), pizza(IC2, "custom", [], { freeIngredientCount: 2, unitPriceMinor: 12_000 })]);
+  assert.deepEqual(addedToA(quota, IC1, IC2, O1, O2, O3).b?.ingredientOptionIds, [O1, O2, O3]);
+  const charged = { ...inheritGroup, options: inheritGroup.options.map((entry) => entry.optionId === O2 ? { ...entry, alwaysCharged: true } : entry) } as MenuModifierGroupV1;
+  const always = inheriting([pizza(IC1, "custom", [], { freeIngredientCount: 1 }), pizza(IC2, "custom", [], { freeIngredientCount: 1 })], charged);
+  assert.deepEqual(addedToA(always, IC1, IC2, O2, O1).b?.ingredientOptionIds, [O2, O1]);
+  // With a replacement pending on B, an ingredient that would move the total stays off.
+  const swap = inheriting([pizza(IC1, "custom"), pizza(IS1, "specialty", [O1])]);
+  let draft = splitPizzaDraft({ a: emptyPizzaHalf(IC1), b: null, split: false }, true, swap.productsById.get(IS1), swap);
+  draft = { ...draft, b: togglePizzaRemoved(draft.b!, O1) };
+  const before = draft.b!;
+  draft = changePizzaHalfA(draft, halfA(IC1, O2), swap);
+  assert.equal(pizzaDraftUnitMinor(draft, swap), pizzaDraftUnitMinor({ ...draft, b: before }, swap));
+});
+
+test("a new flavor on half A drops its picks, keeps what B chose and the whole-pizza options it offers", () => {
+  const context = inheriting([pizza(IC1, "custom"), pizza(IC2, "custom")]);
+  const added = addedToA(context, IC1, IC1, O1, O2);
+  // Inherited picks leave B with A's; a B the operator changed stays.
+  assert.deepEqual(switchPizzaHalfA(added, IC2, context), { a: emptyPizzaHalf(IC2), b: emptyPizzaHalf(IC1), split: true });
+  const chosen = { ...added, b: halfA(IC1, O3) };
+  assert.deepEqual(switchPizzaHalfA(chosen, IC2, context).b, halfA(IC1, O3));
+  assert.equal(switchPizzaHalfA(chosen, IC1, context), chosen);
+  const whole = splitPizzaDraft(switchPizzaHalfA(chosen, IC2, context), false, undefined, context);
+  const built = buildPizzaLine({ ...whole, a: halfA(IC2, O1) }, { ...context, variantIdA: null });
+  assert.ok(built.ok);
+  assert.deepEqual(built.pizza.halves.map((half) => half.productId), [IC2, IC2]);
+
+  const shared = { a: { ...emptyPizzaHalf(P1), extraOptionIds: [X1], ingredientOptionIds: [O1] }, b: null, split: true };
+  assert.deepEqual(switchPizzaHalfA(shared, P2, inheritSizes).a, { ...emptyPizzaHalf(P2), extraOptionIds: [X1] });
+  const without = { ...inheritSizes, productsById: new Map([[P1, custom], [P2, { ...specialty, extraOptionIds: [] } as MenuProductV1]]) };
+  assert.deepEqual(switchPizzaHalfA(shared, P2, without).a, emptyPizzaHalf(P2));
 });
