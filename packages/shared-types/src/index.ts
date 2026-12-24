@@ -405,6 +405,21 @@ export const MENU_PIZZA_MAX_ORDER_CHOICE_GROUPS = 200;
 export const MENU_PIZZA_MAX_FREE_MODIFIER_GROUPS = 50;
 export const MENU_PIZZA_MAX_GROUP_FREE_QUANTITY = 1_000;
 
+export const MENU_PIZZA_MAX_RECIPE_CHOICES = 10;
+export const MENU_PIZZA_MAX_RECIPE_CHOICE_OPTIONS = 200;
+
+/**
+ * One "this or that" of a specialty's recipe, answered at order time. Up to `pick` chosen options are part of
+ * the recipe (included in the price); choosing more charges the rest in full. The picks travel in the half's
+ * `ingredientOptionIds`.
+ */
+export interface MenuPizzaRecipeChoiceV1 {
+  readonly optionIds: readonly string[];
+  readonly pick: number;
+  /** When true, an order that picks fewer than `pick` options is rejected. */
+  readonly required: boolean;
+}
+
 /** How many selected modifier options of one group are free on the line (the cheapest first). */
 export interface MenuModifierGroupFreeQuantityV1 {
   readonly freeQuantity: number;
@@ -453,6 +468,8 @@ export interface MenuProductV1 {
   readonly freeModifierGroupCounts?: readonly MenuModifierGroupFreeQuantityV1[];
   /** Pizza V2: option ids (from any of `baseGroupIds`) that make up a specialty's recipe. */
   readonly defaultIngredientOptionIds?: readonly string[];
+  /** Pizza V2, specialty only: recipe parts chosen at order time; left out when there are none. */
+  readonly recipeChoices?: readonly MenuPizzaRecipeChoiceV1[];
   /** Pizza V2: derived as `pizzaMode === "custom"`; a persisted legacy `true` is preserved on read. */
   readonly customizeAtOrder?: boolean;
   /** Pizza V2: loose charged options (never consume N). */
@@ -1564,7 +1581,7 @@ function parseMenuProductV1(value: unknown): MenuProductV1 | undefined {
     "imagePath", "variants", "fraction", "modifierGroupIds", "package",
     "pizzaMode", "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
     "freeModifierGroupCounts", "defaultIngredientOptionIds",
-    "customizeAtOrder", "extraOptionIds", "extraGroupIds",
+    "customizeAtOrder", "extraOptionIds", "extraGroupIds", "recipeChoices",
   ]);
   if (record === undefined) return undefined;
   const pizza = parseMenuProductPizzaV1(record);
@@ -1685,7 +1702,7 @@ function parseMenuProductPackageV1(record: PlainRecord): MenuProductPackageV1 | 
 function parseMenuProductPizzaV1(record: PlainRecord): Partial<MenuProductV1> | undefined {
   const v2Keys = [
     "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
-    "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
+    "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds", "recipeChoices",
   ];
   if (!Object.hasOwn(record, "pizzaMode")) return v2Keys.some((key) => Object.hasOwn(record, key)) ? undefined : {};
   const mode = ownValue(record, "pizzaMode");
@@ -1744,6 +1761,11 @@ function parseMenuProductPizzaV1(record: PlainRecord): Partial<MenuProductV1> | 
   if (pizzaMode === "custom" && orderChoiceGroupIds.length > 0) return undefined;
   if (defaultIngredientOptionIds.some((optionId) => extraOptionIds.includes(optionId))) return undefined;
 
+  const recipeChoices = parseMenuPizzaRecipeChoicesV1(record);
+  if (recipeChoices === undefined || (pizzaMode !== "specialty" && recipeChoices.length > 0)) return undefined;
+  const choiceOptionIds = recipeChoices.flatMap((choice) => choice.optionIds);
+  if (choiceOptionIds.some((id) => defaultIngredientOptionIds.includes(id) || extraOptionIds.includes(id))) return undefined;
+
   return {
     baseGroupIds,
     customizeAtOrder,
@@ -1752,16 +1774,44 @@ function parseMenuProductPizzaV1(record: PlainRecord): Partial<MenuProductV1> | 
     freeIngredientCount,
     orderChoiceGroupIds,
     pizzaMode,
+    ...(recipeChoices.length === 0 ? {} : { recipeChoices }),
     // Legacy input carried only until the payload parser expands it from the modifier groups.
     ...(extraGroupIds === undefined ? {} : { extraGroupIds }),
   };
+}
+
+/** `[]` when the optional key is absent; ids are distinct across every choice of the product. */
+function parseMenuPizzaRecipeChoicesV1(record: PlainRecord): readonly MenuPizzaRecipeChoiceV1[] | undefined {
+  if (!Object.hasOwn(record, "recipeChoices")) return Object.freeze([]);
+  const raw = parseExactArray(ownValue(record, "recipeChoices"), MENU_PIZZA_MAX_RECIPE_CHOICES);
+  if (raw === undefined) return undefined;
+  const seen = new Set<string>();
+  const choices: MenuPizzaRecipeChoiceV1[] = [];
+  for (const rawChoice of raw) {
+    const choice = parseExactPlainRecord(rawChoice, ["optionIds", "pick", "required"]);
+    if (choice === undefined) return undefined;
+    const rawIds = parseExactArray(ownValue(choice, "optionIds"), MENU_PIZZA_MAX_RECIPE_CHOICE_OPTIONS);
+    if (rawIds === undefined || rawIds.length < 2) return undefined;
+    const optionIds: string[] = [];
+    for (const rawId of rawIds) {
+      const optionId = parseUuid(rawId);
+      if (optionId === undefined || seen.has(optionId)) return undefined;
+      seen.add(optionId);
+      optionIds.push(optionId);
+    }
+    const pick = parseBoundedInteger(ownValue(choice, "pick"), 1, optionIds.length - 1);
+    const required = ownValue(choice, "required");
+    if (pick === undefined || typeof required !== "boolean") return undefined;
+    choices.push(Object.freeze({ optionIds: Object.freeze(optionIds), pick, required }));
+  }
+  return Object.freeze(choices);
 }
 
 /**
  * Resolves the canonical Pizza V2 fields once every modifier group is known: expands the legacy
  * `extraGroupIds` to the active options of those groups and drops both legacy forms. Fails closed when a
  * base group is not assigned to the product, an extra option is not offered by an assigned group, a recipe
- * option is outside the base groups, or a recipe option is also charged as an extra.
+ * option (fixed or to choose) is outside the base groups, or a recipe option is also charged as an extra.
  */
 function canonicalizeMenuProductPizzaV1(
   product: MenuProductV1,
@@ -1781,13 +1831,14 @@ function canonicalizeMenuProductPizzaV1(
   const freeModifierGroupCounts = product.freeModifierGroupCounts ?? [];
   if (freeModifierGroupCounts.some((entry) => !assignedGroupIds.includes(entry.groupId))) return undefined;
 
+  const choiceOptionIds = new Set((product.recipeChoices ?? []).flatMap((choice) => choice.optionIds));
   let extraOptionIds = product.extraOptionIds ?? [];
   if (product.extraGroupIds !== undefined) {
     const expanded: string[] = [];
     for (const groupId of product.extraGroupIds) {
       if (!assignedGroupIds.includes(groupId)) return undefined;
       for (const option of groupsById.get(groupId)?.options ?? []) {
-        if (option.active) expanded.push(option.optionId);
+        if (option.active && !choiceOptionIds.has(option.optionId)) expanded.push(option.optionId);
       }
     }
     extraOptionIds = expanded;
@@ -1807,6 +1858,7 @@ function canonicalizeMenuProductPizzaV1(
   const defaultIngredientOptionIds = product.defaultIngredientOptionIds ?? [];
   if (defaultIngredientOptionIds.some((optionId) => !baseOptionIds.has(optionId))) return undefined;
   if (defaultIngredientOptionIds.some((optionId) => extraOptionIds.includes(optionId))) return undefined;
+  if ([...choiceOptionIds].some((optionId) => !baseOptionIds.has(optionId))) return undefined;
 
   const rest = { ...product };
   delete rest.baseGroupId;

@@ -16,9 +16,14 @@ export function OptionSearch<T extends { readonly name: string }>({ options, lab
   if (options.length <= SEARCH_THRESHOLD) return children(options);
   const visible = filterByName(options, query);
   return <>
-    <div className="flex max-w-md items-center gap-2">
+    <div className="flex w-full items-center gap-2">
+      <div className="relative min-w-0 flex-1">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"
+        className="pointer-events-none absolute left-3 top-1/2 size-5 -translate-y-1/2 text-text-muted">
+        <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+      </svg>
       <input type="text" enterKeyHint="search" autoComplete="off" aria-label={`Buscar en ${label}`} placeholder="Buscar ingrediente"
-        className="min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface px-3 text-sm font-normal text-text focus-visible:outline-2 focus-visible:outline-accent"
+        className="min-h-11 w-full rounded-lg border border-border bg-surface pl-10 pr-3 text-sm font-normal text-text focus-visible:outline-2 focus-visible:outline-accent"
         value={query} onChange={(event) => setQuery(event.target.value)}
         onKeyDown={(event) => {
           // Escape clears the search before it can close the sheet.
@@ -27,6 +32,7 @@ export function OptionSearch<T extends { readonly name: string }>({ options, lab
           event.stopPropagation();
           setQuery("");
         }} />
+      </div>
       {query !== "" && <button type="button" aria-label="Limpiar búsqueda" title="Limpiar búsqueda"
         className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-border bg-surface text-sm font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent"
         onClick={(event) => {

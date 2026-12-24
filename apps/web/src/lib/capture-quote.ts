@@ -5,6 +5,13 @@ import {
 import type { CaptureRequestResult } from "./capture-workspace";
 import { splitQuotePizza } from "./pizza-capture";
 
+export const RECIPE_CHOICE_MISSING_MESSAGE = "Falta elegir una opción obligatoria de la receta. Si ya la elegiste, recarga el menú.";
+
+/** Spanish text of a rejected quote the operator can act on; `undefined` for anything else. */
+export function lineQuoteRejectionMessage(code: string | undefined): string | undefined {
+  return code === "recipe_choice_missing" ? RECIPE_CHOICE_MISSING_MESSAGE : undefined;
+}
+
 /** A read-only estimate. Invalid or stale responses never become a displayed server price. */
 export async function quoteLinePrice(token: string, baseUrl: string, input: unknown): Promise<CaptureRequestResult<CaptureLineQuoteResultV1>> {
   const split = splitQuotePizza(input);
@@ -24,8 +31,9 @@ export async function quoteLinePrice(token: string, baseUrl: string, input: unkn
         try {
           const body: unknown = await response.json();
           if (typeof body === "object" && body !== null && "code" in body && "reason" in body
-            && body.code === "CAPTURE_LINE_QUOTE_REJECTED" && body.reason === "catalog_version_mismatch") {
-            code = "catalog_version_mismatch";
+            && body.code === "CAPTURE_LINE_QUOTE_REJECTED"
+            && (body.reason === "catalog_version_mismatch" || body.reason === "recipe_choice_missing")) {
+            code = body.reason;
           }
         } catch { /* A non-JSON conflict remains a generic conflict. */ }
         return { ok: false, error: "conflict", ...(code === undefined ? {} : { code }) };

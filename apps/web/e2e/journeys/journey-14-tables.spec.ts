@@ -49,7 +49,9 @@ test("journey 14: mesa, cuenta abierta, primera línea y mesero", async ({ page,
 
   const sheet = page.getByRole("dialog").last();
   await expect(sheet).toBeVisible({ timeout: 20_000 });
-  await sheet.getByRole("button", { name: /^Grande/u }).click();
+  // A single size is selected by itself and shows no picker.
+  const size = sheet.getByRole("button", { name: /^Grande/u });
+  if (await size.count() > 0) await size.click();
   await sheet.getByRole("button", { name: /Pay Pizza/u }).click();
   await sheet.locator("footer").getByRole("button", { name: /^Agregar/u }).click();
   await expect(page.getByText("Producto agregado a la cuenta. Puedes seguir agregando.", { exact: false })).toBeVisible({ timeout: 25_000 });

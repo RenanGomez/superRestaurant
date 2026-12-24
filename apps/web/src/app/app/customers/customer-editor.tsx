@@ -973,13 +973,13 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
   const headingSubtitle = item === undefined ? "Agrega los datos de la nueva dirección"
     : [item.address.neighborhood, item.address.postalCode === null ? null : "C.P. " + item.address.postalCode,
       [item.address.locality, item.address.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  const headerClass = "flex w-full min-w-0 items-center justify-between gap-3 px-4 py-3 text-left "
+  const headerClass = "flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 text-left "
     + (collapsible && expanded ? "bg-accent-soft/50" : collapsible ? "bg-surface hover:bg-bg" : "bg-surface");
   const headerContent = <>
     <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-bg text-text">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V21h13V9.5" /><path d="M9.5 21v-6h5v6" /></svg>
     </span>
-    <div className="min-w-0 flex-1">
+    <div className="min-w-0 flex-1 basis-48">
       <h3 className="break-words font-heading text-base font-semibold">{headingTitle}</h3>
       <p className="mt-0.5 break-words text-sm text-text-muted">{headingSubtitle}</p>
     </div>
@@ -1024,20 +1024,20 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     {collapsible
       ? <button type="button" className={headerClass} aria-expanded={expanded} onClick={onToggle}>{headerContent}</button>
       : <div className={headerClass}>{headerContent}</div>}
-    <div className={collapsible && !expanded ? "hidden" : "flex min-w-0 flex-col gap-4 p-4"}>
+    <div className={collapsible && !expanded ? "hidden" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
       {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"}
         className={"rounded-lg border p-3 text-sm " + (feedback.error ? "border-error bg-error-bg" : "border-success bg-success-bg")}>{feedback.message}</p>}
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
-      <div className="grid min-w-0 gap-3 sm:grid-cols-[200px_minmax(0,1fr)_160px]">
-        <div className="flex min-w-0 flex-col gap-2">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-3 @2xl:grid-cols-[200px_minmax(0,1fr)_160px]">
+        <div className="col-span-2 flex min-w-0 flex-col gap-2 @2xl:col-span-1">
           <Field className={labelClass} label="Etiqueta">{(id) => <><select id={id} className={inputClass} value={addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) ? addressLabel : "Otro"} onChange={event => setAddressLabel(event.target.value === "Otro" ? "" : event.target.value)}>{addressLabelOptions.map(label => <option key={label}>{label}</option>)}<option>Otro</option></select></>}</Field>
           {!addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) && <Field className={labelClass} label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={addressLabel} onChange={event => setAddressLabel(event.target.value)} /></>}</Field>}
         </div>
         <Field className={labelClass} label="Calle y número">{(id) => <input id={id} name="streetLine" maxLength={200} defaultValue={item?.address.streetLine ?? ""} autoComplete="off" className={inputClass} />}</Field>
         <Field className={labelClass} label="Interior">{(id) => <input id={id} name="unit" maxLength={200} defaultValue={item?.address.unit ?? ""} autoComplete="off" placeholder="Opcional" className={inputClass} />}</Field>
       </div>
-      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1.15fr)_150px_minmax(11rem,1fr)]">
-        <div className="flex min-w-0 flex-col gap-1 text-sm font-semibold">
+      <div className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)] gap-3 @2xl:grid-cols-[minmax(0,1.15fr)_150px_minmax(11rem,1fr)]">
+        <div className="col-span-2 flex min-w-0 flex-col gap-1 text-sm font-semibold @2xl:col-span-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <label htmlFor={colonyInputId}>Colonia</label>
             {!outsideMode
@@ -1080,7 +1080,7 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
       </div>}
       <Field className={labelClass} label="Referencias (opcional)">{(id) => <input id={id} name="references" maxLength={500} defaultValue={item?.address.references ?? ""} autoComplete="off" className={inputClass + " font-normal"} />}</Field>
       {formError !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm font-normal">{formError}</p>}
-      <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
         <p className="max-w-2xl text-xs leading-relaxed text-text-muted">Editar invalida la revisión. Cotiza antes de confirmar.</p>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           {onCancel !== undefined && <button type="button" className={uiButton("secondary")} onClick={onCancel}>Cancelar</button>}

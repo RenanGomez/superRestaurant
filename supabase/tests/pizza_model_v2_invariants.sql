@@ -1,6 +1,6 @@
 -- Test-only fixtures. The schema verifier executes this body inside its rollback transaction.
 -- Exercises 20261120000100_pizza_model_v2.sql (P3-2):
---   1. app_private.pizza_halves_price_v2 reproduces the 10 parity vectors of docs/architecture/PIZZA_MODEL_V2.md
+--   1. app_private.pizza_halves_price_v2 reproduces the parity vectors of docs/architecture/PIZZA_MODEL_V2.md
 --      (the same cases as packages/domain/src/fraction-pricing.ts), in minor units.
 --   2. save_menu_catalog / build_menu_catalog_state round-trip the V2 product fields, replay a null pizzaMode as
 --      absent, and reject (conflict, no version advance): V2 fields without a mode, a custom product without a
@@ -23,12 +23,14 @@ create function pg_temp.opt(p_id text, p_price bigint) returns jsonb language sq
 $f$;
 create function pg_temp.half(
   p_fraction text, p_product text, p_kind text, p_base bigint, p_free integer,
-  p_ingredients jsonb default '[]'::jsonb, p_extras jsonb default '[]'::jsonb, p_removed jsonb default '[]'::jsonb
+  p_ingredients jsonb default '[]'::jsonb, p_extras jsonb default '[]'::jsonb, p_removed jsonb default '[]'::jsonb,
+  p_recipe jsonb default '[]'::jsonb
 ) returns jsonb language sql as $f$
   select pg_catalog.jsonb_build_object(
     'fraction',p_fraction,'productId',p_product,'productName','Pizza '||p_product,'stationId','kitchen',
     'sizeId','size-1','sizeName','Grande','kind',p_kind,'basePriceMinor',p_base,'freeIngredientCount',p_free,
-    'ingredients',p_ingredients,'extras',p_extras,'removedIngredientOptionIds',p_removed)
+    'ingredients',p_ingredients,'extras',p_extras,'removedIngredientOptionIds',p_removed,
+    'recipeIngredients',p_recipe,'ingredientGroupIds','["g"]'::jsonb)
 $f$;
 create function pg_temp.price(p_a jsonb, p_b jsonb) returns jsonb language sql as $f$
   select app_private.pizza_halves_price_v2(pg_catalog.jsonb_build_object(
@@ -116,7 +118,7 @@ declare
 begin
   if actor is null then raise exception 'PIZZA_V2_TEST_ACTOR_REQUIRED'; end if;
 
-  -- ---------------------------------------------------------------- 1. the 10 parity vectors (minor units)
+  -- ---------------------------------------------------------------- 1. the parity vectors (minor units)
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','specialty',1500,0), pg_temp.half('half-b','p2','specialty',1800,0));
   if vector#>>'{total,amountMinor}' <> '1800' or vector#>>'{basePrice,amountMinor}' <> '1800'
@@ -127,9 +129,9 @@ begin
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('A',101))),
     pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('B',103))));
-  if vector#>>'{total,amountMinor}' <> '1103' then raise exception 'PIZZA_V2_VECTOR_2_%',vector::text; end if;
-  -- the charges are frozen per option: 51 + 52, neither free
-  if vector#>'{charges,0,amount,amountMinor}' <> '51'::jsonb or vector#>'{charges,1,amount,amountMinor}' <> '52'::jsonb
+  if vector#>>'{total,amountMinor}' <> '1204' then raise exception 'PIZZA_V2_VECTOR_2_%',vector::text; end if;
+  -- the charges are frozen per option at full price: 101 + 103, neither free
+  if vector#>'{charges,0,amount,amountMinor}' <> '101'::jsonb or vector#>'{charges,1,amount,amountMinor}' <> '103'::jsonb
     or vector#>'{charges,0,fractions}' <> '["half-a"]'::jsonb or vector#>'{charges,0,free}' <> 'false'::jsonb
   then raise exception 'PIZZA_V2_VECTOR_2_CHARGES_%',vector->'charges'; end if;
 
@@ -142,15 +144,15 @@ begin
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','custom',1000,2,pg_catalog.jsonb_build_array(pg_temp.opt('A',100),pg_temp.opt('B',200))),
     pg_temp.half('half-b','p2','custom',1000,2,pg_catalog.jsonb_build_array(pg_temp.opt('A',100),pg_temp.opt('C',300))));
-  if vector#>>'{total,amountMinor}' <> '1150' or vector#>'{freeAssignmentOrder}' <> '["A","B"]'::jsonb
-    or vector#>'{charges,2,amount,amountMinor}' <> '150'::jsonb
+  if vector#>>'{total,amountMinor}' <> '1300' or vector#>'{freeAssignmentOrder}' <> '["A","B"]'::jsonb
+    or vector#>'{charges,2,amount,amountMinor}' <> '300'::jsonb
   then raise exception 'PIZZA_V2_VECTOR_4_%',vector::text; end if;
 
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','custom',1000,2,pg_catalog.jsonb_build_array(
       pg_temp.opt('A',100),pg_temp.opt('B',200),pg_temp.opt('D',401))),
     pg_temp.half('half-b','p2','custom',1000,2,pg_catalog.jsonb_build_array(pg_temp.opt('A',100),pg_temp.opt('B',200))));
-  if vector#>>'{total,amountMinor}' <> '1201' then raise exception 'PIZZA_V2_VECTOR_5_%',vector::text; end if;
+  if vector#>>'{total,amountMinor}' <> '1401' then raise exception 'PIZZA_V2_VECTOR_5_%',vector::text; end if;
 
   -- N comes from the more expensive custom half (1200 -> N=2), not from the first one
   vector := pg_temp.price(
@@ -176,7 +178,7 @@ begin
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','specialty',1500,0),
     pg_temp.half('half-b','p2','custom',1000,1,pg_catalog.jsonb_build_array(pg_temp.opt('A',100),pg_temp.opt('B',201))));
-  if vector#>>'{total,amountMinor}' <> '1601' or vector#>>'{basePrice,amountMinor}' <> '1500'
+  if vector#>>'{total,amountMinor}' <> '1701' or vector#>>'{basePrice,amountMinor}' <> '1500'
   then raise exception 'PIZZA_V2_VECTOR_8_%',vector::text; end if;
 
   -- an extra never consumes N; one in both halves is charged in full
@@ -189,6 +191,185 @@ begin
     or vector#>'{charges,1,free}' <> 'false'::jsonb
   then raise exception 'PIZZA_V2_VECTOR_9_%',vector::text; end if;
 
+  -- vectors 11-43: what each half brings, charges and replaces
+  -- (same cases as coveredVectors in packages/domain/src/pizza-halves-pricing.test.ts)
+  for scenario in select value from pg_catalog.jsonb_array_elements(pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('n',11,'total',15000,'free_order','["ham","pine"]'::jsonb,
+      'charges','[["ingredient","ham",true,0],["ingredient","pep",true,0],["ingredient","pine",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',14000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500),pg_temp.opt('ham',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)||pg_catalog.jsonb_build_object('freeModifierGroupCounts',pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('groupId','g','freeQuantity',2)))),
+    pg_catalog.jsonb_build_object('n',12,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",true,0],["ingredient","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',13,'total',18000,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",false,1500],["ingredient","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',14,'total',1200,'free_order','["A"]'::jsonb,
+      'charges','[["ingredient","A",true,0],["ingredient","B",false,200]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','custom',1000,1,pg_catalog.jsonb_build_array(pg_temp.opt('A',100),pg_temp.opt('B',200)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb),
+      'b',pg_temp.half('half-b','p1','custom',1000,1,pg_catalog.jsonb_build_array(pg_temp.opt('B',200),pg_temp.opt('A',100)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',15,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","pep",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))),
+    pg_catalog.jsonb_build_object('n',16,'total',1100,'free_order','["B"]'::jsonb,
+      'charges','[["ingredient","X",true,0],["ingredient","B",true,0],["extra","X",false,100]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','custom',1000,1,pg_catalog.jsonb_build_array(pg_temp.opt('X',100),pg_temp.opt('B',200)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb),
+      'b',pg_temp.half('half-b','p2','custom',1000,1,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('X',100)),'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',17,'total',17500,'free_order','[]'::jsonb,
+      'charges','[["extra","pep",true,0],["extra","pine",false,1500],["recipe","cheese",false,1000]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','specialty',1000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('cheese',1000)))),
+    pg_catalog.jsonb_build_object('n',18,'total',19001,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",true,0],["extra","crust",false,4001]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('crust',4001)||'{"groupId":"gc"}'::jsonb),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),pg_catalog.jsonb_build_array(pg_temp.opt('crust',4001)||'{"groupId":"gc"}'::jsonb),'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',19,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",true,0],["extra","pep",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',20,'total',1100,'free_order','[]'::jsonb,
+      'charges','[["ingredient","A",false,100]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','custom',1000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('A',100))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('A',100)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',21,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pep",false,1500],["extra","pep",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)))),
+    pg_catalog.jsonb_build_object('n',22,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["recipe","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',23,'total',15000,'free_order','[]'::jsonb,
+      'charges','[]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500))),
+      'b',pg_temp.half('half-b','p2','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',24,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',25,'total',15000,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500)),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',26,'total',19001,'free_order','[]'::jsonb,
+      'charges','[["extra","crust",false,4001],["extra","pine",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500),pg_temp.opt('crust',4001)||'{"groupId":"gc"}'::jsonb),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500),pg_temp.opt('crust',4001)||'{"groupId":"gc"}'::jsonb),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))),
+    pg_catalog.jsonb_build_object('n',27,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","shrimp",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('shrimp',4000)),pg_catalog.jsonb_build_array('pine'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',28,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",false,1500],["extra","shrimp",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500),pg_temp.opt('shrimp',4000)),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',29,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","pep",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',30,'total',15000,'free_order','["pine"]'::jsonb,
+      'charges','[["ingredient","ham",true,0],["ingredient","pine",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,1,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500),pg_temp.opt('ham',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',31,'total',19001,'free_order','[]'::jsonb,
+      'charges','[["extra","crust",false,4001]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('crust',4001)||'{"groupId":"gc"}'::jsonb),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('crust',4001)||'{"groupId":"gc"}'::jsonb),'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',32,'total',17500,'free_order','["pine"]'::jsonb,
+      'charges','[["ingredient","pine",true,0],["recipe","pep",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','custom',16000,2,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',33,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","ham",true,0],["recipe","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('ham',1500)),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',34,'total',18000,'free_order','[]'::jsonb,
+      'charges','[["recipe","pep",false,1500],["recipe","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',35,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","pine",true,0],["extra","cheese",true,0],["extra","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500),pg_temp.opt('cheese',1000)),pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000))),
+      'b',pg_temp.half('half-b','p2','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500)))),
+    pg_catalog.jsonb_build_object('n',36,'total',15000,'free_order','[]'::jsonb,
+      'charges','[["ingredient","green",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+      'b',pg_temp.half('half-b','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb),
+    pg_catalog.jsonb_build_object('n',37,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","green",false,1500],["ingredient","jalapeno",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500),pg_temp.opt('jalapeno',2000)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+      'b',pg_temp.half('half-b','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('jalapeno',2000),pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb),
+    pg_catalog.jsonb_build_object('n',38,'total',15000,'free_order','["ham"]'::jsonb,
+      'charges','[["ingredient","green",true,0],["ingredient","ham",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+      'b',pg_temp.half('half-b','p2','custom',1000,1,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500),pg_temp.opt('ham',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',39,'total',19500,'free_order','["pine"]'::jsonb,
+      'charges','[["ingredient","pine",true,0],["ingredient","jalapeno",false,2000],["recipe","pep",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','custom',16000,2,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,pg_catalog.jsonb_build_array(pg_temp.opt('jalapeno',2000)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb),
+    pg_catalog.jsonb_build_object('n',40,'total',17500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","green",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','custom',16000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb),
+      'b',pg_temp.half('half-b','p2','specialty',14000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb),
+    pg_catalog.jsonb_build_object('n',41,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","green",false,1500],["ingredient","jalapeno",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,1,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500),pg_temp.opt('jalapeno',2000)),'[]'::jsonb,pg_catalog.jsonb_build_array('pep'::text),pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+      'b',pg_temp.half('half-b','p2','custom',1000,1,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',42,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["extra","pine",false,1500]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pine',1500)),'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":false}]}'::jsonb,
+      'b',pg_temp.half('half-b','p2','custom',1000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb)),
+    pg_catalog.jsonb_build_object('n',43,'total',16500,'free_order','[]'::jsonb,
+      'charges','[["ingredient","green",false,1500],["ingredient","jalapeno",true,0]]'::jsonb,
+      'a',pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500),pg_temp.opt('jalapeno',2000)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+      'b',pg_temp.half('half-b','p2','custom',1000,1,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,'[]'::jsonb))
+  )) loop
+    vector := pg_temp.price(scenario->'a',scenario->'b');
+    if vector#>'{total,amountMinor}' is distinct from scenario->'total'
+      or vector->'freeAssignmentOrder' is distinct from scenario->'free_order'
+      or (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(charge.value->'role',charge.value->'optionId',
+            charge.value->'free',charge.value#>'{amount,amountMinor}') order by charge.ordinality)
+          from pg_catalog.jsonb_array_elements(vector->'charges') with ordinality charge(value,ordinality))
+        is distinct from scenario->'charges'
+    then raise exception 'PIZZA_V2_VECTOR_%_%',scenario->>'n',vector::text; end if;
+    -- the side of each pizza never changes the total
+    vector := pg_temp.price((scenario->'b')||'{"fraction":"half-a"}'::jsonb,(scenario->'a')||'{"fraction":"half-b"}'::jsonb);
+    if vector#>'{total,amountMinor}' is distinct from scenario->'total'
+    then raise exception 'PIZZA_V2_VECTOR_%_SWAPPED_%',scenario->>'n',vector::text; end if;
+  end loop;
+
+  -- a required recipe choice without its answer is a named error on the half that lacks it
+  vector := pg_temp.price(
+    pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+    pg_temp.half('half-b','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb);
+  if vector#>'{issues,0,code}' is distinct from '"recipe_choice_missing"'::jsonb
+    or vector#>'{issues,0,fraction}' is distinct from '"half-b"'::jsonb
+  then raise exception 'PIZZA_V2_RECIPE_CHOICE_MISSING_%',vector::text; end if;
+
+  -- with no option on sale nothing is required; with one left, it is
+  vector := pg_temp.price(
+    pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+    pg_temp.half('half-b','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb||'{"availableChoiceOptionIds":[]}'::jsonb);
+  if vector ? 'issues' or vector#>'{total,amountMinor}' is distinct from '15000'::jsonb
+  then raise exception 'PIZZA_V2_RECIPE_CHOICE_NONE_AVAILABLE_%',vector::text; end if;
+  vector := pg_temp.price(
+    pg_temp.half('half-a','p1','specialty',15000,0,pg_catalog.jsonb_build_array(pg_temp.opt('green',1500)),'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb,
+    pg_temp.half('half-b','p1','specialty',15000,0,'[]'::jsonb,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array(pg_temp.opt('pep',1500),pg_temp.opt('mushroom',1000)))||'{"recipeChoices":[{"optionIds":["green","jalapeno"],"pick":1,"required":true}]}'::jsonb||'{"availableChoiceOptionIds":["jalapeno"]}'::jsonb);
+  if vector#>'{issues,0,code}' is distinct from '"recipe_choice_missing"'::jsonb
+  then raise exception 'PIZZA_V2_RECIPE_CHOICE_ONE_AVAILABLE_%',vector::text; end if;
+
+  -- shape of the stored choices (20261223000200)
+  if not app_private.menu_recipe_choices_shape_valid('[]'::jsonb)
+    or not app_private.menu_recipe_choices_shape_valid('[{"optionIds":["c483b6e7-e102-4cc5-a887-d30712c85e52","c483b6e7-e102-4cc5-a887-d30712c85e53"],"pick":1,"required":true}]'::jsonb)
+    or app_private.menu_recipe_choices_shape_valid('[{"optionIds":["c483b6e7-e102-4cc5-a887-d30712c85e52","c483b6e7-e102-4cc5-a887-d30712c85e53"],"pick":2,"required":true}]'::jsonb)
+    or app_private.menu_recipe_choices_shape_valid('[{"optionIds":["c483b6e7-e102-4cc5-a887-d30712c85e52","c483b6e7-e102-4cc5-a887-d30712c85e52"],"pick":1,"required":true}]'::jsonb)
+    or app_private.menu_recipe_choices_shape_valid('[{"optionIds":["c483b6e7-e102-4cc5-a887-d30712c85e52"],"pick":1,"required":true}]'::jsonb)
+    or app_private.menu_recipe_choices_shape_valid('null'::jsonb)
+  then raise exception 'PIZZA_V2_RECIPE_CHOICES_SHAPE'; end if;
+
   -- the same optionId at two prices is an error and yields no total
   vector := pg_temp.price(
     pg_temp.half('half-a','p1','custom',1000,0,pg_catalog.jsonb_build_array(pg_temp.opt('A',100))),
@@ -196,11 +377,8 @@ begin
   if vector ? 'total' or vector#>>'{issues,0,code}' <> 'pizza_ingredient_price_conflict'
   then raise exception 'PIZZA_V2_VECTOR_10_%',vector::text; end if;
 
-  -- more domain issue codes: specialty with ingredients, custom with removals, duplicates, role clash, legacy/unknown versions
+  -- more domain issue codes: custom with removals, duplicates, role clash, legacy/unknown versions
   for scenario in select value from pg_catalog.jsonb_array_elements(pg_catalog.jsonb_build_array(
-    pg_catalog.jsonb_build_object('code','specialty_ingredients_not_allowed','a',
-      pg_temp.half('half-a','p1','specialty',1500,0,pg_catalog.jsonb_build_array(pg_temp.opt('A',100))),
-      'b',pg_temp.half('half-b','p2','custom',1000,0)),
     pg_catalog.jsonb_build_object('code','removal_not_allowed','a',
       pg_temp.half('half-a','p1','custom',1000,0,'[]'::jsonb,'[]'::jsonb,pg_catalog.jsonb_build_array('A')),
       'b',pg_temp.half('half-b','p2','custom',1000,0)),
@@ -358,8 +536,72 @@ begin
   execute 'reset role';
   if save_status<>'replayed' then raise exception 'PIZZA_V2_LEGACY_REPLAY_%',save_status; end if;
 
+  -- recipe choices (20261223000200): round trip, replay of an empty list as absent, catalog-built price; the
+  -- subtransaction rolls the release back, so the head stays at 3
+  begin
+    save_event := gen_random_uuid(); save_key := gen_random_uuid(); save_catalog := gen_random_uuid();
+    execute 'set local role app_api';
+    select s.status,s.state into save_status,save_state from app_private.save_menu_catalog(
+      actor,restaurant_a,branch_a,save_event,save_key,device,now_at,3,save_catalog,'MXN',
+      pg_catalog.jsonb_set(payload,'{products,0}',
+      (payload#>'{products,0}')||pg_catalog.jsonb_build_object('pizzaMode','specialty','freeIngredientCount',0,
+        'customizeAtOrder',false,'defaultIngredientOptionIds',pg_catalog.jsonb_build_array(so_3::text),'recipeChoices',
+        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_2::text),'pick',1,'required',true))))) s;
+    execute 'reset role';
+    if save_status<>'saved' then raise exception 'PIZZA_V2_RECIPE_CHOICE_SAVE_%',save_status; end if;
+    if save_state#>'{catalog,products,0,recipeChoices}' is distinct from pg_catalog.jsonb_build_array(
+        pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_2::text),'pick',1,'required',true))
+      or (save_state#>'{catalog,products,1}') ? 'recipeChoices'
+    then raise exception 'PIZZA_V2_RECIPE_CHOICE_ROUNDTRIP_%',save_state#>'{catalog,products}'; end if;
+    vector := pg_catalog.jsonb_build_object('productId',sp_custom::text,'variantId',null,'pizza',pg_catalog.jsonb_build_object(
+      'ruleVersion','pizza-halves-v2','halves',(
+        select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('fraction',side.name,'productId',sp_custom::text,'variantId',null,
+          'ingredientOptionIds',pg_catalog.jsonb_build_array(so_2::text),'extraOptionIds','[]'::jsonb,
+          'removedIngredientOptionIds','[]'::jsonb) order by side.name)
+        from (values ('half-a'),('half-b')) as side(name))));
+    if not app_private.pizza_quantities_valid(restaurant_a,save_catalog,vector) then raise exception 'PIZZA_V2_RECIPE_CHOICE_QUANTITY'; end if;
+    vector := app_private.pizza_halves_price_v2(app_private.build_pizza_halves_input_v2(restaurant_a,save_catalog,'MXN',vector));
+    if vector#>'{total,amountMinor}' is distinct from '12000'::jsonb or vector#>'{charges,0,optionId}' is distinct from pg_catalog.to_jsonb(so_2::text)
+      or vector#>'{charges,0,free}' is distinct from 'true'::jsonb or vector#>'{charges,0,role}' is distinct from '"ingredient"'::jsonb
+    then raise exception 'PIZZA_V2_RECIPE_CHOICE_PRICE_%',vector::text; end if;
+    update app.menu_modifier_options set active=false
+    where restaurant_id=restaurant_a and catalog_id=save_catalog and id in (so_1,so_2);
+    vector := app_private.pizza_halves_price_v2(app_private.build_pizza_halves_input_v2(restaurant_a,save_catalog,'MXN',
+      pg_catalog.jsonb_build_object('productId',sp_custom::text,'variantId',null,'pizza',pg_catalog.jsonb_build_object(
+        'ruleVersion','pizza-halves-v2','halves',(
+          select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('fraction',side.name,'productId',sp_custom::text,'variantId',null,
+            'ingredientOptionIds','[]'::jsonb,'extraOptionIds','[]'::jsonb,'removedIngredientOptionIds','[]'::jsonb) order by side.name)
+          from (values ('half-a'),('half-b')) as side(name))))));
+    if vector#>'{total,amountMinor}' is distinct from '12000'::jsonb
+    then raise exception 'PIZZA_V2_RECIPE_CHOICE_RETIRED_%',vector::text; end if;
+    raise exception using errcode='P0999',message='PIZZA_V2_RECIPE_CHOICE_ROLLBACK';
+  exception when sqlstate 'P0999' then null;
+  end;
+  if app_private.normalize_menu_pizza_product(payload,(payload#>'{products,0}')||'{"recipeChoices":[]}'::jsonb)
+    is distinct from app_private.normalize_menu_pizza_product(payload,payload#>'{products,0}')
+  then raise exception 'PIZZA_V2_RECIPE_CHOICES_EMPTY'; end if;
+
   -- rejections: all conflicts, none advances the version (head is at 3)
   for scenario in select value from pg_catalog.jsonb_array_elements(pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('label','recipe_choice_outside_base','path','{products,0}',
+      'value',(payload#>'{products,0}')||pg_catalog.jsonb_build_object('pizzaMode','specialty','freeIngredientCount',0,
+        'customizeAtOrder',false,'defaultIngredientOptionIds',pg_catalog.jsonb_build_array(so_3::text),'extraOptionIds','[]'::jsonb,'recipeChoices',
+        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_x::text),'pick',1,'required',true)))),
+    pg_catalog.jsonb_build_object('label','recipe_choice_in_recipe','path','{products,0}',
+      'value',(payload#>'{products,0}')||pg_catalog.jsonb_build_object('pizzaMode','specialty','freeIngredientCount',0,
+        'customizeAtOrder',false,'defaultIngredientOptionIds',pg_catalog.jsonb_build_array(so_3::text),'recipeChoices',
+        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_3::text),'pick',1,'required',true)))),
+    pg_catalog.jsonb_build_object('label','recipe_choice_in_extras','path','{products,0}',
+      'value',(payload#>'{products,0}')||pg_catalog.jsonb_build_object('pizzaMode','specialty','freeIngredientCount',0,
+        'customizeAtOrder',false,'defaultIngredientOptionIds',pg_catalog.jsonb_build_array(so_3::text),'recipeChoices',
+        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_bx::text),'pick',1,'required',true)))),
+    pg_catalog.jsonb_build_object('label','recipe_choice_pick_all','path','{products,0}',
+      'value',(payload#>'{products,0}')||pg_catalog.jsonb_build_object('pizzaMode','specialty','freeIngredientCount',0,
+        'customizeAtOrder',false,'defaultIngredientOptionIds',pg_catalog.jsonb_build_array(so_3::text),'recipeChoices',
+        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_2::text),'pick',2,'required',true)))),
+    pg_catalog.jsonb_build_object('label','recipe_choice_on_custom','path','{products,0}',
+      'value',(payload#>'{products,0}')||pg_catalog.jsonb_build_object('defaultIngredientOptionIds','[]'::jsonb,'recipeChoices',
+        pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('optionIds',pg_catalog.jsonb_build_array(so_1::text,so_2::text),'pick',1,'required',true)))),
     pg_catalog.jsonb_build_object('label','v2_keys_without_mode','path','{products,1}',
       'value',(payload#>'{products,1}')||pg_catalog.jsonb_build_object('freeIngredientCount',1)),
     pg_catalog.jsonb_build_object('label','custom_without_base','path','{products,0}',
@@ -653,11 +895,15 @@ begin
     pg_catalog.jsonb_build_object('label','custom_pair_ok','expect','applied','total',1500,'free_order',pg_catalog.jsonb_build_array(o_a,o_b),
       'a',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(o_a,o_c),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p2,'ing',pg_catalog.jsonb_build_array(o_b,o_c),'extra','[]'::jsonb,'removed','[]'::jsonb)),
-    -- specialty 1500 (recipe A removed) + custom 1000/N=1 with A free, B at half (100) and extra E at half (38) -> 1638
-    pg_catalog.jsonb_build_object('label','mixed_with_extra_and_removal_ok','expect','applied','total',1638,'free_order',pg_catalog.jsonb_build_array(o_a),
+    -- specialty 1500 (recipe A removed) + custom 1000/N=1 with A free, B (200) and extra E (75) on one half -> 1775
+    pg_catalog.jsonb_build_object('label','mixed_with_extra_and_removal_ok','expect','applied','total',1775,'free_order',pg_catalog.jsonb_build_array(o_a),
       'a',pg_catalog.jsonb_build_object('product',spec,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed',pg_catalog.jsonb_build_array(o_a)),
       'b',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(o_a,o_b),'extra',pg_catalog.jsonb_build_array(o_e),'removed','[]'::jsonb),
       'removal_mods',pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('fraction','half-a','optionId',o_a,'name','Ing A'))),
+    -- specialty 1500 whose recipe brings A + custom N=1 with A, B, C: A is covered, B is free, C costs 300 -> 1800
+    pg_catalog.jsonb_build_object('label','recipe_covers_other_half_ok','expect','applied','total',1800,'free_order',pg_catalog.jsonb_build_array(o_b),
+      'a',pg_catalog.jsonb_build_object('product',spec,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb),
+      'b',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(o_a,o_b,o_c),'extra','[]'::jsonb,'removed','[]'::jsonb)),
     -- two specialties: the greater base price wins and nothing else is charged
     pg_catalog.jsonb_build_object('label','two_specialties_ok','expect','applied','total',1500,'free_order','[]'::jsonb,
       'a',pg_catalog.jsonb_build_object('product',spec_locked,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb),
@@ -666,13 +912,19 @@ begin
     pg_catalog.jsonb_build_object('label','price_conflict_between_halves','expect','conflict','reason','pizza_ingredient_price_conflict',
       'a',pg_catalog.jsonb_build_object('product',p3,'ing',pg_catalog.jsonb_build_array(o_conf),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p4,'ing',pg_catalog.jsonb_build_array(o_conf),'extra','[]'::jsonb,'removed','[]'::jsonb)),
-    -- a specialty that does not allow editing at order time cannot take extras or removals
-    pg_catalog.jsonb_build_object('label','locked_specialty_extra','expect','conflict',
+    -- a specialty without customize_at_order takes extras (1400 + 75) and removals too
+    pg_catalog.jsonb_build_object('label','locked_specialty_extra','expect','applied','total',1475,'free_order','[]'::jsonb,
       'a',pg_catalog.jsonb_build_object('product',spec_locked,'ing','[]'::jsonb,'extra',pg_catalog.jsonb_build_array(o_e),'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p1,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
-    pg_catalog.jsonb_build_object('label','locked_specialty_removal','expect','conflict',
+    pg_catalog.jsonb_build_object('label','locked_specialty_removal','expect','applied','total',1400,'free_order','[]'::jsonb,
       'a',pg_catalog.jsonb_build_object('product',spec_locked,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed',pg_catalog.jsonb_build_array(o_a)),
-      'b',pg_catalog.jsonb_build_object('product',p1,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
+      'b',pg_catalog.jsonb_build_object('product',p1,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb),
+      'removal_mods',pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('fraction','half-a','optionId',o_a,'name','Ing A'))),
+    -- the base (spec 1500) without A + spec_locked, whose recipe brings A: 100 -> 1600
+    pg_catalog.jsonb_build_object('label','other_recipe_charged_ok','expect','applied','total',1600,'free_order','[]'::jsonb,
+      'a',pg_catalog.jsonb_build_object('product',spec,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed',pg_catalog.jsonb_build_array(o_a)),
+      'b',pg_catalog.jsonb_build_object('product',spec_locked,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb),
+      'removal_mods',pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('fraction','half-a','optionId',o_a,'name','Ing A'))),
     -- removing something that is not part of the product's recipe
     pg_catalog.jsonb_build_object('label','removal_outside_recipe','expect','conflict',
       'a',pg_catalog.jsonb_build_object('product',spec,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed',pg_catalog.jsonb_build_array(o_b)),
@@ -702,7 +954,7 @@ begin
       'a',pg_catalog.jsonb_build_object('product',foreign_product,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p1,'ing','[]'::jsonb,'extra','[]'::jsonb,'removed','[]'::jsonb)),
     -- min/max of the pizza groups, per half: ingredients 1..2, extras 0..1 (the plan is refused at replace time)
-    pg_catalog.jsonb_build_object('label','quantities_ok','expect','applied','total',1150,'free_order','[]'::jsonb,
+    pg_catalog.jsonb_build_object('label','quantities_ok','expect','applied','total',1300,'free_order','[]'::jsonb,
       'a',pg_catalog.jsonb_build_object('product',pq,'ing',pg_catalog.jsonb_build_array(m1),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',pq,'ing',pg_catalog.jsonb_build_array(m2),'extra','[]'::jsonb,'removed','[]'::jsonb)),
     pg_catalog.jsonb_build_object('label','half_a_below_minimum','expect','plan_conflict',
@@ -736,8 +988,8 @@ begin
       'a',pg_catalog.jsonb_build_object('product',p1,'ing',pg_catalog.jsonb_build_array(o_a),'extra','[]'::jsonb,'removed','[]'::jsonb),
       'b',pg_catalog.jsonb_build_object('product',p2,'ing',pg_catalog.jsonb_build_array(o_b),'extra','[]'::jsonb,'removed','[]'::jsonb)),
     -- two base groups share the single N: A (group 1) and G (group 2) are the two free ingredients,
-    -- B (group 1, one half) costs ceil(200/2)=100 and the extra D (offered by a base group) ceil(300/2)=150
-    pg_catalog.jsonb_build_object('label','two_base_groups_shared_n','expect','applied','total',1250,
+    -- B (group 1, one half) costs 200 and the extra D (offered by a base group) 300
+    pg_catalog.jsonb_build_object('label','two_base_groups_shared_n','expect','applied','total',1500,
       'free_order',pg_catalog.jsonb_build_array(o_a,o_g),
       'a',pg_catalog.jsonb_build_object('product',pz,'ing',pg_catalog.jsonb_build_array(o_a,o_g),
         'extra',pg_catalog.jsonb_build_array(o_d),'removed','[]'::jsonb),
@@ -1008,7 +1260,7 @@ begin
   values(restaurant,branch_z,target_capture,quote_z,2,gen_random_uuid()::text,repeat('c',64),actor,membership_z,device,now_at,now_at);
 
   pizza_result := app_private.pizza_halves_price_v2(app_private.build_pizza_halves_input_v2(restaurant,catalog,'MXN',pizza_line));
-  if pizza_result is null or pizza_result ? 'issues' or (pizza_result#>>'{total,amountMinor}')::bigint <> 1638 then
+  if pizza_result is null or pizza_result ? 'issues' or (pizza_result#>>'{total,amountMinor}')::bigint <> 1775 then
     raise exception 'PIZZA_V2_ZONE_PRICE_MISMATCH_%',pizza_result::text;
   end if;
   snap := pg_temp.pizza_snapshot(catalog,spec,'Hawaiana',pizza_result,
@@ -1064,7 +1316,7 @@ begin
     select 1 from app.orders placed
     where placed.restaurant_id=restaurant and placed.branch_id=branch_z and placed.id=confirmed_order
       and placed.aggregate#>'{items,0,snapshot}' = snap
-      and (placed.aggregate#>>'{items,0,snapshot,pizzaHalves,total,amountMinor}')::bigint = 1638
+      and (placed.aggregate#>>'{items,0,snapshot,pizzaHalves,total,amountMinor}')::bigint = 1775
       and (placed.aggregate#>>'{deliveryCharge,amount,amountMinor}')::bigint = 2500
       and placed.aggregate#>>'{deliveryCharge,quoteId}' = quote_z1_id
   ) then raise exception 'PIZZA_V2_ZONE_ORDER_NOT_FROZEN'; end if;
@@ -1139,7 +1391,7 @@ begin
   values(restaurant,branch_z,target_capture,quote_z,2,gen_random_uuid()::text,repeat('d',64),actor,membership_z,device,now_at,now_at);
 
   pizza_result := app_private.pizza_halves_price_v2(app_private.build_pizza_halves_input_v2(restaurant,catalog,'MXN',pizza_line));
-  if pizza_result is null or pizza_result ? 'issues' or (pizza_result#>>'{total,amountMinor}')::bigint <> 1250 then
+  if pizza_result is null or pizza_result ? 'issues' or (pizza_result#>>'{total,amountMinor}')::bigint <> 1500 then
     raise exception 'PIZZA_V2_MANUAL_FEE_PRICE_MISMATCH_%',pizza_result::text;
   end if;
   snap := pg_temp.pizza_snapshot(catalog,pz,'Armada dos grupos',pizza_result,'[]'::jsonb);
@@ -1197,7 +1449,7 @@ begin
     select 1 from app.orders placed
     where placed.restaurant_id=restaurant and placed.branch_id=branch_z and placed.id=confirmed_order
       and placed.aggregate#>'{items,0,snapshot}' = snap
-      and (placed.aggregate#>>'{items,0,snapshot,pizzaHalves,total,amountMinor}')::bigint = 1250
+      and (placed.aggregate#>>'{items,0,snapshot,pizzaHalves,total,amountMinor}')::bigint = 1500
       and (placed.aggregate#>>'{deliveryCharge,amount,amountMinor}')::bigint = 3200
       and placed.aggregate#>>'{deliveryCharge,manualFee,eventId}' = v_fee_z.authorization_event_id::text
   ) then raise exception 'PIZZA_V2_MANUAL_FEE_ORDER_NOT_FROZEN'; end if;

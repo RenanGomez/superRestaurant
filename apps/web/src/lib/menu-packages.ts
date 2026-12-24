@@ -18,7 +18,7 @@ export function packageConfigOf(product: MenuProductV1): MenuProductPackageV1 {
 
 const PIZZA_CONFIGURATION_KEYS = [
   "pizzaMode", "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
-  "freeModifierGroupCounts", "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
+  "freeModifierGroupCounts", "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds", "recipeChoices",
 ] as const;
 
 export function hasPizzaAndPackage(product: MenuProductV1): boolean {

@@ -2,6 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MenuModifierGroupV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import {
+  addRecipeChoice,
+  recipeChoiceIssue,
+  recipeChoicesOf,
+  removeRecipeChoice,
+  toggleRecipeChoiceOption,
+  updateRecipeChoice,
   clampFreeIngredientCount,
   modifierGroupFreeQuantity,
   pizzaProductIssue,
@@ -171,4 +177,27 @@ test("specialty order-choice groups and per-group free quotas normalize and vali
   assert.equal(pizzaProductIssue(normalized, groups), null);
   assert.match(pizzaProductIssue({ ...normalized, orderChoiceGroupIds: [id(99)] }, groups) ?? "", /ya no est/);
   assert.match(pizzaProductIssue({ ...normalized, freeModifierGroupCounts: [{ freeQuantity: -1, groupId: G1 }] }, groups) ?? "", /gratis por grupo/);
+});
+
+test("recipe choices: fixed and alternative exclude each other, unfinished ones are not saved", () => {
+  const specialty = { ...setPizzaMode(legacy, "specialty"), baseGroupIds: [G1, G2], defaultIngredientOptionIds: [O1] } as MenuProductV1;
+  let product = addRecipeChoice(specialty);
+  product = toggleRecipeChoiceOption(product, 0, O1);
+  assert.deepEqual(recipeChoicesOf(product)[0]?.optionIds, []);
+  product = toggleRecipeChoiceOption(product, 0, O2);
+  assert.notEqual(recipeChoiceIssue(product, groups), null);
+  assert.equal(Object.hasOwn(withImplicitPizzaConfig(product, groups), "recipeChoices"), false);
+  product = updateRecipeChoice(toggleRecipeChoiceOption(product, 0, O3), 0, { pick: 9, required: false });
+  assert.equal(recipeChoiceIssue(product, groups), null);
+  // Losing the group of an alternative leaves one: it must block instead of vanishing from the saved catalog.
+  assert.notEqual(recipeChoiceIssue({ ...product, modifierGroupIds: [G1] } as MenuProductV1, groups), null);
+  const saved = withImplicitPizzaConfig(product, groups);
+  assert.deepEqual(recipeChoicesOf(saved), [{ optionIds: [O2, O3], pick: 1, required: false }]);
+  assert.equal(saved.extraOptionIds?.some((optionId) => optionId === O2 || optionId === O3), false);
+  assert.equal(pizzaProductIssue(saved, groups), null);
+  assert.deepEqual(recipeChoicesOf(toggleRecipeChoiceOption(addRecipeChoice(product), 1, O2))[1]?.optionIds, []);
+  assert.deepEqual(recipeChoicesOf(togglePizzaRecipeOption(product, O2))[0]?.optionIds, [O3]);
+  assert.equal(Object.hasOwn(removeRecipeChoice(product, 0), "recipeChoices"), false);
+  assert.equal(Object.hasOwn(setPizzaMode(product, "custom"), "recipeChoices"), false);
+  assert.equal(Object.hasOwn(setPizzaMode(product, null), "recipeChoices"), false);
 });

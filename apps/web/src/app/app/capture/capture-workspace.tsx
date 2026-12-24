@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type {
   BranchScope,
   CaptureAssignmentCandidateV1,
@@ -110,7 +111,7 @@ type CaptureStep = "order" | "customer" | "delivery";
 export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext, canManageAssignment, catalog: initialCatalog,
   reloadCatalog, orderDetail, sendToKitchen, initialDraftId, initialCustomerId }: CaptureWorkspaceParameters): ReactNode {
   const { setOrigin: setHeaderOrigin, setCustomer: setHeaderCustomer, setTable: setHeaderTable,
-    chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen } = useCaptureOrigin();
+    chooserOpen: originChooserOpen, setChooserOpen: setOriginChooserOpen, statusSlot, actionsSlot } = useCaptureOrigin();
   const { pushWithTrail, collapseTrailToCurrent } = useNavigationTrail();
   const [catalog, setCatalog] = useState(initialCatalog);
   const [catalogReloading, setCatalogReloading] = useState(false);
@@ -1469,6 +1470,32 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   // missing, expired, or never covered the address; the fix is always the same -- re-quote.
   const confirmQuoteInvalid = error === "conflict" && errorOperation === "confirm"
     && errorCode === "CAPTURE_DELIVERY_QUOTE_INVALID";
+  const statusBlock = <div role={error === undefined ? "status" : "alert"} aria-live="polite"
+    className={error === undefined ? "min-w-0 flex-1 text-sm text-text-muted" : "min-w-0 flex-1 rounded-lg border border-border bg-error-bg p-4 text-sm"}>
+    {busy ? "Guardando en el servidor…" : error === undefined ? capture === undefined
+      ? linkedDraft === undefined ? "Crea o recupera un borrador para comenzar." : "Borrador cargado; pulsa Retomar para continuar."
+      : "Borrador abierto."
+      : menuConflict ? "El menú cambió; vuelve a cargar."
+      : confirmQuoteInvalid ? "La cotización de entrega falta, venció o no cubre la dirección"
+      : errorOperation === "renew" && errorCode === "CAPTURE_LEASE_TAKEN" ? "Otra estación tomó esta captura"
+      : messages[error]}
+    {menuConflict && <button className={`${button} ml-3`} disabled={busy || catalogReloading}
+      onClick={() => void reloadMenu()}>{catalogReloading ? "Recargando…" : "Recargar menú"}</button>}
+    {confirmQuoteInvalid && <button className={`${button} ml-3`} disabled={busy}
+      onClick={() => void requestDeliveryQuote()}>Cotizar entrega</button>}
+    {!menuConflict && !confirmQuoteInvalid && pending !== undefined && <button className={`${button} ml-3`} onClick={retryPending}>Reintentar misma operación</button>}
+    {!menuConflict && error === "conflict" && <button className={`${button} ml-3`} disabled={busy}
+      onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>{errorCode === "CAPTURE_LEASE_TAKEN" ? "Ver borradores" : "Retomar"}</button>}
+  </div>;
+  const actionButtons = customer !== undefined && capture !== undefined ? <>
+    <button type="button" onClick={() => pushWithTrail(`/app/customers?customerId=${encodeURIComponent(customer.customer.customerId)}`)}
+      className="min-h-11 text-sm text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Abrir el cliente en Directorio</button>
+    <button type="button" className={button} disabled={locked} onClick={() => setAddAddressRequest((current) => current + 1)}>Agregar dirección</button>
+  </> : null;
+  const statusPortalTarget = error === undefined ? statusSlot : null;
+  const actionsPortalTarget = actionButtons === null ? null : actionsSlot;
+  const inlineStatus = statusPortalTarget === null;
+  const inlineActions = actionButtons !== null && actionsPortalTarget === null;
   return <div className={`flex flex-col gap-4 ${capture?.status === "draft" && mobileStep === "order" ? "pb-24 sm:pb-0" : ""}`} aria-busy={busy}>
     {capture?.status === "draft" && <nav ref={stepNavRef} tabIndex={-1} aria-label="Pasos de la captura"
       className="sticky top-0 z-10 flex items-center gap-2 rounded-xl border border-border bg-surface p-2 focus-visible:outline-2 focus-visible:outline-accent sm:hidden">
@@ -1483,30 +1510,12 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         aria-hidden={mobileStep === "delivery"}
         onClick={() => setMobileStep(mobileStep === "order" && !skipCustomerStep ? "customer" : "delivery")}>Continuar</button>
     </nav>}
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role={error === undefined ? "status" : "alert"} aria-live="polite"
-        className={error === undefined ? "min-w-0 flex-1 text-sm text-text-muted" : "min-w-0 flex-1 rounded-lg border border-border bg-error-bg p-4 text-sm"}>
-        {busy ? "Guardando en el servidor…" : error === undefined ? capture === undefined
-          ? linkedDraft === undefined ? "Crea o recupera un borrador para comenzar." : "Borrador cargado; pulsa Retomar para continuar."
-          : "Borrador abierto."
-          : menuConflict ? "El menú cambió; vuelve a cargar."
-          : confirmQuoteInvalid ? "La cotización de entrega falta, venció o no cubre la dirección"
-          : errorOperation === "renew" && errorCode === "CAPTURE_LEASE_TAKEN" ? "Otra estación tomó esta captura"
-          : messages[error]}
-        {menuConflict && <button className={`${button} ml-3`} disabled={busy || catalogReloading}
-          onClick={() => void reloadMenu()}>{catalogReloading ? "Recargando…" : "Recargar menú"}</button>}
-        {confirmQuoteInvalid && <button className={`${button} ml-3`} disabled={busy}
-          onClick={() => void requestDeliveryQuote()}>Cotizar entrega</button>}
-        {!menuConflict && !confirmQuoteInvalid && pending !== undefined && <button className={`${button} ml-3`} onClick={retryPending}>Reintentar misma operación</button>}
-        {!menuConflict && error === "conflict" && <button className={`${button} ml-3`} disabled={busy}
-          onClick={() => { reset(); void run("tray", { schemaVersion: 2, scope, limit: 20 }); }}>{errorCode === "CAPTURE_LEASE_TAKEN" ? "Ver borradores" : "Retomar"}</button>}
-      </div>
-      {customer !== undefined && capture !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-3">
-        <button type="button" onClick={() => pushWithTrail(`/app/customers?customerId=${encodeURIComponent(customer.customer.customerId)}`)}
-          className="min-h-11 text-sm text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Abrir el cliente en Directorio</button>
-        <button type="button" className={button} disabled={locked} onClick={() => setAddAddressRequest((current) => current + 1)}>Agregar dirección</button>
-      </div>}
-    </div>
+    {statusPortalTarget !== null && createPortal(statusBlock, statusPortalTarget)}
+    {actionsPortalTarget !== null && actionButtons !== null && createPortal(actionButtons, actionsPortalTarget)}
+    {(inlineStatus || inlineActions) && <div className="flex flex-wrap items-center justify-between gap-3">
+      {inlineStatus && statusBlock}
+      {inlineActions && <div className="flex shrink-0 flex-wrap items-center gap-3">{actionButtons}</div>}
+    </div>}
     {leaseExpired && error !== "conflict" && <div role="alert" className="rounded-lg border border-border bg-error-bg p-3 text-sm">
       Se venció tu tiempo de atención; vuelve a tomarla.
       <button type="button" className={`${button} ml-3`} disabled={busy}

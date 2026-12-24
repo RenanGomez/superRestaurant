@@ -1445,25 +1445,39 @@ const liveCatalog = { read: async () => ({ schemaVersion: 1 as const, scope: tra
 
 test("capture tray V2 adds customer and a server-priced total, reducing PII and money by role", async () => {
   const port = { list: async () => ({}), listV2: async () => ({ schemaVersion: 2, items: [
-    trayV2Raw(), trayV2Raw({ captureDraftId: validCommand.deviceId, selectionPlan: null, customer: null })] }) };
+    trayV2Raw(),
+    trayV2Raw({ captureDraftId: validCommand.deviceId, selectionPlan: null, customer: null }),
+    trayV2Raw({ captureDraftId: validCommand.eventId, customer: null }),
+    trayV2Raw({ captureDraftId: validCommand.idempotencyKey, customer: null, selectionPlan: { malformed: true } }),
+    trayV2Raw({ captureDraftId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", customer: null,
+      selectionPlan: { ...selectionPlanCommand.plan, lines: [] } }),
+  ] }) };
   const full = await new CaptureTrayService(new MembershipAuthorizationService({
     findActiveMembership: async () => ({ roles: ["cashier"], scope: trayV2Scope }),
   }), port, liveCatalog).list(principal, trayV2Request);
   assert.equal(full.schemaVersion, 2);
-  const [priced, unpriced] = full.items as readonly { totalMinor: number | null; currency: string | null; customer: unknown }[];
+  const [priced, unpriced, anonymousWithLines, malformedPlan, anonymousWithoutLines] = full.items;
   assert.equal(priced!.totalMinor, 9_000);
   assert.equal(priced!.currency, "MXN");
   assert.deepEqual(priced!.customer, { displayName: "Ana Perez", phone: "+52 662 123 4567" });
+  assert.equal("lineCount" in priced!, false, "raw customer presence omits lineCount");
   assert.equal(unpriced!.totalMinor, null);
   assert.equal(unpriced!.customer, null);
+  assert.equal(unpriced!.lineCount, 0);
+  assert.equal(anonymousWithLines!.lineCount, 1);
+  assert.equal("lineCount" in malformedPlan!, false, "an invalid stored plan keeps the row and omits lineCount");
+  assert.equal(anonymousWithoutLines!.lineCount, 0);
   // Without customers.read the customer is withheld by the server, the total stays.
   const noPii = await new CaptureTrayService(stubAuth(["viewer"]), port, liveCatalog).list(principal, trayV2Request);
   assert.equal((noPii.items[0] as unknown as { customer: unknown }).customer, null);
   assert.equal((noPii.items[0] as unknown as { totalMinor: number }).totalMinor, 9_000);
+  assert.equal("lineCount" in noPii.items[0]!, false, "PII hiding does not make a customer draft anonymous");
   // Without catalog.read the catalog is never read and no total is returned.
   const noMoney = await new CaptureTrayService(stubAuth(["kitchen"]), port, trayCatalogUnused).list(principal, trayV2Request);
+  assert.equal(noMoney.schemaVersion, 2);
   assert.equal((noMoney.items[0] as unknown as { totalMinor: unknown }).totalMinor, null);
   assert.equal((noMoney.items[0] as unknown as { customer: unknown }).customer, null);
+  assert.equal(noMoney.items[2]!.lineCount, 1, "line count does not require catalog.read or a catalog read");
   // Stale catalogVersion -> null total, never a failure.
   const stale = await new CaptureTrayService(stubAuth(["cashier"]), port, { ...liveCatalog,
     read: async () => ({ schemaVersion: 1 as const, scope: trayV2Scope, catalog: { ...selectionCatalog, catalogVersion: validCommand.deviceId } }) })

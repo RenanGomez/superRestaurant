@@ -322,7 +322,9 @@ export async function addWholePizza(page: Page, note: string, productName = "Piz
   await openCatalogProduct(page, productName);
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: /^Grande/ }).click();
+  // A single size is selected by itself and shows no picker.
+  const size = sheet.getByRole("button", { name: /^Grande/ });
+  if (await size.count() > 0) await size.click();
   await sheet.getByRole("button", { name: /Pay Pizza/ }).click();
   await sheet.getByPlaceholder("Ej. sin cebolla, bien cocida").fill(note);
   await sheet.locator("footer").getByRole("button", { name: /^Agregar/ }).click();
@@ -340,7 +342,9 @@ export async function addHalfAndHalfPizza(
   await openCatalogProduct(page, productName);
   const sheet = page.getByRole("dialog");
   await expect(sheet).toBeVisible();
-  await sheet.getByRole("button", { name: /^Grande/ }).click();
+  // A single size is selected by itself and shows no picker.
+  const size = sheet.getByRole("button", { name: /^Grande/ });
+  if (await size.count() > 0) await size.click();
   await sheet.getByRole("button", { name: "Mitad y mitad", exact: true }).click();
   await sheet.locator('section[aria-label="Mitad A"]').getByRole("button", { name: new RegExp(leftFlavor) }).click();
   await sheet.locator('section[aria-label="Mitad B"]').getByRole("button", { name: new RegExp(rightFlavor) }).click();

@@ -480,6 +480,7 @@ export type {
   PizzaHalvesPriceSnapshotV2,
   PizzaHalvesPricingIssue,
   PizzaHalvesPricingIssueCode,
+  PizzaRecipeChoice,
   ResolvePizzaHalvesPricingInput,
   FractionComboSlot,
   FractionComboSubstitutionOption,

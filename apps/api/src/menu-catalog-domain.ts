@@ -110,7 +110,7 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
 type PizzaConfigSource = Pick<
   MenuCatalogV1["products"][number],
   "pizzaMode" | "freeIngredientCount" | "baseGroupIds" | "baseGroupId" | "orderChoiceGroupIds" | "freeModifierGroupCounts"
-  | "defaultIngredientOptionIds" | "customizeAtOrder" | "extraOptionIds" | "extraGroupIds"
+  | "defaultIngredientOptionIds" | "customizeAtOrder" | "extraOptionIds" | "extraGroupIds" | "recipeChoices"
 >;
 
 /** Pizza V2 fields of a product as the domain models them; `{}` for a legacy product (absent mode). */
@@ -126,13 +126,16 @@ export function toDomainPizzaConfig(product: PizzaConfigSource): Partial<MenuPro
     ...(product.customizeAtOrder === undefined ? {} : { customizeAtOrder: product.customizeAtOrder }),
     ...(product.extraOptionIds === undefined ? {} : { extraOptionIds: [...product.extraOptionIds] }),
     ...(product.extraGroupIds === undefined ? {} : { extraGroupIds: [...product.extraGroupIds] }),
+    ...(product.recipeChoices === undefined ? {} : {
+      recipeChoices: product.recipeChoices.map((choice) => ({ optionIds: [...choice.optionIds], pick: choice.pick, required: choice.required })),
+    }),
   };
 }
 
 /**
  * Cross-checks the Pizza V2 fields that need the whole catalog (the same rules the SQL enforces in
  * save_menu_catalog): a specialty has no eligible free ingredients, every base group exists, the recipe
- * lives in any base group, and every extra option is offered by a group assigned to the product.
+ * (fixed or to choose) lives in any base group, and every extra option is offered by a group assigned to the product.
  * Per-product bounds (0-40, 200 extra options, group membership) are the domain's own validation.
  */
 export function pizzaCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups" | "products">): readonly string[] {
@@ -149,6 +152,12 @@ export function pizzaCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups"
     if (defaults.length > 0) {
       const baseOptions = new Set(baseGroupIds.flatMap((groupId) => (groups.get(groupId)?.options ?? []).map((option) => option.optionId)));
       if (defaults.some((optionId) => !baseOptions.has(optionId))) issues.push(`default_option_outside_base_group:${product.productId}`);
+    }
+    const choiceOptionIds = (product.recipeChoices ?? []).flatMap((choice) => choice.optionIds);
+    if (choiceOptionIds.length > 0) {
+      const baseOptions = new Set(baseGroupIds.flatMap((groupId) => (groups.get(groupId)?.options ?? []).map((option) => option.optionId)));
+      if (product.pizzaMode !== "specialty") issues.push(`recipe_choices_not_allowed:${product.productId}`);
+      if (choiceOptionIds.some((optionId) => !baseOptions.has(optionId))) issues.push(`recipe_choice_outside_base_group:${product.productId}`);
     }
     const extraOptionIds = product.extraOptionIds ?? [];
     if (extraOptionIds.length > 0) {

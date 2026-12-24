@@ -40,7 +40,7 @@ import {
 import { PhotoCropDialog, type CroppedMenuPhoto } from "./photo-crop-dialog";
 import { PizzaV2Editor } from "./pizza-v2-editor";
 import { ProductActionsMenu } from "./product-actions-menu";
-import { pizzaProductIssue, setPizzaMode, withImplicitPizzaConfig, withoutLegacyFractionForPizza } from "../../../lib/menu-pizza";
+import { pizzaProductIssue, recipeChoiceIssue, setPizzaMode, withImplicitPizzaConfig, withoutLegacyFractionForPizza } from "../../../lib/menu-pizza";
 import { applyPackageConfig, freeGroupQuantityMap, hasPizzaAndPackage, newPackageFreeGroup, newPackageSlot, normalizePackageCatalog, normalizePackageProduct, packageConfigOf, packageDraftIssue, packageGeneratedGroupIds } from "../../../lib/menu-packages";
 
 import { copyMenuImageAction, menuProductUsageAction, publishMenuDraftAction, saveMenuDraftAction, uploadMenuImageAction } from "./actions";
@@ -123,7 +123,10 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   const variantError = variantIssue === null ? null : `${products.find((product) => product.productId === variantIssue.productId)?.name || "Producto sin nombre"}: ${variantIssue.message}`;
   const pizzaIssueProduct = savedProducts.find((product) => pizzaProductIssue(product, groups) !== null);
   const pizzaError = pizzaIssueProduct === undefined ? null : `${pizzaIssueProduct.name || "Producto sin nombre"}: ${pizzaProductIssue(pizzaIssueProduct, groups)}`;
-  const publishBlocker = variantError ?? pizzaError;
+  const unfinishedChoice = products.find((product) => recipeChoiceIssue(product, groups) !== null);
+  const choiceError = unfinishedChoice === undefined ? null
+    : `${unfinishedChoice.name || "Producto sin nombre"}: ${recipeChoiceIssue(unfinishedChoice, groups)}`;
+  const publishBlocker = variantError ?? pizzaError ?? choiceError;
   const [pendingUploads, setPendingUploads] = useState(0);
   const onUploadPendingChange = (pending: boolean): void => setPendingUploads((current) => current + (pending ? 1 : -1));
   const expectedVersion = state.catalog?.version ?? 0;
@@ -272,6 +275,11 @@ export function MenuCatalogEditor({ branchId, canManage, initialDraft, initialTa
   });
   const handleSaveDraft = async (): Promise<void> => {
     if (!canManage || pendingAction !== null || pendingUploads > 0) return;
+    // The draft contract rejects an unfinished choice; saving without it would lose it unnoticed.
+    if (choiceError !== null) {
+      setActionNotice({ kind: "error", text: `No se guardó. ${choiceError}` });
+      return;
+    }
     const snapshotAtStart = snapshot;
     setPendingAction("save");
     setActionNotice(null);
@@ -1144,7 +1152,7 @@ function ProductEditor({ copyNotice, editorRef, usedStations, usedImagePaths, va
           )}
 
           {activeTab === "receta" && (product.pizzaMode !== undefined
-            ? <PizzaV2Editor canManage={canManage} groups={groups} product={product} supabaseUrl={supabaseUrl}
+            ? <PizzaV2Editor canManage={canManage} currency={currency} groups={groups} product={product} supabaseUrl={supabaseUrl}
                 onCancel={onCancelPizzaConfig}
                 onChange={onProductChange} />
             : <div className="flex flex-col items-start gap-3">

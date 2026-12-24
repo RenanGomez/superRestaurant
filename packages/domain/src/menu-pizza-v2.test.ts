@@ -133,6 +133,27 @@ test("an option cannot be a recipe ingredient and a charged extra at the same ti
   })), InvalidSnapshotError);
 });
 
+test("recipe choices of a specialty are validated against its base groups and left out when empty", () => {
+  const choices = (optionIds: readonly string[], pick = 1) => [{ optionIds, pick, required: true }];
+  const setup = (extra: Partial<MenuProductCatalog>) => validateMenuCatalog(wideCatalog(1, 4, 2, { baseGroupIds: ["base"], pizzaMode: "specialty", ...extra })).products[0]!;
+  const pair = ["base-opt-0", "base-opt-1"];
+  assert.deepEqual(setup({ recipeChoices: choices(pair) }).recipeChoices, choices(pair));
+  assert.equal(Object.hasOwn(setup({ recipeChoices: [] }), "recipeChoices"), false);
+  assert.equal(Object.hasOwn(setup({}), "recipeChoices"), false);
+  // The legacy expansion of extra groups skips the options of a choice.
+  assert.deepEqual(setup({ extraGroupIds: ["base"], recipeChoices: choices(pair) }).extraOptionIds, ["base-opt-2", "base-opt-3"]);
+  for (const extra of [
+    { recipeChoices: choices(["base-opt-0", "extra-1-opt-0"]) },
+    { defaultIngredientOptionIds: ["base-opt-0"], recipeChoices: choices(pair) },
+    { extraOptionIds: ["base-opt-1"], recipeChoices: choices(pair) },
+    { recipeChoices: choices(pair, 2) },
+    { recipeChoices: choices(["base-opt-0"]) },
+    { recipeChoices: [...choices(pair), ...choices(["base-opt-1", "base-opt-2"])] },
+    { pizzaMode: "custom", recipeChoices: choices(pair) },
+  ] as const) assert.throws(() => setup(extra), InvalidSnapshotError, JSON.stringify(extra));
+  assert.throws(() => validateMenuCatalog(catalog({ recipeChoices: choices(pair) })), InvalidSnapshotError);
+});
+
 test("invalid Pizza V2 setups are rejected", () => {
   const rejected: readonly [string, Partial<MenuProductCatalog>][] = [
     ["a V2 field without pizzaMode", { freeIngredientCount: 1 }],

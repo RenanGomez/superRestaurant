@@ -2,6 +2,8 @@ import {
   MENU_PIZZA_MAX_EXTRA_OPTIONS,
   MENU_PIZZA_MAX_FREE_INGREDIENTS,
   MENU_PIZZA_MAX_GROUP_FREE_QUANTITY,
+  MENU_PIZZA_MAX_RECIPE_CHOICE_OPTIONS,
+  MENU_PIZZA_MAX_RECIPE_CHOICES,
   type MenuModifierGroupV1,
   type MenuPizzaModeV1,
   type MenuProductV1,
@@ -10,8 +12,92 @@ import {
 const PIZZA_KEYS = [
   "pizzaMode", "freeIngredientCount", "baseGroupIds", "baseGroupId",
   "orderChoiceGroupIds", "freeModifierGroupCounts",
-  "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
+  "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds", "recipeChoices",
 ] as const;
+
+/** «Elección» of a specialty recipe: the operator picks `pick` of these alternatives when taking the order. */
+export interface PizzaRecipeChoice {
+  readonly optionIds: readonly string[];
+  readonly pick: number;
+  readonly required: boolean;
+}
+
+type ProductWithChoices = MenuProductV1 & { readonly recipeChoices?: readonly PizzaRecipeChoice[] };
+
+export function recipeChoicesOf(product: MenuProductV1): readonly PizzaRecipeChoice[] {
+  return (product as ProductWithChoices).recipeChoices ?? [];
+}
+
+/** Writes the choices; an empty list removes the field so products without choices keep their old shape. */
+export function withRecipeChoices(product: MenuProductV1, choices: readonly PizzaRecipeChoice[]): MenuProductV1 {
+  const copy: Record<string, unknown> = { ...product };
+  if (choices.length === 0) delete copy.recipeChoices;
+  else copy.recipeChoices = choices;
+  return copy as unknown as MenuProductV1;
+}
+
+/** At least one alternative stays out of the pick, otherwise there is nothing to choose. */
+function clampPick(pick: number, alternatives: number): number {
+  const whole = Number.isFinite(pick) ? Math.trunc(pick) : 1;
+  return Math.min(Math.max(1, alternatives - 1), Math.max(1, whole));
+}
+
+export function addRecipeChoice(product: MenuProductV1): MenuProductV1 {
+  if (recipeChoicesOf(product).length >= MENU_PIZZA_MAX_RECIPE_CHOICES) return product;
+  return withRecipeChoices(product, [...recipeChoicesOf(product), { optionIds: [], pick: 1, required: true }]);
+}
+
+export function removeRecipeChoice(product: MenuProductV1, index: number): MenuProductV1 {
+  return withRecipeChoices(product, recipeChoicesOf(product).filter((_, position) => position !== index));
+}
+
+export function updateRecipeChoice(
+  product: MenuProductV1, index: number, patch: Partial<Pick<PizzaRecipeChoice, "pick" | "required">>,
+): MenuProductV1 {
+  return withRecipeChoices(product, recipeChoicesOf(product).map((choice, position) => position !== index ? choice
+    : { ...choice, ...patch, pick: clampPick(patch.pick ?? choice.pick, choice.optionIds.length) }));
+}
+
+/** Adds or removes one alternative. A fixed ingredient, or one of another choice, cannot be added. */
+export function toggleRecipeChoiceOption(product: MenuProductV1, index: number, optionId: string): MenuProductV1 {
+  const choices = recipeChoicesOf(product);
+  const current = choices[index];
+  if (current === undefined) return product;
+  const has = current.optionIds.includes(optionId);
+  if (!has && (current.optionIds.length >= MENU_PIZZA_MAX_RECIPE_CHOICE_OPTIONS
+    || (product.defaultIngredientOptionIds ?? []).includes(optionId)
+    || choices.some((choice) => choice.optionIds.includes(optionId)))) return product;
+  const optionIds = has ? current.optionIds.filter((id) => id !== optionId) : [...current.optionIds, optionId];
+  return withRecipeChoices(product, choices.map((choice, position) => position !== index ? choice : { ...choice, optionIds }));
+}
+
+/**
+ * Each choice as it would be saved: only alternatives the assigned groups still offer, not fixed in the recipe and
+ * not in an earlier choice.
+ */
+function survivingRecipeChoices(product: MenuProductV1, catalogGroups: readonly MenuModifierGroupV1[]): readonly PizzaRecipeChoice[] {
+  const assigned = new Set(product.modifierGroupIds ?? catalogGroups
+    .filter((group) => group.productId === product.productId).map((group) => group.groupId));
+  const offered = new Set(catalogGroups.filter((group) => assigned.has(group.groupId))
+    .flatMap((group) => group.options.map((option) => option.optionId)));
+  const taken = new Set(product.defaultIngredientOptionIds ?? []);
+  return recipeChoicesOf(product).map((choice) => {
+    const optionIds = [...new Set(choice.optionIds)].filter((id) => offered.has(id) && !taken.has(id));
+    for (const id of optionIds) taken.add(id);
+    return { optionIds, pick: clampPick(choice.pick, optionIds.length), required: choice.required };
+  });
+}
+
+/**
+ * A choice that cannot be saved (the contract needs 2 alternatives). Saving and publishing are blocked, so it is
+ * never dropped silently.
+ */
+export function recipeChoiceIssue(product: MenuProductV1, catalogGroups: readonly MenuModifierGroupV1[]): string | null {
+  if (product.pizzaMode !== "specialty") return null;
+  return survivingRecipeChoices(product, catalogGroups).some((choice) => choice.optionIds.length < 2)
+    ? "Cada elección necesita al menos 2 alternativas que no sean fijas y estén en los grupos del producto; complétala o quítala."
+    : null;
+}
 
 /** Product without any pizza V2 field: the contract rejects V2 fields while `pizzaMode` is absent. */
 function withoutPizza(product: MenuProductV1): MenuProductV1 {
@@ -55,6 +141,7 @@ export function setPizzaMode(product: MenuProductV1, mode: MenuPizzaModeV1 | nul
     freeIngredientCount: mode === "custom" ? (product.freeIngredientCount ?? 0) : 0,
     ...(product.freeModifierGroupCounts === undefined ? {} : { freeModifierGroupCounts: product.freeModifierGroupCounts }),
     ...(orderChoiceGroupIds.length === 0 ? {} : { orderChoiceGroupIds }),
+    ...(mode !== "specialty" || recipeChoicesOf(product).length === 0 ? {} : { recipeChoices: recipeChoicesOf(product) }),
     pizzaMode: mode,
   });
 }
@@ -114,11 +201,13 @@ export function togglePizzaRecipeOption(product: MenuProductV1, optionId: string
   if (product.pizzaMode === undefined) return product;
   const defaults = product.defaultIngredientOptionIds ?? [];
   if (defaults.includes(optionId)) return { ...product, defaultIngredientOptionIds: defaults.filter((id) => id !== optionId) };
-  return {
+  // A fixed ingredient stops being an alternative: it cannot be both.
+  return withRecipeChoices({
     ...product,
     defaultIngredientOptionIds: [...defaults, optionId],
     extraOptionIds: (product.extraOptionIds ?? []).filter((id) => id !== optionId),
-  };
+  }, recipeChoicesOf(product).map((choice) => choice.optionIds.includes(optionId)
+    ? { ...choice, optionIds: choice.optionIds.filter((id) => id !== optionId) } : choice));
 }
 
 /** Marks a loose charged option of any assigned group; it never consumes N and cannot be part of the recipe. */
@@ -151,23 +240,28 @@ export function withImplicitPizzaConfig(
   const assignedSet = new Set(assigned);
   const baseGroupIds = [...assignedSet];
   if (normalized.pizzaMode === "custom") {
-    return { ...normalized, orderChoiceGroupIds: [], baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] };
+    return withRecipeChoices({ ...normalized, orderChoiceGroupIds: [], baseGroupIds, defaultIngredientOptionIds: [], extraOptionIds: [] }, []);
   }
   const groups = catalogGroups.filter((group) => assignedSet.has(group.groupId));
   const optionIds = new Set(groups.flatMap((group) => group.options.map((option) => option.optionId)));
   const recipe = [...new Set(normalized.defaultIngredientOptionIds ?? [])].filter((id) => optionIds.has(id));
   const recipeSet = new Set(recipe);
   const orderChoice = new Set(normalized.orderChoiceGroupIds ?? []);
+  // Unfinished choices never reach the payload (the editor blocks saving while there is one).
+  const choices = survivingRecipeChoices(normalized, catalogGroups).filter((choice) => choice.optionIds.length >= 2);
+  // An alternative is offered by its choice only: the server rejects one that is also an extra.
+  const alternatives = new Set(choices.flatMap((choice) => choice.optionIds));
   const extras = [...new Set(groups.flatMap((group) => group.options
-    .filter((option) => option.active && !recipeSet.has(option.optionId) && !orderChoice.has(group.groupId))
+    .filter((option) => option.active && !recipeSet.has(option.optionId) && !alternatives.has(option.optionId)
+      && !orderChoice.has(group.groupId))
     .map((option) => option.optionId)))];
-  return {
+  return withRecipeChoices({
     ...normalized,
     baseGroupIds,
     defaultIngredientOptionIds: recipe,
     extraOptionIds: extras,
     orderChoiceGroupIds: [...orderChoice],
-  };
+  }, choices);
 }
 
 /** Clamps a typed free-ingredient count into the contract range (integers only, never NaN). */
@@ -196,7 +290,7 @@ export function pizzaProductIssue(product: MenuProductV1, catalogGroups: readonl
     return "La receta incluye un ingrediente que ya no existe en los grupos base; revísala.";
   }
   const orderChoiceGroupIds = product.orderChoiceGroupIds ?? [];
-  if (product.pizzaMode === "specialty" && defaults.length === 0 && orderChoiceGroupIds.length === 0) {
+  if (product.pizzaMode === "specialty" && defaults.length === 0 && orderChoiceGroupIds.length === 0 && recipeChoicesOf(product).length === 0) {
     return "Marca los ingredientes de la receta o activa «Elegir en la orden» en al menos un grupo.";
   }
   const extras = product.extraOptionIds ?? [];

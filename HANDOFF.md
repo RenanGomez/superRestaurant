@@ -1,3 +1,21 @@
+## Configurador de pizza, reglas de precio y elecciones en receta (2026-12-24)
+
+- **Rama:** `fix/captura-ux-2026-12-22`.
+- **Modal de pizza:** mismo diseño que paquete; Mitad B con las mismas opciones que A (personalizada por defecto); receta quitable; orillas/aderezos a la derecha; iconos; total en vivo.
+- **Precios:** mitad y mitad cobra el sabor más caro; de la otra mitad, cada ingrediente que la base no trae a precio completo; ingrediente repetido una sola vez; cada quitado da un reemplazo; sin media porción en pizza V2.
+- **Elecciones en receta** (`recipeChoices`): obligatorias u opcionales, configurables en Menú → Receta.
+- **Migraciones aplicadas en `zwbyiefqeujstyzysydn` (desde SQL Editor, ensayo con rollback + registro en historial):** `20261223000100`, `20261223000200`.
+- **Menú publicado:** v43 (Orillas con mínimo 0).
+- **Pendiente:** SQL sin paridad ejecutada en Postgres desechable; app móvil anterior no lee un catálogo con elecciones; el ticket no desglosa el cargo de la otra receta; la ruta legada `fraction` sigue cobrando media; inventario no distingue la alternativa elegida; e2e sin correr.
+
+## Formulario y tarjetas de dirección, barra lateral autocolapsable (2026-12-23)
+
+- **Nivel C, sin commit.** `customer-editor.tsx` (`AddressForm` usa container queries), `capture-customer.tsx` (tarjeta de dirección a todo el ancho), `app-nav.tsx` (la barra se colapsa a los 1.5 s sin puntero ni foco de teclado).
+- **Verificación:** tsc, eslint, test y build web; navegador en ventana angosta de escritorio y móvil 375 px. La primera corrida final de test falló por un `.test-dist` ausente y pasó al repetir (posible corrida concurrente).
+- **Delegación:** DeepSeek implementó, Claude revisó (la regla global asigna UI a Claude; AGENTS §19.7, a DeepSeek).
+- **Encabezado de captura:** `capture-origin.tsx` y `capture-workspace.tsx` suben el estado y las acciones al encabezado con portales (los errores siguen en su fila). Visto en 1290 px y 375 px; tsc, eslint, build y test web OK (test falló una vez por un módulo ausente en `.test-dist`).
+- **Pendiente:** commit y smoke (§19.5). Quedó en dev un borrador de prueba vacío de «Carolina».
+
 ## Correcciones de Captura, Caja, Clientes y Entregas (2026-12-23)
 
 - **Rama:** `fix/captura-ux-2026-12-22` (sin push). Niveles: C (web), A (entregas en API y SQL).

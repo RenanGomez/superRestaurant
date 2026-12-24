@@ -33,6 +33,9 @@ const SHORT_LABELS: Readonly<Record<string, string>> = {
 /** Hottest operational routes for the mobile bottom bar; everything else lives behind «Más». */
 const MOBILE_PRIMARY: readonly string[] = ["/app/tables", "/app/capture", "/app/orders", "/app/caja"];
 
+/** Tiempo sin uso antes de colapsar la barra lateral de escritorio. */
+const AUTO_COLLAPSE_DELAY_MS = 1500;
+
 function NavIcon({ children }: { readonly children: ReactNode }): ReactNode {
   return <svg aria-hidden="true" className="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
 }
@@ -42,6 +45,8 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, defaultExpanded }
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
   const [expanded, setExpanded] = useState(defaultExpanded);
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
   const [pendingHref, setPendingHref] = useState<string>();
   const stayRef = useRef<HTMLButtonElement>(null);
   const buttonClass = uiButton();
@@ -66,13 +71,18 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, defaultExpanded }
   const isActive = (href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
   const moreActive = mobileMore.some((link) => isActive(link.href));
 
-  const toggleExpanded = (): void => {
-    const next = !expanded;
+  const applyExpanded = (next: boolean): void => {
     setExpanded(next);
     document.cookie = `${NAV_PREFERENCE_COOKIE}=${next ? NAV_EXPANDED_VALUE : NAV_COLLAPSED_VALUE}; Path=/; Max-Age=31536000; SameSite=Lax`;
   };
+  const toggleExpanded = (): void => { applyExpanded(!expanded); };
   const toggleLabel = expanded ? "Colapsar barra lateral" : "Expandir barra lateral";
 
+  useEffect(() => {
+    if (!expanded || hovered || keyboardFocus) return undefined;
+    const timer = window.setTimeout(() => { applyExpanded(false); }, AUTO_COLLAPSE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [expanded, hovered, keyboardFocus]);
   useEffect(() => { setMoreOpen(false); }, [pathname]);
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -91,7 +101,12 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, defaultExpanded }
 
   return (
     <>
-      <nav id="app-sidebar" aria-label="Navegación principal" className={`hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:[scrollbar-width:thin] ${expanded ? "lg:w-56" : ""}`}>
+      <nav id="app-sidebar" aria-label="Navegación principal"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={(event) => { if (event.target instanceof Element && event.target.matches(":focus-visible")) setKeyboardFocus(true); }}
+        onBlur={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}
+        className={`hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:self-start lg:overflow-x-hidden lg:overflow-y-auto lg:[scrollbar-width:thin] ${expanded ? "lg:w-56" : ""}`}>
         <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="app-sidebar" aria-label={toggleLabel} title={toggleLabel}
           className={`hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-3 rounded-xl text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex ${expanded ? "lg:justify-start lg:px-3" : ""}`}>
           <NavIcon><rect x="3" y="4" width="18" height="16" rx="2" /><path d={expanded ? "M9 4v16M16 9l-3 3 3 3" : "M9 4v16M13 9l3 3-3 3"} /></NavIcon>

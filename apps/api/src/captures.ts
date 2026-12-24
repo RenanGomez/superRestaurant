@@ -118,7 +118,7 @@ import {
   parseStoredCaptureSelectionPlan, type CapturePizzaByLineId, type CapturePizzaLineV2,
   type CaptureSelectionWirePlan, type ReplaceCaptureSelectionPlanWireCommand,
 } from "./capture-pizza-plan.js";
-import { pricePizzaLineSnapshot } from "./capture-pizza-pricing.js";
+import { PizzaLinePricingError, pricePizzaLineSnapshot } from "./capture-pizza-pricing.js";
 import { resolvePackageLinePricing } from "./capture-package-pricing.js";
 import {
   decodeCaptureRecord, decodeCaptureWorkspace, decodeCaptureWorkspaceV2, decodeCaptureWorkspaceV3,
@@ -129,7 +129,8 @@ import { encodeOrderAuditEventRecord, encodeOrderRecord } from "./persistence/or
 
 export type CaptureApplicationErrorCode = "request" | "authorization" | "conflict" | "missing" | "unavailable";
 export class CaptureApplicationError extends Error {
-  public constructor(public readonly code: CaptureApplicationErrorCode) {
+  /** `lineReason`: why a line could not be priced, when the client can act on it. */
+  public constructor(public readonly code: CaptureApplicationErrorCode, public readonly lineReason?: "recipe_choice_missing") {
     super(`CAPTURE_${code.toUpperCase()}`);
     this.name = "CaptureApplicationError";
   }
@@ -655,6 +656,7 @@ export class CaptureTrayService {
     const items: CaptureTrayItemV2[] = [];
     for (const rawItem of rawItems) {
       const priced = catalog === null ? null : priceTrayDraft(rawItem.selectionPlan, catalog, request.scope);
+      const lineCount = rawItem.customer === null ? countTrayDraftLines(rawItem.selectionPlan) : undefined;
       const item = parseCaptureTrayItemV2({
         attentionLeaseExpiresAt: rawItem.attentionLeaseExpiresAt,
         attentionStatus: rawItem.attentionStatus,
@@ -663,6 +665,7 @@ export class CaptureTrayService {
         customer: canReadCustomers ? rawItem.customer : null,
         folio: rawItem.folio,
         fulfillmentChannel: rawItem.fulfillmentChannel,
+        ...(lineCount === undefined ? {} : { lineCount }),
         ownerMembershipId: rawItem.ownerMembershipId,
         schemaVersion: 2,
         scope: rawItem.scope,
@@ -714,6 +717,13 @@ const TRAY_V2_RAW_KEYS = [
   "schemaVersion", "scope", "captureDraftId", "folio", "sourceChannel", "fulfillmentChannel", "status",
   "attentionStatus", "ownerMembershipId", "version", "updatedAt", "attentionLeaseExpiresAt", "customer", "selectionPlan",
 ] as const;
+
+/** Best-effort stored line count. A malformed plan never removes the tray row. */
+function countTrayDraftLines(rawPlan: unknown): number | undefined {
+  if (rawPlan === null) return 0;
+  try { return parseStoredCaptureSelectionPlan(rawPlan)?.plan.lines.length; }
+  catch { return undefined; }
+}
 
 /**
  * Best-effort tax-inclusive items total of a draft's stored selection plan, priced by the server
@@ -1249,7 +1259,10 @@ function priceSelectionPlan(
           currency: catalog.currency, productId: line.productId, restaurantId, variantId: line.variantId,
           fraction: line.fraction ?? null,
         }, line.modifierGroups);
-    } catch { throw new CaptureApplicationError("conflict"); }
+    } catch (error: unknown) {
+      throw new CaptureApplicationError("conflict",
+        error instanceof PizzaLinePricingError && error.reason === "recipe_choice_missing" ? error.reason : undefined);
+    }
     const totals = calculateOrderItemTotals({
       orderItemId: line.lineId, quantity: line.quantity, snapshot, note: line.note,
     });
@@ -1803,8 +1816,8 @@ export class CapturePaymentIntentStaleError extends Error {
  * web layer can surface a precise motive instead of a generic conflict.
  */
 export class CaptureLineQuoteRejectedError extends Error {
-  public readonly reason: "catalog_version_mismatch" | "line_invalid";
-  public constructor(reason: "catalog_version_mismatch" | "line_invalid") {
+  public readonly reason: "catalog_version_mismatch" | "line_invalid" | "recipe_choice_missing";
+  public constructor(reason: "catalog_version_mismatch" | "line_invalid" | "recipe_choice_missing") {
     super("CAPTURE_LINE_QUOTE_REJECTED");
     this.name = "CaptureLineQuoteRejectedError";
     this.reason = reason;
@@ -2070,7 +2083,7 @@ export class CaptureService {
       }, catalogState.catalog, request.scope.restaurantId,
       parsedQuote.pizza === null ? NO_PIZZA_LINES : new Map([[quoteLineId, parsedQuote.pizza]]));
     } catch (error: unknown) {
-      if (error instanceof CaptureApplicationError && error.code === "conflict") throw new CaptureLineQuoteRejectedError("line_invalid");
+      if (error instanceof CaptureApplicationError && error.code === "conflict") throw new CaptureLineQuoteRejectedError(error.lineReason ?? "line_invalid");
       throw error;
     }
     const line = projection.lines[0];

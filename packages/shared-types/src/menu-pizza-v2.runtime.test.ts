@@ -1,4 +1,4 @@
-import { MENU_CATALOG_SCHEMA_VERSION, parseSaveMenuCatalogCommandV1 } from "./index.js";
+import { MENU_CATALOG_SCHEMA_VERSION, parseMenuCatalogDraftV1, parseSaveMenuCatalogCommandV1 } from "./index.js";
 
 const restaurantId = "1e37ae13-8507-484c-969f-2176f77b7000";
 const branchId = "23723e10-c0bf-49fd-9363-4f0e2c60e955";
@@ -153,6 +153,43 @@ expect(!accepts(withGroups(recipe41, [], { pizzaMode: "specialty", baseGroupIds:
 expect(accepts(withGroups([optionA], [[extraGroupId, extras200]], { pizzaMode: "custom", baseGroupIds: [baseGroupId], extraOptionIds: extras200 })), "200 extra options parse");
 expect(!accepts(withGroups([optionA], [[extraGroupId, extras201a], [extraGroupB, extras201b]], { pizzaMode: "custom", baseGroupIds: [baseGroupId], extraOptionIds: [...extras201a, ...extras201b] })), "201 extra options are rejected");
 expect(accepts(command([product({ pizzaMode: "custom", baseGroupIds: [baseGroupId], freeIngredientCount: 40 })])), "N = 40 parses");
+
+// Recipe choices (specialty only): kept and frozen; an absent or empty list emits no key.
+const choice = (optionIds: readonly unknown[], pick: unknown = 1, required: unknown = true): Json => ({ optionIds, pick, required });
+const withChoices = (recipeChoices: unknown, extra: Json = {}): Json =>
+  product({ pizzaMode: "specialty", baseGroupIds: [baseGroupId], recipeChoices, ...extra });
+const chosen = parseSaveMenuCatalogCommandV1(command([withChoices([choice([optionA, optionB.toUpperCase()])])]))?.products[0];
+expect(JSON.stringify(chosen?.recipeChoices) === JSON.stringify([choice([optionA, optionB])]) && Object.isFrozen(chosen?.recipeChoices?.[0]?.optionIds), "recipe choices are kept and frozen");
+expect(!Object.hasOwn(parseSaveMenuCatalogCommandV1(command([withChoices([])]))!.products[0]!, "recipeChoices"), "an empty list is left out");
+expect(!Object.hasOwn(specialty!.products[0]!, "recipeChoices"), "a specialty without choices carries no key");
+const implicitExtras = parseSaveMenuCatalogCommandV1(command([withChoices([choice([optionA, optionB])], { extraGroupIds: [baseGroupId, extraGroupId] })]));
+expect(JSON.stringify(implicitExtras?.products[0]?.extraOptionIds) === JSON.stringify([extraOption]), "the options of a choice are never implicit extras");
+rejected([withChoices([choice([optionA])])], "a choice needs two options");
+rejected([withChoices([choice([optionA, optionA])])], "repeated options are rejected");
+rejected([withChoices([choice([optionA, optionB], 2)])], "pick must be below the number of options");
+rejected([withChoices([choice([optionA, optionB], 0)])], "pick must be positive");
+rejected([withChoices([choice([optionA, optionB], 1, "yes")])], "required must be a boolean");
+rejected([withChoices([{ ...choice([optionA, optionB]), name: "x" }])], "unknown choice keys are rejected");
+rejected([withChoices(null)], "a null list is rejected");
+rejected([withChoices([choice([optionA, extraOption])])], "a choice option outside the base groups is rejected");
+rejected([withChoices([choice([optionA, optionB])], { defaultIngredientOptionIds: [optionA] })], "a choice option cannot be a fixed ingredient");
+rejected([withChoices([choice([optionA, optionB])], { extraOptionIds: [optionB] })], "a choice option cannot be an extra");
+rejected([withChoices([choice([optionA, optionB])], { pizzaMode: "custom" })], "only a specialty has recipe choices");
+rejected([product({ recipeChoices: [] })], "recipe choices need a pizzaMode");
+const choiceOptions = manyOptionIds(0xf0, 22);
+const pairs = (count: number): Json[] => Array.from({ length: count }, (_, index) => choice(choiceOptions.slice(index * 2, index * 2 + 2)));
+const manyChoices = (count: number): Json => withGroups(choiceOptions, [], { pizzaMode: "specialty", baseGroupIds: [baseGroupId], recipeChoices: pairs(count) });
+expect(accepts(manyChoices(10)) && !accepts(manyChoices(11)), "at most 10 choices");
+rejected([withChoices([choice([optionA, optionB]), choice([optionB, veggieOption])], { baseGroupIds: [baseGroupId, veggieGroupId], modifierGroupIds: [baseGroupId, veggieGroupId] })], "an option belongs to one choice");
+const draftOf = (item: Json): Json => {
+  const { catalogVersion, categories, currency, modifierGroups, products } = command([item]);
+  return {
+    catalogVersion, categories, currency, modifierGroups, products, sizePresets: [], baseCatalogVersion: null, baseVersion: 0, revision: 1,
+    updatedAt: "2026-11-01T22:00:00.000Z", updatedBy: restaurantId,
+  };
+};
+expect(parseMenuCatalogDraftV1(draftOf(withChoices([choice([optionA, optionB])])))?.products[0]?.recipeChoices?.length === 1, "a draft keeps its recipe choices");
+expect(parseMenuCatalogDraftV1(draftOf(product({ pizzaMode: "specialty", baseGroupIds: [baseGroupId] }))) !== undefined, "a draft without the field still parses");
 
 // Package builder metadata (slots + free groups) round-trips through the product parser.
 const packageSlotGroup = extraGroupId;

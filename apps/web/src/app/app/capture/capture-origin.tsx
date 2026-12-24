@@ -18,6 +18,10 @@ interface CaptureOriginContextValue {
   readonly setTable: (table: string | undefined) => void;
   readonly chooserOpen: boolean;
   readonly setChooserOpen: (open: boolean) => void;
+  readonly statusSlot: HTMLElement | null;
+  readonly setStatusSlot: (slot: HTMLElement | null) => void;
+  readonly actionsSlot: HTMLElement | null;
+  readonly setActionsSlot: (slot: HTMLElement | null) => void;
 }
 
 const CaptureOriginContext = createContext<CaptureOriginContextValue>({
@@ -29,6 +33,10 @@ const CaptureOriginContext = createContext<CaptureOriginContextValue>({
   setTable: () => undefined,
   chooserOpen: false,
   setChooserOpen: () => undefined,
+  statusSlot: null,
+  setStatusSlot: () => undefined,
+  actionsSlot: null,
+  setActionsSlot: () => undefined,
 });
 
 /** Shares the chosen capture origin, selected customer, selected table and origin-chooser modal state with the page header. */
@@ -40,8 +48,10 @@ export function CaptureOriginProvider({ children, initialChooserOpen = true }: {
   const [customer, setCustomer] = useState<CaptureHeaderCustomer>();
   const [table, setTable] = useState<string>();
   const [chooserOpen, setChooserOpen] = useState(initialChooserOpen);
-  const value = useMemo(() => ({ chooserOpen, customer, origin, setChooserOpen, setCustomer, setOrigin, setTable, table }),
-    [chooserOpen, customer, origin, table]);
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const value = useMemo(() => ({ actionsSlot, chooserOpen, customer, origin, setActionsSlot, setChooserOpen, setCustomer, setOrigin, setStatusSlot, setTable, statusSlot, table }),
+    [actionsSlot, chooserOpen, customer, origin, statusSlot, table]);
   return <CaptureOriginContext.Provider value={value}>{children}</CaptureOriginContext.Provider>;
 }
 
@@ -106,7 +116,7 @@ export function CaptureHeader({ restaurantName, branchName }: {
   readonly restaurantName: string;
   readonly branchName: string;
 }): ReactNode {
-  const { origin, customer, table, chooserOpen, setChooserOpen } = useCaptureOrigin();
+  const { origin, customer, table, chooserOpen, setChooserOpen, setStatusSlot, setActionsSlot } = useCaptureOrigin();
   if (chooserOpen) return null;
   return <header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
     <div className="flex min-w-0 items-start gap-3 sm:gap-4">
@@ -122,16 +132,21 @@ export function CaptureHeader({ restaurantName, branchName }: {
             {customer.phoneLabel !== undefined && <span className="rounded bg-accent px-1.5 py-0.5 font-sans text-[11px] font-semibold text-white">{customer.phoneLabel}</span>}
           </>}
         </h1>
-        <p className="mt-1 break-words text-sm text-text-muted sm:text-base">{branchName} · Conexión requerida</p>
-        <p className="break-words text-xs text-text-muted sm:text-sm">El borrador aún no es una orden.</p>
+        <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="break-words text-sm text-text-muted">{branchName} · Conexión requerida · El borrador aún no es una orden.</p>
+          <div ref={setStatusSlot} className="min-w-0 empty:hidden" />
+        </div>
       </div>
     </div>
-    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:gap-3">
-      <span className="inline-flex min-h-11 items-center rounded-full bg-[oklch(92%_0.03_205)] px-4 text-sm font-semibold text-[oklch(35%_0.075_205)]">{captureOriginTileLabel(origin)}{origin === "table" && table !== undefined && table !== "" ? ` · ${table}` : ""}</span>
-      <button type="button" onClick={() => setChooserOpen(true)}
-        className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text shadow-sm transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-        <SwapIcon />Cambiar origen
-      </button>
+    <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+        <span className="inline-flex min-h-11 items-center rounded-full bg-[oklch(92%_0.03_205)] px-4 text-sm font-semibold text-[oklch(35%_0.075_205)]">{captureOriginTileLabel(origin)}{origin === "table" && table !== undefined && table !== "" ? ` · ${table}` : ""}</span>
+        <button type="button" onClick={() => setChooserOpen(true)}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-text shadow-sm transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+          <SwapIcon />Cambiar origen
+        </button>
+      </div>
+      <div ref={setActionsSlot} className="flex flex-wrap items-center gap-3 empty:hidden" />
     </div>
   </header>;
 }

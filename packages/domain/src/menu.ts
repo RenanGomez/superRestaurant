@@ -32,9 +32,11 @@ import {
   type ValidatedModifierGroupCatalog,
 } from "./modifiers.js";
 import {
+  normalizePizzaRecipeChoices,
   resolveFractionPricing,
   type FractionPricingVariant,
   type PizzaFraction,
+  type PizzaRecipeChoice,
 } from "./fraction-pricing.js";
 import { Money } from "./money.js";
 import {
@@ -139,6 +141,8 @@ export interface MenuProductCatalog {
   readonly freeModifierGroupCounts?: readonly MenuModifierGroupFreeQuantity[];
   /** Pizza V2: recipe option ids (from any of `baseGroupIds`) of a specialty. */
   readonly defaultIngredientOptionIds?: readonly string[];
+  /** Pizza V2, specialty only: recipe parts chosen at order time; left out when there are none. */
+  readonly recipeChoices?: readonly PizzaRecipeChoice[];
   /** Pizza V2: derived as `pizzaMode === "custom"`; a persisted legacy `true` is preserved on read. */
   readonly customizeAtOrder?: boolean;
   /** Pizza V2: loose charged options (never consume N). */
@@ -766,7 +770,7 @@ function normalizeMenuProduct(value: unknown): MenuProductCatalog {
 
 const PIZZA_PRODUCT_FIELDS = [
   "freeIngredientCount", "baseGroupIds", "baseGroupId", "orderChoiceGroupIds",
-  "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds",
+  "defaultIngredientOptionIds", "customizeAtOrder", "extraOptionIds", "extraGroupIds", "recipeChoices",
 ] as const;
 
 /** Per-group free quotas are valid on every product, not only Pizza V2 products. */
@@ -815,6 +819,7 @@ function normalizePizzaConfig(product: Record<string, unknown>): Partial<MenuPro
   const extraGroupsValue = optionalOwnData(product, "extraGroupIds", "menu product extraGroupIds");
   const orderChoiceGroupIdsValue = optionalOwnData(product, "orderChoiceGroupIds", "menu product orderChoiceGroupIds");
   if (extraOptionIdsValue !== undefined && extraGroupsValue !== undefined) throw new InvalidSnapshotError("menu product extraOptionIds");
+  const recipeChoices = normalizePizzaRecipeChoices(optionalOwnData(product, "recipeChoices", "menu product recipeChoices") ?? []);
   const orderChoiceGroupIds = orderChoiceGroupIdsValue === undefined
     ? undefined
     : asDataArray(orderChoiceGroupIdsValue, "menu product orderChoiceGroupIds").map((id) => id as string);
@@ -824,6 +829,7 @@ function normalizePizzaConfig(product: Record<string, unknown>): Partial<MenuPro
     ...(baseGroupIds === undefined ? {} : { baseGroupIds }),
     ...(orderChoiceGroupIds === undefined ? {} : { orderChoiceGroupIds }),
     ...(defaults === undefined ? {} : { defaultIngredientOptionIds: asDataArray(defaults, "menu product defaultIngredientOptionIds").map((id) => id as string) }),
+    ...(recipeChoices.length === 0 ? {} : { recipeChoices }),
     ...(customizeAtOrder === undefined ? {} : { customizeAtOrder: customizeAtOrder as boolean }),
     ...(extraOptionIdsValue === undefined ? {} : { extraOptionIds: asDataArray(extraOptionIdsValue, "menu product extraOptionIds").map((id) => id as string) }),
     // Legacy input, expanded from the modifier groups once they are validated.
@@ -888,6 +894,8 @@ function validatePizzaConfig(product: MenuProductCatalog): Partial<MenuProductCa
   if (defaults.some((optionId) => extraOptionIds.includes(optionId))) {
     throw new InvalidSnapshotError("menu product pizza option role conflict");
   }
+  const recipeChoices = product.recipeChoices ?? [];
+  if (recipeChoices.length > 0 && product.pizzaMode !== "specialty") throw new InvalidSnapshotError("menu product recipeChoices");
   return {
     baseGroupIds: Object.freeze(baseGroupIds),
     customizeAtOrder,
@@ -897,6 +905,7 @@ function validatePizzaConfig(product: MenuProductCatalog): Partial<MenuProductCa
     freeIngredientCount: count,
     orderChoiceGroupIds: Object.freeze(orderChoiceGroupIds),
     pizzaMode: product.pizzaMode,
+    ...(recipeChoices.length === 0 ? {} : { recipeChoices }),
   };
 }
 
@@ -931,6 +940,7 @@ function finalizePizzaConfig(
 ): MenuProductCatalog {
   if (product.pizzaMode === undefined) return product;
   const baseGroupIds = product.baseGroupIds ?? [];
+  const choiceOptionIds = (product.recipeChoices ?? []).flatMap((choice) => choice.optionIds);
   let extraOptionIds = [...(product.extraOptionIds ?? [])];
   if (product.extraGroupIds !== undefined) {
     const expanded: string[] = [];
@@ -938,7 +948,7 @@ function finalizePizzaConfig(
       const group = groupsById.get(groupId);
       if (group === undefined) throw new InvalidSnapshotError("menu product extraGroupIds");
       for (const option of group.options) {
-        if (option.active) expanded.push(option.id);
+        if (option.active && !choiceOptionIds.includes(option.id)) expanded.push(option.id);
       }
     }
     extraOptionIds = expanded;
@@ -960,6 +970,9 @@ function finalizePizzaConfig(
   if (defaults.some((optionId) => !baseOptionIds.has(optionId))) throw new InvalidSnapshotError("menu product defaultIngredientOptionIds");
   if (defaults.some((optionId) => extraOptionIds.includes(optionId))) {
     throw new InvalidSnapshotError("menu product pizza option role conflict");
+  }
+  if (choiceOptionIds.some((optionId) => !baseOptionIds.has(optionId) || defaults.includes(optionId) || extraOptionIds.includes(optionId))) {
+    throw new InvalidSnapshotError("menu product recipeChoices");
   }
 
   const rest = { ...product };

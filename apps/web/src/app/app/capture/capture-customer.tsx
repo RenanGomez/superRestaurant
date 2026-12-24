@@ -215,8 +215,8 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
       const rowNote = noteForAddress(item);
       const blocked = rowNote !== undefined && rowNote.blocked !== false;
       const inUse = selectedAddress === item.addressId;
-      return <article key={`${item.addressId}/${item.version}`} className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 flex-1">
+      return <article key={`${item.addressId}/${item.version}`} className="flex flex-col gap-3 rounded-lg border border-border p-3">
+        <div className="min-w-0">
           <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
             <strong className="font-semibold">{item.address.label}</strong>
             <span className="break-words">{[item.address.streetLine, item.address.unit].filter(Boolean).join(" ")}</span>
@@ -228,7 +228,7 @@ export function CaptureCustomerCard({ scope, deviceId, locked, detail, selectedC
             onSave={(fields) => void saveAddress(item, fields)} onCancel={() => setEditing(undefined)} /></div>}
           {noteBox(rowNote)}
         </div>
-        {editing !== item.addressId && <div className="flex shrink-0 flex-wrap gap-2">
+        {editing !== item.addressId && <div className="flex shrink-0 flex-wrap justify-end gap-2">
           <button type="button" className={button} disabled={!canUse || blocked} onClick={() => void chooseAddress(item)}>
             {working === item.addressId ? "Validando…" : "Usar esta dirección"}</button>
           <button type="button" className={button} disabled={disabled} onClick={() => { setNote(undefined); setEditing(item.addressId); }}>Editar</button>

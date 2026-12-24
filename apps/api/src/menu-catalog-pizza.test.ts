@@ -155,6 +155,21 @@ test("invalid package metadata is rejected as a request error before save_menu_c
   ]);
 });
 
+test("recipe choices of a specialty are saved, mapped to the domain and rejected when they overlap or fall outside the base groups", async () => {
+  const recipeChoices = [{ optionIds: [HAM, CHEESE], pick: 1, required: true }];
+  const conse = { pizzaMode: "specialty", baseGroupIds: [BASE_GROUP, VEGGIES_GROUP], recipeChoices };
+  const saved: SaveMenuCatalogCommandV1[] = [];
+  await assert.rejects(serviceFor(saved).save(principal, catalog(conse)), MenuCatalogApplicationError); // the stub's conflict
+  assert.deepEqual(saved[0]?.products[0]?.recipeChoices, recipeChoices);
+  assert.deepEqual(toDomainPizzaConfig(saved[0]!.products[0]!).recipeChoices, recipeChoices);
+  assert.equal(Object.hasOwn(toDomainPizzaConfig({ pizzaMode: "specialty" }), "recipeChoices"), false);
+  for (const bad of [{ baseGroupIds: [BASE_GROUP] }, { defaultIngredientOptionIds: [HAM] }, { extraOptionIds: [CHEESE] }, { pizzaMode: "custom" }]) {
+    assert.deepEqual(await outcome({ ...conse, ...bad }), { code: "request", saved: 0 }, JSON.stringify(bad));
+  }
+  assert.deepEqual(pizzaCatalogIssues(catalog(conse)), []);
+  assert.deepEqual(pizzaCatalogIssues(catalog({ ...conse, baseGroupIds: [BASE_GROUP] })), [`recipe_choice_outside_base_group:${PRODUCT}`]);
+});
+
 test("pizzaCatalogIssues names each failing rule", () => {
   const view = (pizza: Record<string, unknown>) => pizzaCatalogIssues(catalog(pizza));
   assert.deepEqual(view(custom), []);

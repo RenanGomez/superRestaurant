@@ -33,6 +33,13 @@ const item = {
 const parsed = parseCaptureTrayItemV2(item);
 expect(parsed !== undefined && Object.isFrozen(parsed), "item parses frozen");
 expect(parsed?.schemaVersion === 2 && parsed.totalMinor === 18_500 && parsed.customer?.phone === "+52 662 123 4567", "item keeps V2 facts");
+expect(parsed !== undefined && !("lineCount" in parsed), "item without optional line count still parses");
+const parsedWithLineCount = parseCaptureTrayItemV2({ ...item, lineCount: 2 });
+expect(parsedWithLineCount?.lineCount === 2, "item keeps a non-negative integer line count");
+expect(parseCaptureTrayItemV2({ ...item, lineCount: 0 })?.lineCount === 0, "item accepts zero lines");
+expect(parseCaptureTrayItemV2({ ...item, lineCount: -1 }) === undefined, "line count cannot be negative");
+expect(parseCaptureTrayItemV2({ ...item, lineCount: 1.5 }) === undefined, "line count must be an integer");
+expect(parseCaptureTrayItemV2({ ...item, lineCount: null }) === undefined, "line count cannot be null");
 expect(parseCaptureTrayItemV2({ ...item, customer: null, totalMinor: null, currency: null }) !== undefined, "PII-reduced item without total parses");
 expect(parseCaptureTrayItemV2({ ...item, totalMinor: null }) === undefined, "total and currency must be paired");
 expect(parseCaptureTrayItemV2({ ...item, totalMinor: 1.5 }) === undefined, "total must be an integer (no float money)");
