@@ -4,12 +4,9 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-export interface TrailEntry {
-  readonly id: string;
-  readonly label: string;
-  readonly href: string;
-  readonly basePath: string;
-}
+import type { TrailEntry } from "../../lib/back-target";
+
+export type { TrailEntry };
 
 type PendingNavigation = { readonly mode: "push" | "reset" | "keep" };
 
@@ -42,6 +39,7 @@ const ROUTE_LABELS: readonly (readonly [string, string])[] = [
   ["/app/reports/day", "Resumen del día"],
   ["/app/reports/dashboard", "Tablero"],
   ["/app/reports", "Reportes"],
+  ["/app/settings", "Configuración"],
   ["/app/sync", "Sincronización"],
   ["/app/system-admin", "Administración del sistema"],
 ];
@@ -97,7 +95,7 @@ function persistTrail(entries: readonly TrailEntry[]): void {
   try {
     window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entries.slice(-MAX_STORED_ENTRIES)));
   } catch {
-    // Storage unavailable: breadcrumbs keep working in memory for this navigation.
+    // Storage unavailable: the trail keeps working in memory for this navigation.
   }
 }
 
@@ -210,7 +208,11 @@ export function NavigationTrailProvider({ children }: { readonly children: React
     if (target === undefined) return;
     updateTrail(current.slice(0, index + 1));
     if (pathnameOf(entry.href) === pathnameRef.current) {
-      router.push(entry.href);
+      // Same route (an open entity back to its list): a page that switches entity with
+      // history.pushState only listens to popstate, so a router push alone leaves it open.
+      window.history.pushState(null, "", entry.href);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+      router.replace(entry.href);
       return;
     }
     pendingRef.current = { mode: "keep" };
@@ -235,7 +237,7 @@ export function useNavigationTrail(): NavigationTrailContextValue {
   return useContext(NavigationTrailContext);
 }
 
-/** Registers the currently opened customer (or other entity) as the last breadcrumb of the view. */
+/** Registers the currently opened customer (or other entity) as the last trail entry of the view. */
 export function useTrailChild(label: string | undefined, href?: string): void {
   const { setTrailChild, clearTrailChild } = useNavigationTrail();
   useEffect(() => {
@@ -247,37 +249,11 @@ export function useTrailChild(label: string | undefined, href?: string): void {
   }, [clearTrailChild, href, label, setTrailChild]);
 }
 
-export function AppBreadcrumb({ global = false, embedded = false }: {
+/** retirar al integrar */
+export function AppBreadcrumb(props: {
   readonly global?: boolean;
   readonly embedded?: boolean;
 } = {}): ReactNode {
-  const pathname = normalizePath(usePathname());
-  const { trail, navigateToTrailEntry } = useNavigationTrail();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
-  if (!mounted) return null;
-  if (global && (pathname === "/app/customers" || pathname.startsWith("/app/customers/"))) return null;
-  const first = trail[0];
-  const entries: readonly TrailEntry[] = trail.length >= 2
-    ? trail
-    : pathname !== "/app" && first !== undefined && first.label !== "Inicio"
-      ? [{ id: "root:/app", label: "Inicio", href: "/app", basePath: "/app" }, first]
-      : [];
-  if (entries.length < 2) return null;
-  return <nav aria-label="Ruta de navegación" className={embedded ? "min-w-0" : "min-w-0 px-4 sm:px-5 lg:px-8"}>
-    <ol className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-1 gap-y-0 text-sm">
-      {entries.map((entry, index) => {
-        const current = index === entries.length - 1;
-        return <li key={entry.id} className="flex min-w-0 items-center gap-1">
-          {index > 0 && <span aria-hidden="true" className="text-text-muted">&gt;</span>}
-          {current
-            ? <span aria-current="page" className="min-w-0 break-words font-semibold text-text">{entry.label}</span>
-            : <button type="button" onClick={() => navigateToTrailEntry(entry, index)}
-              className="relative inline-flex min-h-8 min-w-0 items-center break-words rounded px-1 before:absolute before:-inset-y-2 before:inset-x-0 before:content-[''] text-left text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-              {entry.label}
-            </button>}
-        </li>;
-      })}
-    </ol>
-  </nav>;
+  void props;
+  return null;
 }

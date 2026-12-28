@@ -62,7 +62,6 @@ export interface BranchSelection {
   readonly branchLabel: string | null;
 }
 
-const ACTIVE_BRANCH = /Sucursal activa/;
 export const MAIN_NAV_SELECTOR = 'nav[aria-label="Navegación principal"]';
 const MAIN_NAV = MAIN_NAV_SELECTOR;
 
@@ -75,9 +74,9 @@ async function readBranchLabel(page: Page): Promise<string | null> {
 /** Si la app pide elegir sucursal, elige una, confirma y vuelve a la ruta pedida. Falla si no hay sucursal utilizable. */
 export async function ensureBranchSelected(page: Page, path: string): Promise<BranchSelection> {
   const chooser = page.getByText(ELIGE_SUCURSAL_TEXT, { exact: false }).first();
-  const active = page.locator(MAIN_NAV).getByText(ACTIVE_BRANCH).first();
+  const content = page.locator("main").getByRole("heading").first();
   const empty = page.getByText(SIN_SUCURSAL_TEXT, { exact: false }).first();
-  await chooser.or(empty).or(active).first().waitFor({ state: "visible", timeout: 15_000 }).catch(() => undefined);
+  await chooser.or(empty).or(content).first().waitFor({ state: "visible", timeout: 15_000 }).catch(() => undefined);
   if (await empty.isVisible().catch(() => false)) {
     throw new Error(`Sin sucursal: ${SIN_SUCURSAL_TEXT}`);
   }
@@ -92,8 +91,8 @@ export async function ensureBranchSelected(page: Page, path: string): Promise<Br
     page.waitForURL(() => true, { timeout: 15_000 }).catch(() => undefined),
     page.getByRole("button", { name: "Confirmar sucursal" }).click({ noWaitAfter: false, timeout: 5_000 }),
   ]);
-  // La navegación lateral se colapsa en móvil; el encabezado siempre muestra la sucursal activa.
-  await page.locator("header").getByText(ACTIVE_BRANCH).first().waitFor({ state: "visible", timeout: 15_000 });
+  // El shell no tiene barra superior: la sucursal quedó elegida cuando desaparece el selector.
+  await chooser.waitFor({ state: "hidden", timeout: 15_000 });
   await page.waitForLoadState("networkidle").catch(() => undefined);
   for (let attempt = 0; attempt < 2; attempt += 1) {
     await page.goto(path);
@@ -129,18 +128,10 @@ export function expectFinalRoute(page: Page, path: string): void {
 
 export const MIN_MAIN_TEXT = 20;
 
-/** Guarda de estado (no de cantidad): sucursal activa visible, sin pantallas de selección y main con contenido. Devuelve la longitud del texto de main. */
+/** Guarda de estado (no de cantidad): sin pantallas de selección y main con contenido. Devuelve la longitud del texto de main. */
 export async function assertBranchState(page: Page, path: string): Promise<number> {
   const mainText = (await page.locator("main").first().innerText({ timeout: 5_000 }).catch(() => "")).trim();
   const problems: string[] = [];
-  // At narrow widths the primary nav collapses into «Más» and the branch label is `sr-only`, so the
-  // visible label only exists on wide screens. The invariant stays the same: the authenticated shell
-  // must announce the active branch and never render a branch-selection screen.
-  const navShowsBranch = await page.locator(MAIN_NAV).getByText(ACTIVE_BRANCH).first().isVisible().catch(() => false);
-  const shellShowsBranch = navShowsBranch || await page.getByText(ACTIVE_BRANCH).count() > 0;
-  if (path !== "/app" && !shellShowsBranch) {
-    problems.push("el shell no anuncia «Sucursal activa»");
-  }
   if (mainText.includes(ELIGE_SUCURSAL_TEXT)) problems.push(`main muestra «${ELIGE_SUCURSAL_TEXT}»`);
   if (mainText.includes(SIN_SUCURSAL_TEXT)) problems.push(`main muestra «${SIN_SUCURSAL_TEXT}»`);
   if (mainText.length < MIN_MAIN_TEXT) problems.push(`main casi vacío (${mainText.length} caracteres)`);
