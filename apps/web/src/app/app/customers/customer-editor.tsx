@@ -1124,7 +1124,7 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     <div id={collapsible ? bodyId : undefined} className={collapsible && !expanded ? "hidden" : collapsible ? "mt-2 flex min-w-0 flex-col gap-4 rounded-lg border border-border p-3 @container" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
       {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"}
         className={"rounded-lg border p-3 text-sm " + (feedback.error ? "border-error bg-error-bg" : "border-success bg-success-bg")}>{feedback.message}</p>}
-      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3 @7xl/profile:max-w-[60rem] @7xl/profile:@min-[86rem]:grid @7xl/profile:@min-[86rem]:max-w-none @7xl/profile:@min-[86rem]:grid-cols-2 @7xl/profile:@min-[86rem]:items-start">
+      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3 @7xl/profile:@min-[86rem]:grid @7xl/profile:@min-[86rem]:grid-cols-2 @7xl/profile:@min-[86rem]:items-start">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-3 @2xl:grid-cols-[200px_minmax(0,1fr)_160px]">
         <div className="col-span-2 flex min-w-0 flex-col gap-2 @2xl:col-span-1">
           <Field className={labelClass} label="Etiqueta">{(id) => <><select id={id} className={inputClass} value={addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) ? addressLabel : "Otro"} onChange={event => setAddressLabel(event.target.value === "Otro" ? "" : event.target.value)}>{addressLabelOptions.map(label => <option key={label}>{label}</option>)}<option>Otro</option></select></>}</Field>
