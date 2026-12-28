@@ -67,6 +67,8 @@ test("open captures paginate newest first with configurable sizes and visible ra
 
 test("open capture phone and address never show placeholders or invented values", () => {
   assert.equal(formatOpenCapturePhone("644 123 4567"), "644 123 4567");
+  assert.equal(formatOpenCapturePhone("6622751352"), "662 275 1352");
+  assert.equal(formatOpenCapturePhone("+52 662 275 1352"), "+52 662 275 1352");
   assert.equal(formatOpenCapturePhone(null), "Sin teléfono capturado");
   assert.equal(formatOpenCapturePhone("  "), "Sin teléfono capturado");
   assert.equal(formatOpenCaptureAddress(address), "Calle 5 123 B, Centro, Navojoa");

@@ -9,7 +9,7 @@ import type {
   CustomerPhoneInputV1, CustomerAddressFieldsV1, CustomerSearchModeV1, SettlementSearchBranchV1, SettlementSummaryV1,
 } from "@super-restaurant/shared-types";
 import { Field, FieldHint } from "../../../components/field-hint";
-import { getCustomerAutocompleteRequest, getCustomerPhoneRemoval, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
+import { getCustomerAutocompleteRequest, getCustomerPhoneRemoval, getFullRowAddressIds, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { formatDeliveryMatch } from "../../../lib/delivery-zones";
 import { formatPhoneForDisplay } from "../../../lib/phone-format";
@@ -427,6 +427,8 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     };
     const startCapture = (): void => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail);
     const customerTitle = currentDetail?.customer.displayName ?? "Cliente";
+    const addressCount = currentDetail?.addresses.length ?? 0;
+    const fullRowAddressIds = getFullRowAddressIds(currentDetail?.addresses.map((address) => address.addressId) ?? [], expandedAddressIds, addingAddress);
     // Container query on this wrapper (not the viewport) drives the columns; `fixed` elements stay outside it.
     return <>
       {!wideProfile && <button type="button" onClick={startCapture}
@@ -434,8 +436,9 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
         className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-20 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:bottom-6 sm:right-6">
         <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
       </button>}
-      <div ref={profileRef} className="@container mx-auto w-full min-w-0 max-w-6xl" aria-busy={busy}>
-      <div className="flex min-w-0 flex-col gap-3 pb-24 @3xl:pb-0">
+      <div ref={profileRef} className="@container/profile w-full min-w-0" aria-busy={busy}>
+      {/* Large screens use the whole width; two proportional zoom steps grow text, spacing, icons and controls together. */}
+      <div className="flex min-w-0 flex-col gap-3 pb-24 @3xl:pb-0 @7xl/profile:[zoom:1.1] @min-[110rem]/profile:[zoom:1.2]">
         <header className="flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="shrink-0 text-accent"><PersonIcon size={22} /></span>
           <h1 className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-text" title={customerTitle}>{customerTitle}</h1>
@@ -447,7 +450,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
         {statusVisible && statusBanner}
         {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
         {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
-        {currentDetail !== undefined && <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-3 @3xl:grid-cols-[20rem_minmax(0,1fr)] @5xl:grid-cols-[22rem_minmax(0,1fr)]">
+        {currentDetail !== undefined && <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-3 @3xl:grid-cols-[20rem_minmax(0,1fr)] @5xl:grid-cols-[22rem_minmax(0,1fr)] @7xl/profile:grid-cols-[23.5rem_minmax(0,1fr)] @min-[110rem]/profile:grid-cols-[25rem_minmax(0,1fr)]">
           <ProfileForm key={`${currentDetail.customer.customerId}/${currentDetail.customer.version}`} customer={currentDetail.customer} disabled={locked} onSave={(name, phones) => {
             void run("profile", { ...base(currentDetail.customer.customerId, currentDetail.customer.version), displayName: name, phones });
           }} />
@@ -458,16 +461,21 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
                 {!addingAddress && <button type="button" className={`${textActionClass} -my-2.5`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
               </div>
               {currentDetail.addressesTruncated && <p role="status" className="mt-3 text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
-              <div className="mt-3 flex flex-col gap-3">
-                {currentDetail.addresses.map((address) => <AddressForm key={`${address.addressId}/${address.version}`}
-                  item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
-                  expanded={expandedAddressIds.has(address.addressId)} onToggle={() => toggleAddress(address.addressId)}
-                  onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
-                  onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
-                  onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />)}
-                {addingAddress && <AddressForm key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`}
-                  scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
-                  onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
+              <div className="@container mt-3">
+                <div className={addressCount > 1 ? "grid grid-cols-[minmax(0,1fr)] items-start gap-3 @min-[58rem]:grid-cols-2" : "grid grid-cols-[minmax(0,1fr)] gap-3"}>
+                  {currentDetail.addresses.map((address) => <div key={`${address.addressId}/${address.version}`} className={fullRowAddressIds.has(address.addressId) ? "col-span-full min-w-0" : "min-w-0"}>
+                    <AddressForm
+                      item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
+                      expanded={expandedAddressIds.has(address.addressId)} onToggle={() => toggleAddress(address.addressId)}
+                      onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
+                      onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
+                      onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />
+                  </div>)}
+                  {addingAddress && <div key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`} className="col-span-full min-w-0">
+                    <AddressForm scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
+                      onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />
+                  </div>}
+                </div>
               </div>
             </section>
             {marketingConsentEnabled && <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />}
@@ -1116,7 +1124,7 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     <div id={collapsible ? bodyId : undefined} className={collapsible && !expanded ? "hidden" : collapsible ? "mt-2 flex min-w-0 flex-col gap-4 rounded-lg border border-border p-3 @container" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
       {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"}
         className={"rounded-lg border p-3 text-sm " + (feedback.error ? "border-error bg-error-bg" : "border-success bg-success-bg")}>{feedback.message}</p>}
-      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
+      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3 @7xl/profile:max-w-[60rem] @7xl/profile:@min-[86rem]:grid @7xl/profile:@min-[86rem]:max-w-none @7xl/profile:@min-[86rem]:grid-cols-2 @7xl/profile:@min-[86rem]:items-start">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_7rem] gap-3 @2xl:grid-cols-[200px_minmax(0,1fr)_160px]">
         <div className="col-span-2 flex min-w-0 flex-col gap-2 @2xl:col-span-1">
           <Field className={labelClass} label="Etiqueta">{(id) => <><select id={id} className={inputClass} value={addressLabelOptions.includes(addressLabel as typeof addressLabelOptions[number]) ? addressLabel : "Otro"} onChange={event => setAddressLabel(event.target.value === "Otro" ? "" : event.target.value)}>{addressLabelOptions.map(label => <option key={label}>{label}</option>)}<option>Otro</option></select></>}</Field>
@@ -1162,14 +1170,14 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
         <Field className={labelClass} label="C. postal">{(id) => <input id={id} className={inputClass + " font-normal"} value={postalCode ?? ""} readOnly aria-readonly="true" />}</Field>
         <Field className={labelClass} label="Localidad, estado y país">{(id) => <input id={id} className={inputClass + " min-w-0 border-border bg-border/40 font-normal text-text-muted"} value={derivedText} readOnly aria-readonly="true" />}</Field>
       </div>
-      {outsideMode && <div className="grid min-w-0 gap-2 rounded-lg border border-border bg-bg p-3 text-sm font-normal">
+      {outsideMode && <div className="@min-[86rem]:col-span-2 grid min-w-0 gap-2 rounded-lg border border-border bg-bg p-3 text-sm font-normal">
         <p role="note">Colonia fuera del catálogo. El domicilio queda sin zona y el envío requiere cuota manual de un supervisor.</p>
         <label className="flex min-h-11 items-start gap-2"><input type="checkbox" className="mt-1 size-5 shrink-0" checked={outsideConfirmed}
           onChange={event => { setOutsideConfirmed(event.target.checked); setFormError(undefined); }} /><span>Confirmo que esta colonia no aparece en el catálogo de la sucursal.</span></label>
       </div>}
-      <Field className={labelClass} label="Referencias (opcional)">{(id) => <input id={id} name="references" maxLength={500} defaultValue={item?.address.references ?? ""} autoComplete="off" className={inputClass + " font-normal"} />}</Field>
-      {formError !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm font-normal">{formError}</p>}
-      <div className="flex min-w-0 flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+      <Field className={labelClass + " @min-[86rem]:col-span-2"} label="Referencias (opcional)">{(id) => <input id={id} name="references" maxLength={500} defaultValue={item?.address.references ?? ""} autoComplete="off" className={inputClass + " font-normal"} />}</Field>
+      {formError !== undefined && <p role="alert" className="@min-[86rem]:col-span-2 rounded-lg bg-error-bg p-3 text-sm font-normal">{formError}</p>}
+      <div className="@min-[86rem]:col-span-2 flex min-w-0 flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:justify-between">
         <p className="max-w-2xl text-xs leading-relaxed text-text-muted">Editar invalida la revisión. Cotiza antes de confirmar.</p>
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           {onCancel !== undefined && <button type="button" className={uiButton("secondary")} onClick={onCancel}>Cancelar</button>}

@@ -5,6 +5,7 @@ import type {
 
 import { lastDaysRange, type CustomerSegmentsDateRange } from "./customer-segments";
 import { captureFulfillmentChannelLabel, countOrderArticles } from "./customer-order-history";
+import { formatPhoneForDisplay } from "./phone-format";
 
 export const ACTIVITY_PAGE_SIZES = Object.freeze([5, 10, 20] as const);
 export type ActivityPageSize = (typeof ACTIVITY_PAGE_SIZES)[number];
@@ -183,7 +184,7 @@ export function buildActivityOrderRows(
 
 export function formatOpenCapturePhone(phoneDisplayValue: string | null): string {
   const value = phoneDisplayValue?.trim() ?? "";
-  return value === "" ? "Sin teléfono capturado" : value;
+  return value === "" ? "Sin teléfono capturado" : formatPhoneForDisplay(value);
 }
 
 export function formatOpenCaptureAddress(address: CustomerOpenCaptureAddressV1 | null): string {

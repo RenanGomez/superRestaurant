@@ -50,7 +50,7 @@ test("K3: la ficha del cliente lista sus capturas abiertas y retoma el borrador"
   await expect(retomar).toHaveClass(/\bh-8\b/u);
 
   // La fila muestra el teléfono y la dirección congelados de esa captura, no un placeholder.
-  await expect(section).toContainText(customer.phone);
+  await expect(section).toContainText(customer.phone.replace(/^(\d{3}) (\d{3})(\d{4})$/u, "$1 $2 $3"));
   await expect(section).toContainText("Sin dirección capturada");
   await expect(section.getByRole("button", { name: "Copiar ID de orden", exact: true })).toBeVisible();
 

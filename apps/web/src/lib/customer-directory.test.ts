@@ -7,6 +7,7 @@ import {
   getCustomerAutocompleteRequest,
   getCustomerDirectorySuggestions,
   getCustomerPhoneRemoval,
+  getFullRowAddressIds,
   insertCustomerDirectorySuggestion,
   isCurrentCustomerAutocompleteRequest,
   isCurrentCustomerSearch,
@@ -221,4 +222,16 @@ test("removing a primary phone targets only that contact and rejects a missing p
   assert.equal(missing.blocked, true);
   assert.equal(missing.reason, "Ese teléfono ya no está en la ficha.");
   assert.deepEqual(missing.phones, [secondaryPhone]);
+});
+
+test("two-column addresses: open rows take the full row and never leave a gap before them", () => {
+  const full = (open: readonly string[], trailing = false): readonly string[] =>
+    [...getFullRowAddressIds(["a", "b", "c", "d"], new Set(open), trailing)].sort();
+  assert.deepEqual(full([]), []);
+  assert.deepEqual(full(["a"]), ["a"]);
+  assert.deepEqual(full(["b"]), ["a", "b"]);
+  assert.deepEqual(full(["c"]), ["c"]);
+  assert.deepEqual(full(["a", "c"]), ["a", "b", "c"]);
+  assert.deepEqual(full(["a"], true), ["a", "d"]);
+  assert.deepEqual(full([], true), []);
 });
