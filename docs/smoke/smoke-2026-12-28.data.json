@@ -1,6 +1,60 @@
 {
-  "sub": "Ronda 2026-12-28: barra superior eliminada, Configuración, consentimiento de marketing y teléfonos por bloques. Migración aplicada en desarrollo; probado en navegador por el agente, pendiente tu revisión.",
+  "sub": "Ronda 2026-12-28: configurador de pizza en tres pasos, barra superior eliminada, Configuración, consentimiento de marketing, teléfonos por bloques y ficha del cliente. Probado en navegador por el agente, pendiente tu revisión.",
   "sections": [
+    {
+      "t": "Configurador de pizza en tres pasos 2026-12-28",
+      "items": [
+        {
+          "id": "pz-armar",
+          "h": "Paso 1: armar",
+          "s": [
+            "En Captura, abrir Pizza Personalizada y agregar dos ingredientes",
+            "Pulsar Mitad y mitad, tocar la tarjeta Mitad A y luego Mitad B",
+            "Quitar un ingrediente con la X en una mitad"
+          ],
+          "e": "Las tarjetas de Tu pizza cambian de mitad; la X quita sólo en esa mitad y no aparecen orillas, aderezos ni nota.",
+          "checked": false
+        },
+        {
+          "id": "pz-especialidad",
+          "h": "Mitades con especialidades distintas",
+          "s": [
+            "Elegir especialidad en cada mitad"
+          ],
+          "e": "Cada tarjeta muestra su especialidad y sus ingredientes; el total se actualiza.",
+          "checked": false
+        },
+        {
+          "id": "pz-adicionales",
+          "h": "Paso 2: adicionales",
+          "s": [
+            "Elegir Orilla de Queso, luego Sin orilla adicional",
+            "Agregar un aderezo y volver con Regresar"
+          ],
+          "e": "El total sube y baja; al regresar no se pierde nada.",
+          "checked": false
+        },
+        {
+          "id": "pz-confirmar",
+          "h": "Paso 3: confirmar",
+          "s": [
+            "Revisar el desglose, subir la cantidad a 2 y escribir una nota",
+            "Pulsar varias veces Confirmar y agregar al pedido"
+          ],
+          "e": "El total coincide con el ticket y se agrega una sola línea.",
+          "checked": false
+        },
+        {
+          "id": "pz-editar",
+          "h": "Editar una pizza del pedido",
+          "s": [
+            "Pulsar Editar en el ticket y cambiar un adicional"
+          ],
+          "e": "Abre con lo elegido y guarda sobre la misma línea.",
+          "checked": false
+        }
+      ]
+    },
     {
       "t": "Configuración y navegación 2026-12-28",
       "items": [
@@ -324,6 +378,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Configurador de pizza en tres pasos",
+      "p": "Armar, Adicionales y Confirmar en un solo modal. Las tarjetas de Tu pizza cambian de mitad, los adicionales van en su propio paso y la confirmación muestra el desglose. Sin cambios en precios ni migraciones."
+    },
     {
       "h": "Ficha del cliente en dos columnas",
       "p": "Ficha compacta a la izquierda y direcciones, consentimiento y actividad a la derecha, en paneles de altura independiente que se adaptan al ancho."

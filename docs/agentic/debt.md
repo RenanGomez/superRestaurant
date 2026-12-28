@@ -463,3 +463,7 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P3: `marketing_consent_setting_events` admite `occurred_at` posterior a `received_at` a propósito, para no fallar con relojes adelantados.
 - P3: la guarda E2E `ensureBranchSelected` ya no comprueba «Sucursal activa», que desapareció con la barra superior.
 - P3 (anterior a la ficha en columnas): con un solo teléfono, la etiqueta «Otro» vuelve a «Principal» (`changePhoneLabel` y `ensureOnePrimary` en `customer-editor.tsx`).
+
+## Configurador de pizza en tres pasos (2026-12-28)
+- P3: al editar una línea guardada cuya mitad usa una pizza ya inactiva, `ingredientGroupIds` (`capture/product-sheet.tsx`) no la considera y podría tratar sus ingredientes como adicionales de toda la pizza. Incluir los productos de `draft.a`/`draft.b`. Sin reproducir.
+- P3 (previo): en `addFromSheet`, un conflicto al guardar puede mostrar el mensaje genérico de reintento porque `error` es el del render anterior.

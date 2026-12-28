@@ -1,3 +1,16 @@
+## Configurador de pizza en tres pasos (2026-12-28)
+
+- **Rama:** `fix/captura-ux-2026-12-22` (sin push). Nivel C, sólo `apps/web`; sin cambios de precio, contrato, API ni SQL.
+- **Flujo:** un solo modal con estado compartido: Armar pizza → Adicionales → Confirmar. Sólo el último botón agrega la línea. «Tu pizza» es el único control para cambiar de mitad; sólo la X de una cápsula quita el ingrediente.
+- **Archivos:** `capture/pizza-section.tsx` (paso 1), `pizza-additionals.tsx` (2), `pizza-review.tsx` (3), `pizza-steps.tsx` (progreso y pies), `pizza-summary.tsx`; en `lib/pizza-capture.ts`, `pizzaStepOneIssue`, `pizzaPriceBreakdown` y `pizzaBreakdownBasis`.
+- **Decisiones:** «Sin orilla adicional» es ausencia de selección y usa la foto del producto. El desglose sale del total existente (cotización del servidor o estimado). Con impuesto no incluido se desglosa sin IVA y el IVA va aparte. Color: token `accent` actual.
+- **Guardado (`addFromSheet`, todos los productos):** un guardado a la vez, y cerrar la hoja ya no afecta a la siguiente.
+- **Verificación:** lint, typecheck, 818 pruebas, e2e:typecheck y build web. Navegador con catálogo real a 1366×607, 1600×900 y 390×844: entera, mitades, especialidades distintas, adicionales, regresar, editar, cantidad 2 ($500 igual al ticket), triple toque = una línea, cerrar y abrir otra hoja. Consola sin errores.
+- **Sin verificar:** E2E Playwright (helpers actualizados, sin sesión), CI, y el desglose con impuesto no incluido contra la API real (sólo pruebas unitarias y datos simulados).
+- **Delegación:** Claude sonnet implementó; revisó DeepSeek. Codex rechazó `gpt-5.6-sol` en la cuenta principal. Se siguió la regla global del usuario sobre §19.7. CodeGraph sin índice.
+- **Servidor de desarrollo:** el de 8082 puede servir CSS viejo tras integrar un commit; se arregla al guardar `globals.css` o reiniciándolo.
+- **Siguiente:** correr CI y los journeys 4, 5 y 19 con sesión.
+
 ## Ficha del cliente en dos columnas (2026-12-28)
 
 - **Rama:** `fix/captura-ux-2026-12-22`. Nivel C, sólo `apps/web/src/app/app/customers`. Diseño enviado por Emmanuel.
