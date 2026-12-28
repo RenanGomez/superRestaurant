@@ -51,7 +51,7 @@ export function SyncStatusBar({
     <section
       aria-label="Estado de conexión y sincronización"
       data-connectivity-state={connectivityState}
-      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border bg-bg px-3 py-1.5 sm:px-8 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0"
+      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
     >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
         <span

@@ -4,7 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import type { TrailEntry } from "../../lib/back-target";
+import { pushTrailEntry, type TrailEntry } from "../../lib/back-target";
 
 export type { TrailEntry };
 
@@ -153,13 +153,7 @@ export function NavigationTrailProvider({ children }: { readonly children: React
       return;
     }
     if (pending?.mode === "push") {
-      const current = trailRef.current;
-      const last = current[current.length - 1];
-      if (last === undefined || last.basePath === root.basePath) {
-        updateTrail([root]);
-        return;
-      }
-      updateTrail([...current, root]);
+      updateTrail(pushTrailEntry(trailRef.current, root));
       return;
     }
     updateTrail([root]);

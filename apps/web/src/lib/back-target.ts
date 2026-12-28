@@ -30,6 +30,16 @@ export function isUnderPath(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+/**
+ * Trail after moving forward to `destination`. A screen already in the trail is returned to instead of
+ * stacked again: its first entry is its root, so any child of it (an open record) and everything after
+ * go, and whatever came before stays.
+ */
+export function pushTrailEntry(trail: readonly TrailEntry[], destination: TrailEntry): readonly TrailEntry[] {
+  const existing = trail.findIndex((item) => item.basePath === destination.basePath);
+  return [...(existing === -1 ? trail : trail.slice(0, existing)), destination];
+}
+
 function fallbackEntry(pathname: string, width: ShellWidth): TrailEntry {
   const origin = Object.entries(SECTION_ORIGINS).find(([path]) => isUnderPath(pathname, path))?.[1];
   if (origin !== undefined) return { ...SETTINGS, id: `root:${origin}`, href: origin, basePath: origin };
