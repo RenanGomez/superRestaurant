@@ -1,22 +1,23 @@
 "use client";
 
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import type {
   BranchScope, CustomerOpenCaptureListV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1,
   CustomerDirectorySearchResultV1, CustomerDirectorySegmentPageV1, CustomerRecentOrderListV1,
   CustomerPhoneInputV1, CustomerAddressFieldsV1, CustomerSearchModeV1, SettlementSearchBranchV1, SettlementSummaryV1,
 } from "@super-restaurant/shared-types";
-import { Field } from "../../../components/field-hint";
+import { Field, FieldHint } from "../../../components/field-hint";
 import { getCustomerAutocompleteRequest, getCustomerPhoneRemoval, isCurrentCustomerAutocompleteRequest, isCurrentCustomerSearch, selectCurrentCustomerSearch, type CustomerAutocompleteRequest, type CustomerRequestResult, type CustomerSearchSnapshot } from "../../../lib/customer-directory";
 import { trapFocusIndex } from "../../../lib/focus-trap";
 import { formatDeliveryMatch } from "../../../lib/delivery-zones";
+import { formatPhoneForDisplay } from "../../../lib/phone-format";
 import { matchDeliveryAddress } from "../delivery-match-action";
 import { searchSettlements } from "../settlement-search-action";
 import { uiButton } from "../../../lib/ui-classes";
 import { hasUnsavedChanges, setCaptureTargetHref, setUnsavedChanges } from "../../../lib/unsaved-changes";
 import { rememberPendingCaptureCustomer } from "../../../lib/pending-capture";
-import { AppBreadcrumb, useNavigationTrail, useTrailChild } from "../navigation-trail";
+import { useNavigationTrail, useTrailChild } from "../navigation-trail";
 import { CustomerActivityPanel } from "./customer-activity-panel";
 import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerResultCard } from "./customer-result-card";
@@ -49,6 +50,7 @@ export interface CustomerEditorProps {
   readonly initialDirectoryPage: CustomerDirectorySegmentPageV1 | null;
 }
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const phoneControlClass = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-bg px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 const buttonClass = uiButton();
 const panelClass = "min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5";
 const phoneLabels = ["Principal", "Secundario", "Trabajo"] as const;
@@ -407,15 +409,12 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
       else next.add(addressId);
       setExpandedAddressIds(next);
     };
-    return <div className="flex min-w-0 flex-col gap-4" aria-busy={busy}>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <AppBreadcrumb embedded />
-        <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail)}
-          disabled={currentDetail === undefined}
-          className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50">
-          Nueva orden
-        </button>
-      </div>
+    return <div className="flex min-w-0 flex-col gap-4 pb-24" aria-busy={busy}>
+      <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail)}
+        disabled={currentDetail === undefined} aria-label="Nueva orden" title="Nueva orden"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-20 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:bottom-6 sm:right-6">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      </button>
       {statusVisible && statusBanner}
       {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
       {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
@@ -451,7 +450,6 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   }
 
   return <div className="flex min-w-0 flex-col gap-5" aria-busy={busy}>
-    <AppBreadcrumb embedded />
     {header}
     {statusVisible && statusBanner}
     <section className="min-w-0 rounded-2xl border border-border bg-surface shadow-sm" aria-labelledby="customer-search-title">
@@ -764,7 +762,11 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
   readonly onSave: (name: string, phones: readonly CustomerPhoneInputV1[]) => void;
   readonly onDirtyChange?: ((dirty: boolean) => void) | undefined;
 }): ReactNode {
-  const [phones, setPhones] = useState<readonly CustomerPhoneInputV1[]>(() => ensureOnePrimary(customer?.phones ?? []));
+  // Stored numbers are shown grouped; the same grouped list is the baseline for «unsaved changes».
+  const [savedPhones] = useState<readonly CustomerPhoneInputV1[]>(() => (customer?.phones ?? [])
+    .map(phone => ({ ...phone, displayValue: formatPhoneForDisplay(phone.displayValue) })));
+  const [phones, setPhones] = useState<readonly CustomerPhoneInputV1[]>(() => ensureOnePrimary(savedPhones));
+  const addedPhoneId = useRef<string | undefined>(undefined);
   const [dirty, setDirty] = useState(false);
   const [removal, setRemoval] = useState<{ readonly phone: CustomerPhoneInputV1; readonly phones: readonly CustomerPhoneInputV1[]; readonly alsoSavesOtherChanges: boolean }>();
   const [removalProblem, setRemovalProblem] = useState<string>();
@@ -782,7 +784,7 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
   function requestRemoval(phone: CustomerPhoneInputV1): void {
     const displayName = formRef.current === null ? "" : String(new FormData(formRef.current).get("displayName") ?? "");
     const plan = getCustomerPhoneRemoval({ phones, contactId: phone.contactId, displayName,
-      savedDisplayName: customer?.displayName ?? "", savedPhones: customer?.phones ?? [] });
+      savedDisplayName: customer?.displayName ?? "", savedPhones });
     if (plan.blocked) { setRemovalProblem(plan.reason); return; }
     setRemovalProblem(undefined);
     setRemoval({ phone, phones: plan.phones, alsoSavesOtherChanges: plan.alsoSavesOtherChanges });
@@ -809,26 +811,46 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
       setPhones(normalized);
       onSave(String(data.get("displayName") ?? "").trim(), normalized);
     }}>
-      <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-4">
-        <div className="flex min-w-0 flex-wrap items-end gap-3">
-          <Field className="flex min-w-[210px] flex-1 basis-56 flex-col gap-1 text-sm sm:max-w-[460px]" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
-          {phones.map((phone, index) => <Fragment key={phone.contactId}>
-            <div className="flex w-full min-w-0 shrink-0 flex-col gap-2 sm:w-[180px]">
-              <Field className="flex flex-col gap-1 text-sm" hint="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." label={phones.length === 1 ? "Etiqueta" : `Etiqueta de teléfono ${index + 1}`}>{(id) => <select id={id} className={inputClass} value={phoneLabels.includes(phone.label as typeof phoneLabels[number]) ? phone.label : "Otro"} onChange={event => {
-                  markDirty();
-                  const next = changePhoneLabel(phones, phone.contactId, event.target.value);
-                  setPhones(ensureOnePrimary(next));
-                }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>}</Field>
-              {!phoneLabels.includes(phone.label as typeof phoneLabels[number]) && <Field className="flex flex-col gap-1 text-sm" hint="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." label="Otra etiqueta">{(id) => <><input id={id} required maxLength={40} className={inputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} /></>}</Field>}
-            </div>
-            <Field className="flex w-full min-w-0 shrink-0 flex-col gap-1 text-sm sm:w-[240px]" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={phones.length === 1 ? "Teléfono" : `Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={inputClass} value={phone.displayValue} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }} /></>}</Field>
-            {phones.length > 1 && <button type="button" className={buttonClass} aria-label={`Quitar teléfono ${index + 1} de la ficha`} onClick={() => requestRemoval(phone)}>Quitar</button>}
-            {index === phones.length - 1 && <button type="button" className={`${buttonClass} shrink-0`} disabled={phones.length >= 20} onClick={() => {
-                markDirty();
-                setPhones([...phones, { contactId: crypto.randomUUID(), label: "Secundario", displayValue: "" }]);
-              }}>+ Añadir teléfono</button>}
-          </Fragment>)}
-          <button className={`${buttonClass} ml-auto shrink-0`}>{submitLabel ?? "Guardar ficha"}</button>
+      <fieldset disabled={disabled} className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-4 @container">
+          <Field className="flex max-w-[460px] flex-col gap-1 text-sm" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
+          {phones.length > 0 && <div className="grid grid-cols-[minmax(0,24rem)] gap-3 @2xl:grid-cols-[repeat(2,minmax(0,24rem))]">
+            {phones.map((phone, index) => {
+              const suffix = phones.length === 1 ? "" : ` de teléfono ${index + 1}`;
+              const labelId = `phone-label-${phone.contactId}`;
+              const customLabelId = `phone-custom-label-${phone.contactId}`;
+              const customLabel = !phoneLabels.includes(phone.label as typeof phoneLabels[number]);
+              return <div key={phone.contactId} role="group" aria-label={`Teléfono ${index + 1}`}
+                className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)_2.75rem] content-start items-end gap-x-1.5 gap-y-2 rounded-lg border border-border p-2">
+                <div className="flex min-w-0 flex-col gap-1 text-sm">
+                  <span className="inline-flex flex-wrap items-center gap-1.5"><label htmlFor={labelId}>Etiqueta</label><FieldHint label={`Etiqueta${suffix}`} text="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." /></span>
+                  <select id={labelId} aria-label={`Etiqueta${suffix}`} className={phoneControlClass} value={customLabel ? "Otro" : phone.label} onChange={event => {
+                    markDirty();
+                    const next = changePhoneLabel(phones, phone.contactId, event.target.value);
+                    setPhones(ensureOnePrimary(next));
+                  }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>
+                </div>
+                <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={phones.length === 1 ? "Teléfono" : `Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={phoneControlClass} value={phone.displayValue}
+                  ref={element => { if (element !== null && addedPhoneId.current === phone.contactId) { addedPhoneId.current = undefined; element.focus(); } }}
+                  onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }}
+                  onBlur={() => setPhones(current => current.map(item => item.contactId === phone.contactId ? { ...item, displayValue: formatPhoneForDisplay(item.displayValue) } : item))} /></>}</Field>
+                {phones.length > 1 && <button type="button" className={uiButton("secondary", "inline-flex size-11 items-center justify-center px-0")} aria-label={`Quitar teléfono ${index + 1} de la ficha`} title="Quitar teléfono" onClick={() => requestRemoval(phone)}><XIcon size={18} /></button>}
+                {customLabel && <div className="col-span-3 flex min-w-0 flex-col gap-1 text-sm">
+                  <span className="inline-flex flex-wrap items-center gap-1.5"><label htmlFor={customLabelId}>Otra etiqueta</label><FieldHint label={`Otra etiqueta${suffix}`} text="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." /></span>
+                  <input id={customLabelId} aria-label={`Otra etiqueta${suffix}`} required maxLength={40} className={phoneControlClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} />
+                </div>}
+              </div>;
+            })}
+          </div>}
+          <button type="button" className={`${buttonClass} self-start`} disabled={phones.length >= 20} onClick={() => {
+            markDirty();
+            const contactId = crypto.randomUUID();
+            addedPhoneId.current = contactId;
+            setPhones(ensureOnePrimary([...phones, { contactId, label: "Secundario", displayValue: "" }]));
+          }}>+ Añadir teléfono</button>
+          <div className="flex justify-end border-t border-border pt-3">
+            <button className={buttonClass}>{submitLabel ?? "Guardar ficha"}</button>
+          </div>
         </div>
       </fieldset>
     </form>
