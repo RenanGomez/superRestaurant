@@ -12,6 +12,7 @@ import {
   matchingVariantId,
   parsePizzaLineV2,
   pizzaDraftFromLine,
+  pizzaBreakdownBasis,
   pizzaHalfIssue,
   pizzaPriceBreakdown,
   pizzaStepOneIssue,
@@ -781,4 +782,15 @@ test("pizzaPriceBreakdown splits the known total in minor units", () => {
   assert.equal(pizzaPriceBreakdown({ totalMinor: 1000, quantity: 1, additionals }), null);
   assert.equal(pizzaPriceBreakdown({ totalMinor: -100, quantity: 1, additionals: [] }), null);
   assert.equal(pizzaPriceBreakdown({ totalMinor: 100, quantity: 0, additionals: [] }), null);
+});
+
+test("pizzaBreakdownBasis splits a tax-excluded quote over its subtotal and keeps the line tax apart", () => {
+  const quote = { subtotalMinor: 23_000, taxMinor: 3680 };
+  const basis = pizzaBreakdownBasis({ totalMinor: 26_680, taxExcluded: true, quote });
+  assert.deepEqual(basis, { basisMinor: 23_000, lineTaxMinor: 3680 });
+  // Two pizzas with a 1500 additional: the pizza does not absorb the tax of the additional.
+  assert.deepEqual(pizzaPriceBreakdown({ totalMinor: basis.basisMinor, quantity: 2, additionals: [{ chargeMinor: 1500 }] }),
+    { pizzaMinor: 10_000, unitMinor: 11_500 });
+  assert.deepEqual(pizzaBreakdownBasis({ totalMinor: 23_000, taxExcluded: true, quote: null }), { basisMinor: 23_000, lineTaxMinor: null });
+  assert.deepEqual(pizzaBreakdownBasis({ totalMinor: 26_680, taxExcluded: false, quote }), { basisMinor: 26_680, lineTaxMinor: null });
 });

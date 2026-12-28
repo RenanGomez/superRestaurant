@@ -224,6 +224,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const revealedConfirmKey = useRef<string | null>(null);
   const counterStarting = useRef(false);
   const sheetSaving = useRef(false);
+  // Identifies the open sheet, so a save that answers late never touches the next one.
+  const sheetToken = useRef(0);
+  // Set while a saved sheet shows its confirmation.
+  const sheetCloseTimer = useRef<number | undefined>(undefined);
   // Desktop menu column: its sticky offset follows its own height (see `stickyColumnTop`).
   const menuColumnRef = useCallback((node: HTMLElement | null) => {
     if (node === null) return;
@@ -235,6 +239,15 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     update();
     return () => { observer.disconnect(); window.removeEventListener("resize", update); };
   }, []);
+
+  const closeSheet = useCallback((): void => {
+    window.clearTimeout(sheetCloseTimer.current);
+    sheetCloseTimer.current = undefined;
+    sheetToken.current += 1;
+    setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined);
+    setSheetEditLine(undefined); setSheetError(undefined);
+  }, []);
+  useEffect(() => closeSheet, [closeSheet]);
 
   useEffect(() => () => {
     if (selectionFeedbackTimer.current) clearTimeout(selectionFeedbackTimer.current);
@@ -652,10 +665,10 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     fraction: LineFractionV1 | null = null,
     pizza: PizzaLineV2 | null = null,
   ): Promise<void> {
-    // Held from the first tap until the saved sheet closes, so one product can never be added twice.
-    if (sheetProduct === undefined || sheetSaving.current) return;
+    // One save at a time, and none while the saved sheet is still closing: one product is never added twice.
+    if (sheetProduct === undefined || sheetSaving.current || sheetCloseTimer.current !== undefined) return;
     sheetSaving.current = true;
-    let saved = false;
+    const sheet = sheetToken.current;
     try {
       // A pizza line is half A's product, which the sheet lets the operator change.
       const productId = pizza?.halves[0].productId ?? sheetProduct.productId;
@@ -671,6 +684,8 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
           ? { lineId, productId, variantId, quantity, modifierGroups, note, ...(fraction === null ? {} : { fraction }), ...(pizza === null ? {} : { pizza }) } : line);
       const projection = await sendSelectionPlan(nextLines);
       setSelectionBusy(false);
+      // The sheet was closed while saving: whatever is open now is not this one.
+      if (sheet !== sheetToken.current) return;
       if (projection === undefined) { setSheetError(error === "conflict" ? messages.conflict : "No se pudo guardar la línea. Reintenta."); return; }
       // Match by the freshly generated lineId, never by productId+modifiers: a prior line with the
       // same product/selection but a different note (or merged by applyLineChange's own note-aware
@@ -679,14 +694,9 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         ?? (projection?.lines ?? []).find((line) => line.productId === productId
           && line.variantId === variantId && sameProjectionModifiers(line.modifiers, modifierGroups) && line.note === note);
       setSheetConfirmedTotalMinor(matched?.lineTotalMinor ?? null);
-      saved = true;
-      window.setTimeout(() => {
-        setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined);
-        setSheetEditLine(undefined); setSheetError(undefined);
-        sheetSaving.current = false;
-      }, 900);
+      sheetCloseTimer.current = window.setTimeout(closeSheet, 900);
     } finally {
-      if (!saved) sheetSaving.current = false;
+      sheetSaving.current = false;
     }
   }
 
@@ -1297,10 +1307,9 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     setCapture(undefined); setCustomer(undefined); setCustomerSnapshot(null);
     setFulfillmentSnapshot(null); setSelectedContact(undefined); setSelectedAddress(undefined); setPending(undefined);
     setRepeatOrderPlan(null);
-    setSelectionProjection(null); setSheetProduct(undefined); setSheetGroups([]); setSelectionBusy(false); setSelectionBusyLineId(undefined);
+    setSelectionProjection(null); closeSheet(); setSelectionBusy(false); setSelectionBusyLineId(undefined);
     if (selectionFeedbackTimer.current) clearTimeout(selectionFeedbackTimer.current);
     setSelectionFeedback(undefined);
-    setSheetConfirmedTotalMinor(undefined);
     setError(undefined); setErrorOperation(undefined); setErrorCode(undefined); setSourceChannel("phone"); setFulfillmentChannel("delivery");
     setLandingCustomer(undefined); setLandingContactId(""); setLandingCustomerError(false);
     setPickupName(""); setPickupPhone("");
@@ -1797,7 +1806,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
         currency={catalog.catalog?.currency ?? "MXN"} busy={selectionBusy} confirmedTotalMinor={sheetConfirmedTotalMinor}
         initialLine={sheetEditLine} error={sheetError} showVariants
         catalogProducts={catalog.catalog?.products} catalogGroups={catalog.catalog?.modifierGroups}
-        onClose={() => { setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined); setSheetEditLine(undefined); setSheetError(undefined); }}
+        onClose={closeSheet}
         onAdd={(quantity, modifierGroups, note, variantId, fraction, pizza) => void addFromSheet(quantity, modifierGroups, note, variantId, fraction, pizza)} />}
       <div className={stepVisible("delivery")}>
       {fulfillmentChannel === "delivery" && <details open={deliveryDetailsOpen} onToggle={(event) => setDeliveryDetailsOpen(event.currentTarget.open)} className="rounded-xl border border-border bg-surface p-4">

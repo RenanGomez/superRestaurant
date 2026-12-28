@@ -6,7 +6,8 @@ import type { ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { allocateGroupFreeQuota } from "../../../lib/capture-selection";
 import { OptionSearch } from "./option-search";
-import { LayersIcon, OptionThumb, PickBadge, pickCard, PickControls, pickStretch, selectionHint } from "./sheet-parts";
+import { PizzaWedgeIcon } from "./pizza-icons";
+import { GroupBowlIcon, OptionThumb, PickBadge, pickCard, PickControls, pickStretch, selectionHint } from "./sheet-parts";
 
 export interface AdditionalOptionView {
   readonly option: MenuModifierOptionV1;
@@ -71,10 +72,14 @@ export function ordinaryGroupView({ group, chosen, freeQuota, currency, disabled
 const absenceLabel = (name: string): string => name.trim().toLocaleLowerCase("es-MX").startsWith("orilla")
   ? "Sin orilla adicional" : `Sin ${name.trim().toLocaleLowerCase("es-MX")}`;
 
-const largeImage = "h-[8.5rem] w-full object-cover [@media(max-height:760px)]:h-24";
+// Screens with little height (operator laptop): smaller photos and, for compact groups, photo beside the text.
+const largeCard = "flex-col gap-1 [@media(min-width:640px)_and_(max-height:760px)]:p-1";
+const largeFrame = "relative flex h-[8.5rem] w-full overflow-hidden rounded-lg [@media(max-height:760px)]:h-[5.5rem]";
+const compactCard = "flex-col gap-1.5 [@media(min-width:640px)_and_(max-height:760px)]:flex-row [@media(min-width:640px)_and_(max-height:760px)]:items-stretch";
+const compactFrame = "relative flex h-24 w-full shrink-0 [@media(min-width:640px)_and_(max-height:760px)]:size-20 [@media(min-width:640px)_and_(max-height:760px)]:self-center";
 
 /** Single pick of a group: photo on top, name and price centered below. */
-function LargeCard({ name, imagePath, supabaseUrl, text, selected, disabled, onClick }: {
+function LargeCard({ name, imagePath, supabaseUrl, text, selected, disabled, onClick, zoom = false }: {
   readonly name: string;
   readonly imagePath: string | null;
   readonly supabaseUrl: string;
@@ -82,12 +87,17 @@ function LargeCard({ name, imagePath, supabaseUrl, text, selected, disabled, onC
   readonly selected: boolean;
   readonly disabled: boolean;
   readonly onClick: () => void;
+  /** Enlarges a photo whose own background would show in the corners. */
+  readonly zoom?: boolean;
 }) {
-  return <div className={`${pickCard(selected, disabled)} flex-col gap-1.5`}>
-    <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="media" className={largeImage} />
-    <button type="button" aria-pressed={selected} disabled={disabled} onClick={onClick} className={`min-h-11 w-full text-center ${pickStretch}`}>
+  return <div className={`${pickCard(selected, disabled)} ${largeCard}`}>
+    <span className={largeFrame}>
+      <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="media"
+        className={zoom ? "size-full scale-150 bg-bg/40 object-cover" : "size-full bg-bg/40 object-cover"} />
+    </span>
+    <button type="button" aria-pressed={selected} disabled={disabled} onClick={onClick} className={`w-full text-center ${pickStretch}`}>
       <span className="block break-words text-sm font-bold leading-tight">{name}</span>
-      {text !== null && <span className="mt-0.5 block text-xs text-text-muted">{text}</span>}
+      {text !== null && <span className="block text-xs text-text-muted">{text}</span>}
     </button>
     {selected && <PickBadge name={name} />}
   </div>;
@@ -97,16 +107,20 @@ function CompactCard({ view, supabaseUrl }: { readonly view: AdditionalOptionVie
   const { option, selected, repeatable } = view;
   const stepper = selected && repeatable
     ? { count: view.count, addDisabled: view.addDisabled, removeDisabled: view.removeDisabled, onStep: view.onStep } : undefined;
-  return <div className={`${pickCard(selected, view.disabled)} flex-col gap-1`}>
-    <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="media" className="h-24 w-full object-contain [@media(max-height:760px)]:h-[5.5rem]" />
-    <button type="button" aria-pressed={selected} disabled={view.disabled} onClick={view.onPress} className={`w-full text-left ${pickStretch}`}>
-      <span className="block break-words text-[13px] font-bold leading-tight">{option.name}</span>
-    </button>
-    <div className="mt-auto flex min-h-11 flex-wrap items-center gap-x-1">
-      {view.text !== null && <span className="text-xs text-text-muted">{view.text}</span>}
-      <PickControls name={option.name} selected={selected} stepper={stepper} />
+  return <div className={`${pickCard(selected, view.disabled)} ${compactCard}`}>
+    <span className={compactFrame}>
+      <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="media" className="size-full bg-bg/40 object-contain" />
+      {selected && <PickBadge name={option.name} stepper={stepper} />}
+    </span>
+    <div className="flex min-w-0 flex-1 flex-col">
+      <button type="button" aria-pressed={selected} disabled={view.disabled} onClick={view.onPress} className={`w-full text-left ${pickStretch}`}>
+        <span className="block break-words text-[13px] font-bold leading-tight">{option.name}</span>
+        {view.text !== null && <span className="block text-xs text-text-muted">{view.text}</span>}
+      </button>
+      <div className="mt-auto flex">
+        <PickControls name={option.name} selected={selected} stepper={stepper} />
+      </div>
     </div>
-    {selected && <PickBadge name={option.name} stepper={stepper} />}
   </div>;
 }
 
@@ -116,8 +130,8 @@ export function PizzaAdditionals({ groups, productImagePath, supabaseUrl }: {
   readonly productImagePath: string | null;
   readonly supabaseUrl: string;
 }): ReactNode {
-  return <div className="grid gap-3">
-    <h3 data-step-title tabIndex={-1} className="flex flex-wrap items-baseline gap-x-2 font-heading text-xl font-bold leading-tight text-text outline-none">
+  return <div className="grid gap-3 [@media(max-height:760px)]:gap-2">
+    <h3 data-step-focus tabIndex={-1} className="flex flex-wrap items-baseline gap-x-2 rounded font-heading text-xl font-bold leading-tight text-text focus-visible:outline-2 focus-visible:outline-accent">
       Adicionales <span className="font-sans text-sm font-semibold text-text-muted">· Para toda la pizza</span>
     </h3>
     {groups.length === 0 && <p className="text-sm text-text-muted">Esta pizza no tiene adicionales.</p>}
@@ -125,9 +139,11 @@ export function PizzaAdditionals({ groups, productImagePath, supabaseUrl }: {
       const name = group.name || "Opciones";
       const single = group.maximumQuantity === 1;
       const none = !options.some((view) => view.selected);
-      return <section key={group.groupId} aria-label={name} className="grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5">
+      return <section key={group.groupId} aria-label={name} className="grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5 [@media(max-height:760px)]:gap-1.5 [@media(max-height:760px)]:p-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><LayersIcon /></span>
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent [@media(max-height:760px)]:size-7">
+            {single ? <PizzaWedgeIcon /> : <GroupBowlIcon />}
+          </span>
           <h4 className="font-heading text-lg font-bold leading-tight text-text">{name}</h4>
           <p className="text-xs text-text-muted">· {hint}</p>
         </div>
@@ -135,7 +151,7 @@ export function PizzaAdditionals({ groups, productImagePath, supabaseUrl }: {
         <OptionSearch options={options.map((view) => ({ name: view.option.name, view }))} label={name}>{(visible) => single
           ? <div className="grid gap-2 sm:grid-cols-3">
             {group.minimumQuantity === 0 && <LargeCard name={absenceLabel(name)} imagePath={productImagePath} supabaseUrl={supabaseUrl}
-              text="Sin cargo" selected={none} disabled={disabled} onClick={() => { if (!none) onClear(); }} />}
+              text="Sin cargo" zoom selected={none} disabled={disabled} onClick={() => { if (!none) onClear(); }} />}
             {visible.map(({ view }) => <LargeCard key={view.option.optionId} name={view.option.name} imagePath={view.option.imagePath}
               supabaseUrl={supabaseUrl} text={view.text} selected={view.selected} disabled={view.disabled} onClick={view.onPress} />)}
           </div>

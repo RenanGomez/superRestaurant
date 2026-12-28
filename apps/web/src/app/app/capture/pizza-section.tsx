@@ -4,7 +4,7 @@ import type { MenuModifierGroupV1, MenuModifierOptionV1, MenuProductV1 } from "@
 import { useState, type ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
-import { changePizzaHalfA, defaultSecondHalfProduct, matchingVariantId, pickSecondHalf, splitPizzaDraft, switchPizzaHalfA, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaIngredientGroupIds, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
+import { changePizzaHalfA, defaultSecondHalfProduct, matchingVariantId, pickSecondHalf, splitPizzaDraft, switchPizzaHalfA, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
   pizzaSharedMissingGroupIds, pizzaSharedOptions,
   pizzaHalfSummary, pizzaSharedSummary, stepPizzaOption, stepPizzaShared, togglePizzaRemoved, togglePizzaOption, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaViewHalf } from "../../../lib/pizza-capture";
 import { uiOption } from "../../../lib/ui-classes";
@@ -18,6 +18,10 @@ import { GroupBowlIcon, OptionThumb, PickBadge, pickCard, PickControls, pickStre
 
 const cardGrid = "grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4";
 const panel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5";
+// Wide screens: the panel fills the column, its heading and search stay and only the cards scroll.
+const fillPanel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5 lg:flex lg:min-h-0 lg:flex-col";
+const fillGrid = "grid grid-cols-2 content-start gap-1.5 sm:grid-cols-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:p-0.5 xl:grid-cols-4";
+const searchRow = "lg:sticky lg:top-0 lg:z-20 lg:shrink-0 lg:bg-surface";
 const recipeChipClass = (removed: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${removed ? "border-dashed border-border bg-bg" : "border-accent bg-accent-soft"}`;
 
 type Side = PizzaViewHalf;
@@ -32,9 +36,11 @@ function sizePriceMinor(product: MenuProductV1, sizeName: string | null): number
  * three steps so the half being edited is kept. Option labels only hint at the server rule; the line amount is never
  * computed here.
  */
-export function PizzaSection({ step, catalogGroups, currency, disabled, draft, otherProducts, product, sizeName, sizeMissing, sizePicker, ordinaryGroups, ordinaryItems, note, price, onStep, onChange }: {
+export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency, disabled, draft, otherProducts, product, sizeName, sizeMissing, sizePicker, ordinaryGroups, ordinaryItems, note, price, onStep, onChange }: {
   readonly step: PizzaStep;
   readonly catalogGroups: readonly MenuModifierGroupV1[];
+  /** Groups drawn as ingredients of a half; every other pizza group is for the whole pizza. */
+  readonly ingredientGroupIds: ReadonlySet<string>;
   readonly currency: string;
   readonly disabled: boolean;
   readonly draft: PizzaDraft;
@@ -63,7 +69,6 @@ export function PizzaSection({ step, catalogGroups, currency, disabled, draft, o
   const hiddenNotice = sizeMissing || hidden === 0 ? null : hidden === 1
     ? "1 pizza no aparece porque tiene un tamaño distinto." : `${hidden} pizzas no aparecen porque tienen tamaños distintos.`;
   const productB = draft.b === null ? undefined : otherProducts.find((candidate) => candidate.productId === draft.b?.productId);
-  const ingredientGroupIds = pizzaIngredientGroupIds([product, ...otherProducts], catalogGroups);
   // Half B inherits what is added to half A.
   const inherit = { catalogGroups, sizeName, productsById: new Map([...otherProducts, product].map((entry) => [entry.productId, entry] as const)) };
   const side = (entry: MenuProductV1, picks: PizzaHalfDraft): Side => {
@@ -152,11 +157,11 @@ export function PizzaSection({ step, catalogGroups, currency, disabled, draft, o
   };
   const partName = !draft.split ? "Pizza entera" : halfTitle;
   const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], name: string, hint: ReactNode, action: ReactNode) =>
-    <section key={`${activeTab}:${role}:${group.groupId}`} className={panel} aria-label={`${name} · ${partName}`}>
+    <section key={`${activeTab}:${role}:${group.groupId}`} className={fill ? fillPanel : panel} aria-label={`${name} · ${partName}`}>
       <PanelHeading title={<>{name} · <span className="text-accent">{partName}</span></>} hint={hint} action={action} />
       {options.length === 0
         ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
-        : <OptionSearch options={options} label={group.name || name}>{(visible) => <div className={cardGrid}>
+        : <OptionSearch options={options} label={group.name || name} searchClassName={searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
           {visible.map((option) => {
             const view = optionView(role, group, options, option);
             return <IngredientCard key={option.optionId} name={option.name} imagePath={option.imagePath} supabaseUrl={supabaseUrl}
@@ -247,10 +252,10 @@ export function PizzaSection({ step, catalogGroups, currency, disabled, draft, o
   };
 
   const choosingFlavor = draft.split && (own === null || changingFlavor);
-  const flavorCards = <section className={panel} aria-label={`Sabor de la ${halfTitle.replace("M", "m")}`}>
+  const flavorCards = (fill: boolean) => <section className={fill ? fillPanel : panel} aria-label={`Sabor de la ${halfTitle.replace("M", "m")}`}>
     <PanelHeading title={`Sabor de la ${halfTitle.replace("M", "m")}`} hint="Elige 1" />
     {hiddenNotice !== null && <p className="text-xs text-text-muted">{hiddenNotice}</p>}
-    <OptionSearch options={secondCandidates} label="Sabores">{(visible) => <div className={cardGrid}>
+    <OptionSearch options={secondCandidates} label="Sabores" placeholder="Buscar especialidad" searchClassName={searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
       {visible.map((candidate) => {
         const selected = (activeTab === "a" ? draft.a : draft.b)?.productId === candidate.productId;
         return <IngredientCard key={candidate.productId} name={candidate.name} imagePath={candidate.imagePath} supabaseUrl={supabaseUrl}
@@ -327,14 +332,20 @@ export function PizzaSection({ step, catalogGroups, currency, disabled, draft, o
     ...extraCards.map((entry) => ({ ...entry, role: "extra" as const })),
   ];
 
+  // With a single searchable panel only its cards scroll; otherwise the whole column does, with sticky searches.
+  const fill = !hasRecipePanel && (choosingFlavor ? ingredientPanels.length === 0
+    : ingredientPanels.length === 1 && (own?.setup.recipeChoices.length ?? 0) === 0);
+
   return <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1" data-testid="pizza-v2-section">
-    <h3 data-step-title tabIndex={-1} className="sr-only">Armar pizza</h3>
+    <h3 className="sr-only">Armar pizza</h3>
     <div className="grid shrink-0 grid-cols-2 gap-2" role="group" aria-label="¿Cómo la quieres?">
       {([["Entera", false], ["Mitad y mitad", true]] as const).map(([label, split]) => <button key={label} type="button"
         disabled={disabled || (split && secondCandidates.length === 0)} aria-pressed={draft.split === split}
+        data-step-focus={draft.split === split ? true : undefined}
         className={modeButtonClass(draft.split === split)}
         onClick={() => {
-          setTab(split && draft.b === null ? "b" : "a");
+          // Only the first split jumps to half B; afterwards the half being edited is kept.
+          if (split && draft.b === null) setTab("b");
           setChangingFlavor(false);
           onChange(splitPizzaDraft(draft, split, defaultSecondHalfProduct(product, secondCandidates, sizeName), inherit));
         }}>
@@ -348,8 +359,9 @@ export function PizzaSection({ step, catalogGroups, currency, disabled, draft, o
         ? "Elige un tamaño para armar mitades." : hiddenNotice ?? "No hay otra pizza disponible para armar mitades."}</p>}
     </div>
     <div className="grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(19rem,1fr)] lg:grid-rows-[minmax(0,1fr)]">
-      <section className="grid min-w-0 content-start gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" aria-label={draft.split ? halfTitle : product.name}>
-        {choosingFlavor && flavorCards}
+      <section className={fill ? "grid min-w-0 content-start gap-3 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)] lg:content-stretch"
+        : "grid min-w-0 content-start gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"} aria-label={draft.split ? halfTitle : product.name}>
+        {choosingFlavor && flavorCards(fill)}
         {!hasRecipePanel && ingredientPanels.length === 0 && flavorButton}
         {own !== null && own.product.pizzaMode === "specialty" && <section key={`${activeTab}:recipe`} className={panel} aria-label="Receta">
           <PanelHeading title="Receta" hint="Toca para quitar o restaurar" action={flavorButton} />
@@ -379,8 +391,8 @@ export function PizzaSection({ step, catalogGroups, currency, disabled, draft, o
         })}
       </section>
       {/* Stacked, the halves go first: they are the only way to switch between them. */}
-      <aside className={draft.split ? "min-w-0 content-start max-lg:order-first lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
-        : "min-w-0 content-start lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"}>
+      <aside className={draft.split ? "min-w-0 content-start rounded-2xl border border-border bg-surface p-2.5 max-lg:order-first lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
+        : "min-w-0 content-start rounded-2xl border border-border bg-surface p-2.5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"}>
         <PizzaSummary blocks={summaryBlocks} currency={currency} disabled={disabled} addedCount={addedCount}
           included={quotaLimit > 0 ? `${quotaUsed} de ${quotaLimit} incluidos` : null} />
       </aside>
@@ -424,18 +436,23 @@ function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text
   readonly stepper?: PickStepper | undefined;
   readonly onClick: () => void;
 }) {
-  return <div className={`${pickCard(selected, disabled)} min-h-[6.5rem] items-stretch gap-2`}>
-    <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="media" className="size-16 self-center object-contain lg:size-[5.5rem]" />
+  return <div className={`${pickCard(selected, disabled)} min-h-[6.5rem] items-stretch gap-2 max-sm:gap-1`}>
+    {/* The catalog cut-outs carry a margin: the photo is enlarged inside its box. */}
+    <span className="relative flex size-16 shrink-0 self-center lg:size-[5.5rem]">
+      <span className="flex size-full overflow-hidden rounded-lg">
+        <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="media" className="size-full scale-[1.2] object-contain" />
+      </span>
+      {selected && <PickBadge name={name} stepper={stepper} />}
+    </span>
     <div className="flex min-w-0 flex-1 flex-col">
       <button type="button" aria-pressed={stepper === undefined ? selected : undefined}
-        disabled={stepper === undefined ? disabled : stepper.addDisabled} onClick={onClick} className={`w-full text-left max-sm:pt-5 sm:pr-5 ${pickStretch}`}>
-        <span className="block break-words text-[13px] font-bold leading-snug text-text">{name}</span>
+        disabled={stepper === undefined ? disabled : stepper.addDisabled} onClick={onClick} className={`w-full text-left ${pickStretch}`}>
+        <span className="block break-words text-[13px] font-bold leading-snug text-text max-sm:text-xs">{name}</span>
         <span className={included ? "mt-0.5 block text-xs font-semibold text-success" : "mt-0.5 block text-xs text-text-muted"}>{text}</span>
       </button>
       <div className="-mb-1.5 -mr-1.5 mt-auto flex">
         <PickControls name={name} selected={selected} stepper={stepper} />
       </div>
     </div>
-    {selected && <PickBadge name={name} stepper={stepper} />}
   </div>;
 }

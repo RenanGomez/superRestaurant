@@ -55,11 +55,14 @@ export function PizzaChips({ chips, currency, from, disabled = false }: {
         ? <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${entry.kind === "removed" ? "border-dashed border-border bg-bg" : "border-border bg-surface"}`}>
           <ChipBody entry={entry} currency={currency} />
         </span>
-        // Above the stretched button of the card, so removing never changes the half being edited.
-        : <button type="button" disabled={disabled} aria-label={`Quitar ${entry.name} de ${from}`} onClick={entry.onRemove}
-          className="relative z-10 inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-surface px-3 py-1 text-left text-xs transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
-          <ChipBody entry={entry} currency={currency} /><span aria-hidden="true" className="text-sm font-semibold text-accent">✕</span>
-        </button>}
+        // Only the ✕ removes: a tap on the rest of the capsule reaches the card and picks that half.
+        : <span className="pointer-events-none inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-surface pl-3 text-left text-xs">
+          <ChipBody entry={entry} currency={currency} />
+          <button type="button" disabled={disabled} aria-label={`Quitar ${entry.name} de ${from}`} onClick={entry.onRemove}
+            className="pointer-events-auto relative z-10 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+            <span aria-hidden="true">✕</span>
+          </button>
+        </span>}
     </li>)}
   </ul>;
 }
@@ -88,8 +91,8 @@ export function PizzaSummary({ blocks, currency, disabled, addedCount, included 
           <PizzaSliceIcon side="whole" className="size-8 shrink-0 text-accent" />
           <h4 className="min-w-0 break-words text-sm font-bold text-text">{block.title} · {block.productName}</h4>
         </div>
-        <p className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="rounded-full bg-accent-soft px-2.5 py-1 font-semibold text-accent">{addedCount === 1 ? "1 ingrediente seleccionado" : `${addedCount} ingredientes seleccionados`}</span>
+        <p className="flex flex-wrap items-center gap-2 text-xs empty:hidden">
+          {addedCount > 0 && <span className="rounded-full bg-accent-soft px-2.5 py-1 font-semibold text-accent">{addedCount === 1 ? "1 ingrediente seleccionado" : `${addedCount} ingredientes seleccionados`}</span>}
           {included !== null && <span className="text-text-muted">{included}</span>}
         </p>
         {block.chips.length === 0 ? <p className="text-xs text-text-muted">{emptyText}</p>

@@ -117,3 +117,13 @@ export function PizzaSliceIcon({ side, className }: PizzaIconProps & { readonly 
     {side === "whole" ? <path d="M12 3v9l-7.8 4.5M12 12l7.8 4.5" /> : <path d="M12 3v18" />}
   </LineIcon>;
 }
+
+export function PizzaWedgeIcon(props: PizzaIconProps) {
+  return <LineIcon {...props}>
+    <path d="M12 21 4.5 7.5a15 15 0 0 1 15 0L12 21ZM6 10a13 13 0 0 1 12 0M10 12.5h.01M13.5 14h.01" />
+  </LineIcon>;
+}
+
+export function PriceTagIcon(props: PizzaIconProps) {
+  return <LineIcon {...props}><path d="M4 4h7l9 9-7 7-9-9V4ZM8 8h.01" /></LineIcon>;
+}

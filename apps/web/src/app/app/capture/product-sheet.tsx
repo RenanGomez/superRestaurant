@@ -119,7 +119,7 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
     if (shownStep.current === step) return;
     shownStep.current = step;
     if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
-    dialogRef.current?.querySelector<HTMLElement>("[data-step-title]")?.focus({ preventScroll: true });
+    dialogRef.current?.querySelector<HTMLElement>("[data-step-focus]")?.focus({ preventScroll: true });
   }, [step]);
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -180,11 +180,13 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
   const fractionSetup = pizzaActive ? undefined : effectiveHalvesSetup(product, selectedVariant);
   const pizzaOtherProducts = useMemo(() => (catalogProducts ?? []).filter((candidate) => candidate.active && isPizzaProduct(candidate)), [catalogProducts]);
   const pizzaProducts = new Map([...(catalogProducts ?? []), openedProduct].map((entry) => [entry.productId, entry] as const));
+  // One set for the whole sheet: the groups that get ingredient controls (active pizzas plus the one being sold).
+  const ingredientGroupIds = pizzaActive ? pizzaIngredientGroupIds([product, ...pizzaOtherProducts], catalogGroups ?? []) : new Set<string>();
   // Crust, dressing… are picked once and travel on both halves.
   const sharedOffer = (productId: string | undefined) => {
     const half = productId === undefined ? undefined : pizzaProducts.get(productId);
     return half === undefined || catalogGroups === undefined ? []
-      : pizzaSharedOptions(pizzaHalfSetup(half, catalogGroups), pizzaIngredientGroupIds([...pizzaProducts.values()], catalogGroups));
+      : pizzaSharedOptions(pizzaHalfSetup(half, catalogGroups), ingredientGroupIds);
   };
   const choiceDraft = pizzaActive ? normalizePizzaChoices(pizzaDraft, pizzaProducts, catalogGroups ?? []) : pizzaDraft;
   const effectivePizzaDraft = pizzaActive ? mirrorPizzaShared(choiceDraft, sharedOffer(choiceDraft.a.productId), sharedOffer(choiceDraft.b?.productId)) : pizzaDraft;
@@ -416,7 +418,6 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
   </fieldset>;
 
   if (pizzaActive && catalogGroups !== undefined) {
-    const ingredientGroupIds = pizzaIngredientGroupIds([...pizzaProducts.values()], catalogGroups);
     // Why each step cannot be left. The ingredients step leaves the whole-pizza minimums (crust…) to the next one.
     const stepOneIssue = sizeMissing ? "Elige un tamaño" : pizzaStepOneIssue(effectivePizzaDraft,
       { catalogGroups, productsById: pizzaProducts, sizeName: selectedVariant?.name ?? null, variantIdA: variantId },
@@ -443,11 +444,13 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
           blockedReason={busy || confirmed ? null : step === 1 ? stepOneIssue : anyIssue}
           submitDisabled={submitDisabled} submitLabel={submitLabel} onSubmit={submit} />
       </>}>
-      <PizzaSection step={step} catalogGroups={catalogGroups} currency={currency} disabled={locked}
+      <PizzaSection step={step} catalogGroups={catalogGroups} ingredientGroupIds={ingredientGroupIds} currency={currency} disabled={locked}
         draft={effectivePizzaDraft} otherProducts={pizzaOtherProducts} product={product}
         sizeName={selectedVariant?.name ?? null} sizeMissing={sizeMissing} sizePicker={sizePicker} onChange={changePizza}
         ordinaryGroups={ordinaryGroups} ordinaryItems={ordinaryItems} onStep={setStep}
-        price={{ quantity, onQuantity: setQuantity, totalMinor: visibleEstimate.minor, taxMinor: visibleEstimate.taxMinor }}
+        price={{ quantity, onQuantity: setQuantity, totalMinor: visibleEstimate.minor, taxMinor: visibleEstimate.taxMinor,
+          taxExcluded: product.tax?.inclusion === "excluded",
+          quote: serverEstimate !== null && serverEstimate.key === quoteKey ? serverEstimate.value : null }}
         note={showNote && <NoteField value={note} maxLength={MAX_NOTE_LENGTH} disabled={locked} onChange={setNote} bordered={false} />} />
     </SheetFrame>;
   }

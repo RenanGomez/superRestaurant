@@ -564,6 +564,21 @@ export function pizzaPriceBreakdown({ totalMinor, quantity, additionals }: {
   return pizzaMinor < 0 ? null : { pizzaMinor, unitMinor };
 }
 
+/**
+ * Which amount the price breakdown splits. The additionals carry no tax, so a tax-excluded product with a server
+ * quote is split over its pre-tax subtotal and the tax of the whole line is shown apart.
+ */
+export function pizzaBreakdownBasis({ totalMinor, taxExcluded, quote }: {
+  readonly totalMinor: number | null;
+  readonly taxExcluded: boolean;
+  /** The server quote of exactly this selection, `null` while there is none. */
+  readonly quote: { readonly subtotalMinor: number; readonly taxMinor: number } | null;
+}): { readonly basisMinor: number | null; readonly lineTaxMinor: number | null } {
+  return taxExcluded && quote !== null
+    ? { basisMinor: quote.subtotalMinor, lineTaxMinor: quote.taxMinor }
+    : { basisMinor: totalMinor, lineTaxMinor: null };
+}
+
 /** Canonical comparison used to merge identical lines (the order of ids inside a role is irrelevant). */
 export function samePizzaLine(left: PizzaLineV2 | undefined, right: PizzaLineV2 | undefined): boolean {
   if (left === undefined || right === undefined) return left === right;

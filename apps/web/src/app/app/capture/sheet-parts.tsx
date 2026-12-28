@@ -120,7 +120,7 @@ export function NoteField({ value, maxLength, disabled, onChange, bordered = tru
   readonly disabled: boolean;
   readonly onChange: (value: string) => void;
 }) {
-  return <div className={bordered ? "grid gap-2 border-t border-border pt-4" : "grid gap-2"}>
+  return <div className={bordered ? "grid gap-2 border-t border-border pt-4" : "grid gap-1"}>
     <label htmlFor="product-sheet-note" className="flex items-center gap-2 text-sm font-semibold text-text">
       <NoteIcon className="size-4 text-accent" />
       <span>Nota para cocina</span><span className="font-normal text-text-muted">(opcional)</span>
@@ -128,7 +128,8 @@ export function NoteField({ value, maxLength, disabled, onChange, bordered = tru
     <textarea id="product-sheet-note" rows={2} maxLength={maxLength} disabled={disabled}
       placeholder="Ej. sin cebolla, bien cocida" value={value}
       onChange={(event) => onChange(event.target.value.slice(0, maxLength))}
-      className="min-h-20 w-full resize-y rounded-xl border border-border bg-surface px-3 py-2 text-sm font-normal text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50" />
+      className={bordered ? "min-h-20 w-full resize-y rounded-xl border border-border bg-surface px-3 py-2 text-sm font-normal text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+        : "min-h-14 w-full resize-y rounded-xl border border-border bg-surface px-3 py-2 text-sm font-normal text-text focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"} />
   </div>;
 }
 
@@ -145,7 +146,7 @@ export function OptionThumb({ imagePath, name, supabaseUrl, variant, className =
   const initial = name.trim().charAt(0).toLocaleUpperCase("es-MX") || "?";
   if (variant === "media") {
     return url !== null && failedUrl !== url
-      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className={`shrink-0 rounded-lg bg-bg/40 ${className}`} />
+      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className={`shrink-0 rounded-lg ${className}`} />
       : <span aria-hidden="true" className={`flex shrink-0 items-center justify-center rounded-lg bg-accent-soft text-2xl font-bold text-accent ${className}`}>{initial}</span>;
   }
   if (variant === "chip") {
