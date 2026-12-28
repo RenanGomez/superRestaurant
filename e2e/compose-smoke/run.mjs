@@ -46,26 +46,41 @@ async function gotoStable(page, url) {
   throw lastError;
 }
 
+// Mientras React intercala el HTML en streaming puede haber una segunda copia oculta del mismo
+// contenido; quedarse con la visible evita violaciones de strict mode.
+function visible(locator) {
+  return locator.filter({ visible: true });
+}
+
 async function ensureBranch(page) {
-  const branchHeading = page.getByRole("heading", { name: "Elige tu sucursal", exact: true });
-  const stateHandle = await page.waitForFunction(
-    () => {
-      const text = document.body.innerText;
-      if (text.includes("Elige tu sucursal")) return "prompt";
-      if (!text.includes("Sin sucursal") && text.includes("Sucursal activa")) return "active";
-      return false;
-    },
-    undefined,
-    { timeout: 90_000 },
-  );
-  const state = await stateHandle.jsonValue();
-  if (state !== "prompt") return;
+  const branchHeading = visible(page.getByRole("heading", { name: "Elige tu sucursal", exact: true }));
+  // El shell ya no tiene barra superior con la sucursal activa: toda pantalla con sucursal muestra
+  // su propio encabezado en main, y sin ella ese encabezado es el selector.
+  await visible(page.locator("main").getByRole("heading")).first().waitFor({ state: "visible", timeout: 90_000 });
+  if (await visible(page.getByRole("heading", { name: "Sin sucursales asignadas", exact: true })).isVisible()) {
+    throw new Error("El usuario de prueba no tiene sucursales asignadas");
+  }
+  if (!(await branchHeading.isVisible())) return;
 
   await Promise.all([
     branchHeading.waitFor({ state: "hidden", timeout: 90_000 }),
-    page.waitForFunction(() => !document.body.innerText.includes("Sin sucursal"), undefined, { timeout: 90_000 }),
     page.getByRole("button", { name: "Confirmar sucursal", exact: true }).click(),
   ]);
+}
+
+// Cierra el selector de origen. Un clic anterior a la hidratación se pierde, así que se repite
+// hasta que el diálogo desaparece; "Saltar por ahora" sólo lo cierra, no crea nada.
+async function skipOriginChooser(originChooser) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await originChooser.getByTestId("capture-origin-skip").click({ timeout: 10_000 });
+      await originChooser.waitFor({ state: "hidden", timeout: 5_000 });
+      return;
+    } catch (error) {
+      if (await originChooser.count() === 0) return;
+      if (attempt === 6) throw error;
+    }
+  }
 }
 
 async function waitForEnabled(locator, timeout) {
@@ -164,7 +179,7 @@ async function main() {
     // encabezado evita que un `isVisible()` prematuro deje la caja cerrada y el cobro sin montar.
     const openPanel = page.getByRole("heading", { name: "Abre la caja para cobrar", exact: true });
     const openRegister = page.getByRole("button", { name: "Abrir caja", exact: true });
-    const payableOrders = page.getByRole("heading", { name: "Órdenes por cobrar", exact: true });
+    const payableOrders = page.getByRole("heading", { name: /^Órdenes por cobrar/u });
     await openPanel.or(payableOrders).first().waitFor({ state: "visible", timeout: 60_000 });
     if (await openPanel.isVisible().catch(() => false)) {
       await Promise.all([
@@ -177,9 +192,13 @@ async function main() {
     step("crear orden de mostrador");
     await gotoStable(page, "/app/capture");
     await ensureBranch(page);
-    const originChooser = page.getByTestId("capture-origin-chooser");
-    if (await originChooser.isVisible().catch(() => false)) await page.getByTestId("capture-origin-skip").click();
-    await page.getByLabel("Cliente y canal de la captura").waitFor({ state: "visible", timeout: 60_000 });
+    // La captura arranca con el selector de origen abierto: esperarlo evita que un `isVisible()`
+    // prematuro lo deje tapando el panel de la captura.
+    const originChooser = visible(page.getByTestId("capture-origin-chooser"));
+    const captureLanding = visible(page.getByLabel("Cliente y canal de la captura"));
+    await originChooser.or(captureLanding).first().waitFor({ state: "visible", timeout: 60_000 });
+    if (await originChooser.isVisible()) await skipOriginChooser(originChooser);
+    await captureLanding.waitFor({ state: "visible", timeout: 60_000 });
     await page.getByLabel("Cumplimiento", { exact: true }).selectOption("counter");
     await page.getByRole("button", { name: "Nueva captura", exact: true }).click();
     await page.getByText("Borrador abierto.", { exact: true }).waitFor({ timeout: 60_000 });
@@ -191,11 +210,15 @@ async function main() {
     await tile.click();
     const sheet = page.getByRole("dialog");
     await sheet.waitFor({ state: "visible", timeout: 30_000 });
-    await sheet.getByRole("button", { name: /^Grande/u }).click();
+    // El catálogo sembrado sólo tiene el tamaño Grande: la hoja lo toma sin mostrar selector.
     await sheet.locator("footer").getByRole("button", { name: /^Agregar/u }).click();
     await sheet.waitFor({ state: "hidden", timeout: 30_000 });
 
-    await page.getByRole("button", { name: "Convertir captura en orden", exact: true }).click();
+    // La confirmación vive en un panel plegado del ticket.
+    const confirmButton = page.getByRole("button", { name: "Convertir captura en orden", exact: true });
+    if (!(await confirmButton.isVisible())) await page.getByTestId("capture-confirmation").locator("summary").click();
+    await waitForEnabled(confirmButton, 30_000);
+    await confirmButton.click();
     const confirmed = page.getByTestId("confirmed-capture");
     await confirmed.waitFor({ state: "visible", timeout: 90_000 });
     const orderLink = confirmed.locator('a[href*="orderId="]').first();
