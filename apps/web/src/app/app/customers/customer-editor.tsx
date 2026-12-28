@@ -57,7 +57,7 @@ const buttonClass = uiButton();
 const panelClass = "min-w-0 rounded-lg border border-border bg-surface p-4";
 const textActionClass = "inline-flex min-h-11 items-center self-start rounded-lg text-sm font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 // Phone card controls: the card already frames them, so at rest they carry no line; hover tints them.
-const phoneSelectClass = "h-6 w-full appearance-none rounded-md border border-transparent bg-transparent pl-1 pr-6 text-xs text-text-muted hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
+const phoneSelectClass = "h-7 pointer-coarse:h-11 w-full appearance-none rounded-md border border-transparent bg-transparent pl-1 pr-6 text-xs text-text-muted hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
 const phoneInputClass = "h-11 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 pb-2 text-sm text-text placeholder:text-text-muted hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
 const phoneLabels = ["Principal", "Secundario", "Trabajo"] as const;
 const addressLabelOptions = ["Casa", "Trabajo"] as const;
@@ -921,6 +921,8 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
   readonly onToggle?: (() => void) | undefined;
 }): ReactNode {
   const listId = useId();
+  const bodyId = useId();
+  const rowStatusId = useId();
   const colonyInputId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const legacyLookup = useRef(false);
@@ -1101,11 +1103,17 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
   }}>
     {collapsible
       ? <>
-        <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg bg-accent-soft/50 px-3 py-2 text-left hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent" aria-expanded={expanded} onClick={onToggle}>{rowContent}</button>
-        {statusText !== null && <p className="mt-1.5 text-xs text-text-muted" role={validating ? "status" : undefined}>{statusText}</p>}
+        <h3>
+          <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg bg-accent-soft/50 px-3 py-2 text-left hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent" aria-expanded={expanded} aria-controls={bodyId} aria-describedby={rowStatusId} onClick={onToggle}>{rowContent}</button>
+        </h3>
+        <p id={rowStatusId} className="mt-1.5 text-xs text-text-muted" role={validating ? "status" : undefined}>
+          {statusText}
+          {/* The inline alert is hidden while collapsed, so a pending form error is repeated on the row. */}
+          {!expanded && formError !== undefined && <span role="alert" className="block text-error">{formError}</span>}
+        </p>
       </>
       : <div className={headerClass}>{headerContent}</div>}
-    <div className={collapsible && !expanded ? "hidden" : collapsible ? "mt-2 flex min-w-0 flex-col gap-4 rounded-lg border border-border p-3 @container" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
+    <div id={collapsible ? bodyId : undefined} className={collapsible && !expanded ? "hidden" : collapsible ? "mt-2 flex min-w-0 flex-col gap-4 rounded-lg border border-border p-3 @container" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
       {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"}
         className={"rounded-lg border p-3 text-sm " + (feedback.error ? "border-error bg-error-bg" : "border-success bg-success-bg")}>{feedback.message}</p>}
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">
