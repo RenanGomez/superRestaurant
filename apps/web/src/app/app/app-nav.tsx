@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BranchScope } from "@super-restaurant/shared-types";
 
 import { useSyncStatus } from "../../components/use-sync-status";
-import { isUnderPath, resolveBackTarget, SETTINGS_PATH, SETTINGS_SECTION_PATHS } from "../../lib/back-target";
+import { isUnderPath, resolveBackTarget, SETTINGS_PATH, SETTINGS_SECTION_PATHS, type BackTarget } from "../../lib/back-target";
 import { needsConnectionAttention } from "../../lib/sync-ui";
 import { NAV_COLLAPSED_VALUE, NAV_EXPANDED_VALUE, NAV_PREFERENCE_COOKIE } from "../../lib/nav-preference";
 import { hasUnsavedChanges } from "../../lib/unsaved-changes";
@@ -67,12 +67,13 @@ export function AppNav({ canReadReports, defaultExpanded, syncScope, initialServ
   const stayRef = useRef<HTMLButtonElement>(null);
   const buttonClass = uiButton();
   const { trail, markResetNavigation, collapseTrailToCurrent, navigateToTrailEntry } = useNavigationTrail();
-  const backTarget = resolveBackTarget(pathname, trail);
-  const backLabel = backTarget === undefined ? undefined : `Volver a ${backTarget.entry.label}`;
+  // Two arrows, one per layout (CSS picks which shows): Configuración goes back differently in each.
+  const narrowBack = resolveBackTarget(pathname, trail, "narrow");
+  const wideBack = resolveBackTarget(pathname, trail, "wide");
+  const backLabel = (target: BackTarget): string => `Volver a ${target.entry.label}`;
   // The only probe of the shell: desktop and mobile navigation share it.
   const needsAttention = needsConnectionAttention(useSyncStatus({ scope: syncScope, initialServerReachable, initialConfirmedAt: null }));
-  const goBack = (): void => {
-    if (backTarget === undefined) return;
+  const goBack = (backTarget: BackTarget): void => {
     const run = (): void => navigateToTrailEntry(backTarget.entry, backTarget.index);
     setMoreOpen(false);
     if (hasUnsavedChanges()) setPendingNav({ run });
@@ -155,9 +156,9 @@ export function AppNav({ canReadReports, defaultExpanded, syncScope, initialServ
 
   return (
     <>
-      {backTarget !== undefined && (
+      {narrowBack !== undefined && (
         <div className="px-3 pt-2 sm:hidden">
-          <button type="button" onClick={goBack} aria-label={backLabel} title={backLabel}
+          <button type="button" onClick={() => goBack(narrowBack)} aria-label={backLabel(narrowBack)} title={backLabel(narrowBack)}
             className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-xl px-2 text-sm font-medium text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
             <NavIcon>{BACK_ICON}</NavIcon>
             <span>Atrás</span>
@@ -175,8 +176,8 @@ export function AppNav({ canReadReports, defaultExpanded, syncScope, initialServ
           <NavIcon><rect x="3" y="4" width="18" height="16" rx="2" /><path d={expanded ? "M9 4v16M16 9l-3 3 3 3" : "M9 4v16M13 9l3 3-3 3"} /></NavIcon>
           {expanded && <span className="text-sm font-medium">Colapsar</span>}
         </button>
-        {backTarget !== undefined && (
-          <button type="button" onClick={goBack} aria-label={backLabel} title={backLabel}
+        {wideBack !== undefined && (
+          <button type="button" onClick={() => goBack(wideBack)} aria-label={backLabel(wideBack)} title={backLabel(wideBack)}
             className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-3 rounded-xl text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${expanded ? "lg:justify-start lg:px-3" : ""}`}>
             <NavIcon>{BACK_ICON}</NavIcon>
             {expanded && <span className="hidden text-sm font-medium lg:inline">Atrás</span>}

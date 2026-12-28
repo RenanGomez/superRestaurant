@@ -112,6 +112,8 @@ for (const route of APP_ROUTES) {
             record.reason = "cambio de sucursal (descarta el alcance)";
           } else if (!SAFE_NAMES.some((re) => re.test(info.name)) && (isDestructive(info.name) || (info.href !== null && isDestructive(info.href)))) {
             record.reason = "destructivo";
+          } else if ((await el.getAttribute("role")) === "switch") {
+            record.reason = "interruptor (cambia la configuración)";
           } else if (externalHref || otherOrigin || (info.href?.includes("/logout") ?? false)) {
             record.reason = "href externo o logout";
           } else if (info.type === "file") {

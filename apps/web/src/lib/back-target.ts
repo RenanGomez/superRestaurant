@@ -13,8 +13,15 @@ export interface BackTarget {
 }
 
 export const SETTINGS_PATH = "/app/settings";
-/** Screens opened from Configuración that keep their own route. */
-export const SETTINGS_SECTION_PATHS: readonly string[] = ["/app/sync", "/app/system-admin"];
+/** Screens opened from Configuración that keep their own route, and the section that opens each one. */
+const SECTION_ORIGINS: Readonly<Record<string, string>> = {
+  "/app/sync": `${SETTINGS_PATH}/conexion`,
+  "/app/system-admin": `${SETTINGS_PATH}/sistema`,
+};
+export const SETTINGS_SECTION_PATHS: readonly string[] = Object.keys(SECTION_ORIGINS);
+
+/** `narrow` shows Configuración as list and detail; `wide` shows the sections beside the content. */
+export type ShellWidth = "narrow" | "wide";
 
 const HOME: TrailEntry = { id: "root:/app", label: "Inicio", href: "/app", basePath: "/app" };
 const SETTINGS: TrailEntry = { id: `root:${SETTINGS_PATH}`, label: "Configuración", href: SETTINGS_PATH, basePath: SETTINGS_PATH };
@@ -23,16 +30,23 @@ export function isUnderPath(pathname: string, path: string): boolean {
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
+function fallbackEntry(pathname: string, width: ShellWidth): TrailEntry {
+  const origin = Object.entries(SECTION_ORIGINS).find(([path]) => isUnderPath(pathname, path))?.[1];
+  if (origin !== undefined) return { ...SETTINGS, id: `root:${origin}`, href: origin, basePath: origin };
+  // Beside the sidebar, Configuración already shows a section: going «back» to it would change nothing visible.
+  return width === "narrow" && pathname.startsWith(`${SETTINGS_PATH}/`) ? SETTINGS : HOME;
+}
+
 /**
- * The previous trail entry. Without history, a Configuración screen goes back to Configuración and
- * any other one to Inicio; Inicio itself has nowhere to go.
+ * The previous trail entry. Without history (moving between sections keeps none): Sincronización and
+ * Administración go back to their section, a section goes back to the list on a narrow screen, and
+ * everything else goes to Inicio. Inicio itself has nowhere to go.
  */
-export function resolveBackTarget(pathname: string, trail: readonly TrailEntry[]): BackTarget | undefined {
+export function resolveBackTarget(pathname: string, trail: readonly TrailEntry[], width: ShellWidth = "narrow"): BackTarget | undefined {
   if (pathname === "/app") return undefined;
   const previous = trail[trail.length - 2];
   if (previous !== undefined) return { entry: previous, index: trail.length - 2 };
   const only = trail[0];
   if (only === undefined || only.label === "Inicio") return undefined;
-  const inSettings = SETTINGS_SECTION_PATHS.some((path) => isUnderPath(pathname, path));
-  return { entry: inSettings ? SETTINGS : HOME, index: 0 };
+  return { entry: fallbackEntry(pathname, width), index: 0 };
 }

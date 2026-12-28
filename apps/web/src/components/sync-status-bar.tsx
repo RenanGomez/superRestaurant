@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { BranchScope, SyncConnectivityStateV1 } from "@super-restaurant/shared-types";
 
 import { formatSyncTime, getConnectivityPresentation } from "../lib/sync-ui";
@@ -28,6 +28,7 @@ export interface SyncStatusBarProps {
   readonly initialServerReachable?: boolean | null | undefined;
   readonly initialConfirmedAt: string | null;
   readonly timeZone?: string | undefined;
+  readonly onOpenSync?: ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined;
 }
 
 /**
@@ -39,6 +40,7 @@ export function SyncStatusBar({
   initialServerReachable,
   initialConfirmedAt,
   timeZone,
+  onOpenSync,
 }: SyncStatusBarProps): ReactNode {
   const { connectivityState, pendingCount, attentionTotal, confirmedAt, followerNotice } =
     useSyncStatus({ scope, initialServerReachable, initialConfirmedAt });
@@ -88,6 +90,7 @@ export function SyncStatusBar({
 
       <Link
         href="/app/sync"
+        {...(onOpenSync === undefined ? {} : { onClick: onOpenSync })}
         className="link-text inline-flex min-h-11 shrink-0 items-center rounded-lg border border-border bg-surface px-3 text-xs font-semibold transition-colors motion-reduce:transition-none hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         Ver sincronización

@@ -9,6 +9,7 @@ import { canonicalizeLocalities, canonicalizePostalCodes, mergeSettlementChoices
 import type { DeliveryActionResult } from "./actions";
 import { searchSettlements } from "../settlement-search-action";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
+import { TrailLink } from "../trail-link";
 
 const PAGE_SIZE = 10;
 const panel = "rounded-xl border border-border bg-surface p-4 sm:p-5";
@@ -42,7 +43,6 @@ export function DeliveryZonesEditor({ scope, currency, action, restaurantName, b
     () => crypto.randomUUID()));
   const [zones, setZones] = useState<readonly DeliveryZoneV1[]>([]);
   const [coverageEnabled, setCoverageEnabled] = useState<boolean | null>(null);
-  const [coverageBusy, setCoverageBusy] = useState(false);
   const [coverageMessage, setCoverageMessage] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -92,30 +92,6 @@ export function DeliveryZonesEditor({ scope, currency, action, restaurantName, b
       })
       .catch(() => setCoverageMessage("No se pudo leer si la cobertura por zonas está activa."));
   }, []);
-
-  async function toggleCoverage(next: boolean): Promise<void> {
-    if (coverageBusy) return;
-    setCoverageBusy(true);
-    setCoverageMessage(undefined);
-    try {
-      const result = await action("coverage-setting/set", {
-        schemaVersion: 1, scope: { restaurantId: scope.restaurantId, branchId: scope.branchId },
-        enabled: next, eventId: crypto.randomUUID(), idempotencyKey: crypto.randomUUID(),
-        deviceId, occurredAt: new Date().toISOString(),
-      });
-      if (!result.ok) {
-        setCoverageMessage(result.error === "denied" ? "Tu rol ya no permite cambiar esta configuración." : "No se pudo guardar la configuración de cobertura.");
-      } else if ("enabled" in result.value) {
-        setCoverageEnabled(result.value.enabled);
-      } else {
-        setCoverageMessage("No se pudo guardar la configuración de cobertura.");
-      }
-    } catch {
-      setCoverageMessage("No se pudo guardar la configuración de cobertura.");
-    } finally {
-      setCoverageBusy(false);
-    }
-  }
 
   useEffect(() => {
     const text = query.trim();
@@ -283,18 +259,15 @@ export function DeliveryZonesEditor({ scope, currency, action, restaurantName, b
       </div>
       <button type="button" className={button} disabled={busy} onClick={() => select()}>Nueva zona</button>
     </header>
-    <section className={`${panel} grid gap-2`} aria-label="Configuración de zonas de cobertura">
-      <label className="flex min-h-11 items-center gap-3 text-sm font-semibold">
-        <input type="checkbox" className="h-5 w-5" disabled={coverageEnabled === null || coverageBusy}
-          checked={coverageEnabled ?? true} onChange={(event) => void toggleCoverage(event.target.checked)} />
-        Establecer zonas de cobertura
-      </label>
-      <p className="text-sm text-text-muted">
-        {coverageEnabled === false
-          ? "Desactivado: no se valida cobertura al elegir una dirección y el envío se cobra en $0.00. Las zonas guardadas no se toman en cuenta."
-          : "Activado: para aceptar una dirección de entrega debe estar dentro de una zona de cobertura configurada."}
+    <section className={`${panel} flex flex-wrap items-center justify-between gap-x-3 gap-y-1`} aria-label="Estado de la cobertura por zonas">
+      <p role={coverageMessage === undefined ? "status" : "alert"} className={`min-w-0 text-sm ${coverageMessage === undefined ? "text-text-muted" : "text-error"}`}>
+        {coverageMessage ?? (coverageEnabled === null ? "Consultando la cobertura por zonas…"
+          : coverageEnabled ? "Cobertura por zonas activada: la dirección de entrega debe estar dentro de una zona."
+            : "Cobertura por zonas desactivada: no se valida cobertura, el envío se cobra en $0.00 y las zonas guardadas no se toman en cuenta.")}
       </p>
-      {coverageMessage !== undefined && <p role="alert" className="text-sm text-error">{coverageMessage}</p>}
+      <TrailLink href="/app/settings/entregas" className="link-text inline-flex min-h-11 items-center text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+        Cambiar en Configuración
+      </TrailLink>
     </section>
     <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
       <section className={`${panel} min-w-0`}>

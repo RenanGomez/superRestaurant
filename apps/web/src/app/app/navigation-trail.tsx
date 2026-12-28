@@ -248,12 +248,3 @@ export function useTrailChild(label: string | undefined, href?: string): void {
     setTrailChild(label, href);
   }, [clearTrailChild, href, label, setTrailChild]);
 }
-
-/** retirar al integrar */
-export function AppBreadcrumb(props: {
-  readonly global?: boolean;
-  readonly embedded?: boolean;
-} = {}): ReactNode {
-  void props;
-  return null;
-}

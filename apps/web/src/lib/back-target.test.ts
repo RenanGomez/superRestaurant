@@ -30,10 +30,34 @@ test("Inicio and unlabelled roots have no back target", () => {
   assert.equal(resolveBackTarget("/app/customers", []), undefined);
 });
 
-test("settings screens without history go back to Configuración", () => {
-  for (const path of ["/app/sync", "/app/system-admin/restaurants"]) {
-    assert.equal(resolveBackTarget(path, [entry("Sección", path)])?.entry.href, "/app/settings");
+test("sync and system administration without history go back to the section that opens them", () => {
+  for (const width of ["narrow", "wide"] as const) {
+    assert.equal(resolveBackTarget("/app/sync", [entry("Sincronización", "/app/sync")], width)?.entry.href, "/app/settings/conexion");
+    assert.equal(resolveBackTarget("/app/system-admin/restaurants", [entry("Administración", "/app/system-admin/restaurants")], width)?.entry.href, "/app/settings/sistema");
   }
-  assert.equal(resolveBackTarget("/app/settings", [entry("Configuración", "/app/settings")])?.entry.href, "/app");
   assert.equal(resolveBackTarget("/app/sync", [customers, entry("Sincronización", "/app/sync")])?.entry, customers);
+});
+
+test("sync opened from a section returns to that section", () => {
+  const section = entry("Configuración", "/app/settings/conexion");
+  assert.equal(resolveBackTarget("/app/sync", [section, entry("Sincronización", "/app/sync")], "wide")?.entry, section);
+});
+
+test("a section goes back to the list on narrow screens and out of Configuración on wide ones", () => {
+  for (const section of ["general", "clientes", "entregas", "conexion", "cuenta", "sistema"]) {
+    const trail = [entry("Configuración", `/app/settings/${section}`)];
+    assert.equal(resolveBackTarget(`/app/settings/${section}`, trail, "narrow")?.entry.href, "/app/settings");
+    assert.equal(resolveBackTarget(`/app/settings/${section}`, trail, "wide")?.entry.href, "/app");
+  }
+});
+
+test("the settings index goes to Inicio", () => {
+  for (const width of ["narrow", "wide"] as const) {
+    assert.equal(resolveBackTarget("/app/settings", [entry("Configuración", "/app/settings")], width)?.entry.href, "/app");
+  }
+});
+
+test("a section opened from another screen goes back to it", () => {
+  const zones = entry("Zonas de entrega", "/app/delivery-zones");
+  assert.equal(resolveBackTarget("/app/settings/entregas", [zones, entry("Configuración", "/app/settings/entregas")], "wide")?.entry, zones);
 });
