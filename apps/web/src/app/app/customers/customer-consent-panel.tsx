@@ -2,6 +2,7 @@
 
 import type { BranchScope, CustomerConsentStateV1 } from "@super-restaurant/shared-types";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { FieldLabel } from "../../../components/field-hint";
 import {
@@ -380,7 +381,7 @@ function ConsentTextDialog({ channelLabel, text, onClose }: {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
 
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
+  return createPortal(<div className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
     role="dialog" aria-modal="true" aria-labelledby={headingId}
     onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="w-full max-w-lg rounded-xl border border-border bg-surface p-4 sm:p-5">
@@ -390,7 +391,7 @@ function ConsentTextDialog({ channelLabel, text, onClose }: {
         <button ref={closeRef} type="button" className={buttonClass} onClick={onClose}>Cerrar</button>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 function RevokeConsentDialog({ channelLabel, text, reason, problem, busy, onChange, onCancel, onConfirm }: {
@@ -428,7 +429,7 @@ function RevokeConsentDialog({ channelLabel, text, reason, problem, busy, onChan
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onCancel]);
 
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
+  return createPortal(<div className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
     role="dialog" aria-modal="true" aria-labelledby={headingId} aria-describedby={descriptionId}>
     <div ref={dialogRef} className="w-full max-w-md rounded-xl border border-border bg-surface p-4 sm:p-5">
       <h2 id={headingId} className="font-heading text-lg font-semibold">Revocar consentimiento de {channelLabel}</h2>
@@ -448,5 +449,5 @@ function RevokeConsentDialog({ channelLabel, text, reason, problem, busy, onChan
         </button>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }

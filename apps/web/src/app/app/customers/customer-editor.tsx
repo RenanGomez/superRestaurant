@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type FormEvent, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import type {
   BranchScope, CustomerOpenCaptureListV1, CustomerDirectoryDetailV1, CustomerDirectoryDetailAddressV1,
@@ -55,9 +56,9 @@ const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 p
 const buttonClass = uiButton();
 const panelClass = "min-w-0 rounded-lg border border-border bg-surface p-4";
 const textActionClass = "inline-flex min-h-11 items-center self-start rounded-lg text-sm font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
-// Phone card controls: no heavy box, but an underline/hover border keeps them reading as editable.
-const phoneSelectClass = "h-8 w-full appearance-none rounded-md border border-transparent bg-transparent pl-1 pr-6 text-xs text-text-muted hover:border-border focus-visible:outline-2 focus-visible:outline-accent";
-const phoneInputClass = "min-h-11 w-full min-w-0 rounded-md border border-border bg-transparent px-1 text-sm text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent border-x-transparent border-t-transparent";
+// Phone card controls: the card already frames them, so at rest they carry no line; hover tints them.
+const phoneSelectClass = "h-6 w-full appearance-none rounded-md border border-transparent bg-transparent pl-1 pr-6 text-xs text-text-muted hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
+const phoneInputClass = "h-11 w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 pb-2 text-sm text-text placeholder:text-text-muted hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent";
 const phoneLabels = ["Principal", "Secundario", "Trabajo"] as const;
 const addressLabelOptions = ["Casa", "Trabajo"] as const;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -151,6 +152,18 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   const [autocompleteResult, setAutocompleteResult] = useState<{ readonly request: CustomerAutocompleteRequest; readonly value: CustomerDirectorySearchResultV1 }>();
   const [createOpen, setCreateOpen] = useState(false);
   const [pendingNav, setPendingNav] = useState<{ readonly run: () => void }>();
+  // The floating button lives outside the profile's `@container` (older Safari anchors `fixed` children to it),
+  // so it cannot use a container query: measure that wrapper and render only one of the two buttons.
+  const [wideProfile, setWideProfile] = useState(false);
+  const profileRef = useCallback((element: HTMLDivElement | null) => {
+    if (element === null) return undefined;
+    // Same breakpoint as the `@3xl` columns (48rem).
+    const measure = (): void => setWideProfile(element.clientWidth >= 48 * parseFloat(getComputedStyle(document.documentElement).fontSize));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchFieldRef = useRef<HTMLDivElement>(null);
   const autocompleteSequence = useRef(0);
@@ -414,22 +427,23 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     };
     const startCapture = (): void => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail);
     const customerTitle = currentDetail?.customer.displayName ?? "Cliente";
-    // Container query on this wrapper (not the viewport) drives the columns and which «Nueva captura» shows.
-    return <div className="@container mx-auto w-full min-w-0 max-w-6xl" aria-busy={busy}>
+    // Container query on this wrapper (not the viewport) drives the columns; `fixed` elements stay outside it.
+    return <>
+      {!wideProfile && <button type="button" onClick={startCapture}
+        disabled={currentDetail === undefined} aria-label="Nueva captura" title="Nueva captura"
+        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-20 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:bottom-6 sm:right-6">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+      </button>}
+      <div ref={profileRef} className="@container mx-auto w-full min-w-0 max-w-6xl" aria-busy={busy}>
       <div className="flex min-w-0 flex-col gap-3 pb-24 @3xl:pb-0">
         <header className="flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="shrink-0 text-accent"><PersonIcon size={22} /></span>
           <h1 className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-text" title={customerTitle}>{customerTitle}</h1>
-          <button type="button" onClick={startCapture} disabled={currentDetail === undefined}
-            className={uiButton("primary", "hidden shrink-0 items-center gap-1.5 @3xl:inline-flex")}>
+          {wideProfile && <button type="button" onClick={startCapture} disabled={currentDetail === undefined}
+            className={uiButton("primary", "inline-flex shrink-0 items-center gap-1.5")}>
             <span aria-hidden="true">+</span>Nueva captura
-          </button>
+          </button>}
         </header>
-        <button type="button" onClick={startCapture}
-          disabled={currentDetail === undefined} aria-label="Nueva captura" title="Nueva captura"
-          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-20 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:bottom-6 sm:right-6 @3xl:hidden">
-          <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-        </button>
         {statusVisible && statusBanner}
         {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
         {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
@@ -441,10 +455,10 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
             <section className={panelClass} aria-labelledby="customer-address-title">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
                 <h2 id="customer-address-title" className="font-heading text-base font-semibold">Direcciones ({currentDetail.addresses.length})</h2>
-                {!addingAddress && <button type="button" className={textActionClass} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
+                {!addingAddress && <button type="button" className={`${textActionClass} -my-2.5`} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
               </div>
-              {currentDetail.addressesTruncated && <p role="status" className="text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
-              <div className="mt-1 flex flex-col gap-3">
+              {currentDetail.addressesTruncated && <p role="status" className="mt-3 text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
+              <div className="mt-3 flex flex-col gap-3">
                 {currentDetail.addresses.map((address) => <AddressForm key={`${address.addressId}/${address.version}`}
                   item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
                   expanded={expandedAddressIds.has(address.addressId)} onToggle={() => toggleAddress(address.addressId)}
@@ -463,8 +477,9 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
           </div>
         </div>}
       </div>
+      </div>
       {pendingNav !== undefined && <DiscardDialog onStay={() => setPendingNav(undefined)} onLeave={() => { const next = pendingNav.run; setPendingNav(undefined); next(); }} />}
-    </div>;
+    </>;
   }
 
   return <div className="flex min-w-0 flex-col gap-5" aria-busy={busy}>
@@ -758,7 +773,7 @@ function PhoneRemovalDialog({ phone, customerName, alsoSavesOtherChanges, proble
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onCancel]);
-  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
+  return createPortal(<div className="fixed inset-0 z-[65] flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] p-4 sm:items-center"
     role="dialog" aria-modal="true" aria-labelledby={headingId} aria-describedby={`${headingId}-description`}>
     <div ref={dialogRef} className="w-full max-w-md rounded-xl border border-border bg-surface p-4 sm:p-5">
       <h2 id={headingId} className="font-heading text-lg font-semibold">Quitar teléfono</h2>
@@ -771,7 +786,7 @@ function PhoneRemovalDialog({ phone, customerName, alsoSavesOtherChanges, proble
         <button type="button" className={uiButton("danger")} onClick={onConfirm}>Quitar y guardar</button>
       </div>
     </div>
-  </div>;
+  </div>, document.body);
 }
 
 function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }: {
@@ -845,16 +860,16 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
             <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-bg px-2 text-xs font-semibold">{phones.length}</span>
             <FieldHint label="Teléfonos" text="Número con el que se encuentra al cliente la próxima vez; escríbelo tal como lo marcarías. La etiqueta (casa, celular, trabajo) indica a cuál llamar." />
           </div>
-          {phones.length > 0 && <div className="flex max-w-[24rem] flex-col gap-2">
+          {phones.length > 0 && <div className="@container"><div className="grid max-w-[24rem] grid-cols-[minmax(0,1fr)] items-start gap-2 @[34rem]:max-w-[40rem] @[34rem]:grid-cols-2">
             {phones.map((phone, index) => {
               const suffix = phones.length === 1 ? "" : ` de teléfono ${index + 1}`;
               const numberId = `phone-number-${phone.contactId}`;
               const customLabelId = `phone-custom-label-${phone.contactId}`;
               const customLabel = !phoneLabels.includes(phone.label as typeof phoneLabels[number]);
               return <div key={phone.contactId} role="group" aria-label={`Teléfono ${index + 1}`}
-                className="flex min-w-0 items-center gap-1 rounded-lg border border-border py-1 pl-2 pr-1">
+                className="flex min-w-0 items-center gap-1 rounded-lg border border-border pl-2 pr-1">
                 <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="relative inline-flex w-32 max-w-full items-center">
+                  <span className="relative mt-1 inline-flex w-32 max-w-full items-center">
                     <select aria-label={`Etiqueta${suffix}`} className={phoneSelectClass} value={customLabel ? "Otro" : phone.label} onChange={event => {
                       markDirty();
                       const next = changePhoneLabel(phones, phone.contactId, event.target.value);
@@ -863,19 +878,19 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
                     <span aria-hidden="true" className="pointer-events-none absolute right-1.5 text-text-muted"><ChevronDownIcon size={14} /></span>
                   </span>
                   <label htmlFor={numberId} className="sr-only">{phones.length === 1 ? "Teléfono" : `Teléfono ${index + 1}`}</label>
-                  <input id={numberId} type="tel" required maxLength={80} className={phoneInputClass} value={phone.displayValue}
+                  <input id={numberId} type="tel" required maxLength={80} placeholder="Número de teléfono" className={phoneInputClass} value={phone.displayValue}
                     ref={element => { if (element !== null && addedPhoneId.current === phone.contactId) { addedPhoneId.current = undefined; element.focus(); } }}
                     onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }}
                     onBlur={() => setPhones(current => current.map(item => item.contactId === phone.contactId ? { ...item, displayValue: formatPhoneForDisplay(item.displayValue) } : item))} />
                   {customLabel && <div className="mt-1 flex min-w-0 flex-col gap-1 pb-1 text-xs text-text-muted">
                     <span className="inline-flex flex-wrap items-center gap-1.5"><label htmlFor={customLabelId}>Otra etiqueta</label><FieldHint label={`Otra etiqueta${suffix}`} text="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." /></span>
-                    <input id={customLabelId} aria-label={`Otra etiqueta${suffix}`} required maxLength={40} className={phoneInputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} />
+                    <input id={customLabelId} aria-label={`Otra etiqueta${suffix}`} required maxLength={40} placeholder="Nombre de la etiqueta" className={phoneInputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} />
                   </div>}
                 </div>
                 {phones.length > 1 && <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-error-bg hover:text-error focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={`Quitar teléfono ${index + 1} de la ficha`} title="Quitar teléfono" onClick={() => requestRemoval(phone)}><XIcon size={18} /></button>}
               </div>;
             })}
-          </div>}
+          </div></div>}
           <button type="button" className={textActionClass} disabled={phones.length >= 20} onClick={() => {
             markDirty();
             const contactId = crypto.randomUUID();
