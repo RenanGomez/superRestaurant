@@ -345,7 +345,7 @@ export function CustomerActivityPanel({
                     <span className="text-xs text-text-muted @2xl:hidden">Teléfono</span>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="shrink-0 text-text-muted"><PhoneIcon /></span>
-                      <span className={item.phoneDisplayValue === null ? "break-words text-text-muted" : "break-words text-text"}>{phoneText}</span>
+                      <span className={item.phoneDisplayValue === null ? "whitespace-nowrap text-text-muted" : "whitespace-nowrap text-text"}>{phoneText}</span>
                     </span>
                   </td>
                   <td className="flex min-w-0 items-start justify-between gap-2 @2xl:table-cell @2xl:max-w-[28rem] @2xl:px-3 @2xl:py-2">
