@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 import pg from "pg";
 
-import { runMigrations } from "../local-host/migrate.ts";
+import { runMigrations, stageMigrationSql } from "../local-host/migrate.ts";
 
 const { Client } = pg;
 
@@ -136,11 +136,7 @@ async function stageMigrations() {
   for (const name of entries) {
     if (!name.toLowerCase().endsWith(".sql")) continue;
     const raw = await readFile(join(migrationsDir, name), "utf8");
-    const normalized = raw
-      .replace(/^\uFEFF/u, "")
-      .replace(/^\s*begin\s*;\s*/iu, "")
-      .replace(/\s*commit\s*;\s*$/iu, "");
-    await writeFile(join(target, name), normalized, "utf8");
+    await writeFile(join(target, name), stageMigrationSql(raw), "utf8");
     staged += 1;
   }
   log(`Migraciones preparadas para el runner: ${staged}`);
