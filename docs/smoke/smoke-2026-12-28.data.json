@@ -112,9 +112,10 @@
           "h": "Ficha del cliente en dos columnas",
           "s": [
             "Abrir un cliente en pantalla ancha y en celular",
-            "Abrir una dirección, cambiar algo sin guardar y cerrarla"
+            "Abrir una dirección, cambiar algo sin guardar y cerrarla",
+            "Abrir el cliente en una pantalla grande"
           ],
-          "e": "Ficha a la izquierda; direcciones y actividad a la derecha. En celular, una columna. La dirección avisa de los cambios sin guardar y los conserva.",
+          "e": "Ficha a la izquierda; direcciones y actividad a la derecha. En celular, una columna. La dirección avisa de los cambios sin guardar y los conserva. En pantallas grandes ocupa toda la ventana y los elementos crecen un poco.",
           "checked": false
         }
       ]
