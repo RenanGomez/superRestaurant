@@ -317,6 +317,16 @@ async function openCatalogProduct(page: Page, productName: string): Promise<void
   await tile.click();
 }
 
+/** Picks the crust on step 2, writes the note on step 3 and adds the pizza. */
+async function finishPizza(sheet: Locator, crust: RegExp, note: string): Promise<void> {
+  await sheet.getByRole("button", { name: "Continuar a adicionales" }).click();
+  await sheet.getByRole("button", { name: crust }).click();
+  await sheet.getByRole("button", { name: "Continuar a confirmación" }).click();
+  await sheet.getByPlaceholder("Ej. sin cebolla, bien cocida").fill(note);
+  await sheet.locator("footer").getByRole("button", { name: "Confirmar y agregar al pedido" }).click();
+  await expect(sheet).toBeHidden({ timeout: 20_000 });
+}
+
 /** Opens the current catalog's configured pizza and adds it whole with the first paid crust. */
 export async function addWholePizza(page: Page, note: string, productName = "Pizza Personalizada"): Promise<void> {
   await openCatalogProduct(page, productName);
@@ -325,14 +335,11 @@ export async function addWholePizza(page: Page, note: string, productName = "Piz
   // A single size is selected by itself and shows no picker.
   const size = sheet.getByRole("button", { name: /^Grande/ });
   if (await size.count() > 0) await size.click();
-  await sheet.getByRole("button", { name: /Pay Pizza/ }).click();
-  await sheet.getByPlaceholder("Ej. sin cebolla, bien cocida").fill(note);
-  await sheet.locator("footer").getByRole("button", { name: /^Agregar/ }).click();
-  await expect(sheet).toBeHidden({ timeout: 20_000 });
+  await finishPizza(sheet, /Pay Pizza/, note);
   await expect(page.getByLabel("Resumen del pedido")).toContainText(productName);
 }
 
-/** Adds a half-and-half pizza: size, both flavors, crust and a kitchen note. */
+/** Adds a half-and-half pizza: size, one ingredient per half, crust and a kitchen note. */
 export async function addHalfAndHalfPizza(
   page: Page,
   options: { readonly note: string; readonly productName?: string; readonly flavors?: readonly [string, string] },
@@ -346,12 +353,16 @@ export async function addHalfAndHalfPizza(
   const size = sheet.getByRole("button", { name: /^Grande/ });
   if (await size.count() > 0) await size.click();
   await sheet.getByRole("button", { name: "Mitad y mitad", exact: true }).click();
+  // Half B is active after splitting; the «Tu pizza» cards switch halves.
+  const halves = sheet.getByTestId("pizza-summary");
+  await halves.getByRole("button", { name: /^Mitad A/ }).click();
   await sheet.locator('section[aria-label="Mitad A"]').getByRole("button", { name: new RegExp(leftFlavor) }).click();
+  await halves.getByRole("button", { name: /^Mitad B/ }).click();
+  // What was added to A is inherited by B: take it off so each half keeps its own ingredient.
+  const inherited = halves.getByRole("button", { name: `Quitar ${leftFlavor} de Mitad B` });
+  if (await inherited.count() > 0) await inherited.click();
   await sheet.locator('section[aria-label="Mitad B"]').getByRole("button", { name: new RegExp(rightFlavor) }).click();
-  await sheet.getByRole("button", { name: /Orilla de Queso/ }).click();
-  await sheet.getByPlaceholder("Ej. sin cebolla, bien cocida").fill(options.note);
-  await sheet.locator("footer").getByRole("button", { name: /^Agregar/ }).click();
-  await expect(sheet).toBeHidden({ timeout: 20_000 });
+  await finishPizza(sheet, /Orilla de Queso/, options.note);
   await expect(page.getByLabel("Resumen del pedido")).toContainText(productName);
 }
 

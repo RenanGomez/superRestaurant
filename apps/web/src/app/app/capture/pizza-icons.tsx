@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 interface PizzaIconProps {
   readonly className?: string;
 }
@@ -83,4 +85,35 @@ export function PizzaHalvesIcon({ className }: PizzaIconProps) {
       <path d="m34.7 22.8 2-.5 1.1 1.8-1.2 1.8-2.1-.7Z" />
     </g>
   </svg>;
+}
+
+/* Line icons of the guided pizza steps, same stroke style as `GroupBowlIcon`. */
+function LineIcon({ className = "size-5", children }: PizzaIconProps & { readonly children: ReactNode }) {
+  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"
+    className={className} aria-hidden="true" focusable="false">{children}</svg>;
+}
+
+export function ChefHatIcon(props: PizzaIconProps) {
+  return <LineIcon {...props}>
+    <path d="M7 14.5A4 4 0 0 1 7.5 6.6a4.8 4.8 0 0 1 9 0 4 4 0 0 1 .5 7.9V20H7v-5.5ZM7 17h10" />
+  </LineIcon>;
+}
+
+export function PencilIcon(props: PizzaIconProps) {
+  return <LineIcon {...props}><path d="m4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3" /></LineIcon>;
+}
+
+export function ClipboardIcon(props: PizzaIconProps) {
+  return <LineIcon {...props}>
+    <path d="M9 4H6v17h12V4h-3M9 3h6v3H9zM9 11h6M9 15h6" />
+  </LineIcon>;
+}
+
+/** A pizza with one side filled: `left` for half A, `right` for half B, none for a whole one. */
+export function PizzaSliceIcon({ side, className }: PizzaIconProps & { readonly side: "left" | "right" | "whole" }) {
+  return <LineIcon {...(className === undefined ? {} : { className })}>
+    {side !== "whole" && <path d={side === "left" ? "M12 3a9 9 0 0 0 0 18Z" : "M12 3a9 9 0 0 1 0 18Z"} fill="currentColor" fillOpacity="0.3" />}
+    <circle cx="12" cy="12" r="9" />
+    {side === "whole" ? <path d="M12 3v9l-7.8 4.5M12 12l7.8 4.5" /> : <path d="M12 3v18" />}
+  </LineIcon>;
 }

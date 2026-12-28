@@ -445,7 +445,10 @@ export function matchingVariantId(product: MenuProductV1, sizeName: string | nul
 }
 
 /** Visible reason a half cannot be sent, or `null`. The server still revalidates against the live catalog. */
-export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly MenuModifierGroupV1[], half: PizzaHalfDraft): string | null {
+export function pizzaHalfIssue(
+  product: MenuProductV1, catalogGroups: readonly MenuModifierGroupV1[], half: PizzaHalfDraft,
+  ignoreMinimumGroupIds: ReadonlySet<string> = new Set(),
+): string | null {
   const setup = pizzaHalfSetup(product, catalogGroups);
   const name = product.name;
   if (product.pizzaMode === "custom" && setup.baseGroups.length === 0) return `${name} no tiene grupo de ingredientes configurado.`;
@@ -462,7 +465,7 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
   }
   for (const { group, options } of setup.choiceGroups) {
     const chosen = half.ingredientOptionIds.filter((id) => options.some((option) => option.optionId === id)).length;
-    if (chosen < group.minimumQuantity) {
+    if (chosen < group.minimumQuantity && !ignoreMinimumGroupIds.has(group.groupId)) {
       return `${name}: elige al menos ${group.minimumQuantity} de ${group.name || "Opciones"}.`;
     }
     if (group.maximumQuantity !== 0 && chosen > group.maximumQuantity) return `${group.name || name}: máximo ${group.maximumQuantity}.`;
@@ -484,7 +487,8 @@ export function pizzaHalfIssue(product: MenuProductV1, catalogGroups: readonly M
     const chosen = half.extraOptionIds.filter((id) => offered.includes(id)).length;
     if (group.maximumQuantity !== 0 && chosen > group.maximumQuantity) return `${group.name || "Extras"}: máximo ${group.maximumQuantity}.`;
     // A group that only offers one more portion of the recipe asks for no minimum.
-    if ((product.pizzaMode === "custom" || product.customizeAtOrder) && offered.some((id) => !recipeIds.has(id)) && chosen < group.minimumQuantity) {
+    if ((product.pizzaMode === "custom" || product.customizeAtOrder) && offered.some((id) => !recipeIds.has(id)) && chosen < group.minimumQuantity
+      && !ignoreMinimumGroupIds.has(group.groupId)) {
       return `${group.name || "Extras"}: elige al menos ${group.minimumQuantity}.`;
     }
   }
@@ -523,6 +527,41 @@ export function buildPizzaLine(draft: PizzaDraft, context: PizzaBuildContext): P
     productId: half.productId, removedIngredientOptionIds: half.removedIngredientOptionIds, variantId,
   });
   return { ok: true, pizza: { halves: [wire("half-a", draft.a, context.variantIdA), wire("half-b", halfB, variantIdB)], ruleVersion: PIZZA_RULE_V2 } };
+}
+
+/**
+ * Why the ingredients step cannot be left yet, or `null`. Same rules as `buildPizzaLine`, except that the minimums of
+ * `ignoreMinimumGroupIds` (whole-pizza groups such as the crust) are left for the step where they are chosen.
+ */
+export function pizzaStepOneIssue(
+  draft: PizzaDraft, context: PizzaBuildContext, ignoreMinimumGroupIds: ReadonlySet<string>,
+): string | null {
+  const built = buildPizzaLine(draft, context);
+  if (built.ok) return null;
+  for (const [index, half] of (draft.split ? [draft.a, draft.b] : [draft.a]).entries()) {
+    const product = half === null ? undefined : context.productsById.get(half.productId);
+    if (half === null || product === undefined) return built.message;
+    if (index === 1 && matchingVariantId(product, context.sizeName) === undefined) return built.message;
+    const issue = pizzaHalfIssue(product, context.catalogGroups, half, ignoreMinimumGroupIds);
+    if (issue !== null) return issue;
+  }
+  return null;
+}
+
+/**
+ * Splits an already known line total into the configured pizza and its additionals, in minor units. Display only:
+ * `null` when the total is unknown or does not divide exactly into non-negative amounts.
+ */
+export function pizzaPriceBreakdown({ totalMinor, quantity, additionals }: {
+  readonly totalMinor: number | null;
+  readonly quantity: number;
+  readonly additionals: readonly { readonly chargeMinor: number }[];
+}): { readonly pizzaMinor: number; readonly unitMinor: number } | null {
+  if (totalMinor === null || !Number.isSafeInteger(quantity) || quantity < 1) return null;
+  const unitMinor = totalMinor / quantity;
+  if (!Number.isSafeInteger(unitMinor) || unitMinor < 0) return null;
+  const pizzaMinor = unitMinor - additionals.reduce((total, { chargeMinor }) => total + chargeMinor, 0);
+  return pizzaMinor < 0 ? null : { pizzaMinor, unitMinor };
 }
 
 /** Canonical comparison used to merge identical lines (the order of ids inside a role is irrelevant). */

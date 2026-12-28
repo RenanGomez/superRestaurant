@@ -20,9 +20,11 @@ import { autoSelectSingleChoiceGroups, effectiveGroupQuota, effectivePackageGrou
   prunePackageSelections, selectedPackageComponents } from "../../../lib/package-components";
 import { uiButton, uiOption } from "../../../lib/ui-classes";
 import { trapFocusIndex } from "../../../lib/focus-trap";
-import { matchingVariantId, buildPizzaLine, isPizzaProduct, mirrorPizzaShared, normalizePizzaChoices, pizzaDraftFromLine, pizzaDraftUnitMinor, pizzaHalfSetup, pizzaOrdinarySummary, pizzaIngredientGroupIds, pizzaSharedOptions, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
+import { matchingVariantId, buildPizzaLine, isPizzaProduct, mirrorPizzaShared, normalizePizzaChoices, pizzaDraftFromLine, pizzaDraftUnitMinor, pizzaHalfSetup, pizzaOrdinarySummary, pizzaIngredientGroupIds, pizzaSharedOptions, pizzaStepOneIssue, type PizzaBuildResult, type PizzaDraft, type PizzaLineV2 } from "../../../lib/pizza-capture";
 import { OptionSearch } from "./option-search";
+import { ordinaryGroupView } from "./pizza-additionals";
 import { PizzaSection } from "./pizza-section";
+import { PizzaFooter, PizzaProgress, type PizzaStep } from "./pizza-steps";
 import { GroupBowlIcon, LayersIcon, NoteField, OptionThumb, packageTile, quotaCard, selectionHint, SheetFooter, SheetFrame, sheetAddButton, sheetIconButton } from "./sheet-parts";
 
 const button = uiButton("secondary", "min-w-11");
@@ -108,6 +110,17 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
   const freeGroupQuotas = useMemo(() => freeGroupQuantityMap(product), [product]);
 
   const dialogRef = useRef<HTMLDivElement>(null);
+  // Pizza sheet only: the step, shown by the same mounted dialog.
+  const [step, setStep] = useState<PizzaStep>(1);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const shownStep = useRef<PizzaStep>(1);
+  useEffect(() => {
+    // Not on mount: there the close button keeps the focus.
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    if (bodyRef.current !== null) bodyRef.current.scrollTop = 0;
+    dialogRef.current?.querySelector<HTMLElement>("[data-step-title]")?.focus({ preventScroll: true });
+  }, [step]);
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     closeRef.current?.focus();
@@ -359,7 +372,7 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
 
   const locked = busy || confirmed || lockSelection;
   const noteField = showNote && <NoteField value={note} maxLength={MAX_NOTE_LENGTH} disabled={locked} onChange={setNote} />;
-  const sheetFooter = <>
+  const sheetAlerts = <>
     {quotaWarningVisible && <p key={quotaAttempt?.count} ref={quotaAlertRef} role="alert" tabIndex={-1}
       className="mx-4 mb-2 rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error focus-visible:outline-2 focus-visible:outline-accent sm:mx-6">
       {quotaWarningText} Falta: {missingQuotaNames.join(", ")}.
@@ -369,10 +382,15 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
     {confirmed && <p role="status" aria-live="polite" className="mx-4 mb-2 rounded-lg bg-success-bg px-3 py-2 text-sm font-semibold text-text sm:mx-6">
       {confirmedTotalMinor === null ? (initialLine ? "Guardado" : "Agregado") : `${initialLine ? "Guardado" : "Agregado"} · ${formatMinorUnits(confirmedTotalMinor, currency)}`}
     </p>}
+  </>;
+  const submitDisabled = busy || confirmed || !allValid || sizeMissing || halvesMissing || pizzaMissing;
+  const submit = (): void => onAdd(quantity, groupDrafts, note.trim().length === 0 ? null : note.trim(), variantId, lineFraction, pizzaLine);
+  const sheetFooter = <>
+    {sheetAlerts}
     <SheetFooter quantity={quantity} quantityDisabled={locked} onQuantity={setQuantity} currency={currency}
       totalMinor={visibleEstimate.minor} taxMinor={visibleEstimate.taxMinor}
       catalogConflict={quoteKey !== null && catalogConflictKey === quoteKey}
-      submitDisabled={busy || confirmed || !allValid || sizeMissing || halvesMissing || pizzaMissing} submitLabel={packageSubmitLabel}
+      submitDisabled={submitDisabled} submitLabel={packageSubmitLabel}
       onSubmit={() => {
         if (packageLayout && missingQuotaEntries.length > 0) {
           setQuotaSubmitWarning(true);
@@ -382,7 +400,7 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
           }
           return;
         }
-        onAdd(quantity, groupDrafts, note.trim().length === 0 ? null : note.trim(), variantId, lineFraction, pizzaLine);
+        submit();
       }} />
   </>;
   // A size picker only when there is a real choice.
@@ -398,20 +416,39 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
   </fieldset>;
 
   if (pizzaActive && catalogGroups !== undefined) {
-    return <SheetFrame name={product.name} photoUrl={photoUrl} dialogRef={dialogRef} closeRef={closeRef} closeDisabled={closeDisabled} onClose={onClose} footer={sheetFooter}>
-      <PizzaSection catalogGroups={catalogGroups} currency={currency} disabled={locked}
-        draft={effectivePizzaDraft} otherProducts={pizzaOtherProducts} product={product} quantity={quantity}
-        serverQuote={serverEstimate !== null && serverEstimate.key === quoteKey ? serverEstimate.value : null}
+    const ingredientGroupIds = pizzaIngredientGroupIds([...pizzaProducts.values()], catalogGroups);
+    // Why each step cannot be left. The ingredients step leaves the whole-pizza minimums (crust…) to the next one.
+    const stepOneIssue = sizeMissing ? "Elige un tamaño" : pizzaStepOneIssue(effectivePizzaDraft,
+      { catalogGroups, productsById: pizzaProducts, sizeName: selectedVariant?.name ?? null, variantIdA: variantId },
+      new Set(catalogGroups.filter((group) => !ingredientGroupIds.has(group.groupId)).map((group) => group.groupId)));
+    const anyIssue = stepOneIssue ?? (pizzaBuild !== null && !pizzaBuild.ok ? pizzaBuild.message : null)
+      ?? (allValid ? null : incompleteRequired > 1 ? `Completa ${incompleteRequired} grupos obligatorios` : incompleteRequired === 1 ? "Completa 1 grupo obligatorio" : "Completa lo obligatorio");
+    const ordinaryGroups = listedGroups.map((group) => ordinaryGroupView({ group, chosen: selections[group.groupId] ?? [],
+      freeQuota: listedQuotas.get(group.groupId) ?? 0, currency, disabled: locked, onStep: changeOption,
+      onClear: () => setSelections((current) => ({ ...current, [group.groupId]: [] })) }));
+    const ordinaryItems = pizzaOrdinarySummary(listedGroups, selections).map(({ group, optionId, ...item }) => ({ ...item,
+      imagePath: group.options.find((option) => option.optionId === optionId)?.imagePath ?? null, key: `${group.groupId}:${optionId}` }));
+    const submitLabel = busy ? busyLabel : confirmed ? packageSubmitLabel
+      : initialLine ? "Confirmar y guardar cambios" : "Confirmar y agregar al pedido";
+    return <SheetFrame name={product.name} photoUrl={photoUrl} dialogRef={dialogRef} closeRef={closeRef} closeDisabled={closeDisabled} onClose={onClose}
+      steps={<PizzaProgress step={step} />} roundPhoto bodyRef={bodyRef}
+      widthClass={step === 1 ? "max-w-[88rem]" : step === 2 ? "max-w-5xl" : "max-w-6xl"}
+      // The ingredients step scrolls each column on wide screens, so «Tu pizza» stays in sight.
+      bodyClassName={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 sm:p-3${step === 1 ? " lg:overflow-hidden" : ""}`}
+      footer={<>
+        {sheetAlerts}
+        <PizzaFooter step={step} quantity={quantity} locked={busy || confirmed} currency={currency} onQuantity={setQuantity} onStep={setStep}
+          totalMinor={visibleEstimate.minor} taxMinor={visibleEstimate.taxMinor}
+          catalogConflict={quoteKey !== null && catalogConflictKey === quoteKey}
+          blockedReason={busy || confirmed ? null : step === 1 ? stepOneIssue : anyIssue}
+          submitDisabled={submitDisabled} submitLabel={submitLabel} onSubmit={submit} />
+      </>}>
+      <PizzaSection step={step} catalogGroups={catalogGroups} currency={currency} disabled={locked}
+        draft={effectivePizzaDraft} otherProducts={pizzaOtherProducts} product={product}
         sizeName={selectedVariant?.name ?? null} sizeMissing={sizeMissing} sizePicker={sizePicker} onChange={changePizza}
-        message={pizzaBuild !== null && !pizzaBuild.ok && !sizeMissing ? pizzaBuild.message : null} note={noteField}
-        additionalChips={pizzaOrdinarySummary(listedGroups, selections).map(({ group, ...item }) => ({ ...item,
-          key: `${group.groupId}:${item.optionId}`, kind: "extra" as const,
-          onRemove: () => changeOption(group, item.optionId, null, -1) }))}
-        additionalPanels={listedGroups.length > 0 && <div className="grid gap-4">
-          {listedGroups.map((group) => <AdditionalGroup key={group.groupId} group={group}
-            chosen={selections[group.groupId] ?? []} freeQuota={listedQuotas.get(group.groupId) ?? 0}
-            currency={currency} supabaseUrl={supabaseUrl} disabled={locked} onStep={changeOption} />)}
-        </div>} />
+        ordinaryGroups={ordinaryGroups} ordinaryItems={ordinaryItems} onStep={setStep}
+        price={{ quantity, onQuantity: setQuantity, totalMinor: visibleEstimate.minor, taxMinor: visibleEstimate.taxMinor }}
+        note={showNote && <NoteField value={note} maxLength={MAX_NOTE_LENGTH} disabled={locked} onChange={setNote} bordered={false} />} />
     </SheetFrame>;
   }
 
@@ -731,51 +768,6 @@ function PackageComponentsPanel({ groups, selections, currency, supabaseUrl, slo
     </div>
     {children}
   </section>;
-}
-
-/** An ordinary group of a pizza: tiles, with a stepper only when units can repeat. */
-function AdditionalGroup({ group, chosen, freeQuota, currency, supabaseUrl, disabled, onStep }: {
-  readonly group: MenuModifierGroupV1;
-  readonly chosen: readonly string[];
-  readonly freeQuota: number;
-  readonly currency: string;
-  readonly supabaseUrl: string;
-  readonly disabled: boolean;
-  readonly onStep: (group: MenuModifierGroupV1, optionId: string, maximumQuantity: number | null, delta: -1 | 1) => void;
-}) {
-  const allocation = allocateGroupFreeQuota(group, chosen, freeQuota);
-  return <div data-quota-group={group.groupId} className="grid gap-2">
-    <p className="text-xs font-semibold text-text">{group.name || "Opciones"} <span className="font-normal text-text-muted">· {selectionHint(group)}{freeQuota > 0 ? ` · ${freeQuota} incluidos` : ""}</span></p>
-    <OptionSearch options={group.options} label={group.name || "Opciones"}>{(visible) => <div className="grid gap-2 sm:grid-cols-2">
-      {visible.map((option) => {
-        const count = chosen.filter((id) => id === option.optionId).length;
-        const repeatable = (group.maximumQuantity === 0 || group.maximumQuantity > 1) && (option.maximumQuantity === null || option.maximumQuantity > 1);
-        const full = group.maximumQuantity > 1 && chosen.length >= group.maximumQuantity;
-        const addDisabled = disabled || !option.active || full || (option.maximumQuantity !== null && count >= option.maximumQuantity);
-        return <div key={option.optionId} className="grid content-start gap-1">
-          <button type="button" aria-pressed={count > 0} disabled={disabled || !option.active || (count === 0 && full)}
-            className={packageTile(count > 0, !option.active)}
-            onClick={() => onStep(group, option.optionId, option.maximumQuantity, repeatable && count > 0 ? -1 : 1)}>
-            <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
-              {option.unitPriceMinor > 0 && <span className="mt-0.5 block text-xs font-normal text-text-muted">{
-                (count > 0 && (allocation.freeUnitsByOption.get(option.optionId) ?? 0) >= count) ? "Incluido"
-                  : count === 0 && freeQuota > 0 && !allocation.quotaExhausted && option.alwaysCharged !== true ? formatMinorUnits(0, currency)
-                    : `+${formatMinorUnits(option.unitPriceMinor, currency)}`}</span>}
-            </span>
-          </button>
-          {repeatable && count > 0 && <div className="flex items-center justify-end gap-2">
-            <button type="button" className={sheetIconButton} aria-label={`Quitar una unidad de ${option.name}`} disabled={disabled}
-              onClick={() => onStep(group, option.optionId, option.maximumQuantity, -1)}>−</button>
-            <span className="min-w-7 text-center text-lg font-bold text-text" aria-label={`${count} unidades de ${option.name}`}>{count}</span>
-            <button type="button" className={sheetIconButton} aria-label={`Agregar una unidad de ${option.name}`} disabled={addDisabled}
-              onClick={() => onStep(group, option.optionId, option.maximumQuantity, 1)}>+</button>
-          </div>}
-        </div>;
-      })}
-    </div>}</OptionSearch>
-  </div>;
 }
 
 interface HalfColumnProps {

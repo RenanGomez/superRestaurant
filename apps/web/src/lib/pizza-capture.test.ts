@@ -13,6 +13,8 @@ import {
   parsePizzaLineV2,
   pizzaDraftFromLine,
   pizzaHalfIssue,
+  pizzaPriceBreakdown,
+  pizzaStepOneIssue,
   pizzaHalfSetup,
   pizzaIngredientCounter,
   pizzaServerChargesMinor,
@@ -745,4 +747,38 @@ test("a new flavor on half A drops its picks, keeps what B chose and the whole-p
   assert.deepEqual(switchPizzaHalfA(shared, P2, inheritSizes).a, { ...emptyPizzaHalf(P2), extraOptionIds: [X1] });
   const without = { ...inheritSizes, productsById: new Map([[P1, custom], [P2, { ...specialty, extraOptionIds: [] } as MenuProductV1]]) };
   assert.deepEqual(switchPizzaHalfA(shared, P2, without).a, emptyPizzaHalf(P2));
+});
+
+test("pizzaHalfIssue can ignore the minimum of some groups without hiding other problems", () => {
+  const crust = { ...extraGroup, minimumQuantity: 1 } as MenuModifierGroupV1;
+  const withCrust = [baseGroup, veggieGroup, crust];
+  const half = { ...emptyPizzaHalf(P1), ingredientOptionIds: [O1] };
+  assert.match(pizzaHalfIssue(custom, withCrust, half) ?? "", /al menos 1/u);
+  assert.equal(pizzaHalfIssue(custom, withCrust, half, new Set([G_EXTRA])), null);
+  assert.match(pizzaHalfIssue(custom, withCrust, emptyPizzaHalf(P1), new Set([G_EXTRA])) ?? "", /al menos 1 de Ingredientes/u);
+});
+
+test("pizzaStepOneIssue lets a missing crust pass and keeps every other block", () => {
+  const withCrust = [baseGroup, veggieGroup, { ...extraGroup, minimumQuantity: 1 } as MenuModifierGroupV1];
+  const context = { catalogGroups: withCrust, productsById, sizeName: "Mediana", variantIdA: V_M };
+  const ignored = new Set([G_EXTRA]);
+  const whole = { a: { ...emptyPizzaHalf(P1), ingredientOptionIds: [O1] }, b: null, split: false };
+  assert.equal(buildPizzaLine(whole, context).ok, false);
+  assert.equal(pizzaStepOneIssue(whole, context, ignored), null);
+  assert.match(pizzaStepOneIssue(whole, context, new Set()) ?? "", /al menos 1/u);
+  assert.match(pizzaStepOneIssue({ ...whole, split: true }, context, ignored) ?? "", /otra mitad/u);
+  // Half A only lacks the crust; the ingredient problem of half B is still reported.
+  assert.match(pizzaStepOneIssue({ ...whole, b: emptyPizzaHalf(P1), split: true }, context, ignored) ?? "", /al menos 1 de Ingredientes/u);
+  assert.match(pizzaStepOneIssue({ ...whole, b: emptyPizzaHalf(P2), split: true }, { ...context, sizeName: "Grande", variantIdA: V_L }, ignored) ?? "", /tamaño/u);
+});
+
+test("pizzaPriceBreakdown splits the known total in minor units", () => {
+  const additionals = [{ chargeMinor: 1500 }, { chargeMinor: 0 }, { chargeMinor: 500 }];
+  assert.deepEqual(pizzaPriceBreakdown({ totalMinor: 36_000, quantity: 3, additionals }), { pizzaMinor: 10_000, unitMinor: 12_000 });
+  assert.deepEqual(pizzaPriceBreakdown({ totalMinor: 2000, quantity: 1, additionals }), { pizzaMinor: 0, unitMinor: 2000 });
+  assert.equal(pizzaPriceBreakdown({ totalMinor: null, quantity: 1, additionals }), null);
+  assert.equal(pizzaPriceBreakdown({ totalMinor: 10_001, quantity: 2, additionals: [] }), null);
+  assert.equal(pizzaPriceBreakdown({ totalMinor: 1000, quantity: 1, additionals }), null);
+  assert.equal(pizzaPriceBreakdown({ totalMinor: -100, quantity: 1, additionals: [] }), null);
+  assert.equal(pizzaPriceBreakdown({ totalMinor: 100, quantity: 0, additionals: [] }), null);
 });

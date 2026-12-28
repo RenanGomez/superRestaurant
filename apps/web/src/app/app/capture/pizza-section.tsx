@@ -1,22 +1,24 @@
 "use client";
 
-import type { CaptureLineQuoteResultV1, MenuModifierGroupV1, MenuModifierOptionV1, MenuProductV1 } from "@super-restaurant/shared-types";
+import type { MenuModifierGroupV1, MenuModifierOptionV1, MenuProductV1 } from "@super-restaurant/shared-types";
 import { useState, type ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import { changePizzaHalfA, defaultSecondHalfProduct, matchingVariantId, pickSecondHalf, splitPizzaDraft, switchPizzaHalfA, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaIngredientGroupIds, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
   pizzaSharedMissingGroupIds, pizzaSharedOptions,
-  pizzaHalfSummary, pizzaSharedSummary, stepPizzaOption, stepPizzaShared, togglePizzaRemoved, togglePizzaOption, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaQuotaView, type PizzaViewHalf } from "../../../lib/pizza-capture";
+  pizzaHalfSummary, pizzaSharedSummary, stepPizzaOption, stepPizzaShared, togglePizzaRemoved, togglePizzaOption, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaViewHalf } from "../../../lib/pizza-capture";
 import { uiOption } from "../../../lib/ui-classes";
 import { OptionSearch } from "./option-search";
-import { PizzaHalvesIcon, PizzaWholeIcon } from "./pizza-icons";
+import { PizzaAdditionals, type AdditionalGroupView } from "./pizza-additionals";
+import { ChefHatIcon, PizzaHalvesIcon, PizzaWholeIcon } from "./pizza-icons";
+import { PizzaReview, type PizzaPriceView, type PizzaReviewItem } from "./pizza-review";
+import type { PizzaStep } from "./pizza-steps";
 import { PizzaSummary, type PizzaSummaryBlock, type PizzaSummaryChip } from "./pizza-summary";
-import { GroupBowlIcon, LayersIcon, OptionThumb, packageTile, quotaCard, selectionHint, sheetIconButton } from "./sheet-parts";
+import { GroupBowlIcon, OptionThumb, PickBadge, pickCard, PickControls, pickStretch, selectionHint, type PickStepper } from "./sheet-parts";
 
 const cardGrid = "grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4";
 const panel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5";
 const recipeChipClass = (removed: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${removed ? "border-dashed border-border bg-bg" : "border-accent bg-accent-soft"}`;
-const addMark = "flex size-6 items-center justify-center rounded-full border border-accent bg-surface text-base font-semibold text-accent";
 
 type Side = PizzaViewHalf;
 
@@ -26,10 +28,12 @@ function sizePriceMinor(product: MenuProductV1, sizeName: string | null): number
 }
 
 /**
- * Pizza V2 of a product: whole, or two halves (each half its own pizza), one half per tab. Option labels only hint
- * at the server rule; the line amount is never computed here.
+ * Pizza V2 of a product: whole, or two halves (each half its own pizza), one half at a time. It stays mounted across the
+ * three steps so the half being edited is kept. Option labels only hint at the server rule; the line amount is never
+ * computed here.
  */
-export function PizzaSection({ catalogGroups, currency, disabled, draft, otherProducts, product, quantity, serverQuote, sizeName, sizeMissing, message, sizePicker, additionalPanels, additionalChips, note, onChange }: {
+export function PizzaSection({ step, catalogGroups, currency, disabled, draft, otherProducts, product, sizeName, sizeMissing, sizePicker, ordinaryGroups, ordinaryItems, note, price, onStep, onChange }: {
+  readonly step: PizzaStep;
   readonly catalogGroups: readonly MenuModifierGroupV1[];
   readonly currency: string;
   readonly disabled: boolean;
@@ -37,19 +41,16 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
   /** Other pizza V2 products that may be the second half. */
   readonly otherProducts: readonly MenuProductV1[];
   readonly product: MenuProductV1;
-  readonly quantity: number;
-  /** The line quote for the current selection, only when it matches it; amounts always come from it. */
-  readonly serverQuote: CaptureLineQuoteResultV1 | null;
   readonly sizeName: string | null;
   readonly sizeMissing: boolean;
-  /** Why the pizza cannot be added yet. */
-  readonly message: string | null;
   readonly sizePicker: ReactNode;
   /** Ordinary (non pizza) groups of the product. */
-  readonly additionalPanels: ReactNode | false;
-  /** What is chosen in those groups, for the summary. */
-  readonly additionalChips: readonly PizzaSummaryChip[];
+  readonly ordinaryGroups: readonly AdditionalGroupView[];
+  /** What is chosen in those groups, for the review. */
+  readonly ordinaryItems: readonly PizzaReviewItem[];
   readonly note: ReactNode;
+  readonly price: PizzaPriceView;
+  readonly onStep: (step: PizzaStep) => void;
   readonly onChange: (draft: PizzaDraft) => void;
 }): ReactNode {
   const supabaseUrl = useMenuImageBaseUrl();
@@ -149,12 +150,13 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
       onPress: () => { if (repeatable) step(1); else toggle(list, group, options, option.optionId); },
       onStep: step };
   };
-  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], title: string, hint: string, notice: ReactNode = null, action: ReactNode = null) =>
-    <section key={`${activeTab}:${role}:${group.groupId}`} className={panel} aria-label={title}>
-      <PanelHeading title={title} hint={hint} notice={notice} action={action} />
+  const partName = !draft.split ? "Pizza entera" : halfTitle;
+  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], name: string, hint: ReactNode, action: ReactNode) =>
+    <section key={`${activeTab}:${role}:${group.groupId}`} className={panel} aria-label={`${name} · ${partName}`}>
+      <PanelHeading title={<>{name} · <span className="text-accent">{partName}</span></>} hint={hint} action={action} />
       {options.length === 0
         ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
-        : <OptionSearch options={options} label={group.name || title}>{(visible) => <div className={cardGrid}>
+        : <OptionSearch options={options} label={group.name || name}>{(visible) => <div className={cardGrid}>
           {visible.map((option) => {
             const view = optionView(role, group, options, option);
             return <IngredientCard key={option.optionId} name={option.name} imagePath={option.imagePath} supabaseUrl={supabaseUrl}
@@ -184,12 +186,21 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
       text = freeText(Math.max(0, draftPrice(stepPizzaShared(empty, offerA, offerB, option.optionId, 1)) - draftPrice(empty)));
     }
     const step = (delta: -1 | 1): void => onChange(stepPizzaShared(draft, offerA, offerB, option.optionId, delta));
-    return { selected, text, count, repeatable,
+    return { option, selected, text, count, repeatable,
       disabled: disabled || (!selected && full),
       addDisabled: disabled || full || optionFull,
+      removeDisabled: disabled,
       onPress: () => { if (!repeatable) onChange(togglePizzaShared(draft, offerA, offerB, option.optionId)); else if (!full && !optionFull) step(1); },
       onStep: step };
   };
+  const additionalGroups = (): readonly AdditionalGroupView[] => [
+    ...sharedGroups.map(({ group, options }) => ({ group, disabled, hint: selectionHint(group),
+      notice: sharedMissing.has(group.groupId) ? `Falta elegir ${group.minimumQuantity} de ${group.name || "Extras"}.` : null,
+      options: options.map((option) => sharedView(group, options, option)),
+      onClear: () => onChange(options.filter((option) => sharedCount(option.optionId) > 0)
+        .reduce((value, option) => togglePizzaShared(value, offerA, offerB, option.optionId), draft)) })),
+    ...ordinaryGroups,
+  ];
 
   /** One «elección» of the half: full-card buttons, selection shown by color and a thick border. */
   const choiceSections = (half: Side): ReactNode => {
@@ -254,12 +265,10 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
 
   // Sits in the title bar of the half's first panel: «Receta» on a specialty, the first ingredient panel otherwise.
   const flavorButton = draft.split && own !== null && !changingFlavor && secondCandidates.some((candidate) => candidate.productId !== own.product.productId)
-    ? <button type="button" disabled={disabled} className={uiOption(false, "ml-auto shrink-0 px-3")}
-      onClick={() => setChangingFlavor(true)}>{own.product.pizzaMode === "specialty" ? "Cambiar sabor" : "Elegir especialidad"}</button>
+    ? <button type="button" disabled={disabled} className={uiOption(false, "ml-auto inline-flex shrink-0 items-center gap-2 px-3")}
+      onClick={() => setChangingFlavor(true)}><ChefHatIcon />{own.product.pizzaMode === "specialty" ? "Cambiar sabor" : "Elegir especialidad"}</button>
     : null;
   const hasRecipePanel = own !== null && own.product.pizzaMode === "specialty";
-  const hasAdditional = sharedGroups.length > 0 || additionalPanels !== false;
-  const charges = serverQuote?.modifiers.filter((modifier) => modifier.unitPriceMinor > 0) ?? [];
   const replacementsLeft = quota.replacementsLeft[activeTab === "a" ? 0 : 1] ?? [];
   const recipeChip = (option: MenuModifierOptionV1, half: Side) => {
     const removed = half.picks.removedIngredientOptionIds.includes(option.optionId);
@@ -276,7 +285,8 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
 
   const halfBlock = (key: "a" | "b", title: string, half: Side | null): PizzaSummaryBlock => {
     const onSelect = draft.split ? () => { setTab(key); setChangingFlavor(false); } : null;
-    if (half === null) return { key, title: `${title} · elegir sabor`, onSelect, chips: [] };
+    const active = activeTab === key;
+    if (half === null) return { active, chips: [], key, onSelect, productName: null, title };
     const second = key === "b";
     const chips = pizzaHalfSummary({ own: half, other: second ? sideA : sideB, ownIsSecond: second, split: draft.split })
       .map(({ role, ...item }): PizzaSummaryChip => ({ ...item, key: `${item.kind}:${item.optionId}`,
@@ -284,19 +294,42 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
           const picks = togglePizzaOption(half.picks, role, item.optionId);
           onChange(second ? { ...draft, b: picks } : changePizzaHalfA(draft, picks, inherit));
         } }));
-    return { key, title: draft.split ? `${title} · ${half.product.name}` : half.product.name, onSelect, chips };
+    return { active, chips, key, onSelect, productName: half.product.name, title };
   };
   const summaryBlocks = draft.split ? [halfBlock("a", "Mitad A", sideA), halfBlock("b", "Mitad B", sideB)]
-    : [halfBlock("a", product.name, sideA)];
-  const wholeChips: readonly PizzaSummaryChip[] = [
-    ...pizzaSharedSummary(sideA, sideB, ingredientGroupIds).map((item) => ({ ...item,
-      key: `shared:${item.optionId}`,
-      onRemove: () => onChange(togglePizzaShared(draft, offerA, offerB, item.optionId)) })),
-    ...additionalChips,
+    : [halfBlock("a", "Pizza entera", sideA)];
+
+  if (step === 2) {
+    return <div data-testid="pizza-v2-section">
+      <PizzaAdditionals groups={additionalGroups()} productImagePath={product.imagePath} supabaseUrl={supabaseUrl} />
+    </div>;
+  }
+  if (step === 3) {
+    const options = new Map(catalogGroups.flatMap((group) => group.options).map((option) => [option.optionId, option] as const));
+    const additionals: readonly PizzaReviewItem[] = [
+      ...pizzaSharedSummary(sideA, sideB, ingredientGroupIds).map((item) => ({ chargeMinor: item.chargeMinor,
+        imagePath: options.get(item.optionId)?.imagePath ?? null, key: `shared:${item.optionId}`, name: item.name, quantity: item.quantity })),
+      ...ordinaryItems,
+    ];
+    return <div data-testid="pizza-v2-section">
+      <PizzaReview blocks={summaryBlocks} additionals={additionals} note={note} price={price} currency={currency}
+        supabaseUrl={supabaseUrl} disabled={disabled} onEdit={onStep} />
+    </div>;
+  }
+
+  // Portions the operator added; the recipe of a specialty does not count.
+  const addedCount = summaryBlocks[0]?.chips.reduce((total, chip) => chip.kind === "recipe" || chip.kind === "removed" ? total : total + chip.quantity, 0) ?? 0;
+  const quotaLimit = quota.perGroup ? [...quota.groupQuotas].reduce((total, [groupId, limit]) => total + (ingredientGroupIds.has(groupId) ? limit : 0), 0) : quota.quota;
+  const quotaUsed = quota.perGroup ? [...quota.groupQuotas.keys()].reduce((total, groupId) => total + (ingredientGroupIds.has(groupId) ? quota.usedByGroup.get(groupId) ?? 0 : 0), 0) : quota.used;
+  // Choice groups and loose extras of the ingredient groups are drawn alike.
+  const ingredientPanels = [
+    ...ingredientChoices.map((entry) => ({ ...entry, role: "ingredient" as const })),
+    ...extraCards.map((entry) => ({ ...entry, role: "extra" as const })),
   ];
 
-  return <div className="grid gap-3" data-testid="pizza-v2-section">
-    <div className="grid grid-cols-2 gap-2" role="group" aria-label="¿Cómo la quieres?">
+  return <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1" data-testid="pizza-v2-section">
+    <h3 data-step-title tabIndex={-1} className="sr-only">Armar pizza</h3>
+    <div className="grid shrink-0 grid-cols-2 gap-2" role="group" aria-label="¿Cómo la quieres?">
       {([["Entera", false], ["Mitad y mitad", true]] as const).map(([label, split]) => <button key={label} type="button"
         disabled={disabled || (split && secondCandidates.length === 0)} aria-pressed={draft.split === split}
         className={modeButtonClass(draft.split === split)}
@@ -305,24 +338,19 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
           setChangingFlavor(false);
           onChange(splitPizzaDraft(draft, split, defaultSecondHalfProduct(product, secondCandidates, sizeName), inherit));
         }}>
-        {split ? <PizzaHalvesIcon className="size-12 shrink-0" /> : <PizzaWholeIcon className="size-12 shrink-0" />}
+        {split ? <PizzaHalvesIcon className="size-12 shrink-0 [@media(max-height:760px)]:size-8" /> : <PizzaWholeIcon className="size-12 shrink-0 [@media(max-height:760px)]:size-8" />}
         <span className="min-w-0 break-words">{label}</span>
       </button>)}
     </div>
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
       {sizePicker}
       {secondCandidates.length === 0 && <p className="text-xs text-text-muted">{sizeMissing
         ? "Elige un tamaño para armar mitades." : hiddenNotice ?? "No hay otra pizza disponible para armar mitades."}</p>}
     </div>
-    {draft.split && <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Mitades">
-      {([["a", `Mitad A: ${product.name}`], ["b", `Mitad B: ${productB?.name ?? "elegir"}`]] as const).map(([key, label]) =>
-        <button key={key} type="button" role="tab" aria-selected={activeTab === key} className={uiOption(activeTab === key, "min-w-0 break-words px-3")}
-          onClick={() => { setTab(key); setChangingFlavor(false); }}>{label}</button>)}
-    </div>}
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(21rem,1fr)] lg:items-start">
-      <section className="grid content-start gap-3" aria-label={draft.split ? halfTitle : product.name}>
+    <div className="grid min-w-0 gap-3 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(19rem,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <section className="grid min-w-0 content-start gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain" aria-label={draft.split ? halfTitle : product.name}>
         {choosingFlavor && flavorCards}
-        {!hasRecipePanel && ingredientChoices.length === 0 && flavorButton}
+        {!hasRecipePanel && ingredientPanels.length === 0 && flavorButton}
         {own !== null && own.product.pizzaMode === "specialty" && <section key={`${activeTab}:recipe`} className={panel} aria-label="Receta">
           <PanelHeading title="Receta" hint="Toca para quitar o restaurar" action={flavorButton} />
           {own.setup.recipeOptions.length === 0 && own.setup.recipeChoices.length === 0
@@ -335,61 +363,26 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
             </p>}
         </section>}
         {own !== null && !choosingFlavor && choiceSections(own)}
-        {ingredientChoices.map(({ group, options }, index) => {
-          const limit = quota.perGroup ? quota.groupQuotas.get(group.groupId) ?? 0 : quota.quota;
+        {ingredientPanels.map(({ group, options, role }, index) => {
+          const limit = role === "extra" ? 0 : quota.perGroup ? quota.groupQuotas.get(group.groupId) ?? 0 : quota.quota;
+          const used = quota.perGroup ? quota.usedByGroup.get(group.groupId) ?? 0 : quota.used;
           // The count is for the whole pizza, so only the first ingredient panel shows it.
-          const notice = index === 0 && freeLeft !== null && !choosingFlavor
-            ? <span role="status" className={`min-w-0 break-words text-xs font-semibold ${freeLeft > 0 ? "text-success" : "text-text-muted"}`}>
-              · {freeLeft === 0 ? "Ya usaste los gratis" : freeLeft === 1 ? "Te queda 1 ingrediente gratis" : `Te quedan ${freeLeft} ingredientes gratis`}
-              {draft.split && " · por pizza"}
+          const notice = index === 0 && role === "ingredient" && freeLeft !== null && !choosingFlavor
+            ? <span role="status" className={`break-words font-semibold ${freeLeft > 0 ? "text-success" : "text-text-muted"}`}>
+              {freeLeft === 0 ? "Ya usaste los gratis" : freeLeft === 1 ? "Te queda 1 ingrediente gratis" : `Te quedan ${freeLeft} ingredientes gratis`}
+              {draft.split && " · por pizza"} ·
             </span>
             : null;
-          return cards("ingredient", group, options, group.name || "Ingredientes", `${selectionHint(group)}${quotaHint(quota, group.groupId, limit)}`, notice,
+          const hint = <>{limit > 0 && `${used} de ${limit} incluidos · `}{notice} {selectionHint(group)}</>;
+          return cards(role, group, options, ingredientPanels.length === 1 ? "Ingredientes" : group.name || "Ingredientes", hint,
             index === 0 && !hasRecipePanel ? flavorButton : null);
         })}
-        {extraCards.map(({ group, options }) => cards("extra", group, options, group.name || "Extras", selectionHint(group)))}
       </section>
-      <aside className="grid content-start gap-4">
-        <PizzaSummary blocks={summaryBlocks} wholeChips={wholeChips} currency={currency} disabled={disabled} />
-        <section className="grid content-start gap-4 rounded-2xl border border-border bg-surface p-4" aria-label="Adicionales">
-          {hasAdditional && <div className="flex min-w-0 items-center gap-2">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent"><LayersIcon /></span>
-            <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-              <h3 className="font-heading text-lg font-bold leading-tight text-text">Adicionales</h3>
-              {draft.split && <p className="text-xs font-semibold text-text-muted">Para toda la pizza</p>}
-            </div>
-          </div>}
-          {sharedGroups.map(({ group, options }) => <div key={group.groupId} className="grid gap-2">
-            <p className="text-xs font-semibold text-text">{group.name || "Extras"} <span className="font-normal text-text-muted">· {selectionHint(group)}</span></p>
-            {sharedMissing.has(group.groupId) && <p role="status" className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-xs font-semibold text-error">
-              Falta elegir {group.minimumQuantity} de {group.name || "Extras"}.
-            </p>}
-            <OptionSearch options={options} label={group.name || "Extras"}>{(visible) => <div className="grid gap-2 sm:grid-cols-2">
-              {visible.map((option) => {
-                const view = sharedView(group, options, option);
-                return <div key={option.optionId} className="grid content-start gap-1">
-                  <button type="button" aria-pressed={view.selected} disabled={view.disabled}
-                    className={packageTile(view.selected, view.disabled)} onClick={view.onPress}>
-                    <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="tile" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block break-words text-[13px] font-semibold leading-tight text-text">{option.name}</span>
-                      <span className="mt-0.5 block text-xs font-normal text-text-muted">{view.text}</span>
-                    </span>
-                  </button>
-                  {view.selected && view.repeatable && <QuantityStepper name={option.name} count={view.count}
-                    addDisabled={view.addDisabled} removeDisabled={disabled} onStep={view.onStep} />}
-                </div>;
-              })}
-            </div>}</OptionSearch>
-          </div>)}
-          {additionalPanels}
-          {charges.length > 0 && <ul className="grid gap-0.5 border-t border-border pt-4 text-xs text-text-muted" aria-label="Cargos de la pizza">
-            {charges.map((modifier) => <li key={`${modifier.groupId}:${modifier.optionId}`}>
-              {modifier.name} +{formatMinorUnits(modifier.unitPriceMinor * modifier.quantity * quantity, currency)}</li>)}
-          </ul>}
-          {message !== null && <p role="status" className="text-sm text-text-muted">{message}</p>}
-          {note}
-        </section>
+      {/* Stacked, the halves go first: they are the only way to switch between them. */}
+      <aside className={draft.split ? "min-w-0 content-start max-lg:order-first lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"
+        : "min-w-0 content-start lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"}>
+        <PizzaSummary blocks={summaryBlocks} currency={currency} disabled={disabled} addedCount={addedCount}
+          included={quotaLimit > 0 ? `${quotaUsed} de ${quotaLimit} incluidos` : null} />
       </aside>
     </div>
   </div>;
@@ -397,13 +390,7 @@ export function PizzaSection({ catalogGroups, currency, disabled, draft, otherPr
 
 const recipeChoiceCard = (selected: boolean) => `flex min-h-24 w-full items-center gap-3 rounded-xl text-left text-text transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${selected ? "border-4 border-accent bg-accent-soft p-2" : "border border-border bg-surface p-[11px] hover:border-accent"}`;
 
-const modeButtonClass = (selected: boolean) => `flex min-h-16 w-full items-center justify-center gap-3 rounded-xl px-3 py-2 text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${selected ? "border-4 border-accent bg-accent-soft text-accent" : "border border-border bg-surface text-text hover:border-accent"}`;
-
-function quotaHint(quota: PizzaQuotaView, groupId: string, limit: number): string {
-  if (limit <= 0) return "";
-  const used = quota.perGroup ? quota.usedByGroup.get(groupId) ?? 0 : quota.used;
-  return ` · ${used} de ${limit} incluidos`;
-}
+const modeButtonClass = (selected: boolean) => `flex min-h-16 w-full items-center justify-center gap-3 rounded-xl text-base font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 [@media(max-height:760px)]:min-h-12 ${selected ? "border-2 border-accent bg-accent-soft px-3 py-1 text-accent" : "border border-border bg-surface px-[13px] py-[5px] text-text hover:border-accent"}`;
 
 function groupExtras(options: readonly { readonly group: MenuModifierGroupV1; readonly option: MenuModifierOptionV1 }[]
 ): readonly { readonly group: MenuModifierGroupV1; readonly options: readonly MenuModifierOptionV1[] }[] {
@@ -416,34 +403,16 @@ function groupExtras(options: readonly { readonly group: MenuModifierGroupV1; re
   return [...byGroup.values()];
 }
 
-function PanelHeading({ title, hint, notice = null, action = null }: { readonly title: string; readonly hint: string; readonly notice?: ReactNode; readonly action?: ReactNode }) {
+function PanelHeading({ title, hint, action = null }: { readonly title: ReactNode; readonly hint: ReactNode; readonly action?: ReactNode }) {
   return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
     <h3 className="font-heading text-xl font-bold leading-tight text-text">{title}</h3>
     <p className="text-xs text-text-muted">{hint}</p>
-    {notice}
     {action}
   </div>;
 }
 
-interface Stepper {
-  readonly count: number;
-  readonly addDisabled: boolean;
-  readonly removeDisabled: boolean;
-  readonly onStep: (delta: -1 | 1) => void;
-}
-
-function QuantityStepper({ name, count, addDisabled, removeDisabled, onStep }: Stepper & { readonly name: string }) {
-  return <div className="flex items-center justify-center gap-1.5">
-    <button type="button" className={sheetIconButton} aria-label={`Quitar una unidad de ${name}`} disabled={removeDisabled}
-      onClick={() => onStep(-1)}>−</button>
-    <span className="min-w-7 text-center text-lg font-bold text-text" aria-label={`${count} unidades de ${name}`}>{count}</span>
-    <button type="button" className={sheetIconButton} aria-label={`Agregar una unidad de ${name}`} disabled={addDisabled}
-      onClick={() => onStep(1)}>+</button>
-  </div>;
-}
-
-/** One ingredient (or flavor) card. With a `stepper` the card holds its own buttons: add by tapping, or − n +. */
+/** One ingredient (or flavor) card: photo, name and price. With a `stepper` it also holds − and +. */
 function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text, included, onClick, stepper }: {
   readonly name: string;
   readonly imagePath: string | null;
@@ -452,25 +421,21 @@ function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text
   readonly disabled: boolean;
   readonly text: string;
   readonly included: boolean;
-  readonly stepper?: Stepper | undefined;
+  readonly stepper?: PickStepper | undefined;
   readonly onClick: () => void;
 }) {
-  const body = <span className="flex min-w-0 items-start gap-2">
-    <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="card" />
-    <span className="block min-w-0">
-      <span className="block break-words text-[13px] font-semibold leading-snug text-text">{name}</span>
-      <span className={included ? "mt-0.5 block text-xs font-semibold text-success" : "mt-0.5 block text-xs text-text-muted"}>{text}</span>
-    </span>
-  </span>;
-  if (stepper !== undefined) return <div className={quotaCard(selected, disabled)}>
-    <button type="button" disabled={stepper.addDisabled} onClick={onClick}
-      className="min-h-11 w-full grow content-start rounded-lg text-left focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-default">{body}</button>
-    <QuantityStepper name={name} {...stepper} />
+  return <div className={`${pickCard(selected, disabled)} min-h-[6.5rem] items-stretch gap-2`}>
+    <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="media" className="size-16 self-center object-contain lg:size-[5.5rem]" />
+    <div className="flex min-w-0 flex-1 flex-col">
+      <button type="button" aria-pressed={stepper === undefined ? selected : undefined}
+        disabled={stepper === undefined ? disabled : stepper.addDisabled} onClick={onClick} className={`w-full text-left max-sm:pt-5 sm:pr-5 ${pickStretch}`}>
+        <span className="block break-words text-[13px] font-bold leading-snug text-text">{name}</span>
+        <span className={included ? "mt-0.5 block text-xs font-semibold text-success" : "mt-0.5 block text-xs text-text-muted"}>{text}</span>
+      </button>
+      <div className="-mb-1.5 -mr-1.5 mt-auto flex">
+        <PickControls name={name} selected={selected} stepper={stepper} />
+      </div>
+    </div>
+    {selected && <PickBadge name={name} stepper={stepper} />}
   </div>;
-  return <button type="button" aria-pressed={selected} disabled={disabled} className={quotaCard(selected, disabled)} onClick={onClick}>
-    {body}
-    <span aria-hidden="true" className="flex justify-end">
-      {selected ? <span className="size-6" /> : <span className={addMark}>+</span>}
-    </span>
-  </button>;
 }

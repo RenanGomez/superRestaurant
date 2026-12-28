@@ -223,6 +223,7 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
   const confirmButtonRef = useRef<HTMLButtonElement>(null);
   const revealedConfirmKey = useRef<string | null>(null);
   const counterStarting = useRef(false);
+  const sheetSaving = useRef(false);
   // Desktop menu column: its sticky offset follows its own height (see `stickyColumnTop`).
   const menuColumnRef = useCallback((node: HTMLElement | null) => {
     if (node === null) return;
@@ -651,33 +652,42 @@ export function CaptureWorkspace({ scope, action, quoteLine, confirmationContext
     fraction: LineFractionV1 | null = null,
     pizza: PizzaLineV2 | null = null,
   ): Promise<void> {
-    if (sheetProduct === undefined) return;
-    // A pizza line is half A's product, which the sheet lets the operator change.
-    const productId = pizza?.halves[0].productId ?? sheetProduct.productId;
-    const lineId = sheetEditLine?.lineId ?? crypto.randomUUID();
-    const currentLines = selectionDraftLines();
-    if (currentLines === undefined) { setSheetError("No se pudo conservar una línea dividida del pedido; recarga el menú."); return; }
-    setSelectionBusy(true);
-    // One server replacement of the whole plan keeps the edit atomic and preserves its line ID.
-    const nextLines = sheetEditLine === undefined
-      ? applyLineChange(currentLines, { type: "add", lineId, productId, variantId, quantity, modifierGroups, note,
-        ...(fraction === null ? {} : { fraction }), ...(pizza === null ? {} : { pizza }) })
-      : currentLines.map((line) => line.lineId === lineId
-        ? { lineId, productId, variantId, quantity, modifierGroups, note, ...(fraction === null ? {} : { fraction }), ...(pizza === null ? {} : { pizza }) } : line);
-    const projection = await sendSelectionPlan(nextLines);
-    setSelectionBusy(false);
-    if (projection === undefined) { setSheetError(error === "conflict" ? messages.conflict : "No se pudo guardar la línea. Reintenta."); return; }
-    // Match by the freshly generated lineId, never by productId+modifiers: a prior line with the
-    // same product/selection but a different note (or merged by applyLineChange's own note-aware
-    // matching) must not be mistaken for the one just confirmed.
-    const matched = (projection?.lines ?? []).find((line) => line.lineId === lineId)
-      ?? (projection?.lines ?? []).find((line) => line.productId === productId
-        && line.variantId === variantId && sameProjectionModifiers(line.modifiers, modifierGroups) && line.note === note);
-    setSheetConfirmedTotalMinor(matched?.lineTotalMinor ?? null);
-    window.setTimeout(() => {
-      setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined);
-      setSheetEditLine(undefined); setSheetError(undefined);
-    }, 900);
+    // Held from the first tap until the saved sheet closes, so one product can never be added twice.
+    if (sheetProduct === undefined || sheetSaving.current) return;
+    sheetSaving.current = true;
+    let saved = false;
+    try {
+      // A pizza line is half A's product, which the sheet lets the operator change.
+      const productId = pizza?.halves[0].productId ?? sheetProduct.productId;
+      const lineId = sheetEditLine?.lineId ?? crypto.randomUUID();
+      const currentLines = selectionDraftLines();
+      if (currentLines === undefined) { setSheetError("No se pudo conservar una línea dividida del pedido; recarga el menú."); return; }
+      setSelectionBusy(true);
+      // One server replacement of the whole plan keeps the edit atomic and preserves its line ID.
+      const nextLines = sheetEditLine === undefined
+        ? applyLineChange(currentLines, { type: "add", lineId, productId, variantId, quantity, modifierGroups, note,
+          ...(fraction === null ? {} : { fraction }), ...(pizza === null ? {} : { pizza }) })
+        : currentLines.map((line) => line.lineId === lineId
+          ? { lineId, productId, variantId, quantity, modifierGroups, note, ...(fraction === null ? {} : { fraction }), ...(pizza === null ? {} : { pizza }) } : line);
+      const projection = await sendSelectionPlan(nextLines);
+      setSelectionBusy(false);
+      if (projection === undefined) { setSheetError(error === "conflict" ? messages.conflict : "No se pudo guardar la línea. Reintenta."); return; }
+      // Match by the freshly generated lineId, never by productId+modifiers: a prior line with the
+      // same product/selection but a different note (or merged by applyLineChange's own note-aware
+      // matching) must not be mistaken for the one just confirmed.
+      const matched = (projection?.lines ?? []).find((line) => line.lineId === lineId)
+        ?? (projection?.lines ?? []).find((line) => line.productId === productId
+          && line.variantId === variantId && sameProjectionModifiers(line.modifiers, modifierGroups) && line.note === note);
+      setSheetConfirmedTotalMinor(matched?.lineTotalMinor ?? null);
+      saved = true;
+      window.setTimeout(() => {
+        setSheetProduct(undefined); setSheetGroups([]); setSheetConfirmedTotalMinor(undefined);
+        setSheetEditLine(undefined); setSheetError(undefined);
+        sheetSaving.current = false;
+      }, 900);
+    } finally {
+      if (!saved) sheetSaving.current = false;
+    }
   }
 
   /** Recovers from a `selectionPlan` conflict caused by a stale `catalogVersion`: re-reads the
