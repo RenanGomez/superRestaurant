@@ -40,6 +40,7 @@ const compactDanger = compactBase + " border-error bg-surface text-error hover:b
 const messages: Readonly<Record<CustomerConsentFailure, string>> = Object.freeze({
   conflict: "El consentimiento cambió en otra estación. Recarga el panel y revisa el estado vigente.",
   denied: "Tu rol no permite administrar el consentimiento de marketing. Solicita acceso al responsable.",
+  disabled: "El consentimiento de marketing está desactivado en Configuración.",
   invalid: "Los datos enviados no son válidos. Recarga el panel e inténtalo de nuevo.",
   unavailable: "No se pudo confirmar el resultado. Mantén esta página abierta y reintenta para confirmar el estado.",
 });
@@ -233,7 +234,7 @@ export function CustomerConsentPanel({ scope, customerId, deviceId, readAction, 
     {actionError !== undefined && actionError !== "denied" && <div role="alert"
       className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-error-bg px-3 py-2 text-[13px]">
       <p>{messages[actionError]}</p>
-      <button type="button" disabled={busy} className={buttonClass} onClick={() => { setActionError(undefined); void reload(false); }}>Reintentar</button>
+      {actionError !== "disabled" && <button type="button" disabled={busy} className={buttonClass} onClick={() => { setActionError(undefined); void reload(false); }}>Reintentar</button>}
     </div>}
 
     {panel.kind === "loading" && <p role="status" className="mt-3 text-[13px] text-text-muted">Cargando consentimiento…</p>}

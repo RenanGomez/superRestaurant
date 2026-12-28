@@ -23,7 +23,7 @@ export const CONSENT_STATE_LABELS = Object.freeze({ granted: "Autorizado", revok
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const CONTROL_PATTERN = /[\x00-\x1f\x7f]/u;
 
-export type CustomerConsentFailure = "conflict" | "denied" | "invalid" | "unavailable";
+export type CustomerConsentFailure = "conflict" | "denied" | "disabled" | "invalid" | "unavailable";
 
 export type CustomerConsentReadResult =
   | Readonly<{ readonly ok: true; readonly value: CustomerConsentStateV1 }>
@@ -142,6 +142,18 @@ export function buildConsentCommand(input: {
   });
 }
 
+/** A 409 with `CUSTOMER_CONSENT_DISABLED` means the restaurant switched consent off, not a conflict. */
+export async function consentFailureFrom(response: Response): Promise<CustomerConsentFailure> {
+  if (response.status !== 409) return failure(response.status);
+  try {
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && "code" in body && body.code === "CUSTOMER_CONSENT_DISABLED"
+      ? "disabled" : "conflict";
+  } catch {
+    return "conflict";
+  }
+}
+
 function failure(status: number): CustomerConsentFailure {
   if (status === 400) return "invalid";
   if (status === 401 || status === 403) return "denied";
@@ -212,7 +224,7 @@ export async function recordCustomerConsent(
   } catch {
     return Object.freeze({ error: "unavailable", ok: false });
   }
-  if (!response.ok) return Object.freeze({ error: failure(response.status), ok: false });
+  if (!response.ok) return Object.freeze({ error: await consentFailureFrom(response), ok: false });
 
   try {
     const value = parseCustomerConsentMutationResultV1(await response.json());

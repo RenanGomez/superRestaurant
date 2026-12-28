@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { CUSTOMER_CONSENT_TEXTS } from "@super-restaurant/shared-types";
 import type { Page } from "@playwright/test";
 
+import type { JourneyApi } from "../fixtures/journey-api.ts";
 import { beforeJourney, expect, test } from "../fixtures/journey-test.ts";
 import { readStackState } from "../fixtures/stack-state.ts";
 import { assertBranchState, expectAuthenticated, expectFinalRoute } from "../helpers.ts";
@@ -45,9 +46,30 @@ function consentCommand(input: {
   };
 }
 
+// `fetch` propio: el teardown puede correr después de cerrarse el fixture `request`.
+async function consentSettingRequest(api: JourneyApi, operation: "read" | "set", body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const response = await fetch(`${api.apiUrl}/customers/consent-setting/${operation}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${api.token}`, "content-type": "application/json" },
+    body: JSON.stringify({ schemaVersion: 1, scope: { restaurantId: api.scope.restaurantId, branchId: api.scope.branchId }, ...body }),
+  });
+  expect(response.status, `interruptor de consentimiento (${operation})`).toBe(200);
+  return await response.json() as Record<string, unknown>;
+}
+
+async function readConsentSetting(api: JourneyApi): Promise<boolean> {
+  return (await consentSettingRequest(api, "read", {})).enabled === true;
+}
+
+async function setConsentSetting(api: JourneyApi, enabled: boolean): Promise<void> {
+  await consentSettingRequest(api, "set", {
+    enabled, eventId: randomUUID(), idempotencyKey: randomUUID(), deviceId: randomUUID(), occurredAt: new Date().toISOString(),
+  });
+}
+
 // M-23: el endpoint HTTP de consentimiento (registro, replay idempotente, validación del motivo y
 // denegación por rol) y su panel en la ficha del cliente, sobre el stack real.
-test("M-23: consentimiento por HTTP y en la ficha del cliente", async ({ page, api, request, runId }, testInfo) => {
+test("M-23: consentimiento por HTTP y en la ficha del cliente", async ({ page, api, cleanup, request, runId }, testInfo) => {
   beforeJourney(testInfo);
   const stack = readStackState();
   test.skip(stack === undefined, "requiere el stack local con stack.json");
@@ -65,6 +87,12 @@ test("M-23: consentimiento por HTTP y en la ficha del cliente", async ({ page, a
     const response = await request.post(url, { data: body, headers: auth });
     return { status: response.status(), body: await response.json() as Record<string, unknown> };
   };
+
+  // El interruptor vale para todo el restaurante y nace apagado: se enciende para el journey y se
+  // restaura en el teardown, también si la prueba falla.
+  const previousSetting = await readConsentSetting(api);
+  cleanup.add("restaurar el interruptor de consentimiento", () => setConsentSetting(api, previousSetting));
+  await setConsentSetting(api, true);
 
   const initial = await read();
   expect(initial.status).toBe(200);

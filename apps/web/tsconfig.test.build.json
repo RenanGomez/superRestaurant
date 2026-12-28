@@ -18,6 +18,8 @@
     "src/lib/settings-sections.ts",
     "src/lib/settings-sections.test.ts",
     "src/lib/setting-switch.ts",
+    "src/lib/marketing-consent-setting.ts",
+    "src/lib/marketing-consent-setting.test.ts",
     "src/lib/setting-switch.test.ts",
     "src/app/app/caja/caja-view.ts",
     "src/app/app/caja/caja-view.test.ts",

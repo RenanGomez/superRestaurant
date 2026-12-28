@@ -44,6 +44,8 @@ export interface CustomerEditorProps {
   readonly openCapturesAction: (input: unknown) => Promise<{ ok: true; value: CustomerOpenCaptureListV1 } | { ok: false }>;
   readonly consentsReadAction: (input: unknown) => Promise<CustomerConsentReadResult>;
   readonly consentsSaveAction: (input: unknown) => Promise<CustomerConsentSaveResult>;
+  /** Restaurant switch read by the server; off (or unreadable) hides the consent panel. */
+  readonly marketingConsentEnabled: boolean;
   readonly initialCustomerId?: string | undefined;
   readonly timeZone?: string | undefined;
   readonly canReadSegments: boolean;
@@ -118,7 +120,7 @@ function searchTarget(command: unknown): CustomerAutocompleteRequest | undefined
   return { mode, query: query.trim() };
 }
 
-export function CustomerEditor({ scope, branchName, restaurantName, action, historyAction, openCapturesAction, consentsReadAction, consentsSaveAction, initialCustomerId, timeZone, canReadSegments, initialDirectoryPage }: CustomerEditorProps): ReactNode {
+export function CustomerEditor({ scope, branchName, restaurantName, action, historyAction, openCapturesAction, consentsReadAction, consentsSaveAction, marketingConsentEnabled, initialCustomerId, timeZone, canReadSegments, initialDirectoryPage }: CustomerEditorProps): ReactNode {
   const router = useRouter();
   const { pushWithTrail } = useNavigationTrail();
   const [busy, setBusy] = useState(false);
@@ -440,7 +442,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
               onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
           </div>
         </section>
-        <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />
+        {marketingConsentEnabled && <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />}
         <CustomerActivityPanel key={`activity/${currentDetail.customer.customerId}`} canReadSegments={canReadSegments}
           customerId={currentDetail.customer.customerId} historyAction={historyAction} openCapturesAction={openCapturesAction}
           scope={scope} timeZone={timeZone} />

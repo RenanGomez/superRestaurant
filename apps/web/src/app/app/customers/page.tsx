@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { getServerEnv } from "../../../env";
 import { directorySegmentsQuery, readCustomerDirectoryPage } from "../../../lib/customer-segments";
 import { readBranchTimeZone } from "../../../lib/deliveries";
+import { readMarketingConsentSetting } from "../../../lib/marketing-consent-setting";
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../lib/memberships";
 import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../lib/request-context";
 import { customerDirectoryAction } from "./actions";
@@ -36,6 +37,11 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
   const canOperate = rolesGrantPermission(membership.roles, "customers.update");
   const canReadSegments = rolesGrantPermission(membership.roles, "reports.read");
 
+  // Started first so it runs alongside the directory reads; unreadable keeps the consent panel hidden.
+  const consentSetting = canOperate
+    ? readMarketingConsentSetting(session.access_token, getServerEnv().apiBaseUrl, scope)
+    : Promise.resolve(undefined);
+
   let timeZone: string | undefined;
   let initialDirectoryPage: CustomerDirectorySegmentPageV1 | null = null;
   if (canReadSegments) {
@@ -52,11 +58,15 @@ export default async function CustomersPage({ searchParams }: CustomersPageProps
     }
   }
 
+  const consentResult = await consentSetting;
+  const marketingConsentEnabled = consentResult?.ok === true && consentResult.enabled;
+
   return <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-5 lg:p-8">
     {canOperate ? <CustomerEditor key={`${scope.restaurantId}/${scope.branchId}`} scope={scope} branchName={membership.branchName}
       restaurantName={membership.restaurantName}
       action={customerDirectoryAction} historyAction={customerHistoryAction} openCapturesAction={customerOpenCapturesAction}
       consentsReadAction={loadCustomerConsentsAction} consentsSaveAction={saveCustomerConsentAction}
+      marketingConsentEnabled={marketingConsentEnabled}
       initialCustomerId={initialCustomerId} timeZone={timeZone}
       canReadSegments={canReadSegments} initialDirectoryPage={initialDirectoryPage} />
       : <><header className="flex min-w-0 flex-wrap items-start justify-between gap-3">
