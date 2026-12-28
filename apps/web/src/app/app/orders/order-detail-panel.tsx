@@ -135,18 +135,16 @@ function OrderProductDialog({ product, groups, currency, busy, error, selectionD
   readonly onClose: () => void;
   readonly onAdd: (quantity: number, groups: readonly SelectionPlanModifierGroupDraft[], note: string | null, variantId: string | null, fraction: LineFractionV1 | null) => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  useFocusTrap(dialogRef, onClose);
-  return <div ref={dialogRef} className="fixed inset-0 z-[60]" tabIndex={-1}>
-    <ProductSheet product={product} groups={groups} currency={currency} busy={busy} busyLabel="Agregando…" addLabel="Agregar" closeDisabled={busy}
-      showVariants error={error} onClose={onClose} onAdd={onAdd}
-      {...(selectionDraft === undefined ? {} : {
-        initialLine: { lineId: product.productId, productId: product.productId,
-          variantId: selectionDraft.variantId, quantity: selectionDraft.quantity, modifierGroups: selectionDraft.modifierGroups, note: selectionDraft.note,
-          ...(selectionDraft.fraction === null ? {} : { fraction: selectionDraft.fraction }) },
-        initialVariantId: selectionDraft.variantId,
-      })} />
-  </div>;
+  // ProductSheet portals itself to <body> with its own overlay, focus trap and Escape handling.
+  // A full-screen wrapper here would sit above the sheet and swallow every click.
+  return <ProductSheet product={product} groups={groups} currency={currency} busy={busy} busyLabel="Agregando…" addLabel="Agregar" closeDisabled={busy}
+    showVariants error={error} onClose={onClose} onAdd={onAdd}
+    {...(selectionDraft === undefined ? {} : {
+      initialLine: { lineId: product.productId, productId: product.productId,
+        variantId: selectionDraft.variantId, quantity: selectionDraft.quantity, modifierGroups: selectionDraft.modifierGroups, note: selectionDraft.note,
+        ...(selectionDraft.fraction === null ? {} : { fraction: selectionDraft.fraction }) },
+      initialVariantId: selectionDraft.variantId,
+    })} />;
 }
 
 const overlay = "fixed inset-0 z-40 flex items-start justify-center bg-black/40 p-4 sm:items-center";
