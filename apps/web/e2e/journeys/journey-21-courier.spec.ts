@@ -44,15 +44,17 @@ test("journey 21: repartidor ve el pedido, entrega y se liquida la entrega @desk
   await assertAppPage(page, "/app/deliveries");
   const card = page.locator("article", { has: page.locator(`input[name="orderId"][value="${seeded.orderId}"]`) }).first();
   await expect(card).toBeVisible({ timeout: 25_000 });
+  await card.getByText("Asignar repartidor", { exact: true }).click();
   const assignForm = card.locator("form", { has: page.locator(`input[name="courierUserId"][value="${courierId}"]`) }).first();
   await expect(assignForm, "El encargado debe poder asignar al repartidor sembrado").toBeVisible();
+  await assignForm.locator("label", { has: page.locator(`input[value="${courierId}"]`) }).click();
   await assignForm.getByRole("button").click();
   await expect(page.getByText("Repartidor asignado.", { exact: false })).toBeVisible({ timeout: 25_000 });
 
   const assigned = page.locator("article", { has: page.locator(`input[name="orderId"][value="${seeded.orderId}"]`) }).first();
   await expect(assigned).toBeVisible({ timeout: 25_000 });
-  await assigned.getByRole("button", { name: "Salió", exact: true }).click();
-  await expect(page.getByText("Salida registrada.", { exact: false })).toBeVisible({ timeout: 25_000 });
+  await assigned.getByRole("button", { name: "En ruta", exact: true }).click();
+  await expect(page.getByText("Entrega movida.", { exact: false })).toBeVisible({ timeout: 25_000 });
 
   // 3. Repartidor: su propio tablero, «Ver pedido» y marcar entregada.
   const courierContext = await browser.newContext({

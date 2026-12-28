@@ -33,5 +33,7 @@ test("journey 3: cliente, teléfono, dirección y verificación de cobertura", a
   await expect(coverage).toContainText("no está en ninguna zona de la sucursal", { timeout: 20_000 });
   await expect(coverage).toContainText("cuota manual");
   await goToCaptureStep(page, "delivery");
+  // «Confirmar» stays collapsed until the capture is ready, so the operator opens it to see why not.
+  await page.getByTestId("capture-confirmation").locator("summary").click();
   await expect(page.getByText(/Falta guardar una dirección validada/u)).toBeVisible();
 });

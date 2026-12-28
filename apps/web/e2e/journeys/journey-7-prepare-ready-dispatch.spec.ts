@@ -52,20 +52,22 @@ test("journey 7: preparar, marcar lista y asignar/despachar reparto", async ({ p
       type: "precondicion",
       description: "Sin repartidores activos: se verificaron preparación y listo; la asignación corre cuando exista un rol courier",
     });
-    await expect(card.getByText("No hay repartidores activos; asigna el rol en Accesos.")).toBeVisible();
+    await expect(card.getByText("Asignar repartidor", { exact: true })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "En ruta", exact: true })).toBeVisible();
     return;
   }
 
+  await card.getByText("Asignar repartidor", { exact: true }).click();
   const assignForm = card.locator("form", { has: page.locator('input[name="courierUserId"]') }).first();
   await expect(assignForm).toBeVisible();
   await assignForm.getByRole("button").click();
   await expect(page.getByText("Repartidor asignado.", { exact: false })).toBeVisible({ timeout: 25_000 });
 
-  // 3. Dispatch the run's assigned delivery: after the redirect the card lives in «En ruta».
+  // 3. Dispatch: the manager moves the run's assigned card to «En ruta».
   const assigned = page.locator("article", { has: page.locator(`input[name="orderId"][value="${seeded.orderId}"]`) }).first();
   await expect(assigned).toBeVisible({ timeout: 25_000 });
-  await assigned.getByRole("button", { name: "Salió", exact: true }).click();
-  await expect(page.getByText("Salida registrada.", { exact: false })).toBeVisible({ timeout: 25_000 });
+  await assigned.getByRole("button", { name: "En ruta", exact: true }).click();
+  await expect(page.getByText("Entrega movida.", { exact: false })).toBeVisible({ timeout: 25_000 });
 
   const delivery = (await api.listDeliveries()).items.find((item) => item.delivery.orderId === seeded.orderId);
   expect(delivery?.delivery.state).toBe("en_route");
