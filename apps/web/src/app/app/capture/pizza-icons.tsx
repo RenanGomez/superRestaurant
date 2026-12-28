@@ -99,6 +99,10 @@ export function ChefHatIcon(props: PizzaIconProps) {
   </LineIcon>;
 }
 
+export function RestoreIcon(props: PizzaIconProps) {
+  return <LineIcon {...props}><path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></LineIcon>;
+}
+
 export function PencilIcon(props: PizzaIconProps) {
   return <LineIcon {...props}><path d="m4 20 1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1ZM14.5 6.5l3 3" /></LineIcon>;
 }

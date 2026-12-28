@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
+import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
 import type { PizzaSummaryItem } from "../../../lib/pizza-capture";
-import { PizzaSliceIcon } from "./pizza-icons";
+import { PizzaSliceIcon, RestoreIcon } from "./pizza-icons";
+import { OptionThumb } from "./sheet-parts";
 
 export interface PizzaSummaryChip {
   readonly key: string;
@@ -10,8 +12,9 @@ export interface PizzaSummaryChip {
   readonly quantity: number;
   readonly chargeMinor: number;
   readonly chargedElsewhere?: boolean;
-  /** `null` for what is not taken off from here (the flavor's recipe). */
-  readonly onRemove: (() => void) | null;
+  readonly imagePath: string | null;
+  /** Takes it off, or puts a removed recipe ingredient back; `null` when it cannot be changed. */
+  readonly onToggle: (() => void) | null;
 }
 
 export interface PizzaSummaryBlock {
@@ -27,19 +30,49 @@ export interface PizzaSummaryBlock {
 
 const emptyText = "Sin ingredientes aún";
 
-function chipLabel({ kind, name, quantity }: PizzaSummaryChip): string {
-  if (kind === "removed") return `Sin ${name}`;
+function portionLabel({ name, quantity }: PizzaSummaryChip): string {
   return quantity > 1 ? `${name} ×${quantity}` : name;
 }
 
-function ChipBody({ entry, currency }: { readonly entry: PizzaSummaryChip; readonly currency: string }) {
-  const price = entry.chargeMinor > 0 ? `+${formatMinorUnits(entry.chargeMinor, currency)}`
+function chipPrice(entry: PizzaSummaryChip, currency: string): string | null {
+  return entry.chargeMinor > 0 ? `+${formatMinorUnits(entry.chargeMinor, currency)}`
     : entry.chargedElsewhere ? `Ya cobrado · ${formatMinorUnits(0, currency)}`
     : entry.kind === "recipe" || entry.kind === "removed" ? null : "Gratis";
-  return <>
-    <span className={entry.kind === "removed" ? "text-text-muted line-through" : "font-semibold text-text"}>{chipLabel(entry)}</span>
+}
+
+/** The read-only capsule of the review. */
+function ReviewChip({ entry, currency }: { readonly entry: PizzaSummaryChip; readonly currency: string }) {
+  const removed = entry.kind === "removed";
+  const price = chipPrice(entry, currency);
+  return <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${removed ? "border-dashed border-border bg-bg" : "border-border bg-surface"}`}>
+    <span className={removed ? "text-text-muted line-through" : "font-semibold text-text"}>{removed ? `Sin ${entry.name}` : portionLabel(entry)}</span>
     {price !== null && <span className="text-text-muted">{price}</span>}
-  </>;
+  </span>;
+}
+
+/** A capsule of «Tu pizza». Only its button acts: a tap on the rest reaches the card and picks that half. */
+function EditableChip({ entry, currency, from, disabled }: {
+  readonly entry: PizzaSummaryChip;
+  readonly currency: string;
+  readonly from: string;
+  readonly disabled: boolean;
+}) {
+  const supabaseUrl = useMenuImageBaseUrl();
+  const removed = entry.kind === "removed";
+  const price = chipPrice(entry, currency);
+  return <span className={`pointer-events-none inline-flex min-h-10 min-w-0 items-center rounded-full border pl-[3px] text-left ${removed ? "border-dashed border-border bg-bg" : "border-accent bg-accent-soft"} ${entry.onToggle === null ? "pr-3" : "pr-0"}`}>
+    <OptionThumb imagePath={entry.imagePath} name={entry.name} supabaseUrl={supabaseUrl} variant="chip" />
+    <span className="ml-1.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 py-0.5">
+      <span className={`break-words text-[13px] font-bold leading-tight ${removed ? "text-text-muted line-through" : "text-text"}`}>{portionLabel(entry)}</span>
+      {price !== null && <span className="text-xs text-text-muted">{price}</span>}
+    </span>
+    {/* 44px touch target inside a 40px capsule. */}
+    {entry.onToggle !== null && <button type="button" disabled={disabled} onClick={entry.onToggle}
+      aria-label={removed ? `Restaurar ${entry.name} en ${from}` : `Quitar ${entry.name} de ${from}`}
+      className="pointer-events-auto relative z-10 -my-[3px] -mr-px inline-flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+      {removed ? <RestoreIcon className="size-4" /> : <span aria-hidden="true">✕</span>}
+    </button>}
+  </span>;
 }
 
 /** The capsules of one half. Without `from` they are read-only. */
@@ -51,18 +84,8 @@ export function PizzaChips({ chips, currency, from, disabled = false }: {
 }): ReactNode {
   return <ul className="flex flex-wrap items-center gap-1.5">
     {chips.map((entry) => <li key={entry.key} className="flex min-w-0">
-      {from === undefined || entry.onRemove === null
-        ? <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${entry.kind === "removed" ? "border-dashed border-border bg-bg" : "border-border bg-surface"}`}>
-          <ChipBody entry={entry} currency={currency} />
-        </span>
-        // Only the ✕ removes: a tap on the rest of the capsule reaches the card and picks that half.
-        : <span className="pointer-events-none inline-flex min-h-11 items-center gap-1.5 rounded-full border border-accent bg-surface pl-3 text-left text-xs">
-          <ChipBody entry={entry} currency={currency} />
-          <button type="button" disabled={disabled} aria-label={`Quitar ${entry.name} de ${from}`} onClick={entry.onRemove}
-            className="pointer-events-auto relative z-10 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
-            <span aria-hidden="true">✕</span>
-          </button>
-        </span>}
+      {from === undefined ? <ReviewChip entry={entry} currency={currency} />
+        : <EditableChip entry={entry} currency={currency} from={from} disabled={disabled} />}
     </li>)}
   </ul>;
 }

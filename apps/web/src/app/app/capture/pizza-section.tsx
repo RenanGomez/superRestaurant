@@ -22,8 +22,6 @@ const panel = "grid content-start gap-2 rounded-2xl border border-border bg-surf
 const fillPanel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5 lg:flex lg:min-h-0 lg:flex-col";
 const fillGrid = "grid grid-cols-2 content-start gap-1.5 sm:grid-cols-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:p-0.5 xl:grid-cols-4";
 const searchRow = "lg:sticky lg:top-0 lg:z-20 lg:shrink-0 lg:bg-surface";
-const recipeChipClass = (removed: boolean) => `inline-flex min-h-11 items-center gap-2 rounded-full border py-1 pl-1.5 pr-3 text-left transition-colors focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 ${removed ? "border-dashed border-border bg-bg" : "border-accent bg-accent-soft"}`;
-
 type Side = PizzaViewHalf;
 
 function sizePriceMinor(product: MenuProductV1, sizeName: string | null): number {
@@ -156,9 +154,10 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
       onStep: step };
   };
   const partName = !draft.split ? "Pizza entera" : halfTitle;
-  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], name: string, hint: ReactNode, action: ReactNode) =>
+  const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], name: string, hint: ReactNode, action: ReactNode, notice: ReactNode) =>
     <section key={`${activeTab}:${role}:${group.groupId}`} className={fill ? fillPanel : panel} aria-label={`${name} · ${partName}`}>
       <PanelHeading title={<>{name} · <span className="text-accent">{partName}</span></>} hint={hint} action={action} />
+      {notice}
       {options.length === 0
         ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
         : <OptionSearch options={options} label={group.name || name} searchClassName={searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
@@ -214,7 +213,7 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
       const chosen = choice.options.filter(({ option }) => half.picks.ingredientOptionIds.includes(option.optionId)).length;
       const title = `${pizzaChoiceName(choice)} · elige ${choice.pick}`;
       return <section key={`${activeTab}:choice:${index}`} className={panel} aria-label={title}>
-        <PanelHeading title={title} hint={choice.required ? "Obligatorio" : "Opcional"} />
+        <PanelHeading title={title} hint={choice.required ? "Obligatorio" : "Opcional"} action={index === 0 ? flavorButton : null} />
         {choice.required && chosen < choice.pick && <p role="status" className="rounded-lg border border-error/50 bg-error-bg px-3 py-2 text-sm font-semibold text-error">
           Falta elegir {choice.pick - chosen}: {pizzaChoiceName(choice)}.
         </p>}
@@ -268,25 +267,18 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
     </div>}</OptionSearch>
   </section>;
 
-  // Sits in the title bar of the half's first panel: «Receta» on a specialty, the first ingredient panel otherwise.
+  // Sits in the title bar of the half's first panel: the choices, otherwise the first ingredient or extra panel.
   const flavorButton = draft.split && own !== null && !changingFlavor && secondCandidates.some((candidate) => candidate.productId !== own.product.productId)
     ? <button type="button" disabled={disabled} className={uiOption(false, "ml-auto inline-flex shrink-0 items-center gap-2 px-3")}
       onClick={() => setChangingFlavor(true)}><ChefHatIcon />{own.product.pizzaMode === "specialty" ? "Cambiar sabor" : "Elegir especialidad"}</button>
     : null;
-  const hasRecipePanel = own !== null && own.product.pizzaMode === "specialty";
   const replacementsLeft = quota.replacementsLeft[activeTab === "a" ? 0 : 1] ?? [];
-  const recipeChip = (option: MenuModifierOptionV1, half: Side) => {
-    const removed = half.picks.removedIngredientOptionIds.includes(option.optionId);
-    const charge = draft.split ? pizzaRecipeCharge({ own: half, other, ownIsSecond: activeTab === "b", optionId: option.optionId }) : "included";
-    const text = removed ? "Quitado" : option.unitPriceMinor === 0 || charge === "included" ? "Incluido"
-      : charge === "paid" ? `+${formatMinorUnits(option.unitPriceMinor, currency)}` : formatMinorUnits(0, currency);
-    return <button key={option.optionId} type="button" aria-label={`Sin ${option.name}`} aria-pressed={removed} disabled={disabled}
-      className={recipeChipClass(removed)} onClick={() => change(togglePizzaRemoved(half.picks, option.optionId))}>
-      <OptionThumb imagePath={option.imagePath} name={option.name} supabaseUrl={supabaseUrl} variant="chip" />
-      <span className={removed ? "text-[13px] font-semibold text-text-muted line-through" : "text-[13px] font-semibold text-text"}>{option.name}</span>
-      <span className="text-xs text-text-muted">{text}</span>
-    </button>;
-  };
+  const replacementNotice = replacementsLeft.length === 0 ? null
+    : <p role="status" className="rounded-lg border border-accent/30 bg-accent-soft px-3 py-2 text-sm font-semibold text-accent">
+      {replacementsLeft.length === 1 ? "1 reemplazo disponible" : `${replacementsLeft.length} reemplazos disponibles`}: {replacementsLeft.every((pay) => pay === 0)
+        ? "agrega otro ingrediente sin costo." : "agrega otro ingrediente sin pagar más que por el quitado."}
+    </p>;
+  const catalogOptions = new Map(catalogGroups.flatMap((group) => group.options).map((option) => [option.optionId, option] as const));
 
   const halfBlock = (key: "a" | "b", title: string, half: Side | null): PizzaSummaryBlock => {
     const onSelect = draft.split ? () => { setTab(key); setChangingFlavor(false); } : null;
@@ -294,11 +286,14 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
     if (half === null) return { active, chips: [], key, onSelect, productName: null, title };
     const second = key === "b";
     const chips = pizzaHalfSummary({ own: half, other: second ? sideA : sideB, ownIsSecond: second, split: draft.split })
-      .map(({ role, ...item }): PizzaSummaryChip => ({ ...item, key: `${item.kind}:${item.optionId}`,
-        onRemove: role === null ? null : () => {
-          const picks = togglePizzaOption(half.picks, role, item.optionId);
-          onChange(second ? { ...draft, b: picks } : changePizzaHalfA(draft, picks, inherit));
-        } }));
+      .map(({ role, ...item }): PizzaSummaryChip => {
+        const apply = (picks: PizzaHalfDraft): void => onChange(second ? { ...draft, b: picks } : changePizzaHalfA(draft, picks, inherit));
+        return { ...item, imagePath: catalogOptions.get(item.optionId)?.imagePath ?? null,
+          // A recipe ingredient keeps its key when taken off, so its button keeps the focus.
+          key: `${role === null ? "recipe" : item.kind}:${item.optionId}`,
+          onToggle: role !== null ? () => apply(togglePizzaOption(half.picks, role, item.optionId))
+            : half.setup.canRemove ? () => apply(togglePizzaRemoved(half.picks, item.optionId)) : null };
+      });
     return { active, chips, key, onSelect, productName: half.product.name, title };
   };
   const summaryBlocks = draft.split ? [halfBlock("a", "Mitad A", sideA), halfBlock("b", "Mitad B", sideB)]
@@ -310,10 +305,9 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
     </div>;
   }
   if (step === 3) {
-    const options = new Map(catalogGroups.flatMap((group) => group.options).map((option) => [option.optionId, option] as const));
     const additionals: readonly PizzaReviewItem[] = [
       ...pizzaSharedSummary(sideA, sideB, ingredientGroupIds).map((item) => ({ chargeMinor: item.chargeMinor,
-        imagePath: options.get(item.optionId)?.imagePath ?? null, key: `shared:${item.optionId}`, name: item.name, quantity: item.quantity })),
+        imagePath: catalogOptions.get(item.optionId)?.imagePath ?? null, key: `shared:${item.optionId}`, name: item.name, quantity: item.quantity })),
       ...ordinaryItems,
     ];
     return <div data-testid="pizza-v2-section">
@@ -333,8 +327,9 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
   ];
 
   // With a single searchable panel only its cards scroll; otherwise the whole column does, with sticky searches.
-  const fill = !hasRecipePanel && (choosingFlavor ? ingredientPanels.length === 0
-    : ingredientPanels.length === 1 && (own?.setup.recipeChoices.length ?? 0) === 0);
+  const hasChoices = (own?.setup.recipeChoices.length ?? 0) > 0;
+  const fill = choosingFlavor ? ingredientPanels.length === 0 : ingredientPanels.length === 1 && !hasChoices;
+  const nothingToConfigure = !choosingFlavor && own?.product.pizzaMode === "specialty" && !hasChoices && ingredientPanels.length === 0;
 
   return <div className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1" data-testid="pizza-v2-section">
     <h3 className="sr-only">Armar pizza</h3>
@@ -362,18 +357,8 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
       <section className={fill ? "grid min-w-0 content-start gap-3 lg:min-h-0 lg:grid-rows-[minmax(0,1fr)] lg:content-stretch"
         : "grid min-w-0 content-start gap-3 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain"} aria-label={draft.split ? halfTitle : product.name}>
         {choosingFlavor && flavorCards(fill)}
-        {!hasRecipePanel && ingredientPanels.length === 0 && flavorButton}
-        {own !== null && own.product.pizzaMode === "specialty" && <section key={`${activeTab}:recipe`} className={panel} aria-label="Receta">
-          <PanelHeading title="Receta" hint="Toca para quitar o restaurar" action={flavorButton} />
-          {own.setup.recipeOptions.length === 0 && own.setup.recipeChoices.length === 0
-            ? <p className="text-xs text-text-muted">Sin ingredientes de receta configurados.</p>
-            : <div className="flex flex-wrap gap-1.5">{own.setup.recipeOptions.map((option) => recipeChip(option, own))}</div>}
-          {replacementsLeft.length > 0 && (ingredientChoices.length > 0 || extraCards.length > 0) &&
-            <p role="status" className="rounded-lg border border-accent/30 bg-accent-soft px-3 py-2 text-sm font-semibold text-accent">
-              {replacementsLeft.length === 1 ? "1 reemplazo disponible" : `${replacementsLeft.length} reemplazos disponibles`}: {replacementsLeft.every((pay) => pay === 0)
-                ? "agrega otro ingrediente sin costo." : "agrega otro ingrediente sin pagar más que por el quitado."}
-            </p>}
-        </section>}
+        {!hasChoices && ingredientPanels.length === 0 && flavorButton}
+        {nothingToConfigure && <p className="text-sm text-text-muted">Este sabor no admite más ingredientes.</p>}
         {own !== null && !choosingFlavor && choiceSections(own)}
         {ingredientPanels.map(({ group, options, role }, index) => {
           const limit = role === "extra" ? 0 : quota.perGroup ? quota.groupQuotas.get(group.groupId) ?? 0 : quota.quota;
@@ -387,7 +372,7 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
             : null;
           const hint = <>{limit > 0 && `${used} de ${limit} incluidos · `}{notice} {selectionHint(group)}</>;
           return cards(role, group, options, ingredientPanels.length === 1 ? "Ingredientes" : group.name || "Ingredientes", hint,
-            index === 0 && !hasRecipePanel ? flavorButton : null);
+            index === 0 && !hasChoices ? flavorButton : null, index === 0 ? replacementNotice : null);
         })}
       </section>
       {/* Stacked, the halves go first: they are the only way to switch between them. */}
