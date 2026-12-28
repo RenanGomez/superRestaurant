@@ -25,6 +25,16 @@
           "checked": false
         },
         {
+          "id": "pz-receta",
+          "h": "Receta sólo en Tu pizza",
+          "s": [
+            "Abrir La Conse, pasar a Mitad y mitad y elegir Pizza Master en la Mitad B",
+            "Quitar Jamón con la X en la Mitad B y luego restaurarlo con la flecha"
+          ],
+          "e": "La receta no se repite a la izquierda; el ingrediente queda tachado, aparece el aviso de reemplazo y al restaurarlo desaparece.",
+          "checked": false
+        },
+        {
           "id": "pz-adicionales",
           "h": "Paso 2: adicionales",
           "s": [
