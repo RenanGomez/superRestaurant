@@ -93,22 +93,27 @@ const CAPTURE_STEP_LABELS: Record<CaptureStep, string> = { order: "Pedido", cust
 /**
  * The capture workspace shows every section on desktop but one step at a time on mobile. This
  * moves the mobile step indicator to the requested section and is a no-op on desktop.
+ * Counter and table captures have no customer step, and their last step reads «Confirmar».
  */
 export async function goToCaptureStep(page: Page, step: CaptureStep): Promise<void> {
   const nav = page.getByRole("navigation", { name: "Pasos de la captura" });
   if (!(await nav.isVisible().catch(() => false))) return;
   const status = nav.getByRole("status");
-  const target = CAPTURE_STEPS.indexOf(step);
+  const skipsCustomer = (await status.innerText()).includes("de 2");
+  const steps = skipsCustomer ? CAPTURE_STEPS.filter((candidate) => candidate !== "customer") : CAPTURE_STEPS;
+  const labelOf = (candidate: CaptureStep): string =>
+    skipsCustomer && candidate === "delivery" ? "Confirmar" : CAPTURE_STEP_LABELS[candidate];
+  const target = steps.indexOf(step);
   for (let guard = 0; guard < 4; guard += 1) {
     const text = await status.innerText();
-    const current = CAPTURE_STEPS.findIndex((candidate) => text.startsWith(CAPTURE_STEP_LABELS[candidate]));
+    const current = steps.findIndex((candidate) => text.startsWith(labelOf(candidate)));
     if (current === target) return;
     const forward = current < target;
     await nav.getByRole("button", { name: forward ? "Continuar" : "Atrás" }).click();
-    const expected = CAPTURE_STEPS[current + (forward ? 1 : -1)];
-    if (expected !== undefined) await expect(status).toContainText(CAPTURE_STEP_LABELS[expected]);
+    const expected = steps[current + (forward ? 1 : -1)];
+    if (expected !== undefined) await expect(status).toContainText(labelOf(expected));
   }
-  await expect(status).toContainText(CAPTURE_STEP_LABELS[step]);
+  await expect(status).toContainText(labelOf(step));
 }
 
 /**
@@ -317,13 +322,22 @@ async function openCatalogProduct(page: Page, productName: string): Promise<void
   await tile.click();
 }
 
-/** Picks the crust on step 2, writes the note on step 3 and adds the pizza. */
+/**
+ * A V2 product (`pizzaMode`) opens the three-step configurator; a legacy one, like the seeded
+ * catalog's, opens the single-page sheet. Call once the dialog is visible.
+ */
+async function isThreeStepSheet(sheet: Locator): Promise<boolean> {
+  return await sheet.getByRole("list", { name: "Progreso" }).count() > 0;
+}
+
+/** Picks the crust, writes the note and adds the pizza, stepping through the configurator if any. */
 async function finishPizza(sheet: Locator, crust: RegExp, note: string): Promise<void> {
-  await sheet.getByRole("button", { name: "Continuar a adicionales" }).click();
+  const threeSteps = await isThreeStepSheet(sheet);
+  if (threeSteps) await sheet.getByRole("button", { name: "Continuar a adicionales" }).click();
   await sheet.getByRole("button", { name: crust }).click();
-  await sheet.getByRole("button", { name: "Continuar a confirmación" }).click();
+  if (threeSteps) await sheet.getByRole("button", { name: "Continuar a confirmación" }).click();
   await sheet.getByPlaceholder("Ej. sin cebolla, bien cocida").fill(note);
-  await sheet.locator("footer").getByRole("button", { name: "Confirmar y agregar al pedido" }).click();
+  await sheet.locator("footer").getByRole("button", { name: threeSteps ? "Confirmar y agregar al pedido" : /^Agregar/ }).click();
   await expect(sheet).toBeHidden({ timeout: 20_000 });
 }
 
@@ -353,11 +367,12 @@ export async function addHalfAndHalfPizza(
   const size = sheet.getByRole("button", { name: /^Grande/ });
   if (await size.count() > 0) await size.click();
   await sheet.getByRole("button", { name: "Mitad y mitad", exact: true }).click();
+  const threeSteps = await isThreeStepSheet(sheet);
   // Half B is active after splitting; the «Tu pizza» cards switch halves.
   const halves = sheet.getByTestId("pizza-summary");
-  await halves.getByRole("button", { name: /^Mitad A/ }).click();
+  if (threeSteps) await halves.getByRole("button", { name: /^Mitad A/ }).click();
   await sheet.locator('section[aria-label="Mitad A"]').getByRole("button", { name: new RegExp(leftFlavor) }).click();
-  await halves.getByRole("button", { name: /^Mitad B/ }).click();
+  if (threeSteps) await halves.getByRole("button", { name: /^Mitad B/ }).click();
   await sheet.locator('section[aria-label="Mitad B"]').getByRole("button", { name: new RegExp(rightFlavor) }).click();
   await finishPizza(sheet, /Orilla de Queso/, options.note);
   await expect(page.getByLabel("Resumen del pedido")).toContainText(productName);
