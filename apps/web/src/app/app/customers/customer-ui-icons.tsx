@@ -51,3 +51,7 @@ export function ChevronRightIcon({ size = 18 }: { readonly size?: number }): Rea
 export function ChevronLeftIcon({ size = 18 }: { readonly size?: number }): ReactNode {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>;
 }
+
+export function IdCardIcon({ size = 18 }: { readonly size?: number }): ReactNode {
+  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="4" y="3" width="16" height="18" rx="2" /><circle cx="12" cy="10" r="2.5" /><path d="M8 17a4 4 0 0 1 8 0" /><path d="M9 3v2h6V3" /></svg>;
+}

@@ -22,7 +22,7 @@ import { CustomerActivityPanel } from "./customer-activity-panel";
 import { CustomerConsentPanel } from "./customer-consent-panel";
 import { CustomerResultCard } from "./customer-result-card";
 import { CustomerSegmentsPanel } from "./customer-segments-panel";
-import { BuildingIcon, ChevronDownIcon, InfoIcon, PeopleIcon, SearchIcon, UserPlusIcon, XIcon } from "./customer-ui-icons";
+import { BuildingIcon, ChevronDownIcon, HomeIcon, IdCardIcon, InfoIcon, PeopleIcon, PersonIcon, SearchIcon, UserPlusIcon, XIcon } from "./customer-ui-icons";
 import { customerSearchPlaceholder } from "../../../lib/customer-search-ui";
 import type { CustomerConsentReadResult, CustomerConsentSaveResult } from "../../../lib/customer-consents";
 
@@ -52,9 +52,12 @@ export interface CustomerEditorProps {
   readonly initialDirectoryPage: CustomerDirectorySegmentPageV1 | null;
 }
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
-const phoneControlClass = "min-h-11 w-full min-w-0 rounded-lg border border-border bg-bg px-2 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
 const buttonClass = uiButton();
-const panelClass = "min-w-0 rounded-xl border border-border bg-surface p-4 sm:p-5";
+const panelClass = "min-w-0 rounded-lg border border-border bg-surface p-4";
+const textActionClass = "inline-flex min-h-11 items-center self-start rounded-lg text-sm font-semibold text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+// Phone card controls: no heavy box, but an underline/hover border keeps them reading as editable.
+const phoneSelectClass = "h-8 w-full appearance-none rounded-md border border-transparent bg-transparent pl-1 pr-6 text-xs text-text-muted hover:border-border focus-visible:outline-2 focus-visible:outline-accent";
+const phoneInputClass = "min-h-11 w-full min-w-0 rounded-md border border-border bg-transparent px-1 text-sm text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent border-x-transparent border-t-transparent";
 const phoneLabels = ["Principal", "Secundario", "Trabajo"] as const;
 const addressLabelOptions = ["Casa", "Trabajo"] as const;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -134,7 +137,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   const [clientId, setClientId] = useState<string | undefined>(initialCustomerId);
   const [detailLoading, setDetailLoading] = useState(initialCustomerId !== undefined);
   const [addingAddress, setAddingAddress] = useState(false);
-  const [expandedAddressIds, setExpandedAddressIds] = useState<ReadonlySet<string> | undefined>(undefined);
+  const [expandedAddressIds, setExpandedAddressIds] = useState<ReadonlySet<string>>(() => new Set());
   const [addressFeedback, setAddressFeedback] = useState<{ addressId: string; message: string; error: boolean }>();
   const feedbackSequence = useRef(0);
   const [pending, setPending] = useState<{ operation: CustomerAction; command: unknown }>();
@@ -206,7 +209,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
   }, [suggestionsOpen]);
 
   useEffect(() => {
-    setExpandedAddressIds(undefined);
+    setExpandedAddressIds(new Set());
     if (initialCustomerId !== undefined && UUID_PATTERN.test(initialCustomerId)) {
       setClientId(initialCustomerId);
       setDetail(undefined);
@@ -259,7 +262,7 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
     setClientId(customerId);
     setDetail(undefined);
     setAddingAddress(false);
-    setExpandedAddressIds(undefined);
+    setExpandedAddressIds(new Set());
     setAddressFeedback(undefined);
     const href = `/app/customers?customerId=${encodeURIComponent(customerId)}`;
     if (options?.replace === true) window.history.replaceState({}, "", href);
@@ -403,50 +406,63 @@ export function CustomerEditor({ scope, branchName, restaurantName, action, hist
 
   if (clientId !== undefined) {
     const currentDetail = detail !== undefined && detail.customer.customerId === clientId ? detail : undefined;
-    const expandedAddressIdsForView: ReadonlySet<string> = expandedAddressIds
-      ?? new Set(currentDetail === undefined ? [] : currentDetail.addresses.slice(0, 1).map((address) => address.addressId));
     const toggleAddress = (addressId: string): void => {
-      const next = new Set(expandedAddressIdsForView);
+      const next = new Set(expandedAddressIds);
       if (next.has(addressId)) next.delete(addressId);
       else next.add(addressId);
       setExpandedAddressIds(next);
     };
-    return <div className="flex min-w-0 flex-col gap-4 pb-24" aria-busy={busy}>
-      <button type="button" onClick={() => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail)}
-        disabled={currentDetail === undefined} aria-label="Nueva orden" title="Nueva orden"
-        className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-20 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:bottom-6 sm:right-6">
-        <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-      </button>
-      {statusVisible && statusBanner}
-      {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
-      {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
-      {currentDetail !== undefined && <>
-        <ProfileForm key={`${currentDetail.customer.customerId}/${currentDetail.customer.version}`} customer={currentDetail.customer} disabled={locked} onSave={(name, phones) => {
-          void run("profile", { ...base(currentDetail.customer.customerId, currentDetail.customer.version), displayName: name, phones });
-        }} />
-        <section className="flex min-w-0 flex-col gap-3" aria-labelledby="customer-address-title">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-            <h2 id="customer-address-title" className="font-heading text-xl font-bold">Direcciones ({currentDetail.addresses.length})</h2>
-            {!addingAddress && <button type="button" className={buttonClass} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
+    const startCapture = (): void => guardedNavigate(customerCaptureHref(clientId, currentDetail?.customer.displayName), clientId, currentDetail?.customer.displayName, currentDetail);
+    const customerTitle = currentDetail?.customer.displayName ?? "Cliente";
+    // Container query on this wrapper (not the viewport) drives the columns and which «Nueva captura» shows.
+    return <div className="@container mx-auto w-full min-w-0 max-w-6xl" aria-busy={busy}>
+      <div className="flex min-w-0 flex-col gap-3 pb-24 @3xl:pb-0">
+        <header className="flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="shrink-0 text-accent"><PersonIcon size={22} /></span>
+          <h1 className="min-w-0 flex-1 truncate font-heading text-xl font-bold text-text" title={customerTitle}>{customerTitle}</h1>
+          <button type="button" onClick={startCapture} disabled={currentDetail === undefined}
+            className={uiButton("primary", "hidden shrink-0 items-center gap-1.5 @3xl:inline-flex")}>
+            <span aria-hidden="true">+</span>Nueva captura
+          </button>
+        </header>
+        <button type="button" onClick={startCapture}
+          disabled={currentDetail === undefined} aria-label="Nueva captura" title="Nueva captura"
+          className="fixed bottom-[calc(4rem+env(safe-area-inset-bottom)+1rem)] right-4 z-20 inline-flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:bottom-6 sm:right-6 @3xl:hidden">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+        </button>
+        {statusVisible && statusBanner}
+        {detailLoading && <p role="status" className="text-sm text-text-muted">Cargando ficha del cliente…</p>}
+        {!detailLoading && currentDetail === undefined && error === undefined && <p className="text-sm text-text-muted">No se encontró la ficha. Regresa a Clientes e intenta de nuevo.</p>}
+        {currentDetail !== undefined && <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-3 @3xl:grid-cols-[20rem_minmax(0,1fr)] @5xl:grid-cols-[22rem_minmax(0,1fr)]">
+          <ProfileForm key={`${currentDetail.customer.customerId}/${currentDetail.customer.version}`} customer={currentDetail.customer} disabled={locked} onSave={(name, phones) => {
+            void run("profile", { ...base(currentDetail.customer.customerId, currentDetail.customer.version), displayName: name, phones });
+          }} />
+          <div className="flex min-w-0 flex-col gap-3">
+            <section className={panelClass} aria-labelledby="customer-address-title">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3">
+                <h2 id="customer-address-title" className="font-heading text-base font-semibold">Direcciones ({currentDetail.addresses.length})</h2>
+                {!addingAddress && <button type="button" className={textActionClass} disabled={locked} onClick={() => setAddingAddress(true)}>+ Nueva dirección</button>}
+              </div>
+              {currentDetail.addressesTruncated && <p role="status" className="text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
+              <div className="mt-1 flex flex-col gap-3">
+                {currentDetail.addresses.map((address) => <AddressForm key={`${address.addressId}/${address.version}`}
+                  item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
+                  expanded={expandedAddressIds.has(address.addressId)} onToggle={() => toggleAddress(address.addressId)}
+                  onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
+                  onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
+                  onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />)}
+                {addingAddress && <AddressForm key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`}
+                  scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
+                  onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
+              </div>
+            </section>
+            {marketingConsentEnabled && <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />}
+            <CustomerActivityPanel key={`activity/${currentDetail.customer.customerId}`} canReadSegments={canReadSegments}
+              customerId={currentDetail.customer.customerId} historyAction={historyAction} openCapturesAction={openCapturesAction}
+              scope={scope} timeZone={timeZone} />
           </div>
-          {currentDetail.addressesTruncated && <p role="status" className="text-sm">Se muestran las primeras 20 direcciones. Hay más direcciones en la ficha.</p>}
-          <div className="flex flex-col gap-3">
-            {currentDetail.addresses.map((address) => <AddressForm key={`${address.addressId}/${address.version}`}
-              item={address} scope={scope} branchName={branchName} feedback={addressFeedback?.addressId === address.addressId ? addressFeedback : undefined} validating={validatingAddressId === address.addressId} disabled={locked}
-              expanded={expandedAddressIdsForView.has(address.addressId)} onToggle={() => toggleAddress(address.addressId)}
-              onEdit={() => { feedbackSequence.current += 1; setAddressFeedback(current => current?.addressId === address.addressId ? undefined : current); }}
-              onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId, address: fields })}
-              onValidate={() => void run("validate", { ...base(currentDetail.customer.customerId, address.version), addressId: address.addressId })} />)}
-            {addingAddress && <AddressForm key={`new/${currentDetail.customer.customerId}/${currentDetail.addresses.length}`}
-              scope={scope} disabled={locked} onCancel={() => setAddingAddress(false)}
-              onSave={fields => void run("address", { ...base(currentDetail.customer.customerId, 0), addressId: crypto.randomUUID(), address: fields })} />}
-          </div>
-        </section>
-        {marketingConsentEnabled && <CustomerConsentPanel key={`consent/${currentDetail.customer.customerId}`} customerId={currentDetail.customer.customerId} deviceId={deviceId} scope={scope} readAction={consentsReadAction} saveAction={consentsSaveAction} />}
-        <CustomerActivityPanel key={`activity/${currentDetail.customer.customerId}`} canReadSegments={canReadSegments}
-          customerId={currentDetail.customer.customerId} historyAction={historyAction} openCapturesAction={openCapturesAction}
-          scope={scope} timeZone={timeZone} />
-      </>}
+        </div>}
+      </div>
       {pendingNav !== undefined && <DiscardDialog onStay={() => setPendingNav(undefined)} onLeave={() => { const next = pendingNav.run; setPendingNav(undefined); next(); }} />}
     </div>;
   }
@@ -805,7 +821,15 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
     setRemoval(undefined);
   }
 
-  return <section className={panelClass}><h2 className="mb-4 font-heading text-lg font-semibold">Ficha del cliente</h2>
+  // The modal passes its own submit label and keeps a regular button; the profile page uses a text action
+  // that turns solid while there are unsaved changes.
+  const submitClass = submitLabel !== undefined ? buttonClass : dirty ? uiButton("primary") : textActionClass;
+
+  return <section className={panelClass}>
+    <div className="mb-3 flex items-center gap-2 border-b border-border pb-3">
+      <span className="shrink-0 text-accent"><IdCardIcon size={18} /></span>
+      <h2 className="font-heading text-base font-semibold">Ficha del cliente</h2>
+    </div>
     <form ref={formRef} onChange={markDirty} onSubmit={event => {
       event.preventDefault();
       const data = new FormData(event.currentTarget);
@@ -814,44 +838,52 @@ function ProfileForm({ customer, disabled, submitLabel, onSave, onDirtyChange }:
       onSave(String(data.get("displayName") ?? "").trim(), normalized);
     }}>
       <fieldset disabled={disabled} className="min-w-0">
-        <div className="flex min-w-0 flex-col gap-4 @container">
-          <Field className="flex max-w-[460px] flex-col gap-1 text-sm" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className={inputClass} autoComplete="off" /></>}</Field>
-          {phones.length > 0 && <div className="grid grid-cols-[minmax(0,24rem)] gap-3 @2xl:grid-cols-[repeat(2,minmax(0,24rem))]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <Field className="flex max-w-[460px] flex-col gap-1 text-sm text-text-muted" hint="Cómo identificas al cliente al tomar el pedido; puede ser su nombre o un apodo." label="Nombre o alias">{(id) => <><input id={id} name="displayName" required maxLength={120} defaultValue={customer?.displayName ?? ""} className="min-h-11 w-full rounded-lg border border-transparent bg-bg px-3 py-2 text-sm text-text hover:border-border focus-visible:outline-2 focus-visible:outline-accent" autoComplete="off" /></>}</Field>
+          <div className="flex items-center gap-2">
+            <h3 className="font-heading text-sm font-semibold">Teléfonos</h3>
+            <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-bg px-2 text-xs font-semibold">{phones.length}</span>
+            <FieldHint label="Teléfonos" text="Número con el que se encuentra al cliente la próxima vez; escríbelo tal como lo marcarías. La etiqueta (casa, celular, trabajo) indica a cuál llamar." />
+          </div>
+          {phones.length > 0 && <div className="flex max-w-[24rem] flex-col gap-2">
             {phones.map((phone, index) => {
               const suffix = phones.length === 1 ? "" : ` de teléfono ${index + 1}`;
-              const labelId = `phone-label-${phone.contactId}`;
+              const numberId = `phone-number-${phone.contactId}`;
               const customLabelId = `phone-custom-label-${phone.contactId}`;
               const customLabel = !phoneLabels.includes(phone.label as typeof phoneLabels[number]);
               return <div key={phone.contactId} role="group" aria-label={`Teléfono ${index + 1}`}
-                className="grid min-w-0 grid-cols-[7rem_minmax(0,1fr)_2.75rem] content-start items-end gap-x-1.5 gap-y-2 rounded-lg border border-border p-2">
-                <div className="flex min-w-0 flex-col gap-1 text-sm">
-                  <span className="inline-flex flex-wrap items-center gap-1.5"><label htmlFor={labelId}>Etiqueta</label><FieldHint label={`Etiqueta${suffix}`} text="Tipo de teléfono (casa, celular, trabajo) para saber a cuál llamar." /></span>
-                  <select id={labelId} aria-label={`Etiqueta${suffix}`} className={phoneControlClass} value={customLabel ? "Otro" : phone.label} onChange={event => {
-                    markDirty();
-                    const next = changePhoneLabel(phones, phone.contactId, event.target.value);
-                    setPhones(ensureOnePrimary(next));
-                  }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>
+                className="flex min-w-0 items-center gap-1 rounded-lg border border-border py-1 pl-2 pr-1">
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="relative inline-flex w-32 max-w-full items-center">
+                    <select aria-label={`Etiqueta${suffix}`} className={phoneSelectClass} value={customLabel ? "Otro" : phone.label} onChange={event => {
+                      markDirty();
+                      const next = changePhoneLabel(phones, phone.contactId, event.target.value);
+                      setPhones(ensureOnePrimary(next));
+                    }}>{phoneLabels.map(label => <option key={label}>{label}</option>)}<option value="Otro">Otro</option></select>
+                    <span aria-hidden="true" className="pointer-events-none absolute right-1.5 text-text-muted"><ChevronDownIcon size={14} /></span>
+                  </span>
+                  <label htmlFor={numberId} className="sr-only">{phones.length === 1 ? "Teléfono" : `Teléfono ${index + 1}`}</label>
+                  <input id={numberId} type="tel" required maxLength={80} className={phoneInputClass} value={phone.displayValue}
+                    ref={element => { if (element !== null && addedPhoneId.current === phone.contactId) { addedPhoneId.current = undefined; element.focus(); } }}
+                    onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }}
+                    onBlur={() => setPhones(current => current.map(item => item.contactId === phone.contactId ? { ...item, displayValue: formatPhoneForDisplay(item.displayValue) } : item))} />
+                  {customLabel && <div className="mt-1 flex min-w-0 flex-col gap-1 pb-1 text-xs text-text-muted">
+                    <span className="inline-flex flex-wrap items-center gap-1.5"><label htmlFor={customLabelId}>Otra etiqueta</label><FieldHint label={`Otra etiqueta${suffix}`} text="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." /></span>
+                    <input id={customLabelId} aria-label={`Otra etiqueta${suffix}`} required maxLength={40} className={phoneInputClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} />
+                  </div>}
                 </div>
-                <Field className="flex min-w-0 flex-col gap-1 text-sm" hint="Número con el que se encuentra al cliente la próxima vez. Escríbelo tal como lo marcarías." label={phones.length === 1 ? "Teléfono" : `Teléfono ${index + 1}`}>{(id) => <><input id={id} type="tel" required maxLength={80} className={phoneControlClass} value={phone.displayValue}
-                  ref={element => { if (element !== null && addedPhoneId.current === phone.contactId) { addedPhoneId.current = undefined; element.focus(); } }}
-                  onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, displayValue: event.target.value } : item)); }}
-                  onBlur={() => setPhones(current => current.map(item => item.contactId === phone.contactId ? { ...item, displayValue: formatPhoneForDisplay(item.displayValue) } : item))} /></>}</Field>
-                {phones.length > 1 && <button type="button" className={uiButton("secondary", "inline-flex size-11 items-center justify-center px-0")} aria-label={`Quitar teléfono ${index + 1} de la ficha`} title="Quitar teléfono" onClick={() => requestRemoval(phone)}><XIcon size={18} /></button>}
-                {customLabel && <div className="col-span-3 flex min-w-0 flex-col gap-1 text-sm">
-                  <span className="inline-flex flex-wrap items-center gap-1.5"><label htmlFor={customLabelId}>Otra etiqueta</label><FieldHint label={`Otra etiqueta${suffix}`} text="Escribe cómo quieres llamar a este teléfono, por ejemplo Oficina." /></span>
-                  <input id={customLabelId} aria-label={`Otra etiqueta${suffix}`} required maxLength={40} className={phoneControlClass} value={phone.label} onChange={event => { markDirty(); setPhones(phones.map(item => item.contactId === phone.contactId ? { ...item, label: event.target.value } : item)); }} />
-                </div>}
+                {phones.length > 1 && <button type="button" className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-error-bg hover:text-error focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50" aria-label={`Quitar teléfono ${index + 1} de la ficha`} title="Quitar teléfono" onClick={() => requestRemoval(phone)}><XIcon size={18} /></button>}
               </div>;
             })}
           </div>}
-          <button type="button" className={`${buttonClass} self-start`} disabled={phones.length >= 20} onClick={() => {
+          <button type="button" className={textActionClass} disabled={phones.length >= 20} onClick={() => {
             markDirty();
             const contactId = crypto.randomUUID();
             addedPhoneId.current = contactId;
             setPhones(ensureOnePrimary([...phones, { contactId, label: "Secundario", displayValue: "" }]));
           }}>+ Añadir teléfono</button>
-          <div className="flex justify-end border-t border-border pt-3">
-            <button className={buttonClass}>{submitLabel ?? "Guardar ficha"}</button>
+          <div className={submitLabel === undefined ? "flex border-t border-border pt-2" : "flex justify-end border-t border-border pt-3"}>
+            <button className={submitClass}>{submitLabel ?? "Guardar ficha"}</button>
           </div>
         </div>
       </fieldset>
@@ -983,12 +1015,14 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     : dirty ? "border-border bg-bg text-text-muted"
       : item?.validatedForRequestedBranch ? "border-success bg-success-bg text-text"
         : "border-border bg-bg text-text-muted";
+  const statusText = item === undefined ? null
+    : validating ? "Validando…" : dirty ? "Cambios sin guardar · revalidar al guardar"
+      : item.validatedForRequestedBranch ? <><span aria-hidden="true">✓</span> Revisada · {branchName ?? "Sucursal"}</>
+        : "Sin revisar en esta sucursal";
   const statusBadge = item === undefined ? null : (
     <span className={"inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold " + badgeTone}
       role={validating ? "status" : undefined}>
-      {validating ? "Validando…" : dirty ? "Cambios sin guardar · revalidar al guardar"
-        : item.validatedForRequestedBranch ? <><span aria-hidden="true">✓</span> Revisada · {branchName ?? "Sucursal"}</>
-          : "Sin revisar en esta sucursal"}
+      {statusText}
     </span>
   );
   const collapsible = onToggle !== undefined;
@@ -997,8 +1031,10 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
   const headingSubtitle = item === undefined ? "Agrega los datos de la nueva dirección"
     : [item.address.neighborhood, item.address.postalCode === null ? null : "C.P. " + item.address.postalCode,
       [item.address.locality, item.address.region].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
-  const headerClass = "flex w-full min-w-0 flex-wrap items-center justify-between gap-3 px-4 py-3 text-left "
-    + (collapsible && expanded ? "bg-accent-soft/50" : collapsible ? "bg-surface hover:bg-bg" : "bg-surface");
+  const rowSubtitle = item === undefined ? ""
+    : [item.address.neighborhood, item.address.postalCode === null ? null : "C.P. " + item.address.postalCode].filter(Boolean).join(" · ")
+      || headingSubtitle;
+  const headerClass = "flex w-full min-w-0 flex-wrap items-center justify-between gap-3 bg-surface px-4 py-3 text-left";
   const headerContent = <>
     <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-bg text-text">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V21h13V9.5" /><path d="M9.5 21v-6h5v6" /></svg>
@@ -1008,14 +1044,17 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
       <p className="mt-0.5 break-words text-sm text-text-muted">{headingSubtitle}</p>
     </div>
     {statusBadge}
-    {collapsible && <span aria-hidden="true" className="shrink-0 text-text">
-      {expanded
-        ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 15 6-6 6 6" /></svg>
-        : <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg>}
-    </span>}
+  </>;
+  const rowContent = <>
+    <span aria-hidden="true" className="shrink-0 text-accent"><HomeIcon size={18} /></span>
+    <span className="min-w-0 flex-1">
+      <span className="block break-words font-heading text-sm font-semibold">{headingTitle}</span>
+      <span className="block break-words text-xs text-text-muted">{rowSubtitle}</span>
+    </span>
+    <span aria-hidden="true" className={"shrink-0 text-text " + (expanded ? "rotate-180" : "")}><ChevronDownIcon size={18} /></span>
   </>;
 
-  return <form className={"overflow-hidden rounded-xl border bg-surface " + (collapsible && expanded ? "border-accent/40" : "border-border")} onChange={markDirty} onSubmit={event => {
+  return <form className={collapsible ? "min-w-0" : "overflow-hidden rounded-xl border border-border bg-surface"} onChange={markDirty} onSubmit={event => {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const value = (key: string): string | null => {
@@ -1046,9 +1085,12 @@ export function AddressForm({ item, scope, branchName, feedback, validating = fa
     });
   }}>
     {collapsible
-      ? <button type="button" className={headerClass} aria-expanded={expanded} onClick={onToggle}>{headerContent}</button>
+      ? <>
+        <button type="button" className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg bg-accent-soft/50 px-3 py-2 text-left hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-accent" aria-expanded={expanded} onClick={onToggle}>{rowContent}</button>
+        {statusText !== null && <p className="mt-1.5 text-xs text-text-muted" role={validating ? "status" : undefined}>{statusText}</p>}
+      </>
       : <div className={headerClass}>{headerContent}</div>}
-    <div className={collapsible && !expanded ? "hidden" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
+    <div className={collapsible && !expanded ? "hidden" : collapsible ? "mt-2 flex min-w-0 flex-col gap-4 rounded-lg border border-border p-3 @container" : "flex min-w-0 flex-col gap-4 p-4 @container"}>
       {!dirty && feedback !== undefined && <p role={feedback.error ? "alert" : "status"}
         className={"rounded-lg border p-3 text-sm " + (feedback.error ? "border-error bg-error-bg" : "border-success bg-success-bg")}>{feedback.message}</p>}
       <fieldset disabled={disabled} className="flex min-w-0 flex-col gap-3">

@@ -244,9 +244,9 @@ export function CustomerConsentPanel({ scope, customerId, deviceId, readAction, 
       {panel.error !== "denied" && <button type="button" className={`${buttonClass} mt-2`} onClick={() => void reload(false)}>Reintentar</button>}
     </div>}
 
-    {view !== null && <div className="mt-3">
-      <table className="block w-full border-collapse text-left text-[13px] sm:table">
-        <thead className="hidden sm:table-header-group">
+    {view !== null && <div className="@container mt-3">
+      <table className="block w-full border-collapse text-left text-[13px] @xl:table">
+        <thead className="hidden @xl:table-header-group">
           <tr>
             <th scope="col" className="rounded-l-lg bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">Canal</th>
             <th scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">Estado</th>
@@ -254,20 +254,20 @@ export function CustomerConsentPanel({ scope, customerId, deviceId, readAction, 
             <th scope="col" className="rounded-r-lg bg-accent-soft/50 px-3 py-2 text-right text-xs font-semibold text-text">Acción</th>
           </tr>
         </thead>
-        <tbody className="block sm:table-row-group">
+        <tbody className="block @xl:table-row-group">
           {view.channels.map((channel) => <tr key={channel.channel}
-            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-border/60 py-2.5 last:border-b-0 sm:table-row sm:py-0">
-            <td className="col-start-1 row-start-1 min-w-0 sm:table-cell sm:px-3 sm:py-2">
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 border-b border-border/60 py-2.5 last:border-b-0 @xl:table-row @xl:py-0">
+            <td className="col-start-1 row-start-1 min-w-0 @xl:table-cell @xl:px-3 @xl:py-2">
               <ChannelCell channel={channel.channel} label={channel.label} />
             </td>
-            <td className="col-start-2 row-start-1 flex justify-end sm:table-cell sm:px-3 sm:py-2">
+            <td className="col-start-2 row-start-1 flex justify-end @xl:table-cell @xl:px-3 @xl:py-2">
               <ConsentStateBadge state={channel.state} label={channel.statusLabel} />
             </td>
-            <td className="col-span-2 row-start-2 flex items-center justify-between gap-2 text-xs text-text-muted sm:table-cell sm:px-3 sm:py-2 sm:text-[13px] sm:text-text">
-              <span className="sm:hidden">Último cambio</span>
+            <td className="col-span-2 row-start-2 flex items-center justify-between gap-2 text-xs text-text-muted @xl:table-cell @xl:px-3 @xl:py-2 @xl:text-[13px] @xl:text-text">
+              <span className="@xl:hidden">Último cambio</span>
               <span>{channel.lastEventAt}</span>
             </td>
-            <td className="col-span-2 row-start-3 sm:table-cell sm:px-3 sm:py-1.5 sm:text-right">
+            <td className="col-span-2 row-start-3 @xl:table-cell @xl:px-3 @xl:py-1.5 @xl:text-right">
               <div className="flex flex-wrap items-center justify-end gap-3">
                 <button type="button" onClick={() => setTextChannel(channel.channel)}
                   className="inline-flex h-8 items-center text-[13px] font-medium text-accent underline underline-offset-2 hover:text-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">Ver texto</button>
@@ -296,11 +296,11 @@ export function CustomerConsentPanel({ scope, customerId, deviceId, readAction, 
         </span>
         <span className="shrink-0 text-text"><ChevronIcon open={historyOpen} /></span>
       </button>
-      <div className={historyOpen ? "mt-2" : "hidden"}>
+      <div className={historyOpen ? "@container mt-2" : "hidden"}>
         {view.empty
           ? <p className="px-1 py-2 text-[13px] text-text-muted">Sin eventos registrados para este cliente.</p>
-          : <table className="block w-full border-collapse text-left text-[13px] sm:table">
-            <thead className="hidden sm:table-header-group">
+          : <table className="block w-full border-collapse text-left text-[13px] @lg:table">
+            <thead className="hidden @lg:table-header-group">
               <tr>
                 <th scope="col" className="rounded-l-lg bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">Fecha y hora</th>
                 <th scope="col" className="bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">Canal</th>
@@ -308,23 +308,23 @@ export function CustomerConsentPanel({ scope, customerId, deviceId, readAction, 
                 <th scope="col" className="rounded-r-lg bg-accent-soft/50 px-3 py-2 text-xs font-semibold text-text">Detalles</th>
               </tr>
             </thead>
-            <tbody className="block sm:table-row-group">
+            <tbody className="block @lg:table-row-group">
               {view.events.map((event) => <tr key={event.id}
-                className="grid grid-cols-1 gap-1 border-b border-border/60 py-2.5 last:border-b-0 sm:table-row sm:py-0">
-                <td className="flex items-center justify-between gap-2 text-xs text-text-muted sm:table-cell sm:px-3 sm:py-2 sm:text-[13px] sm:text-text">
-                  <span className="sm:hidden">Fecha y hora</span>
+                className="grid grid-cols-1 gap-1 border-b border-border/60 py-2.5 last:border-b-0 @lg:table-row @lg:py-0">
+                <td className="flex items-center justify-between gap-2 text-xs text-text-muted @lg:table-cell @lg:px-3 @lg:py-2 @lg:text-[13px] @lg:text-text">
+                  <span className="@lg:hidden">Fecha y hora</span>
                   <span>{event.registeredAt}</span>
                 </td>
-                <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                  <span className="text-xs text-text-muted sm:hidden">Canal</span>
+                <td className="flex items-center justify-between gap-2 @lg:table-cell @lg:px-3 @lg:py-2">
+                  <span className="text-xs text-text-muted @lg:hidden">Canal</span>
                   <ChannelCell channel={eventChannel(event)} label={event.channelLabel} />
                 </td>
-                <td className="flex items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                  <span className="text-xs text-text-muted sm:hidden">Cambio</span>
+                <td className="flex items-center justify-between gap-2 @lg:table-cell @lg:px-3 @lg:py-2">
+                  <span className="text-xs text-text-muted @lg:hidden">Cambio</span>
                   <ConsentStateBadge state={event.state} label={event.stateLabel} />
                 </td>
-                <td className="break-words text-[13px] sm:table-cell sm:px-3 sm:py-2">
-                  <span className="text-xs text-text-muted sm:hidden">Detalles: </span>
+                <td className="break-words text-[13px] @lg:table-cell @lg:px-3 @lg:py-2">
+                  <span className="text-xs text-text-muted @lg:hidden">Detalles: </span>
                   {event.textLabel}{event.reason === null ? "" : ` · Motivo: ${event.reason}`}
                 </td>
               </tr>)}

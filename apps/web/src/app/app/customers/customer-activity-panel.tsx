@@ -70,14 +70,6 @@ function ActivityIcon({ size = 18 }: { readonly size?: number }): ReactNode {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12h4l2.5-6 5 12L17 12h4" /></svg>;
 }
 
-function FileTextIcon({ size = 16 }: { readonly size?: number }): ReactNode {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" /><path d="M14 2v6h6M8 13h8M8 17h6" /></svg>;
-}
-
-function HistoryIcon({ size = 16 }: { readonly size?: number }): ReactNode {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
-}
-
 function CalendarIcon({ size = 16 }: { readonly size?: number }): ReactNode {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>;
 }
@@ -302,24 +294,22 @@ export function CustomerActivityPanel({
       <h2 id={`${baseId}-title`} className="font-heading text-base font-semibold text-text">Actividad del cliente</h2>
     </div>
 
-    <div role="tablist" aria-label="Actividad del cliente" className="mt-3 flex min-w-0 gap-1 border-b border-border">
+    <div role="tablist" aria-label="Actividad del cliente" className="mt-1 flex min-w-0 gap-4 border-b border-border">
       <button type="button" role="tab" id={`${baseId}-tab-captures`} aria-selected={tab === "captures"}
         aria-controls={`${baseId}-panel-captures`} tabIndex={tab === "captures" ? 0 : -1}
         onClick={() => switchTab("captures")} onKeyDown={onTabKeyDown}
-        className={`inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${tab === "captures" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}>
-        <FileTextIcon />
+        className={`inline-flex min-h-11 items-center text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${tab === "captures" ? "font-semibold text-accent" : "font-medium text-text-muted hover:text-text"}`}>
         Capturas abiertas
       </button>
       <button type="button" role="tab" id={`${baseId}-tab-history`} aria-selected={tab === "history"}
         aria-controls={`${baseId}-panel-history`} tabIndex={tab === "history" ? 0 : -1}
         onClick={() => switchTab("history")} onKeyDown={onTabKeyDown}
-        className={`inline-flex h-10 items-center gap-1.5 border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${tab === "history" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}>
-        <HistoryIcon />
+        className={`inline-flex min-h-11 items-center text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${tab === "history" ? "font-semibold text-accent" : "font-medium text-text-muted hover:text-text"}`}>
         Historial
       </button>
     </div>
 
-    {tab === "captures" && <div role="tabpanel" id={`${baseId}-panel-captures`} aria-labelledby={`${baseId}-tab-captures`} className="mt-3 min-w-0">
+    {tab === "captures" && <div role="tabpanel" id={`${baseId}-panel-captures`} aria-labelledby={`${baseId}-tab-captures`} className="@container mt-3 min-w-0">
       {capturesState.status === "loading" && <p role="status" className="text-[13px] text-text-muted">Cargando capturas abiertas…</p>}
       {capturesState.status === "error" && <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="alert" className="text-[13px] text-error">No se pudieron cargar las capturas abiertas.</p>
@@ -329,9 +319,9 @@ export function CustomerActivityPanel({
         && <p role="status" className="text-[13px] text-text-muted">Sin capturas abiertas de este cliente en esta sucursal.</p>}
       {capturesState.status === "ready" && capturesView !== undefined && capturesView.total > 0 && <>
         <div className="min-w-0 overflow-hidden rounded-lg border border-border">
-          <table className="block w-full border-collapse text-left text-[13px] sm:table">
+          <table className="block w-full border-collapse text-left text-[13px] @2xl:table">
             <caption className="sr-only">Capturas abiertas del cliente</caption>
-            <thead className="hidden sm:table-header-group">
+            <thead className="hidden @2xl:table-header-group">
               <tr>
                 <th scope="col" className={`${tableHeaderClass} w-[164px] rounded-l-lg`}>Fecha y hora</th>
                 <th scope="col" className={`${tableHeaderClass} w-[184px]`}>Teléfono</th>
@@ -339,33 +329,33 @@ export function CustomerActivityPanel({
                 <th scope="col" className={`${tableHeaderClass} w-[200px] rounded-r-lg text-right`}>Acción</th>
               </tr>
             </thead>
-            <tbody className="block sm:table-row-group">
+            <tbody className="block @2xl:table-row-group">
               {capturesView.items.map((item) => {
                 const phoneText = formatOpenCapturePhone(item.phoneDisplayValue);
                 const addressText = formatOpenCaptureAddress(item.address);
                 const tooltipId = `${baseId}-copy-tip-${item.captureDraftId}`;
                 const copied = copiedId === item.captureDraftId;
                 const failed = copyFailedId === item.captureDraftId;
-                return <tr key={item.captureDraftId} className="grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0">
-                  <td className="flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                    <span className="text-xs text-text-muted sm:hidden">Fecha y hora</span>
+                return <tr key={item.captureDraftId} className="grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 @2xl:table-row @2xl:h-11 @2xl:py-0">
+                  <td className="flex min-w-0 items-center justify-between gap-2 @2xl:table-cell @2xl:px-3 @2xl:py-2">
+                    <span className="text-xs text-text-muted @2xl:hidden">Fecha y hora</span>
                     <span className="whitespace-nowrap font-medium tabular-nums text-text">{formatActivityDateTime(item.createdAt, timeZone)}</span>
                   </td>
-                  <td className="flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                    <span className="text-xs text-text-muted sm:hidden">Teléfono</span>
+                  <td className="flex min-w-0 items-center justify-between gap-2 @2xl:table-cell @2xl:px-3 @2xl:py-2">
+                    <span className="text-xs text-text-muted @2xl:hidden">Teléfono</span>
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="shrink-0 text-text-muted"><PhoneIcon /></span>
                       <span className={item.phoneDisplayValue === null ? "break-words text-text-muted" : "break-words text-text"}>{phoneText}</span>
                     </span>
                   </td>
-                  <td className="flex min-w-0 items-start justify-between gap-2 sm:table-cell sm:max-w-[28rem] sm:px-3 sm:py-2">
-                    <span className="shrink-0 pt-0.5 text-xs text-text-muted sm:hidden">Dirección</span>
+                  <td className="flex min-w-0 items-start justify-between gap-2 @2xl:table-cell @2xl:max-w-[28rem] @2xl:px-3 @2xl:py-2">
+                    <span className="shrink-0 pt-0.5 text-xs text-text-muted @2xl:hidden">Dirección</span>
                     <span className="flex min-w-0 items-start gap-1.5">
                       <span className="mt-0.5 shrink-0 text-text-muted"><MapPinIcon /></span>
                       <span className={item.address === null ? "break-words text-text-muted" : "break-words text-text"}>{addressText}</span>
                     </span>
                   </td>
-                  <td className="min-w-0 sm:table-cell sm:w-[200px] sm:whitespace-nowrap sm:px-3 sm:py-1.5 sm:text-right">
+                  <td className="min-w-0 @2xl:table-cell @2xl:w-[200px] @2xl:whitespace-nowrap @2xl:px-3 @2xl:py-1.5 @2xl:text-right">
                     <div className="flex flex-nowrap items-center justify-end gap-1.5">
                       {copied && <span role="status" className="whitespace-nowrap text-[11px] font-semibold text-success">ID copiado</span>}
                       {failed && <span role="alert" className="whitespace-nowrap text-[11px] font-semibold text-error">No se pudo copiar</span>}
@@ -420,7 +410,7 @@ export function CustomerActivityPanel({
       </>}
     </div>}
 
-    {tab === "history" && <div role="tabpanel" id={`${baseId}-panel-history`} aria-labelledby={`${baseId}-tab-history`} className="mt-3 min-w-0">
+    {tab === "history" && <div role="tabpanel" id={`${baseId}-panel-history`} aria-labelledby={`${baseId}-tab-history`} className="@container mt-3 min-w-0">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <label className="relative inline-flex items-center">
           <span className="pointer-events-none absolute left-2.5 text-text-muted"><CalendarIcon /></span>
@@ -466,30 +456,30 @@ export function CustomerActivityPanel({
         {ordersState.status === "ready" && orderRows.length === 0 && summaryState.status !== "empty"
           && <p role="status" className="text-[13px] text-text-muted">Sin pedidos en este periodo.</p>}
         {ordersState.status === "ready" && orderRows.length > 0 && <div className="min-w-0 overflow-hidden rounded-lg border border-border">
-          <table className="block w-full border-collapse text-left text-[13px] sm:table">
+          <table className="block w-full border-collapse text-left text-[13px] @lg:table">
             <caption className="sr-only">Historial de pedidos del periodo</caption>
-            <thead className="hidden sm:table-header-group">
+            <thead className="hidden @lg:table-header-group">
               <tr>
                 <th scope="col" className={`${tableHeaderClass} w-[164px] rounded-l-lg`}>Fecha y hora</th>
                 <th scope="col" className={`${tableHeaderClass} w-full`}>Pedido</th>
                 <th scope="col" className={`${tableHeaderClass} w-[140px] rounded-r-lg`}>Canal</th>
               </tr>
             </thead>
-            <tbody className="block sm:table-row-group">
-              {orderRows.map((row) => <tr key={row.orderId} className="grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:h-11 sm:py-0">
-                <td className="flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                  <span className="text-xs text-text-muted sm:hidden">Fecha y hora</span>
+            <tbody className="block @lg:table-row-group">
+              {orderRows.map((row) => <tr key={row.orderId} className="grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 @lg:table-row @lg:h-11 @lg:py-0">
+                <td className="flex min-w-0 items-center justify-between gap-2 @lg:table-cell @lg:px-3 @lg:py-2">
+                  <span className="text-xs text-text-muted @lg:hidden">Fecha y hora</span>
                   <span className="whitespace-nowrap font-medium tabular-nums text-text">{row.dateTime}</span>
                 </td>
-                <td className="flex min-w-0 items-start justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                  <span className="shrink-0 pt-0.5 text-xs text-text-muted sm:hidden">Pedido</span>
+                <td className="flex min-w-0 items-start justify-between gap-2 @lg:table-cell @lg:px-3 @lg:py-2">
+                  <span className="shrink-0 pt-0.5 text-xs text-text-muted @lg:hidden">Pedido</span>
                   <span className="min-w-0 break-words text-text">{row.articles === 0 ? "Sin artículos" : <>
                     {row.itemsSummary}
                     <span className="text-text-muted"> · {row.articles} {row.articles === 1 ? "artículo" : "artículos"}</span>
                   </>}</span>
                 </td>
-                <td className="flex min-w-0 items-center justify-between gap-2 sm:table-cell sm:px-3 sm:py-2">
-                  <span className="text-xs text-text-muted sm:hidden">Canal</span>
+                <td className="flex min-w-0 items-center justify-between gap-2 @lg:table-cell @lg:px-3 @lg:py-2">
+                  <span className="text-xs text-text-muted @lg:hidden">Canal</span>
                   <span className="text-text">{row.channel}</span>
                 </td>
               </tr>)}
