@@ -332,9 +332,9 @@ begin
     vector := pg_temp.price(scenario->'a',scenario->'b');
     if vector#>'{total,amountMinor}' is distinct from scenario->'total'
       or vector->'freeAssignmentOrder' is distinct from scenario->'free_order'
-      or (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(charge.value->'role',charge.value->'optionId',
+      or coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(charge.value->'role',charge.value->'optionId',
             charge.value->'free',charge.value#>'{amount,amountMinor}') order by charge.ordinality)
-          from pg_catalog.jsonb_array_elements(vector->'charges') with ordinality charge(value,ordinality))
+          from pg_catalog.jsonb_array_elements(vector->'charges') with ordinality charge(value,ordinality)),'[]'::jsonb)
         is distinct from scenario->'charges'
     then raise exception 'PIZZA_V2_VECTOR_%_%',scenario->>'n',vector::text; end if;
     -- the side of each pizza never changes the total
@@ -424,9 +424,9 @@ begin
     vector := pg_temp.price(scenario->'a',scenario->'b');
     if vector#>'{total,amountMinor}' is distinct from scenario->'total'
       or vector->'freeAssignmentOrder' is distinct from scenario->'free_order'
-      or (select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(charge.value->'role',charge.value->'optionId',
+      or coalesce((select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(charge.value->'role',charge.value->'optionId',
             charge.value->'free',charge.value#>'{amount,amountMinor}',charge.value->'quantities') order by charge.ordinality)
-          from pg_catalog.jsonb_array_elements(vector->'charges') with ordinality charge(value,ordinality))
+          from pg_catalog.jsonb_array_elements(vector->'charges') with ordinality charge(value,ordinality)),'[]'::jsonb)
         is distinct from scenario->'charges'
     then raise exception 'PIZZA_V2_VECTOR_%_%',scenario->>'n',vector::text; end if;
     vector := pg_temp.price((scenario->'b')||'{"fraction":"half-a"}'::jsonb,(scenario->'a')||'{"fraction":"half-b"}'::jsonb);
