@@ -176,6 +176,10 @@ jobs:
             if [[ "$file" == *20261202000100_customer_consents.sql ]]; then
               run_invariant customer_consents_invariants.sql
             fi
+            if [[ "$file" == *20261228000100_marketing_consent_setting.sql ]]; then
+              run_invariant marketing_consent_setting_invariants.sql
+              run_invariant customer_consents_invariants.sql
+            fi
           done
       - name: Run SQL tests
         run: |
@@ -213,6 +217,7 @@ jobs:
           pnpm --filter @super-restaurant/api run verify:cash-transfer-method-schema:rollback
           pnpm --filter @super-restaurant/api run verify:sync-schema:rollback
           pnpm --filter @super-restaurant/api run verify:customer-consents-schema:rollback
+          pnpm --filter @super-restaurant/api run verify:marketing-consent-setting-schema:rollback
       - name: Run local HTTP flow
         run: pnpm --filter @super-restaurant/api run test:http:local -- --local-disposable-only
       - name: Verify rollback HTTP harnesses

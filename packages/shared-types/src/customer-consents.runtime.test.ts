@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { CUSTOMER_CONSENT_TEXTS, parseCustomerConsentMutationResultV1, parseCustomerConsentStateV1, parseCustomerConsentsQueryV1, parseRecordCustomerConsentCommandV1 } from "./customer-consents.js";
+import { CUSTOMER_CONSENT_TEXTS, parseCustomerConsentMutationResultV1, parseCustomerConsentStateV1, parseCustomerConsentsQueryV1, parseMarketingConsentSettingV1, parseReadMarketingConsentSettingQueryV1, parseRecordCustomerConsentCommandV1, parseSetMarketingConsentSettingCommandV1, parseSetMarketingConsentSettingResultV1 } from "./customer-consents.js";
 
 const id = "123e4567-e89b-42d3-a456-426614174000";
 const command = { schemaVersion: 1, restaurantId: id, customerId: id, channel: "marketing_email", state: "granted", deviceId: id,
@@ -41,3 +41,32 @@ assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, allowed: false 
 assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, state: "revoked" }), undefined);
 assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, receivedAt: "2026-12-12T10:00:01Z" }), undefined);
 assert.equal(parseCustomerConsentMutationResultV1({ ...mutation, extra: true }), undefined);
+
+// Restaurant switch: exact keys, booleans only, canonical timestamp and lowercase identifiers.
+const settingQuery = { schemaVersion: 1, scope: { restaurantId: id, branchId: id } };
+const setting = { ...settingQuery, enabled: false };
+const setSetting = { ...setting, enabled: true, eventId: id, idempotencyKey: id, deviceId: id, occurredAt: "2026-12-28T10:00:00.000Z" };
+const setSettingResult = { ...setting, replayed: false };
+assert.deepEqual(parseReadMarketingConsentSettingQueryV1(settingQuery), settingQuery);
+assert.deepEqual(parseMarketingConsentSettingV1(setting), setting);
+assert.deepEqual(parseSetMarketingConsentSettingCommandV1(setSetting), setSetting);
+assert.deepEqual(parseSetMarketingConsentSettingResultV1(setSettingResult), setSettingResult);
+assert.equal(parseSetMarketingConsentSettingCommandV1({ ...setSetting, eventId: id.toUpperCase() })?.eventId, id);
+for (const [parse, valid] of [
+  [parseReadMarketingConsentSettingQueryV1, settingQuery], [parseMarketingConsentSettingV1, setting],
+  [parseSetMarketingConsentSettingCommandV1, setSetting], [parseSetMarketingConsentSettingResultV1, setSettingResult],
+] as const) {
+  assert.equal(parse(undefined), undefined);
+  assert.equal(parse({ ...valid, extra: true }), undefined);
+  assert.equal(parse({ ...valid, schemaVersion: 2 }), undefined);
+  assert.equal(parse({ ...valid, scope: { restaurantId: id } }), undefined);
+  assert.equal(parse({ ...valid, scope: { restaurantId: id, branchId: "x" } }), undefined);
+  assert.equal(parse({ ...valid, scope: { restaurantId: id, branchId: id, extra: true } }), undefined);
+  if ("enabled" in valid) assert.equal(parse({ ...valid, enabled: "true" }), undefined);
+  for (const key of Object.keys(valid)) {
+    assert.equal(parse(Object.fromEntries(Object.entries(valid).filter(([name]) => name !== key))), undefined, key);
+  }
+}
+assert.equal(parseSetMarketingConsentSettingCommandV1({ ...setSetting, occurredAt: "2026-12-28T10:00:00Z" }), undefined);
+assert.equal(parseSetMarketingConsentSettingCommandV1({ ...setSetting, idempotencyKey: "x" }), undefined);
+assert.equal(parseSetMarketingConsentSettingResultV1({ ...setSettingResult, replayed: 0 }), undefined);
