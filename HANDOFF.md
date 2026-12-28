@@ -1,3 +1,17 @@
+## Shell sin barra superior, Configuración y teléfonos por bloques (2026-12-28)
+
+- **Rama:** `fix/captura-ux-2026-12-22` (sin push). Niveles: A (SQL, contrato y API del interruptor), C (web).
+- **Shell:** sin barra superior ni breadcrumbs. Flecha atrás bajo el botón de expandir (arriba del contenido en móvil), con aviso de cambios sin guardar; regla en `lib/back-target.ts`.
+- **Configuración (`/app/settings`):** General, Clientes, Entregas (el interruptor de cobertura se movió aquí desde Zonas), Conexión, Cuenta (cerrar sesión) y Sistema (solo administradores). Conexión y Sistema salieron de la barra principal; un punto en Configuración avisa si hay problema de conexión.
+- **Consentimiento de marketing:** interruptor por restaurante, apagado por defecto. Apagado: panel oculto y `granted` nuevo rechazado (409 `CUSTOMER_CONSENT_DISABLED`); `revoked` y replays siguen. Activo: solo se muestra, no bloquea guardar (decisión de Emmanuel).
+- **Ficha:** teléfonos en bloques inseparables, formato `642 157 4540` a 10 dígitos, «Nueva orden» flotante.
+- **Migración aplicada en `zwbyiefqeujstyzysydn` (autorizada por Emmanuel; SQL Editor, ensayo con rollback, permisos y RLS comprobados, registro en historial):** `20261228000100`. Se corrige con migración nueva.
+- **Verificación:** lint 11/11, typecheck 15/15, 3114 pruebas, build web; migraciones desde cero, invariantes y carreras en PostgreSQL 17 local. Navegador: escritorio y 390×844, interruptor encendido, panel visible, apagado y panel oculto; quedó apagado.
+- **Sin verificar:** E2E Playwright (`journey-24` cambió), CI, sección Sistema, «Cambiar sucursal» en General (la cuenta tiene una sola sucursal), punto de aviso sin red y guardar una ficha con tres teléfonos. `test:http:local` no salió verde en una sola corrida (PostgreSQL local se cerró; el flujo pasa solo).
+- **CodeGraph:** sin índice en el checkout; impacto revisado con búsquedas dirigidas.
+- **Delegación:** Claude opus (SQL/API) y sonnet (web); revisó DeepSeek. Codex sin cuota en la cuenta principal y sin el modelo en la secundaria. Se siguió la regla global del usuario sobre §19.7.
+- **Siguiente:** reiniciar la API local compilada y correr CI.
+
 ## Mitades: herencia A→B, especialidad en ambas mitades y resumen (2026-12-24)
 
 - **Rama:** `fix/captura-ux-2026-12-22`. Sólo `apps/web`; sin migraciones.

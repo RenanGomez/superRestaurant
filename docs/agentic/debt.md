@@ -457,3 +457,8 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P2: la mesa elegida en Captura solo vive en sessionStorage; se pierde en otra pestaña o dispositivo.
 - P2: idempotencia de `move_delivery` ante colisión concurrente entre órdenes distintas, sin probar.
 - P3: reasignar repartidor desde Fallidas se oculta a partir de dos intentos.
+
+## Configuración y consentimiento (2026-12-28)
+- P2 aceptado: `authenticated` puede leer `app.restaurants.marketing_consent_enabled` por la Data API dentro de su restaurante (mismo caso que `branches.delivery_coverage_enabled`); no puede escribirlo ni expone datos de clientes.
+- P3: `marketing_consent_setting_events` admite `occurred_at` posterior a `received_at` a propósito, para no fallar con relojes adelantados.
+- P3: la guarda E2E `ensureBranchSelected` ya no comprueba «Sucursal activa», que desapareció con la barra superior.
