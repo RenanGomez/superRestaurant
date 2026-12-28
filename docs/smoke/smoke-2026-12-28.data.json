@@ -40,16 +40,27 @@
           "s": [
             "En la ficha, añadir un tercer teléfono de 10 dígitos y guardar"
           ],
-          "e": "Etiqueta, número y quitar quedan juntos; el número se ve como 642 157 4540.",
+          "e": "Cada teléfono es una tarjeta con etiqueta, número y quitar; se ve como 642 157 4540.",
           "checked": false
         },
         {
           "id": "st-fab",
-          "h": "Nueva orden flotante",
+          "h": "Nueva captura desde la ficha",
           "s": [
-            "En la ficha, pulsar el botón circular +"
+            "En pantalla ancha, pulsar «+ Nueva captura» en el encabezado",
+            "En celular, pulsar el botón circular +"
           ],
-          "e": "Abre la captura con ese cliente y no tapa los botones de guardar al llegar al final.",
+          "e": "Abre la captura con ese cliente; sólo aparece un botón a la vez.",
+          "checked": false
+        },
+        {
+          "id": "st-cols",
+          "h": "Ficha del cliente en dos columnas",
+          "s": [
+            "Abrir un cliente en pantalla ancha y en celular",
+            "Abrir una dirección, cambiar algo sin guardar y cerrarla"
+          ],
+          "e": "Ficha a la izquierda; direcciones y actividad a la derecha. En celular, una columna. La dirección avisa de los cambios sin guardar y los conserva.",
           "checked": false
         }
       ]
@@ -313,6 +324,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Ficha del cliente en dos columnas",
+      "p": "Ficha compacta a la izquierda y direcciones, consentimiento y actividad a la derecha, en paneles de altura independiente que se adaptan al ancho."
+    },
     {
       "h": "Barra superior eliminada, Configuración y teléfonos por bloques",
       "p": "Flecha atrás en lugar de breadcrumbs, vista Configuración con barra lateral propia, interruptor de consentimiento de marketing (apagado por defecto), zonas de cobertura en Configuración › Entregas, teléfonos en bloques y Nueva orden flotante. Migración 20261228000100 aplicada en desarrollo."

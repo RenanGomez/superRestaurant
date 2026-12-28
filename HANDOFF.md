@@ -1,3 +1,13 @@
+## Ficha del cliente en dos columnas (2026-12-28)
+
+- **Rama:** `fix/captura-ux-2026-12-22`. Nivel C, sólo `apps/web/src/app/app/customers`. Diseño enviado por Emmanuel.
+- **Distribución:** ficha a la izquierda; Direcciones, Consentimiento (si está activo) y Actividad a la derecha, con altura independiente. Dos columnas desde 48rem de contenedor; tope de 72rem. Regla del dueño: al compactar, redistribuir la página; no ensanchar controles.
+- **«Nueva captura»:** en el encabezado con dos columnas; botón circular flotante con una. Nunca ambos.
+- **Teléfonos:** tarjetas con etiqueta y número; dos por fila si el panel es ancho. **Direcciones:** colapsadas por defecto; conservan lo escrito y muestran errores y cambios sin guardar al cerrarse.
+- **Verificación:** lint, typecheck, 814 pruebas web y build. Navegador a 390, 768, 1024, 1300 y 1920 px, modal de alta rápida, quitar teléfono y consentimiento encendido (quedó apagado).
+- **Sin verificar:** E2E, Safari/iPad real, pantalla táctil real y guardar datos. Los últimos ajustes no se volvieron a ver a 1024 y 1920 px.
+- **Delegación:** Claude sonnet implementó; DeepSeek revisó (P1 de elementos `fixed` corregido). Codex rechaza `gpt-5.6-sol` en las dos cuentas.
+
 ## Shell sin barra superior, Configuración y teléfonos por bloques (2026-12-28)
 
 - **Rama:** `fix/captura-ux-2026-12-22` (sin push). Niveles: A (SQL, contrato y API del interruptor), C (web).
