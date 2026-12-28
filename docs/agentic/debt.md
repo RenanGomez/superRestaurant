@@ -467,3 +467,11 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 ## Configurador de pizza en tres pasos (2026-12-28)
 - P3: al editar una línea guardada cuya mitad usa una pizza ya inactiva, `ingredientGroupIds` (`capture/product-sheet.tsx`) no la considera y podría tratar sus ingredientes como adicionales de toda la pizza. Incluir los productos de `draft.a`/`draft.b`. Sin reproducir.
 - P3 (previo): en `addFromSheet`, un conflicto al guardar puede mostrar el mensaje genérico de reintento porque `error` es el del render anterior.
+
+## Correcciones de CI del PR 275 (2026-12-28) — P3
+
+- `apps/local-host/src/migrate.ts` (`stageMigrationSql`): la expresión del `COMMIT` final no distingue comentarios. Una migración futura que termine en `-- … commit;` se prepararía mal. Ninguna de las 119 actuales lo hace.
+- `supabase/tests/pizza_model_v2_invariants.sql`: el vector sin cargos ya no distingue `charges: []` de `charges: null` o ausente. Se cierra con una aserción de `jsonb_typeof(vector->'charges') = 'array'`.
+- `supabase/tests/order_deliveries_invariants.sql`: elige el flujo según si `courier_user_id` admite nulos. Si una migración futura volviera a exigir repartidor, la prueba usaría el flujo antiguo en vez de fallar.
+- `e2e/compose-smoke/run.mjs`: el cierre acepta «Recibo no disponible» como cobro válido (ya era así).
+- `infra/docker/Caddyfile`: todo `/api/*` va al API, también las rutas de la web `/api/sync/*` y `/api/reports/*`. Leído en el código, sin probar con Caddy real. Propuesto como tarea aparte.
