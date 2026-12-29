@@ -2,6 +2,22 @@
   "sub": "Ronda 2026-12-28: configurador de pizza en tres pasos, barra superior eliminada, Configuración, consentimiento de marketing, teléfonos por bloques y ficha del cliente. Probado en navegador por el agente, pendiente tu revisión.",
   "sections": [
     {
+      "t": "Correcciones de CI 2026-12-28",
+      "items": [
+        {
+          "id": "ci-cuenta-producto",
+          "h": "Agregar un producto a una cuenta",
+          "s": [
+            "Abrir una orden en Órdenes y pulsar agregar producto",
+            "Elegir un producto con opciones, seleccionar una y pulsar Agregar",
+            "Repetir y cerrar la hoja con Escape"
+          ],
+          "e": "La hoja responde a los clics y el producto queda en la cuenta; Escape cierra la hoja pero no el detalle de la orden.",
+          "checked": false
+        }
+      ]
+    },
+    {
       "t": "Configurador de pizza en tres pasos 2026-12-28",
       "items": [
         {
@@ -409,6 +425,10 @@
   ],
   "r2": {},
   "changes": [
+    {
+      "h": "Agregar productos a una cuenta vuelve a funcionar",
+      "p": "En el detalle de una orden, la hoja de producto no recibía clics porque la tapaba una capa vacía. Corregido."
+    },
     {
       "h": "Configurador de pizza en tres pasos",
       "p": "Armar, Adicionales y Confirmar en un solo modal. Las tarjetas de Tu pizza cambian de mitad, los adicionales van en su propio paso y la confirmación muestra el desglose. Sin cambios en precios ni migraciones."

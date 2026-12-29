@@ -476,3 +476,8 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - `e2e/compose-smoke/run.mjs`: el cierre acepta «Recibo no disponible» como cobro válido (ya era así).
 - `infra/docker/Caddyfile`: todo `/api/*` va al API, también las rutas de la web `/api/sync/*` y `/api/reports/*`. Leído en el código, sin probar con Caddy real. Propuesto como tarea aparte.
 - P3: `lineHalvesView` compara las mitades por nombre porque el detalle de orden no trae `flavorOptionId`; dos pizzas distintas con el mismo nombre e ingredientes iguales se verían como una entera.
+- `journey-7`: sin repartidores ya no se comprueba que la pantalla explique el motivo, y se salta si el tablero de entregas no carga (se vería verde). «Entrega movida.» es un aviso genérico; el estado se confirma por API sólo en el 7.
+- `goToCaptureStep` (`journey-test.ts`) detecta las capturas de dos pasos buscando «de 2» en el texto.
+- `seed-journeys.mjs` sólo siembra un producto legado: el configurador de pizza de tres pasos no tiene E2E.
+- Sin comprobar: si la base tarda más de 5 s, la API responde 403 de permisos en vez de un error de disponibilidad.
+- Leído en el código: el detalle de la orden no pasa `catalogGroups` a `ProductSheet`, así que una pizza V2 abriría ahí la hoja genérica.

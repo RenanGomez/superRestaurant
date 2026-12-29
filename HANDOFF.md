@@ -1,3 +1,15 @@
+## Correcciones de CI del PR 275 (2026-12-28)
+
+- **Rama:** `fix/captura-ux-2026-12-22`. Pedido por Emmanuel. Sin migraciones nuevas ni editadas.
+- **Fallo real de la app:** en el detalle de una orden, la hoja de producto no recibía clics al agregar a una cuenta. Un envoltorio vacío `z-[60]` la tapaba desde `1e7fcf31` (2026-12-21; no está en `main`). Se quitó en `order-detail-panel.tsx`.
+- **Fallo real del self-host:** `infra/docker/init/apply.mjs` quitaba el `COMMIT` pero dejaba el `BEGIN` en 7 migraciones con comentarios iniciales. Ahora `stageMigrationSql` (`apps/local-host/src/migrate.ts`) quita el par o nada; las otras 112 copias quedan idénticas (mismos checksums).
+- **Pruebas SQL:** los invariantes de capturas abiertas corren tras `20261219000100`; pizza V2 acepta la lista de cargos vacía; entregas usa el flujo según el esquema del verificador.
+- **Recorridos:** 3, 7, 19 y 21, helpers de captura (4 y 5) y smoke de Compose siguen la interfaz actual.
+- **Verificación:** en CI (`3fab0c87`) verdes Verify, PostgreSQL, Compose smoke y Playwright smoke. Local: 820 pruebas web, 174 de local-host, lint, typecheck y e2e:typecheck. Recorridos en local antes del rebase sobre `9ce54589`: escritorio 3, 4, 5, 7, 14, 19, 21 y 24, y los 20 de móvil, en varias corridas y algunas con tiempos ampliados.
+- **Sin verificar:** recorridos en CI con este código, y el configurador de pizza de tres pasos en E2E (el catálogo sembrado es legado).
+- **Delegación:** Claude opus (SQL/Compose) y sonnet (recorridos); revisó DeepSeek (dos revisiones, sin P1/P2). P3 en `docs/agentic/debt.md`. CodeGraph sin índice en los worktrees.
+- **Siguiente:** confirmar los recorridos en CI; tarea aparte para las rutas `/api` de la web en `infra/docker/Caddyfile`.
+
 ## Configurador de pizza en tres pasos (2026-12-28)
 
 - **Rama:** `fix/captura-ux-2026-12-22` (sin push). Nivel C, sólo `apps/web`; sin cambios de precio, contrato, API ni SQL.
