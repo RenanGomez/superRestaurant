@@ -26,7 +26,8 @@ test("journey 20: editor de menú publica un producto nuevo con su foto @desktop
   await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
   await expect(page.getByText("Cambios guardados en el servidor.", { exact: false })).toBeVisible({ timeout: 40_000 });
   await page.getByRole("button", { name: "Publicar", exact: true }).click();
-  await expect(page.getByText("Menú publicado correctamente.", { exact: false })).toBeVisible({ timeout: 40_000 });
+  // After the reload Next can briefly keep a second, hidden copy while it streams HTML: require one visible message.
+  await expect(page.getByText("Menú publicado correctamente.", { exact: false }).filter({ visible: true })).toHaveCount(1, { timeout: 40_000 });
 
   // El servidor devuelve la versión publicada con el producto y su precio en unidades menores.
   const catalog = (await api.menuCatalog()).catalog;
