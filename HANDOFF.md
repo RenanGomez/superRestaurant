@@ -6,9 +6,10 @@
 - **Pruebas SQL:** los invariantes de capturas abiertas corren tras `20261219000100`; pizza V2 acepta la lista de cargos vacía; entregas usa el flujo según el esquema del verificador.
 - **Recorridos:** 3, 7, 19 y 21, helpers de captura (4 y 5) y smoke de Compose siguen la interfaz actual.
 - **Verificación:** en CI (`3fab0c87`) verdes Verify, PostgreSQL, Compose smoke y Playwright smoke. Local: 820 pruebas web, 174 de local-host, lint, typecheck y e2e:typecheck. Recorridos en local antes del rebase sobre `9ce54589`: escritorio 3, 4, 5, 7, 14, 19, 21 y 24, y los 20 de móvil, en varias corridas y algunas con tiempos ampliados.
-- **Sin verificar:** recorridos en CI con este código, y el configurador de pizza de tres pasos en E2E (el catálogo sembrado es legado).
+- **CI en `c90a4dc2`:** cinco de seis en verde, incluidos los recorridos de móvil. En escritorio pasaron 21 y falló el 20 (editor de menú): el menú sí se publicó, pero la espera encontró una copia oculta y transitoria del aviso tras la recarga. Ahora exige exactamente un aviso visible.
+- **Sin verificar:** el recorrido 20 en CI con ese ajuste, y el configurador de pizza de tres pasos en E2E (el catálogo sembrado es legado).
 - **Delegación:** Claude opus (SQL/Compose) y sonnet (recorridos); revisó DeepSeek (dos revisiones, sin P1/P2). P3 en `docs/agentic/debt.md`. CodeGraph sin índice en los worktrees.
-- **Siguiente:** confirmar los recorridos en CI; tarea aparte para las rutas `/api` de la web en `infra/docker/Caddyfile`.
+- **Siguiente:** confirmar el recorrido 20 en CI; tarea aparte para las rutas `/api` de la web en `infra/docker/Caddyfile`.
 
 ## Configurador de pizza en tres pasos (2026-12-28)
 
