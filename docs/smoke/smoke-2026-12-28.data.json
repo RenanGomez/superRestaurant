@@ -35,6 +35,26 @@
           "checked": false
         },
         {
+          "id": "pz-mitad-vacia",
+          "h": "Mitad nueva vacía",
+          "s": [
+            "Agregar Peperonni a una pizza entera y pulsar Mitad y mitad",
+            "En la Mitad B agregar Peperonni una vez y luego otra"
+          ],
+          "e": "La Mitad B empieza vacía; el primer Peperonni no cobra y el segundo sí.",
+          "checked": false
+        },
+        {
+          "id": "pz-entera",
+          "h": "Pizza entera en el pedido",
+          "s": [
+            "Pasar de Entera a Mitad y mitad, regresar a Entera y confirmar",
+            "Enviar a cocina e imprimir la comanda"
+          ],
+          "e": "Pedido, cocina y comanda la muestran como una sola pizza, sin Mitad A ni Mitad B.",
+          "checked": false
+        },
+        {
           "id": "pz-adicionales",
           "h": "Paso 2: adicionales",
           "s": [

@@ -475,3 +475,4 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - `supabase/tests/order_deliveries_invariants.sql`: elige el flujo según si `courier_user_id` admite nulos. Si una migración futura volviera a exigir repartidor, la prueba usaría el flujo antiguo en vez de fallar.
 - `e2e/compose-smoke/run.mjs`: el cierre acepta «Recibo no disponible» como cobro válido (ya era así).
 - `infra/docker/Caddyfile`: todo `/api/*` va al API, también las rutas de la web `/api/sync/*` y `/api/reports/*`. Leído en el código, sin probar con Caddy real. Propuesto como tarea aparte.
+- P3: `lineHalvesView` compara las mitades por nombre porque el detalle de orden no trae `flavorOptionId`; dos pizzas distintas con el mismo nombre e ingredientes iguales se verían como una entera.
