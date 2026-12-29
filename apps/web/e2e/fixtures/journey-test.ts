@@ -358,9 +358,6 @@ export async function addHalfAndHalfPizza(
   await halves.getByRole("button", { name: /^Mitad A/ }).click();
   await sheet.locator('section[aria-label="Mitad A"]').getByRole("button", { name: new RegExp(leftFlavor) }).click();
   await halves.getByRole("button", { name: /^Mitad B/ }).click();
-  // What was added to A is inherited by B: take it off so each half keeps its own ingredient.
-  const inherited = halves.getByRole("button", { name: `Quitar ${leftFlavor} de Mitad B` });
-  if (await inherited.count() > 0) await inherited.click();
   await sheet.locator('section[aria-label="Mitad B"]').getByRole("button", { name: new RegExp(rightFlavor) }).click();
   await finishPizza(sheet, /Orilla de Queso/, options.note);
   await expect(page.getByLabel("Resumen del pedido")).toContainText(productName);

@@ -432,10 +432,10 @@ export function ProductSheet({ product: openedProduct, scope, catalogVersion, qu
     const submitLabel = busy ? busyLabel : confirmed ? packageSubmitLabel
       : initialLine ? "Confirmar y guardar cambios" : "Confirmar y agregar al pedido";
     return <SheetFrame name={product.name} photoUrl={photoUrl} dialogRef={dialogRef} closeRef={closeRef} closeDisabled={closeDisabled} onClose={onClose}
-      steps={<PizzaProgress step={step} />} roundPhoto bodyRef={bodyRef}
+      steps={<PizzaProgress step={step} />} roundPhoto compactOnShortDesktop bodyRef={bodyRef}
       widthClass={step === 1 ? "max-w-[88rem]" : step === 2 ? "max-w-5xl" : "max-w-6xl"}
       // The ingredients step scrolls each column on wide screens, so «Tu pizza» stays in sight.
-      bodyClassName={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 sm:p-3${step === 1 ? " lg:overflow-hidden" : ""}`}
+      bodyClassName={`flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-2 sm:p-3 short-desk:gap-2 short-desk:p-2${step === 1 ? " lg:overflow-hidden" : ""}`}
       footer={<>
         {sheetAlerts}
         <PizzaFooter step={step} quantity={quantity} locked={busy || confirmed} currency={currency} onQuantity={setQuantity} onStep={setStep}

@@ -36,7 +36,7 @@ function portionLabel({ name, quantity }: PizzaSummaryChip): string {
 
 function chipPrice(entry: PizzaSummaryChip, currency: string): string | null {
   return entry.chargeMinor > 0 ? `+${formatMinorUnits(entry.chargeMinor, currency)}`
-    : entry.chargedElsewhere ? `Ya cobrado · ${formatMinorUnits(0, currency)}`
+    : entry.chargedElsewhere ? "Ya cobrado"
     : entry.kind === "recipe" || entry.kind === "removed" ? null : "Gratis";
 }
 
@@ -60,17 +60,20 @@ function EditableChip({ entry, currency, from, disabled }: {
   const supabaseUrl = useMenuImageBaseUrl();
   const removed = entry.kind === "removed";
   const price = chipPrice(entry, currency);
-  return <span className={`pointer-events-none inline-flex min-h-10 min-w-0 items-center rounded-full border pl-[3px] text-left ${removed ? "border-dashed border-border bg-bg" : "border-accent bg-accent-soft"} ${entry.onToggle === null ? "pr-3" : "pr-0"}`}>
+  // Narrow on purpose (the price goes under the name) so that two capsules fit side by side.
+  return <span className={`pointer-events-none inline-flex min-h-10 min-w-0 items-center rounded-full border pl-0.5 text-left ${removed ? "border-dashed border-border bg-bg" : "border-accent bg-accent-soft"} ${entry.onToggle === null ? "pr-2.5" : "pr-0"}`}>
     <OptionThumb imagePath={entry.imagePath} name={entry.name} supabaseUrl={supabaseUrl} variant="chip" />
-    <span className="ml-1.5 flex min-w-0 flex-wrap items-baseline gap-x-1.5 py-0.5">
+    <span className="ml-1 grid min-w-0 py-0.5">
       <span className={`break-words text-[13px] font-bold leading-tight ${removed ? "text-text-muted line-through" : "text-text"}`}>{portionLabel(entry)}</span>
-      {price !== null && <span className="text-xs text-text-muted">{price}</span>}
+      {price !== null && <span className="text-xs leading-tight text-text-muted">{price}</span>}
     </span>
-    {/* 44px touch target inside a 40px capsule. */}
+    {/* 44px touch target inside a 40px capsule: it overlaps the text margin and, by less than the gap, the right edge. */}
     {entry.onToggle !== null && <button type="button" disabled={disabled} onClick={entry.onToggle}
       aria-label={removed ? `Restaurar ${entry.name} en ${from}` : `Quitar ${entry.name} de ${from}`}
-      className="pointer-events-auto relative z-10 -my-[3px] -mr-px inline-flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-accent hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
-      {removed ? <RestoreIcon className="size-4" /> : <span aria-hidden="true">✕</span>}
+      className="group pointer-events-auto relative z-10 -my-[3px] -ml-3 -mr-1.5 inline-flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-accent focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50">
+      <span className="flex size-6 items-center justify-center rounded-full group-hover:bg-surface">
+        {removed ? <RestoreIcon className="size-4" /> : <span aria-hidden="true">✕</span>}
+      </span>
     </button>}
   </span>;
 }

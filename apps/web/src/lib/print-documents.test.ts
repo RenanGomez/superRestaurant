@@ -57,6 +57,18 @@ test("typed historical stations separate documents and preserve halves and notes
   assert.doesNotMatch(documents.flatMap((document) => document.lines).join(" "), /Sin enviar|Cancelada/u);
 });
 
+test("a whole pizza prints its picks once under the product, without naming halves", () => {
+  const half = (fraction: "half-a" | "half-b") => ({ fraction, flavorName: "Pizza", amountMinor: 1000, extras: ["Aceitunas"], exclusions: ["Cebolla"] });
+  const items = order.items.map((entry, index) => index === 0 ? { ...entry, fractionBreakdown: [half("half-a"), half("half-b")] } : entry);
+  const kitchen = buildKitchenDocuments({ ...order, items })[0]!.lines;
+  const ticket = buildCustomerTicket({ ...order, items }, [], { restaurantName: "Restaurante", branchName: "Centro" }).lines;
+  for (const lines of [kitchen, ticket]) {
+    const start = lines.findIndex((line) => line.startsWith("1 × Pizza"));
+    assert.deepEqual(lines.slice(start + 1, start + 3), ["  + Aceitunas", "  Sin Cebolla"]);
+    assert.doesNotMatch(lines.join(" "), /Mitad/u);
+  }
+});
+
 test("customer ticket prints captured tip alongside server-provided cash tender and change", () => {
   const payment: PaymentCollectionSummaryV1 = {
     schemaVersion: 1, scope: order.scope, orderId, paymentId: "63f7c434-f655-4885-9261-690d0208fb31",

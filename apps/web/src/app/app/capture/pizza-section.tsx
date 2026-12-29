@@ -4,11 +4,11 @@ import type { MenuModifierGroupV1, MenuModifierOptionV1, MenuProductV1 } from "@
 import { useState, type ReactNode } from "react";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { useMenuImageBaseUrl } from "../../../lib/menu-image-url-context";
-import { changePizzaHalfA, defaultSecondHalfProduct, matchingVariantId, pickSecondHalf, splitPizzaDraft, switchPizzaHalfA, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
+import { defaultSecondHalfProduct, matchingVariantId, pickSecondHalf, splitPizzaDraft, switchPizzaHalfA, pizzaChoiceName, pizzaChoicePicks, togglePizzaChoice, pizzaHalfSetup, pizzaHalvesUnitMinor, pizzaOptionCharge, pizzaQuotaView, pizzaRecipeCharge,
   pizzaSharedMissingGroupIds, pizzaSharedOptions,
   pizzaHalfSummary, pizzaSharedSummary, stepPizzaOption, stepPizzaShared, togglePizzaRemoved, togglePizzaOption, togglePizzaOptionWithin, togglePizzaShared, type PizzaDraft, type PizzaHalfDraft, type PizzaOptionRole, type PizzaViewHalf } from "../../../lib/pizza-capture";
 import { uiOption } from "../../../lib/ui-classes";
-import { OptionSearch } from "./option-search";
+import { OPTION_SEARCH_THRESHOLD, OptionSearch } from "./option-search";
 import { PizzaAdditionals, type AdditionalGroupView } from "./pizza-additionals";
 import { ChefHatIcon, PizzaHalvesIcon, PizzaWholeIcon } from "./pizza-icons";
 import { PizzaReview, type PizzaPriceView, type PizzaReviewItem } from "./pizza-review";
@@ -19,9 +19,12 @@ import { GroupBowlIcon, OptionThumb, PickBadge, pickCard, PickControls, pickStre
 const cardGrid = "grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:grid-cols-4";
 const panel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5";
 // Wide screens: the panel fills the column, its heading and search stay and only the cards scroll.
-const fillPanel = "grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5 lg:flex lg:min-h-0 lg:flex-col";
+const fillPanel = "relative grid content-start gap-2 rounded-2xl border border-border bg-surface p-2.5 lg:flex lg:min-h-0 lg:flex-col short-desk:p-2";
 const fillGrid = "grid grid-cols-2 content-start gap-1.5 sm:grid-cols-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:p-0.5 xl:grid-cols-4";
 const searchRow = "lg:sticky lg:top-0 lg:z-20 lg:shrink-0 lg:bg-surface";
+// Short desktop screens: the search of a filling panel shares the title row, so the fourth row of cards fits.
+const titleSearchRow = "short-desk:absolute short-desk:right-2 short-desk:top-1.5 short-desk:w-48";
+const searchInTitle = (options: readonly unknown[]): boolean => options.length > OPTION_SEARCH_THRESHOLD;
 type Side = PizzaViewHalf;
 
 function sizePriceMinor(product: MenuProductV1, sizeName: string | null): number {
@@ -67,8 +70,7 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
   const hiddenNotice = sizeMissing || hidden === 0 ? null : hidden === 1
     ? "1 pizza no aparece porque tiene un tamaño distinto." : `${hidden} pizzas no aparecen porque tienen tamaños distintos.`;
   const productB = draft.b === null ? undefined : otherProducts.find((candidate) => candidate.productId === draft.b?.productId);
-  // Half B inherits what is added to half A.
-  const inherit = { catalogGroups, sizeName, productsById: new Map([...otherProducts, product].map((entry) => [entry.productId, entry] as const)) };
+  const flavorContext = { catalogGroups, productsById: new Map([...otherProducts, product].map((entry) => [entry.productId, entry] as const)) };
   const side = (entry: MenuProductV1, picks: PizzaHalfDraft): Side => {
     const setup = pizzaHalfSetup(entry, catalogGroups);
     return { product: entry, setup, picks, basePriceMinor: sizePriceMinor(entry, sizeName),
@@ -96,7 +98,7 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
   const freeText = (minor: number): string => minor === 0 ? "Gratis" : `+${formatMinorUnits(minor, currency)}`;
   const halfTitle = activeTab === "a" ? "Mitad A" : "Mitad B";
   const withOwn = (next: PizzaHalfDraft): PizzaDraft => activeTab === "a" ? { ...draft, a: next } : { ...draft, b: next };
-  const change = (next: PizzaHalfDraft): void => onChange(activeTab === "a" ? changePizzaHalfA(draft, next, inherit) : withOwn(next));
+  const change = (next: PizzaHalfDraft): void => onChange(withOwn(next));
 
   const ingredientChoices = own?.setup.choiceGroups.filter(({ group }) => ingredientGroupIds.has(group.groupId)) ?? [];
   const extraCards = own === null ? [] : groupExtras(own.setup.extraOptions.filter(({ group }) => ingredientGroupIds.has(group.groupId)));
@@ -156,11 +158,12 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
   const partName = !draft.split ? "Pizza entera" : halfTitle;
   const cards = (role: "ingredient" | "extra", group: MenuModifierGroupV1, options: readonly MenuModifierOptionV1[], name: string, hint: ReactNode, action: ReactNode, notice: ReactNode) =>
     <section key={`${activeTab}:${role}:${group.groupId}`} className={fill ? fillPanel : panel} aria-label={`${name} · ${partName}`}>
-      <PanelHeading title={<>{name} · <span className="text-accent">{partName}</span></>} hint={hint} action={action} />
+      <PanelHeading title={<>{name} · <span className="text-accent">{partName}</span></>} hint={hint} action={action}
+        besideSearch={fill && searchInTitle(options)} />
       {notice}
       {options.length === 0
         ? <p className="text-xs text-text-muted">Este grupo no tiene opciones disponibles.</p>
-        : <OptionSearch options={options} label={group.name || name} searchClassName={searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
+        : <OptionSearch options={options} label={group.name || name} searchClassName={fill ? `${searchRow} ${titleSearchRow}` : searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
           {visible.map((option) => {
             const view = optionView(role, group, options, option);
             return <IngredientCard key={option.optionId} name={option.name} imagePath={option.imagePath} supabaseUrl={supabaseUrl}
@@ -252,16 +255,16 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
 
   const choosingFlavor = draft.split && (own === null || changingFlavor);
   const flavorCards = (fill: boolean) => <section className={fill ? fillPanel : panel} aria-label={`Sabor de la ${halfTitle.replace("M", "m")}`}>
-    <PanelHeading title={`Sabor de la ${halfTitle.replace("M", "m")}`} hint="Elige 1" />
+    <PanelHeading title={`Sabor de la ${halfTitle.replace("M", "m")}`} hint="Elige 1" besideSearch={fill && searchInTitle(secondCandidates)} />
     {hiddenNotice !== null && <p className="text-xs text-text-muted">{hiddenNotice}</p>}
-    <OptionSearch options={secondCandidates} label="Sabores" placeholder="Buscar especialidad" searchClassName={searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
+    <OptionSearch options={secondCandidates} label="Sabores" placeholder="Buscar especialidad" searchClassName={fill ? `${searchRow} ${titleSearchRow}` : searchRow}>{(visible) => <div className={fill ? fillGrid : cardGrid}>
       {visible.map((candidate) => {
         const selected = (activeTab === "a" ? draft.a : draft.b)?.productId === candidate.productId;
         return <IngredientCard key={candidate.productId} name={candidate.name} imagePath={candidate.imagePath} supabaseUrl={supabaseUrl}
           selected={selected} disabled={disabled} text={formatMinorUnits(sizePriceMinor(candidate, sizeName), currency)} included={false}
           onClick={() => {
             setChangingFlavor(false);
-            if (!selected) onChange((activeTab === "a" ? switchPizzaHalfA : pickSecondHalf)(draft, candidate.productId, inherit));
+            if (!selected) onChange(activeTab === "a" ? switchPizzaHalfA(draft, candidate.productId, flavorContext) : pickSecondHalf(draft, candidate.productId));
           }} />;
       })}
     </div>}</OptionSearch>
@@ -287,7 +290,7 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
     const second = key === "b";
     const chips = pizzaHalfSummary({ own: half, other: second ? sideA : sideB, ownIsSecond: second, split: draft.split })
       .map(({ role, ...item }): PizzaSummaryChip => {
-        const apply = (picks: PizzaHalfDraft): void => onChange(second ? { ...draft, b: picks } : changePizzaHalfA(draft, picks, inherit));
+        const apply = (picks: PizzaHalfDraft): void => onChange(second ? { ...draft, b: picks } : { ...draft, a: picks });
         return { ...item, imagePath: catalogOptions.get(item.optionId)?.imagePath ?? null,
           // A recipe ingredient keeps its key when taken off, so its button keeps the focus.
           key: `${role === null ? "recipe" : item.kind}:${item.optionId}`,
@@ -342,7 +345,7 @@ export function PizzaSection({ step, catalogGroups, ingredientGroupIds, currency
           // Only the first split jumps to half B; afterwards the half being edited is kept.
           if (split && draft.b === null) setTab("b");
           setChangingFlavor(false);
-          onChange(splitPizzaDraft(draft, split, defaultSecondHalfProduct(product, secondCandidates, sizeName), inherit));
+          onChange(splitPizzaDraft(draft, split, defaultSecondHalfProduct(product, secondCandidates, sizeName)));
         }}>
         {split ? <PizzaHalvesIcon className="size-12 shrink-0 [@media(max-height:760px)]:size-8" /> : <PizzaWholeIcon className="size-12 shrink-0 [@media(max-height:760px)]:size-8" />}
         <span className="min-w-0 break-words">{label}</span>
@@ -400,11 +403,16 @@ function groupExtras(options: readonly { readonly group: MenuModifierGroupV1; re
   return [...byGroup.values()];
 }
 
-function PanelHeading({ title, hint, action = null }: { readonly title: ReactNode; readonly hint: ReactNode; readonly action?: ReactNode }) {
-  return <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+function PanelHeading({ title, hint, action = null, besideSearch = false }: {
+  readonly title: ReactNode; readonly hint: ReactNode; readonly action?: ReactNode;
+  /** Leaves room for the search placed on this row on short desktop screens. */
+  readonly besideSearch?: boolean;
+}) {
+  return <div className={`flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 ${besideSearch ? "short-desk:min-h-11 short-desk:pr-52" : ""}`}>
     <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent"><GroupBowlIcon /></span>
     <h3 className="font-heading text-xl font-bold leading-tight text-text">{title}</h3>
-    <p className="text-xs text-text-muted">{hint}</p>
+    {/* Beside the search the hint wraps in place instead of pushing the action to a new line. */}
+    <p className={`text-xs text-text-muted ${besideSearch ? "short-desk:flex-1 short-desk:basis-32" : ""}`}>{hint}</p>
     {action}
   </div>;
 }
@@ -421,9 +429,9 @@ function IngredientCard({ name, imagePath, supabaseUrl, selected, disabled, text
   readonly stepper?: PickStepper | undefined;
   readonly onClick: () => void;
 }) {
-  return <div className={`${pickCard(selected, disabled)} min-h-[6.5rem] items-stretch gap-2 max-sm:gap-1`}>
+  return <div className={`${pickCard(selected, disabled)} min-h-[6.5rem] items-stretch gap-2 max-sm:gap-1 short-desk:min-h-[5.5rem]`}>
     {/* The catalog cut-outs carry a margin: the photo is enlarged inside its box. */}
-    <span className="relative flex size-16 shrink-0 self-center lg:size-[5.5rem]">
+    <span className="relative flex size-16 shrink-0 self-center lg:size-[5.5rem] short-desk:size-[4.5rem]">
       <span className="flex size-full overflow-hidden rounded-lg">
         <OptionThumb imagePath={imagePath} name={name} supabaseUrl={supabaseUrl} variant="media" className="size-full scale-[1.2] object-contain" />
       </span>

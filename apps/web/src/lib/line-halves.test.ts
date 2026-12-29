@@ -9,6 +9,7 @@ import {
   estimateHalvesUnitMinor,
   halfLabel,
   halfTicketLines,
+  lineHalvesView,
   halvesDraftFromFraction,
   pickHalfFlavor,
   restoreLineFraction,
@@ -255,4 +256,31 @@ test("a pizza V2 line is restored from the projection's stored picks after a rel
     productId: "p", productName: "Pizza", quantity: 1, unitPriceMinor: 10_000, variantId: null };
   const fallback = draftLinesFromProjection([withoutPizza], null, new Map([["l1", stale]]));
   assert.deepEqual(fallback.ok ? fallback.lines[0]?.pizza : undefined, stale);
+});
+
+const viewHalfOf = (fraction: "half-a" | "half-b", flavorName: string, extras: readonly string[] = [], exclusions: readonly string[] = []) =>
+  ({ amountMinor: 1000, exclusions, extras, flavorName, fraction });
+
+test("two identical halves are a whole pizza: its picks once and no half named", () => {
+  assert.deepEqual(lineHalvesView([viewHalfOf("half-a", "Hawaiana"), viewHalfOf("half-b", "Hawaiana")], "Hawaiana"),
+    { sections: [], whole: true });
+  const doubled = [viewHalfOf("half-a", "Hawaiana", ["Pepperoni", "Pepperoni"], ["Piña"]),
+    viewHalfOf("half-b", "Hawaiana", ["Pepperoni", "Pepperoni"], ["Piña"])];
+  assert.deepEqual(lineHalvesView(doubled, "Hawaiana"),
+    { sections: [{ details: ["+ Pepperoni", "+ Pepperoni", "Sin Piña"], title: null }], whole: true });
+  // The order of the picks does not make the halves different.
+  const shuffled = [viewHalfOf("half-a", "Armada", ["Queso", "Jamón"]), viewHalfOf("half-b", "Armada", ["Jamón", "Queso"])];
+  assert.deepEqual(lineHalvesView(shuffled, "Pizza personalizada"),
+    { sections: [{ details: ["+ Queso", "+ Jamón"], title: "Armada" }], whole: true });
+});
+
+test("halves that differ in flavor, repetitions or removals stay listed apart", () => {
+  for (const [a, b] of [
+    [viewHalfOf("half-a", "Queso"), viewHalfOf("half-b", "Jamón")],
+    [viewHalfOf("half-a", "Queso", ["Pepperoni", "Pepperoni"]), viewHalfOf("half-b", "Queso", ["Pepperoni"])],
+    [viewHalfOf("half-a", "Queso", [], ["Cebolla"]), viewHalfOf("half-b", "Queso")],
+  ] as const) {
+    assert.deepEqual(lineHalvesView([a, b], "Queso"), { sections: [halfTicketLines(a), halfTicketLines(b)], whole: false });
+  }
+  assert.deepEqual(lineHalvesView([], "Queso"), { sections: [], whole: false });
 });

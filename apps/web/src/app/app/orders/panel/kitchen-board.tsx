@@ -346,8 +346,8 @@ function Lines({ lines, large = false }: { readonly lines: readonly KitchenLine[
         {line.quantity} × {line.name}{line.variantName === null ? "" : ` · ${line.variantName}`}
       </p>
       {line.status === "ready" && <p className="mt-1 inline-flex items-center gap-2 font-semibold text-success"><Icon name="check" />Ya está listo</p>}
-      {line.halves.map((half) => <div key={half.title} className="mt-2">
-        <p className={`${large ? "text-2xl" : "text-lg"} font-semibold`}>{half.title}</p>
+      {line.halves.map((half, position) => <div key={position} className="mt-2">
+        {half.title !== null && <p className={`${large ? "text-2xl" : "text-lg"} font-semibold`}>{half.title}</p>}
         {half.details.map((detail, index) => <p key={`${index}-${detail}`} className={`pl-3 ${large ? "text-2xl" : "text-lg"}`}>{detail}</p>)}
       </div>)}
       <div className="pl-4">

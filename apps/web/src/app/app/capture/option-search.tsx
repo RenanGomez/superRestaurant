@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { filterByName } from "../../../lib/capture-ui";
 
 /** Shorter lists are scanned at a glance and get no search field. */
-const SEARCH_THRESHOLD = 8;
+export const OPTION_SEARCH_THRESHOLD = 8;
 
 /** Name search over one option group. It only filters what is shown; selections live in the caller. */
 export function OptionSearch<T extends { readonly name: string }>({ options, label, placeholder = "Buscar ingrediente", searchClassName, children }: {
@@ -16,7 +16,7 @@ export function OptionSearch<T extends { readonly name: string }>({ options, lab
   readonly children: (visible: readonly T[]) => ReactNode;
 }): ReactNode {
   const [query, setQuery] = useState("");
-  if (options.length <= SEARCH_THRESHOLD) return children(options);
+  if (options.length <= OPTION_SEARCH_THRESHOLD) return children(options);
   const visible = filterByName(options, query);
   return <>
     <div className={searchClassName === undefined ? "flex w-full items-center gap-2" : `flex w-full items-center gap-2 ${searchClassName}`}>

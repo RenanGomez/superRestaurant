@@ -14,7 +14,7 @@ import {
   type OrderDetailV1,
 } from "@super-restaurant/shared-types";
 import type { BranchOrderTrayRequestResult } from "./branch-order-work-tray.js";
-import { halfTicketLines } from "./line-halves";
+import { lineHalvesView, type LineHalvesSection } from "./line-halves";
 import type { OrderDetailRequestResult, OrderMutationRequestResult } from "./order-detail.js";
 
 /** Same age thresholds as `apps/kds`. */
@@ -29,7 +29,7 @@ export interface KitchenLine {
   readonly quantity: number;
   readonly name: string;
   readonly variantName: string | null;
-  readonly halves: readonly { readonly title: string; readonly details: readonly string[] }[];
+  readonly halves: readonly LineHalvesSection[];
   readonly modifiers: readonly {
     readonly name: string;
     readonly quantity: number;
@@ -101,7 +101,7 @@ function toLine(item: OrderDetailItemV1 & { readonly status: KitchenLine["status
     modifier.parentModifierId !== undefined && modifierIds.has(modifier.parentModifierId);
   return {
     canMarkReady: item.availableActions.includes("markReady"),
-    halves: (item.fractionBreakdown ?? []).map(halfTicketLines),
+    halves: lineHalvesView(item.fractionBreakdown ?? [], item.name).sections,
     modifiers: item.modifiers.filter((modifier) => !isChild(modifier)).map((modifier) => ({
       children: item.modifiers.filter((child) => isChild(child) && child.parentModifierId === modifier.modifierId)
         .map(({ name, quantity }) => ({ name, quantity })),

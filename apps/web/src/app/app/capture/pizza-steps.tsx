@@ -26,8 +26,8 @@ export function PizzaProgress({ step }: { readonly step: PizzaStep }): ReactNode
   </ol>;
 }
 
-const primary = "min-h-[52px] w-full rounded-xl bg-accent px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[18rem]";
-const secondary = "min-h-[52px] rounded-xl border border-border bg-surface px-4 py-2 text-base font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
+const primary = "min-h-[52px] short-desk:min-h-11 short-desk:py-2 w-full rounded-xl bg-accent px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-[18rem]";
+const secondary = "min-h-[52px] short-desk:min-h-11 rounded-xl border border-border bg-surface px-4 py-2 text-base font-semibold text-text hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50";
 const divider = <span aria-hidden="true" className="hidden h-10 w-px bg-border sm:block" />;
 
 export function PizzaFooter({ step, quantity, locked, totalMinor, taxMinor, currency, catalogConflict, blockedReason, submitDisabled, submitLabel, onQuantity, onStep, onSubmit }: {
@@ -48,7 +48,7 @@ export function PizzaFooter({ step, quantity, locked, totalMinor, taxMinor, curr
   readonly onSubmit: () => void;
 }): ReactNode {
   const arrow = <span aria-hidden="true">→</span>;
-  return <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-surface px-4 py-2 sm:px-6 sm:py-2.5">
+  return <footer className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border bg-surface px-4 py-2 sm:px-6 sm:py-2.5 short-desk:py-1.5">
     {step === 1 ? <QuantityControl quantity={quantity} disabled={locked} onQuantity={onQuantity} />
       : <button type="button" className={secondary} disabled={locked} onClick={() => onStep(step === 3 ? 2 : 1)}><span aria-hidden="true">← </span>Regresar</button>}
     {divider}

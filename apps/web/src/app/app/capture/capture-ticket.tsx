@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CaptureSelectionPlanProjectionV1, MenuCatalogV1 } from "@super-restaurant/shared-types";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { orderTicketModifiers } from "../../../lib/capture-ticket-order";
-import { halfTicketLines } from "../../../lib/line-halves";
+import { lineHalvesView } from "../../../lib/line-halves";
 import { variantNameFor } from "../../../lib/menu-variants";
 import { uiButton } from "../../../lib/ui-classes";
 
@@ -74,19 +74,18 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
         : <ul className="grid gap-2">{projection.lines.map((line) => {
           const product = catalog?.products.find((candidate) => candidate.productId === line.productId);
           const orderedModifiers = orderTicketModifiers(product, catalog, line.modifiers);
+          const halves = lineHalvesView(line.halves ?? [], line.productName);
           return <li key={line.lineId} className="border-b border-dashed border-border pb-2">
           <div className="flex items-start gap-2">
             <span className="shrink-0 pt-2 text-sm font-semibold tabular-nums">{line.quantity} ×</span>
             <div className="min-w-0 flex-1 pt-2">
               <span className="float-right ml-2 whitespace-nowrap font-semibold tabular-nums">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
               <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
-              {(line.halves ?? []).length > 0 && <ul className="grid gap-1 text-sm" aria-label="Mitades">
-                {(line.halves ?? []).map((half) => {
-                  const lines = halfTicketLines(half);
-                  return <li key={half.fraction}><span className="font-semibold">{lines.title}</span>
-                    {lines.details.length > 0 && <ul className="text-xs text-text-muted">{lines.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
-                  </li>;
-                })}
+              {halves.sections.length > 0 && <ul className="grid gap-1 text-sm" aria-label={halves.whole ? undefined : "Mitades"}>
+                {halves.sections.map((section, index) => <li key={index}>
+                  {section.title !== null && <span className="font-semibold">{section.title}</span>}
+                  {section.details.length > 0 && <ul className="text-xs text-text-muted">{section.details.map((detail, position) => <li key={position}>{detail}</li>)}</ul>}
+                </li>)}
               </ul>}
               {orderedModifiers.length > 0 && <>{" "}<span className="text-xs text-text-muted">
                 {orderedModifiers.map(({ modifier, colon }, index) => <span key={`${modifier.groupId}:${modifier.optionId}:${index}`}>

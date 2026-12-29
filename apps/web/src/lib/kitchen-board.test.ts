@@ -90,6 +90,18 @@ test("groups package component modifiers under their parent while preserving ord
   ]);
 });
 
+test("the board lists a whole pizza once and a split one by halves", () => {
+  const half = (fraction: "half-a" | "half-b", extras: readonly string[]) => ({ amountMinor: 0, exclusions: [], extras, flavorName: "Pizza", fraction });
+  const lineOf = (a: readonly string[], b: readonly string[]) => buildKitchenOrders([
+    { detail: detail(FIRST_ORDER_ID, [{ ...item(FIRST_ITEM_ID, "sent"), name: "Pizza",
+      fractionBreakdown: [half("half-a", a), half("half-b", b)] } as OrderDetailItemV1]),
+      tray: tray(FIRST_ORDER_ID, "2026-12-22T10:05:00.000Z") },
+  ], new Map())[0]?.lines[0]?.halves;
+
+  assert.deepEqual(lineOf(["Jamón"], ["Jamón"]), [{ details: ["+ Jamón"], title: null }]);
+  assert.deepEqual(lineOf(["Jamón"], []), [{ details: ["+ Jamón"], title: "Mitad A: Pizza" }, { details: [], title: "Mitad B: Pizza" }]);
+});
+
 test("applies urgency thresholds and formats elapsed kitchen time", () => {
   const queuedAt = "2026-12-22T10:00:00.000Z";
   assert.equal(kitchenUrgency(queuedAt, Date.parse("2026-12-22T10:09:59.999Z")), "normal");

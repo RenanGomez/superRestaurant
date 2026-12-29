@@ -25,7 +25,7 @@ const sheetBody = "grid min-h-0 flex-1 content-start gap-3 overflow-y-auto overs
 
 /** Full-screen sheet: photo header, scrollable body and a fixed footer. */
 export function SheetFrame({ name, photoUrl, dialogRef, closeRef, closeDisabled, onClose, children, footer, steps,
-  roundPhoto = false, widthClass = "max-w-[88rem]", bodyClassName = sheetBody, bodyRef }: {
+  roundPhoto = false, compactOnShortDesktop = false, widthClass = "max-w-[88rem]", bodyClassName = sheetBody, bodyRef }: {
   readonly name: string;
   readonly photoUrl: string | null;
   readonly dialogRef: RefObject<HTMLDivElement | null>;
@@ -38,6 +38,8 @@ export function SheetFrame({ name, photoUrl, dialogRef, closeRef, closeDisabled,
   /** Progress of a guided sheet: its own row, or the title row on short landscape screens. */
   readonly steps?: ReactNode;
   readonly roundPhoto?: boolean;
+  /** Draws the whole panel smaller on short mouse-driven screens (`short-desk`); small text is raised so it stays ~11px. */
+  readonly compactOnShortDesktop?: boolean;
   readonly widthClass?: string;
   readonly bodyClassName?: string;
   readonly bodyRef?: RefObject<HTMLDivElement | null>;
@@ -49,11 +51,11 @@ export function SheetFrame({ name, photoUrl, dialogRef, closeRef, closeDisabled,
       // A guided sheet may shrink between steps: the second tap of a double tap must not land on the backdrop and close it.
       if (event.target === event.currentTarget && !closeDisabled && (steps === undefined || event.detail < 2)) onClose();
     }}>
-    <div className={`flex max-h-[94dvh] w-full ${widthClass} flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-3xl`}>
-      <header className={`flex items-center gap-3 px-4 py-2 sm:gap-4 sm:px-6${steps === undefined ? "" : " flex-wrap gap-y-1"}`}>
+    <div className={`flex max-h-[94dvh] w-full ${widthClass} flex-col overflow-hidden rounded-t-2xl bg-surface shadow-2xl sm:rounded-3xl ${compactOnShortDesktop ? "short-desk:max-h-[calc(94dvh/0.85)] short-desk:[zoom:0.85] short-desk:[--text-xs:0.8125rem]" : ""}`}>
+      <header className={`flex items-center gap-3 px-4 py-2 sm:gap-4 sm:px-6 ${compactOnShortDesktop ? "short-desk:py-1" : ""} ${steps === undefined ? "" : "flex-wrap gap-y-1"}`}>
         {photoUrl !== null && failedPhotoUrl !== photoUrl
           ? <img src={photoUrl} alt="" loading="lazy" onError={() => setFailedPhotoUrl(photoUrl)}
-            className={roundPhoto ? "size-12 shrink-0 rounded-full bg-bg/40 object-cover sm:size-14" : "size-16 shrink-0 rounded-xl bg-bg/40 object-contain"} />
+            className={roundPhoto ? "size-12 shrink-0 rounded-full bg-bg/40 object-cover sm:size-14 short-desk:size-11" : "size-16 shrink-0 rounded-xl bg-bg/40 object-contain"} />
           : <span aria-hidden="true" className={roundPhoto ? "flex size-12 shrink-0 items-center justify-center rounded-full bg-accent-soft text-2xl font-bold text-accent sm:size-14" : "flex size-16 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-2xl font-bold text-accent"}>{name.trim().charAt(0).toLocaleUpperCase("es-MX")}</span>}
         <h2 id="product-sheet-title" className="min-w-0 flex-1 break-words font-heading text-xl font-bold leading-tight text-text sm:text-3xl">{name}</h2>
         {steps !== undefined && <div className="order-last flex w-full justify-center [@media(min-width:1024px)_and_(max-height:760px)]:order-none [@media(min-width:1024px)_and_(max-height:760px)]:w-auto">{steps}</div>}
@@ -151,8 +153,8 @@ export function OptionThumb({ imagePath, name, supabaseUrl, variant, className =
   }
   if (variant === "chip") {
     return url !== null && failedUrl !== url
-      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-8 shrink-0 rounded-full bg-bg/40 object-contain" />
-      : <span aria-hidden="true" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-surface text-sm font-bold text-accent">{initial}</span>;
+      ? <img src={url} alt="" loading="lazy" onError={() => setFailedUrl(url)} className="size-7 shrink-0 rounded-full bg-bg/40 object-contain" />
+      : <span aria-hidden="true" className="flex size-7 shrink-0 items-center justify-center rounded-full bg-surface text-sm font-bold text-accent">{initial}</span>;
   }
   if (url !== null && failedUrl !== url) {
     return variant === "tile"

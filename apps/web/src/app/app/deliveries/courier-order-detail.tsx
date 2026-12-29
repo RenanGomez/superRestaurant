@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { OrderDetailV1 } from "@super-restaurant/shared-types";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { courierCollectionMessage, paymentMethodLabel } from "../../../lib/delivery-board";
-import { halfTicketLines } from "../../../lib/line-halves";
+import { lineHalvesView } from "../../../lib/line-halves";
 import { nextFocusIndex } from "../../../lib/order-detail";
 import { courierOrderDetailAction, type CourierOrderDetailResult } from "./actions";
 
@@ -112,10 +112,8 @@ function Detail({ detail, capturedMinor, remainingMinor }: {
       {deliverableItems.length === 0 ? <p className="mt-2 text-text-muted">Sin productos para entregar.</p> : <ul className="mt-2 grid gap-2">{deliverableItems.map((item) =>
         <li key={item.orderItemId} className="rounded-xl border border-border p-3">
           <div className="flex justify-between gap-3"><p className="font-semibold">{item.quantity} × {item.name}{item.variantName ? ` · ${item.variantName}` : ""}</p><span className="shrink-0">{money(item.lineTotalMinor)}</span></div>
-          {(item.fractionBreakdown ?? []).length > 0 && <ul className="mt-1 text-text-muted">{item.fractionBreakdown?.map((half) => {
-            const lines = halfTicketLines(half);
-            return <li key={half.fraction}>{lines.title}{lines.details.length > 0 ? ` · ${lines.details.join(" · ")}` : ""}</li>;
-          })}</ul>}
+          {(item.fractionBreakdown ?? []).length > 0 && <ul className="mt-1 text-text-muted">{lineHalvesView(item.fractionBreakdown ?? [], item.name).sections.map((section, index) =>
+            <li key={index}>{[...(section.title === null ? [] : [section.title]), ...section.details].join(" · ")}</li>)}</ul>}
           {item.modifiers.length > 0 && <ul className="mt-1 text-text-muted">{item.modifiers.map((modifier) => <li key={modifier.modifierId}>{modifier.name} × {modifier.quantity}</li>)}</ul>}
           {item.note && <p className="mt-1 break-words text-text-muted">Nota: {item.note}</p>}
         </li>)}</ul>}
