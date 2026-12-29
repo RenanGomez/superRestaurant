@@ -43,6 +43,7 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
       name: group.name,
       options: group.options.map((option) => ({
         active: option.active,
+        ...(option.alwaysCharged === true ? { alwaysCharged: true } : {}),
         id: option.optionId,
         ...(option.maximumQuantity === null ? {} : { maximumQuantity: option.maximumQuantity }),
         name: option.name,
@@ -93,6 +94,9 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
       }),
       ...(product.fraction === undefined || product.fraction === null ? {} : { fraction: toDomainFraction(product.fraction) }),
       ...toDomainPizzaConfig(product),
+      ...(product.freeModifierGroupCounts === undefined ? {} : {
+        freeModifierGroupCounts: product.freeModifierGroupCounts.map((entry) => ({ freeQuantity: entry.freeQuantity, groupId: entry.groupId })),
+      }),
     })),
     restaurantId,
     sizePresets: (catalog.sizePresets ?? []).map((preset) => ({
@@ -106,7 +110,8 @@ export function toDomainMenuCatalog(catalog: MenuCatalogV1, restaurantId: string
 
 type PizzaConfigSource = Pick<
   MenuCatalogV1["products"][number],
-  "pizzaMode" | "freeIngredientCount" | "baseGroupIds" | "baseGroupId" | "defaultIngredientOptionIds" | "customizeAtOrder" | "extraOptionIds" | "extraGroupIds"
+  "pizzaMode" | "freeIngredientCount" | "baseGroupIds" | "baseGroupId" | "orderChoiceGroupIds" | "freeModifierGroupCounts"
+  | "defaultIngredientOptionIds" | "customizeAtOrder" | "extraOptionIds" | "extraGroupIds" | "recipeChoices"
 >;
 
 /** Pizza V2 fields of a product as the domain models them; `{}` for a legacy product (absent mode). */
@@ -117,17 +122,21 @@ export function toDomainPizzaConfig(product: PizzaConfigSource): Partial<MenuPro
     ...(product.freeIngredientCount === undefined ? {} : { freeIngredientCount: product.freeIngredientCount }),
     ...(product.baseGroupIds === undefined ? {} : { baseGroupIds: [...product.baseGroupIds] }),
     ...(product.baseGroupId === undefined ? {} : { baseGroupId: product.baseGroupId }),
+    ...(product.orderChoiceGroupIds === undefined ? {} : { orderChoiceGroupIds: [...product.orderChoiceGroupIds] }),
     ...(product.defaultIngredientOptionIds === undefined ? {} : { defaultIngredientOptionIds: [...product.defaultIngredientOptionIds] }),
     ...(product.customizeAtOrder === undefined ? {} : { customizeAtOrder: product.customizeAtOrder }),
     ...(product.extraOptionIds === undefined ? {} : { extraOptionIds: [...product.extraOptionIds] }),
     ...(product.extraGroupIds === undefined ? {} : { extraGroupIds: [...product.extraGroupIds] }),
+    ...(product.recipeChoices === undefined ? {} : {
+      recipeChoices: product.recipeChoices.map((choice) => ({ optionIds: [...choice.optionIds], pick: choice.pick, required: choice.required })),
+    }),
   };
 }
 
 /**
  * Cross-checks the Pizza V2 fields that need the whole catalog (the same rules the SQL enforces in
  * save_menu_catalog): a specialty has no eligible free ingredients, every base group exists, the recipe
- * lives in any base group, and every extra option is offered by a group assigned to the product.
+ * (fixed or to choose) lives in any base group, and every extra option is offered by a group assigned to the product.
  * Per-product bounds (0-40, 200 extra options, group membership) are the domain's own validation.
  */
 export function pizzaCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups" | "products">): readonly string[] {
@@ -145,6 +154,12 @@ export function pizzaCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups"
       const baseOptions = new Set(baseGroupIds.flatMap((groupId) => (groups.get(groupId)?.options ?? []).map((option) => option.optionId)));
       if (defaults.some((optionId) => !baseOptions.has(optionId))) issues.push(`default_option_outside_base_group:${product.productId}`);
     }
+    const choiceOptionIds = (product.recipeChoices ?? []).flatMap((choice) => choice.optionIds);
+    if (choiceOptionIds.length > 0) {
+      const baseOptions = new Set(baseGroupIds.flatMap((groupId) => (groups.get(groupId)?.options ?? []).map((option) => option.optionId)));
+      if (product.pizzaMode !== "specialty") issues.push(`recipe_choices_not_allowed:${product.productId}`);
+      if (choiceOptionIds.some((optionId) => !baseOptions.has(optionId))) issues.push(`recipe_choice_outside_base_group:${product.productId}`);
+    }
     const extraOptionIds = product.extraOptionIds ?? [];
     if (extraOptionIds.length > 0) {
       const assigned = new Set(product.modifierGroupIds !== undefined
@@ -152,6 +167,36 @@ export function pizzaCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups"
         : catalog.modifierGroups.filter((group) => group.productId === product.productId).map((group) => group.groupId));
       const offered = new Set([...assigned].flatMap((groupId) => (groups.get(groupId)?.options ?? []).map((option) => option.optionId)));
       if (extraOptionIds.some((optionId) => !offered.has(optionId))) issues.push(`extra_option_not_in_catalog:${product.productId}`);
+    }
+  }
+  return issues;
+}
+
+/**
+ * Cross-checks the package builder metadata that needs the whole catalog: every generated slot/free
+ * group is assigned to its product, every component product exists and is not the package itself.
+ * Mirrors save_menu_catalog so invalid packages are request errors before touching the database.
+ */
+export function packageCatalogIssues(catalog: Pick<MenuCatalogV1, "modifierGroups" | "products">): readonly string[] {
+  const issues: string[] = [];
+  const groups = new Map(catalog.modifierGroups.map((group) => [group.groupId, group]));
+  const productIds = new Set(catalog.products.map((product) => product.productId));
+  for (const product of catalog.products) {
+    if (product.package === undefined) continue;
+    const assigned = new Set(product.modifierGroupIds !== undefined
+      ? product.modifierGroupIds
+      : catalog.modifierGroups.filter((group) => group.productId === product.productId).map((group) => group.groupId));
+    const generatedIds = [
+      ...product.package.slots.map((slot) => slot.groupId),
+      ...product.package.freeGroups.map((entry) => entry.groupId),
+    ];
+    if (generatedIds.some((groupId) => !groups.has(groupId) || !assigned.has(groupId))) {
+      issues.push(`package_group_not_assigned:${product.productId}`);
+    }
+    for (const slot of product.package.slots) {
+      if (slot.productIds.some((productId) => productId === product.productId || !productIds.has(productId))) {
+        issues.push(`package_product_not_in_catalog:${product.productId}`);
+      }
     }
   }
   return issues;

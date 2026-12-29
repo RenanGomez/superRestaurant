@@ -72,6 +72,34 @@ test("delivery transitions authorize by permission: managers assign, couriers mo
   await assertCode(serviceFor(["cashier"], port).assign(principal, { ...assignCommand, amountMinor: 1 }), "request");
 });
 
+test("cashier can dispatch a pending delivery without a courier", async () => {
+  const view = { ...deliveryView("en_route", 1), assignedAt: null, courierUserId: null, attemptCount: 1, dispatchedAt: "2026-10-06T18:10:00.000Z" };
+  const port = portWith({ transition: async (_actor, kind, command) => {
+    assert.equal(kind, "dispatch");
+    assert.deepEqual(command, base);
+    return { delivery: view as never, replayed: false, schemaVersion: 1 };
+  } });
+  assert.equal((await serviceFor(["cashier"], port).dispatch(principal, base)).delivery.courierUserId, null);
+  await assertCode(serviceFor(["courier"], portWith({ transition: async () => "forbidden" })).dispatch(principal, base), "authorization");
+});
+
+test("move deliveries is manager-only, accepts any board target and rejects settled", async () => {
+  const calls: unknown[] = [];
+  const view = { ...deliveryView("assigned", 2), assignedAt: null, attemptCount: 1, courierUserId: null, dispatchedAt: "2026-10-06T18:10:00.000Z" };
+  const port = portWith({ transition: async (actorId, kind, command) => {
+    calls.push([actorId, kind, command]);
+    return { delivery: view as never, replayed: false, schemaVersion: 1 };
+  } });
+  const move = { ...base, targetState: "assigned" };
+  assert.equal((await serviceFor(["cashier"], port).move(principal, move)).delivery.state, "assigned");
+  assert.deepEqual(calls, [[principal.actorId, "move", move]]);
+  await serviceFor(["supervisor"], port).move(principal, { ...base, targetState: "failed", reason: "No responde" });
+  await assertCode(serviceFor(["courier"], port).move(principal, move), "authorization");
+  await assertCode(serviceFor(["viewer"], port).move(principal, move), "authorization");
+  await assertCode(serviceFor(["cashier"], port).move(principal, { ...base, targetState: "settled" }), "request");
+  await assertCode(serviceFor(["cashier"], port).move(principal, { ...base, targetState: "failed" }), "request");
+});
+
 test("delivery transitions map SQL refusals and hide persistence failures", async () => {
   const refuse = (value: "conflict" | "forbidden") => portWith({ transition: async () => value });
   await assertCode(serviceFor(["cashier"], refuse("conflict")).assign(principal, assignCommand), "conflict");

@@ -158,9 +158,6 @@ jobs:
             if [[ "$file" == *20261123000100_capture_pickup_contact.sql ]]; then
               run_invariant capture_pickup_contact_invariants.sql
             fi
-            if [[ "$file" == *20261123000200_customer_open_captures.sql ]]; then
-              run_invariant customer_open_captures_invariants.sql
-            fi
             if [[ "$file" == *20261128000100_branch_day_summary_average_ticket.sql ]]; then
               run_invariant branch_day_summary_average_ticket_invariants.sql
             fi
@@ -174,6 +171,14 @@ jobs:
               run_invariant customer_segments_invariants.sql
             fi
             if [[ "$file" == *20261202000100_customer_consents.sql ]]; then
+              run_invariant customer_consents_invariants.sql
+            fi
+            # Asserts phoneDisplayValue, createdAt and address, which this later migration adds to the function.
+            if [[ "$file" == *20261219000100_customer_open_capture_details.sql ]]; then
+              run_invariant customer_open_captures_invariants.sql
+            fi
+            if [[ "$file" == *20261228000100_marketing_consent_setting.sql ]]; then
+              run_invariant marketing_consent_setting_invariants.sql
               run_invariant customer_consents_invariants.sql
             fi
           done
@@ -213,6 +218,7 @@ jobs:
           pnpm --filter @super-restaurant/api run verify:cash-transfer-method-schema:rollback
           pnpm --filter @super-restaurant/api run verify:sync-schema:rollback
           pnpm --filter @super-restaurant/api run verify:customer-consents-schema:rollback
+          pnpm --filter @super-restaurant/api run verify:marketing-consent-setting-schema:rollback
       - name: Run local HTTP flow
         run: pnpm --filter @super-restaurant/api run test:http:local -- --local-disposable-only
       - name: Verify rollback HTTP harnesses

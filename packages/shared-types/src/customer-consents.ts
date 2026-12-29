@@ -39,6 +39,14 @@ export interface CustomerConsentMutationResultV1 {
   readonly textVersion: string; readonly textHash: string; readonly occurredAt: string; readonly receivedAt: string;
   readonly reason: string | null;
 }
+/** The switch belongs to the restaurant; the branch only proves the caller's active membership. */
+export interface MarketingConsentSettingScopeV1 { readonly restaurantId: string; readonly branchId: string; }
+export interface ReadMarketingConsentSettingQueryV1 { readonly schemaVersion: 1; readonly scope: MarketingConsentSettingScopeV1; }
+export interface MarketingConsentSettingV1 extends ReadMarketingConsentSettingQueryV1 { readonly enabled: boolean; }
+export interface SetMarketingConsentSettingCommandV1 extends MarketingConsentSettingV1 {
+  readonly eventId: string; readonly idempotencyKey: string; readonly deviceId: string; readonly occurredAt: string;
+}
+export interface SetMarketingConsentSettingResultV1 extends MarketingConsentSettingV1 { readonly replayed: boolean; }
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/u;
 const hashPattern = /^[0-9a-f]{64}$/u;
@@ -129,5 +137,45 @@ export function parseCustomerConsentStateV1(value: unknown): CustomerConsentStat
       if (parts.length !== 3 || parts[0] !== "v1" || !parts[1] || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/u.test(parts[1]) || !timestamp(parts[1]) || !uuid(parts[2]) || parts[2] !== parts[2].toLowerCase()) return undefined;
     }
     return Object.freeze({ ...r, channels: Object.freeze(channels), events: Object.freeze(events) }) as unknown as CustomerConsentStateV1;
+  } catch { return undefined; }
+}
+function settingScope(value: unknown): MarketingConsentSettingScopeV1 | undefined {
+  const r = record(value, ["restaurantId", "branchId"]);
+  return r && uuid(r.restaurantId) && uuid(r.branchId)
+    ? Object.freeze({ restaurantId: r.restaurantId.toLowerCase(), branchId: r.branchId.toLowerCase() }) : undefined;
+}
+export function parseReadMarketingConsentSettingQueryV1(value: unknown): ReadMarketingConsentSettingQueryV1 | undefined {
+  try {
+    const r = record(value, ["schemaVersion", "scope"]);
+    const scope = settingScope(r?.scope);
+    return r?.schemaVersion === 1 && scope ? Object.freeze({ schemaVersion: 1, scope }) : undefined;
+  } catch { return undefined; }
+}
+export function parseMarketingConsentSettingV1(value: unknown): MarketingConsentSettingV1 | undefined {
+  try {
+    const r = record(value, ["schemaVersion", "scope", "enabled"]);
+    const scope = settingScope(r?.scope);
+    return r?.schemaVersion === 1 && scope && typeof r.enabled === "boolean"
+      ? Object.freeze({ schemaVersion: 1, scope, enabled: r.enabled }) : undefined;
+  } catch { return undefined; }
+}
+export function parseSetMarketingConsentSettingCommandV1(value: unknown): SetMarketingConsentSettingCommandV1 | undefined {
+  try {
+    const r = record(value, ["schemaVersion", "scope", "enabled", "eventId", "idempotencyKey", "deviceId", "occurredAt"]);
+    const scope = settingScope(r?.scope);
+    if (!r || r.schemaVersion !== 1 || !scope || typeof r.enabled !== "boolean" || !uuid(r.eventId)
+      || !uuid(r.idempotencyKey) || !uuid(r.deviceId) || !responseTimestamp(r.occurredAt)) return undefined;
+    return Object.freeze({
+      schemaVersion: 1, scope, enabled: r.enabled, eventId: r.eventId.toLowerCase(),
+      idempotencyKey: r.idempotencyKey.toLowerCase(), deviceId: r.deviceId.toLowerCase(), occurredAt: r.occurredAt,
+    });
+  } catch { return undefined; }
+}
+export function parseSetMarketingConsentSettingResultV1(value: unknown): SetMarketingConsentSettingResultV1 | undefined {
+  try {
+    const r = record(value, ["schemaVersion", "scope", "enabled", "replayed"]);
+    const scope = settingScope(r?.scope);
+    return r?.schemaVersion === 1 && scope && typeof r.enabled === "boolean" && typeof r.replayed === "boolean"
+      ? Object.freeze({ schemaVersion: 1, scope, enabled: r.enabled, replayed: r.replayed }) : undefined;
   } catch { return undefined; }
 }

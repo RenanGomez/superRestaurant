@@ -1,10 +1,14 @@
 import {
+  parseDeliveryCoverageSettingV1,
   parseDeliveryZoneListV1,
   parseDeliveryZoneMatchRequestV1,
   parseDeliveryZoneMatchResultV1,
   parseDeliveryZoneV1,
   parseListDeliveryZonesQueryV1,
+  parseReadDeliveryCoverageSettingQueryV1,
   parseRequestDeliveryQuoteCommandV1,
+  parseSetDeliveryCoverageSettingCommandV1,
+  parseSetDeliveryCoverageSettingResultV1,
   parseSetCaptureDeliveryManualFeeCommandV1,
   parseSetCaptureDeliveryManualFeeResultV1,
   parseSettlementSearchRequestV1,
@@ -484,3 +488,28 @@ for (const invalid of [
   { ...manualFeeResult, manualFee: { ...manualFeeResult.manualFee, extra: true } },
 ]) expect(parseSetCaptureDeliveryManualFeeResultV1(invalid) === undefined,
   `manual fee result rejects invalid facts: ${JSON.stringify(invalid)}`);
+
+// --- Coverage setting ---
+const coverageScope = { restaurantId, branchId };
+expect(parseReadDeliveryCoverageSettingQueryV1({ schemaVersion: 1, scope: coverageScope }) !== undefined,
+  "coverage setting read query parses");
+expect(parseReadDeliveryCoverageSettingQueryV1({ schemaVersion: 1, scope: coverageScope, extra: true }) === undefined,
+  "coverage setting read query rejects extra keys");
+expect(parseDeliveryCoverageSettingV1({ schemaVersion: 1, scope: coverageScope, enabled: false })?.enabled === false,
+  "coverage setting parses");
+expect(parseDeliveryCoverageSettingV1({ schemaVersion: 1, scope: coverageScope, enabled: "true" }) === undefined,
+  "coverage setting rejects non-boolean");
+const coverageSetCommand = {
+  schemaVersion: 1, scope: coverageScope, enabled: true,
+  eventId: "44444444-4444-4444-8444-444444444444",
+  idempotencyKey: "55555555-5555-4555-8555-555555555555",
+  deviceId: "66666666-6666-4666-8666-666666666666",
+  occurredAt: "2026-12-18T18:00:00.000Z",
+} as const;
+expect(parseSetDeliveryCoverageSettingCommandV1(coverageSetCommand)?.enabled === true, "coverage set command parses");
+expect(parseSetDeliveryCoverageSettingCommandV1({ ...coverageSetCommand, enabled: 1 }) === undefined,
+  "coverage set command rejects non-boolean");
+expect(parseSetDeliveryCoverageSettingResultV1({ schemaVersion: 1, scope: coverageScope, enabled: true, replayed: false })?.replayed === false,
+  "coverage set result parses");
+expect(parseSetDeliveryCoverageSettingResultV1({ schemaVersion: 1, scope: coverageScope, enabled: true }) === undefined,
+  "coverage set result requires replayed");

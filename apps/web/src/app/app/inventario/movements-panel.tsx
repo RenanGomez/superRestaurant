@@ -24,9 +24,40 @@ import {
 } from "../../../lib/inventory-ui";
 import { uiButton } from "../../../lib/ui-classes";
 import { InventoryModal } from "./inventory-modal";
+import {
+  Badge,
+  MobileLabel,
+  TablePagination,
+  compactButtonExtra,
+  compactSelectClass,
+  tableBodyClass,
+  tableClass,
+  tableContainerClass,
+  tableHeadClass,
+  tdClass,
+  thClass,
+  trClass,
+  useClientPagination,
+  type BadgeTone,
+} from "./inventory-table";
 import type { InventoryActionResult, InventoryError, InventoryOperation } from "./actions";
 
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+
+const MOVEMENT_KIND_TONES: Readonly<Record<string, BadgeTone>> = {
+  adjustment: "neutral",
+  count_adjustment: "neutral",
+  receipt: "success",
+  sale_consumption: "error",
+  sale_reversal: "success",
+  transfer_in: "neutral",
+  transfer_out: "neutral",
+  waste: "error",
+};
+
+function movementTone(kind: string): BadgeTone {
+  return MOVEMENT_KIND_TONES[kind] ?? "neutral";
+}
 
 type LoadStatus = "idle" | "loading" | "error" | "ready";
 
@@ -97,6 +128,12 @@ export function MovementsPanel({
   const [dialog, setDialog] = useState<InventoryMovementAction>();
   const [notice, setNotice] = useState<string>();
   const [timeZone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const movementsPage = useClientPagination(movements);
+  const resetMovementsPage = movementsPage.setPage;
+
+  useEffect(() => {
+    resetMovementsPage(1);
+  }, [itemFilter, warehouseFilter, reloadToken, resetMovementsPage]);
 
   useEffect(() => {
     let cancelled = false;
@@ -176,15 +213,15 @@ export function MovementsPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <h2 className="font-heading text-lg font-semibold">Movimientos y saldos</h2>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <h2 className="font-heading text-base font-semibold">Movimientos y saldos</h2>
         {canManage && (
           <div className="flex flex-wrap gap-2">
             {INVENTORY_MOVEMENT_ACTIONS.map((kind) => (
               <button
                 key={kind}
                 type="button"
-                className={uiButton(kind === "waste" ? "danger" : "primary")}
+                className={uiButton(kind === "waste" ? "danger" : "primary", compactButtonExtra)}
                 disabled={!catalogReady || deviceStatus !== "ready"}
                 onClick={() => setDialog(kind)}
               >
@@ -199,32 +236,32 @@ export function MovementsPanel({
         <p role="status" className="rounded-lg border border-success bg-success-bg px-3 py-2 text-sm">{notice}</p>
       )}
 
-      {catalogLoading && <p role="status" className="text-sm text-text-muted">Cargando insumos y almacenes…</p>}
+      {catalogLoading && <p role="status" className="text-[13px] text-text-muted">Cargando insumos y almacenes…</p>}
       {catalogError && (
-        <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
+        <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-[13px]">
           <p>No se pudieron cargar los insumos y almacenes.</p>
-          <button type="button" className={`${uiButton()} mt-2`} onClick={onRetryCatalog}>Reintentar</button>
+          <button type="button" className={`${uiButton("secondary", compactButtonExtra)} mt-2`} onClick={onRetryCatalog}>Reintentar</button>
         </div>
       )}
       {catalogReady === false && catalogLoading === false && catalogError === false && (
-        <p className="text-sm text-text-muted">
+        <p className="text-[13px] text-text-muted">
           Necesitas al menos un insumo y un almacén en esta sucursal para registrar movimientos.
         </p>
       )}
       {deviceStatus !== "ready" && (
-        <p role="status" className="text-sm text-text-muted">
+        <p role="status" className="text-[13px] text-text-muted">
           {deviceStatus === "rejected"
             ? "No se pudo confirmar este equipo para inventario. Recarga la página para intentarlo de nuevo."
             : "Registrando este equipo… podrás guardar movimientos en cuanto quede autorizado."}
         </p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <Field className="grid gap-1 text-sm" hint="Muestra solo los movimientos y saldos de un almacén." label="Almacén">
           {(id) => (
             <select
               id={id}
-              className={inputClass}
+              className={`${inputClass} ${compactSelectClass}`}
               value={warehouseFilter}
               onChange={(event) => setWarehouseFilter(event.target.value)}
             >
@@ -239,7 +276,7 @@ export function MovementsPanel({
           {(id) => (
             <select
               id={id}
-              className={inputClass}
+              className={`${inputClass} ${compactSelectClass}`}
               value={itemFilter}
               onChange={(event) => setItemFilter(event.target.value)}
             >
@@ -255,66 +292,124 @@ export function MovementsPanel({
       <section className="grid gap-2">
         <h3 className="font-heading text-base font-semibold">Movimientos</h3>
         {movements === undefined && movementsError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Cargando movimientos…</p>
+          <p role="status" className="text-[13px] text-text-muted">Cargando movimientos…</p>
         )}
         {movementsError !== undefined && (
           <LoadError message={LIST_ERRORS[movementsError]} onRetry={() => setReloadToken((current) => current + 1)} />
         )}
         {movements !== undefined && movements.length === 0 && (
-          <p className="text-sm text-text-muted">Sin movimientos todavía.</p>
+          <p role="status" className="text-[13px] text-text-muted">Sin movimientos todavía.</p>
         )}
         {movements !== undefined && movements.length > 0 && (
-          <ul className="grid gap-2">
-            {movements.map((movement) => (
-              <li key={movement.id} className="rounded-xl border border-border bg-surface p-4">
-                <span className="flex flex-wrap items-center justify-between gap-2">
-                  <strong className="break-words text-base">{inventoryMovementKindLabel(movement.kind)}</strong>
-                  <span className="text-sm font-semibold">{formatInventoryMovementQuantity(movement.quantityDelta, movement.unitCode)}</span>
-                </span>
-                <span className="mt-1 block break-words text-sm">
-                  {itemName(movement.itemId)} · {warehouseName(movement.warehouseId)}
-                </span>
-                <span className="block text-sm text-text-muted">
-                  {formatInventoryTimestamp(movement.occurredAt, timeZone)}
-                </span>
-                <span className="mt-1 block break-words text-sm text-text-muted">
-                  Motivo: {movement.reason === null ? "sin motivo registrado" : movement.reason}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className={tableContainerClass}>
+              <table className={tableClass}>
+                <caption className="sr-only">Movimientos de inventario</caption>
+                <thead className={tableHeadClass}>
+                  <tr>
+                    <th scope="col" className={thClass}>Fecha</th>
+                    <th scope="col" className={thClass}>Insumo</th>
+                    <th scope="col" className={thClass}>Almacén</th>
+                    <th scope="col" className={thClass}>Tipo</th>
+                    <th scope="col" className={`${thClass} text-right`}>Cantidad</th>
+                    <th scope="col" className={thClass}>Motivo</th>
+                    <th scope="col" className={thClass}>Usuario</th>
+                  </tr>
+                </thead>
+                <tbody className={tableBodyClass}>
+                  {movementsPage.items.map((movement) => (
+                    <tr key={movement.id} className={trClass}>
+                      <td className={tdClass}>
+                        <MobileLabel>Fecha</MobileLabel>
+                        <span className="whitespace-nowrap tabular-nums text-text">
+                          {formatInventoryTimestamp(movement.occurredAt, timeZone)}
+                        </span>
+                      </td>
+                      <td className={tdClass}>
+                        <MobileLabel>Insumo</MobileLabel>
+                        <span className="break-words text-text">{itemName(movement.itemId)}</span>
+                      </td>
+                      <td className={tdClass}>
+                        <MobileLabel>Almacén</MobileLabel>
+                        <span className="break-words text-text">{warehouseName(movement.warehouseId)}</span>
+                      </td>
+                      <td className={tdClass}>
+                        <MobileLabel>Tipo</MobileLabel>
+                        <Badge tone={movementTone(movement.kind)}>{inventoryMovementKindLabel(movement.kind)}</Badge>
+                      </td>
+                      <td className={`${tdClass} sm:justify-end`}>
+                        <MobileLabel>Cantidad</MobileLabel>
+                        <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+                          {formatInventoryMovementQuantity(movement.quantityDelta, movement.unitCode)}
+                        </span>
+                      </td>
+                      <td className={tdClass}>
+                        <MobileLabel>Motivo</MobileLabel>
+                        <span className="min-w-0 break-words text-text-muted">
+                          {movement.reason === null ? "sin motivo registrado" : movement.reason}
+                        </span>
+                      </td>
+                      <td className={tdClass}>
+                        <MobileLabel>Usuario</MobileLabel>
+                        <span className="whitespace-nowrap font-mono text-xs text-text-muted" title={movement.actorId}>
+                          {movement.actorId.slice(0, 8)}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <TablePagination
+              page={movementsPage.page}
+              pageSize={movementsPage.pageSize}
+              total={movementsPage.total}
+              totalPages={movementsPage.totalPages}
+              onChangePage={movementsPage.setPage}
+              onChangePageSize={movementsPage.changePageSize}
+            />
+          </>
         )}
       </section>
 
       <section className="grid gap-2">
         <h3 className="font-heading text-base font-semibold">Saldos por almacén</h3>
         {balances === undefined && balancesError === undefined && (
-          <p role="status" className="text-sm text-text-muted">Cargando saldos…</p>
+          <p role="status" className="text-[13px] text-text-muted">Cargando saldos…</p>
         )}
         {balancesError !== undefined && (
           <LoadError message={LIST_ERRORS[balancesError]} onRetry={() => setReloadToken((current) => current + 1)} />
         )}
         {balances !== undefined && balances.length === 0 && (
-          <p className="text-sm text-text-muted">Sin saldos registrados todavía.</p>
+          <p role="status" className="text-[13px] text-text-muted">Sin saldos registrados todavía.</p>
         )}
         {balances !== undefined && balances.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-80 border-collapse text-sm">
+          <div className={tableContainerClass}>
+            <table className={tableClass}>
               <caption className="sr-only">Saldo de cada insumo por almacén</caption>
-              <thead>
-                <tr className="text-left text-text-muted">
-                  <th scope="col" className="px-2 py-2 font-semibold">Insumo</th>
-                  <th scope="col" className="px-2 py-2 font-semibold">Almacén</th>
-                  <th scope="col" className="px-2 py-2 text-right font-semibold">Saldo</th>
+              <thead className={tableHeadClass}>
+                <tr>
+                  <th scope="col" className={thClass}>Insumo</th>
+                  <th scope="col" className={thClass}>Almacén</th>
+                  <th scope="col" className={`${thClass} text-right`}>Saldo</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={tableBodyClass}>
                 {balances.map((balance) => (
-                  <tr key={`${balance.warehouseId}-${balance.itemId}`} className="border-t border-border">
-                    <td className="break-words px-2 py-2">{itemName(balance.itemId)}</td>
-                    <td className="break-words px-2 py-2">{warehouseName(balance.warehouseId)}</td>
-                    <td className="px-2 py-2 text-right">
-                      {formatInventoryNumber(balance.quantity)} {itemUnit(balance.itemId)}
+                  <tr key={`${balance.warehouseId}-${balance.itemId}`} className={trClass}>
+                    <td className={tdClass}>
+                      <MobileLabel>Insumo</MobileLabel>
+                      <span className="break-words text-text">{itemName(balance.itemId)}</span>
+                    </td>
+                    <td className={tdClass}>
+                      <MobileLabel>Almacén</MobileLabel>
+                      <span className="break-words text-text">{warehouseName(balance.warehouseId)}</span>
+                    </td>
+                    <td className={`${tdClass} sm:justify-end`}>
+                      <MobileLabel>Saldo</MobileLabel>
+                      <span className="whitespace-nowrap tabular-nums text-text">
+                        {formatInventoryNumber(balance.quantity)} {itemUnit(balance.itemId)}
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -341,9 +436,9 @@ export function MovementsPanel({
 
 function LoadError({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }): ReactNode {
   return (
-    <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
+    <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-[13px]">
       <p>{message}</p>
-      <button type="button" className={`${uiButton()} mt-2`} onClick={onRetry}>Reintentar</button>
+      <button type="button" className={`${uiButton("secondary", compactButtonExtra)} mt-2`} onClick={onRetry}>Reintentar</button>
     </div>
   );
 }
@@ -443,7 +538,7 @@ function MovementDialog({ action, deviceId, items, kind, warehouses, onClose, on
         <Field className="grid gap-1 text-sm"
           hint="Cantidad entera positiva, en la unidad base del insumo seleccionado." label="Cantidad">
           {(id) => (
-            <input id={id} name="quantity" className={inputClass} inputMode="numeric" pattern="[0-9]*"
+            <input id={id} name="quantity" className={`${inputClass} max-w-[10rem]`} inputMode="numeric" pattern="[0-9]*"
               required disabled={saving} autoComplete="off" />
           )}
         </Field>

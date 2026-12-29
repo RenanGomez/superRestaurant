@@ -80,7 +80,7 @@ export interface CancelledOrderWorkItemV1 {
   /** What the order was worth before cancellation (historical, never payable); `null` when unavailable. */
   readonly totalMinor: number | null;
   readonly lineCount: number;
-  /** Masked name and phone suffix; `null` without `customers.read`. */
+  /** Customer name and phone; `null` without `customers.read`. */
   readonly customerLabel: string | null;
   readonly timeZone: string;
 }
@@ -206,7 +206,7 @@ export function parseCancelledWorkItemV1(raw: unknown): CancelledWorkItemV1 | un
     const totalMinor = rawTotal === null ? null : integer(rawTotal, 0, Number.MAX_SAFE_INTEGER);
     const lineCount = integer(own(record, "lineCount"), 0, 10_000);
     const rawLabel = own(record, "customerLabel");
-    const customerLabel = rawLabel === null ? null : text(rawLabel, 1, 160);
+    const customerLabel = rawLabel === null ? null : text(rawLabel, 1, 203);
     const timeZone = text(own(record, "timeZone"), 1, 100);
     if (orderId === undefined || typeof channel !== "string" || !(WORK_CHANNELS as readonly string[]).includes(channel)
       || typeof fromStatus !== "string" || !(CANCELLED_FROM_STATUSES as readonly string[]).includes(fromStatus)

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { inspect } from "node:util";
-import { MigrationError, runMigrations, type MigrationClient } from "./migrate.js";
+import { MigrationError, runMigrations, stageMigrationSql, type MigrationClient } from "./migrate.js";
 
 class BaseFakeClient {
   rows: Record<string, unknown>[] = [];
@@ -706,6 +706,85 @@ test("applies every repository migration after normalizing its outer wrapper", a
   const applied = await runMigrations(client, migrationsDir, noopBackup);
   assert.equal(applied.length, files.length);
   assert.ok(applied.length >= 90);
+});
+
+const COMMENT_PREFIXES = [
+  ["line comment", "-- a comment; with 'quotes', \"idents\" and don't; begin; commit;\n\n"],
+  ["dollar in line comment", "-- costs $$ and $tag$; begin;\n"],
+  ["block comment", "/* a; 'b; \"c; $$ /* nested; commit; */ rollback; */\n"],
+  ["mixed comments with CRLF", "-- it's one;\r\n/* two; */\r\n-- three\r\n"]
+] as const;
+
+test("strips the outer wrapper when comments precede BEGIN", async () => {
+  for (const [label, prefix] of COMMENT_PREFIXES) {
+    for (const stage of [(sql: string) => sql, stageMigrationSql]) {
+      const dir = await mkdtemp(join(tmpdir(), "ol22-comment-wrapper-"));
+      try {
+        await writeFile(
+          join(dir, "20260101000001_wrapper.sql"),
+          stage(`${prefix}begin;\nSELECT 1;\ncommit;\n-- trailing; note\n`)
+        );
+        await writeFile(join(dir, "20260101000002_wrapper.sql"), stage(`${prefix}begin;\nSELECT 2;\ncommit;\n`));
+        const client = new FakeClient();
+        assert.deepEqual(await runMigrations(client, dir, noopBackup), ["20260101000001", "20260101000002"], label);
+        assert.ok(client.calls.includes("SELECT 1;"), label);
+        assert.ok(client.calls.includes("SELECT 2;"), label);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    }
+  }
+});
+
+test("still rejects real transaction control after leading comments", async () => {
+  const bodies = [
+    "begin;\nSELECT 1;\n",
+    "SELECT 1;\ncommit;\n",
+    "begin;\nbegin;\nSELECT 1;\ncommit;\n",
+    "begin;\nSELECT 1;\ncommit;\nbegin;\nSELECT 2;\ncommit;\n",
+    "begin;\nSELECT 1;\nrollback;\n",
+    "begin;\nSAVEPOINT sp1;\ncommit;\n"
+  ];
+  for (const [label, prefix] of COMMENT_PREFIXES) {
+    for (const body of bodies) {
+      for (const stage of [(sql: string) => sql, stageMigrationSql]) {
+        const dir = await mkdtemp(join(tmpdir(), "ol22-comment-tx-"));
+        try {
+          await writeFile(join(dir, "20260101000001_tx.sql"), stage(prefix + body));
+          const client = new FakeClient();
+          await assert.rejects(
+            runMigrations(client, dir, noopBackup),
+            (error: unknown) => error instanceof MigrationError && error.code === "FORBIDDEN_TRANSACTION_CONTROL",
+            `${label}: ${body}`
+          );
+          assert.equal(client.calls.length, 0);
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      }
+    }
+  }
+});
+
+test("stageMigrationSql removes the wrapper only as a pair", () => {
+  assert.equal(stageMigrationSql("\uFEFFbegin;\n\nSELECT 1;\n\ncommit;\n"), "SELECT 1;");
+  for (const sql of ["SELECT 1;\n", "begin;\nSELECT 1;\n", "SELECT 1;\ncommit;\n", "-- note\nbegin;\nSELECT 1;\ncommit;\n"]) {
+    assert.equal(stageMigrationSql(sql), sql);
+  }
+});
+
+test("applies every repository migration as staged by the self-host init", async () => {
+  const migrationsDir = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
+  const files = (await readdir(migrationsDir)).filter((file) => file.endsWith(".sql"));
+  const dir = await mkdtemp(join(tmpdir(), "ol22-staged-"));
+  try {
+    for (const file of files) {
+      await writeFile(join(dir, file), stageMigrationSql(await readFile(join(migrationsDir, file), "utf8")));
+    }
+    assert.equal((await runMigrations(new FakeClient(), dir, noopBackup)).length, files.length);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test("allows transaction control keywords in comments, literals, dollar-quoting, CASE END, and PREPARE", async () => {

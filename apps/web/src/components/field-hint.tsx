@@ -104,7 +104,7 @@ export function Field({ children, className, hint, id: fixedId, label }: FieldCo
 /** Checkbox row with its hint outside the label (see `Field`). `children` receives the id of the checkbox. */
 export function CheckField({ children, className, hint, id: fixedId, label, labelClassName }: FieldControl & {
   readonly className: string;
-  readonly hint: string;
+  readonly hint?: string | undefined;
   readonly label: string;
   /** Classes for the label, e.g. to make it cover the whole row as the 44 px tap target. */
   readonly labelClassName?: string | undefined;
@@ -114,7 +114,7 @@ export function CheckField({ children, className, hint, id: fixedId, label, labe
   return <span className={className}>
     {typeof children === "function" ? children(id) : children}
     <label htmlFor={id} className={labelClassName}>{label}</label>
-    <FieldHint label={label} text={hint} />
+    {hint === undefined ? null : <FieldHint label={label} text={hint} />}
   </span>;
 }
 

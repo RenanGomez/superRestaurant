@@ -22,6 +22,11 @@ begin
   insert into app.membership_role_grants(membership_id,role_code,granted_by) values (ma,'owner',creator),(mb,'owner',creator);
   insert into app.customers(id,restaurant_id,display_name,created_by,updated_by) values
     (customer,ra,'Consent customer',creator,creator),(empty_customer,ra,'Empty customer',creator,creator);
+  -- From 20261228000100 on, new grants require the restaurant switch (off by default). This file also
+  -- runs right after 20261202000100, when the column does not exist yet.
+  if exists (select 1 from pg_catalog.pg_attribute where attrelid='app.restaurants'::regclass and attname='marketing_consent_enabled' and not attisdropped) then
+    execute 'update app.restaurants set marketing_consent_enabled=true where id=$1' using ra;
+  end if;
   query := jsonb_build_object('schemaVersion',1,'restaurantId',ra,'customerId',empty_customer);
   result := app_private.read_customer_consent_state(actor,query);
   if result->>'status' <> 'ok' or jsonb_array_length(result->'channels') <> 3 or

@@ -57,6 +57,18 @@ test("typed historical stations separate documents and preserve halves and notes
   assert.doesNotMatch(documents.flatMap((document) => document.lines).join(" "), /Sin enviar|Cancelada/u);
 });
 
+test("a whole pizza prints its picks once under the product, without naming halves", () => {
+  const half = (fraction: "half-a" | "half-b") => ({ fraction, flavorName: "Pizza", amountMinor: 1000, extras: ["Aceitunas"], exclusions: ["Cebolla"] });
+  const items = order.items.map((entry, index) => index === 0 ? { ...entry, fractionBreakdown: [half("half-a"), half("half-b")] } : entry);
+  const kitchen = buildKitchenDocuments({ ...order, items })[0]!.lines;
+  const ticket = buildCustomerTicket({ ...order, items }, [], { restaurantName: "Restaurante", branchName: "Centro" }).lines;
+  for (const lines of [kitchen, ticket]) {
+    const start = lines.findIndex((line) => line.startsWith("1 × Pizza"));
+    assert.deepEqual(lines.slice(start + 1, start + 3), ["  + Aceitunas", "  Sin Cebolla"]);
+    assert.doesNotMatch(lines.join(" "), /Mitad/u);
+  }
+});
+
 test("customer ticket prints captured tip alongside server-provided cash tender and change", () => {
   const payment: PaymentCollectionSummaryV1 = {
     schemaVersion: 1, scope: order.scope, orderId, paymentId: "63f7c434-f655-4885-9261-690d0208fb31",
@@ -152,4 +164,26 @@ test("markDocumentPendingSync prepends the exact pending-sync marker without mut
   assert.deepEqual(marked.lines.slice(1), source.lines);
   // The original document is untouched.
   assert.notEqual(source.lines[0], PENDING_SYNC_TICKET_MARKER);
+});
+
+test("kitchen ticket prints a package component's ingredients right below it, further indented", () => {
+  const id = (suffix: string) => `9d405f61-7283-4d94-9ea5-c6d7e8f90a${suffix}`;
+  const modifier = (suffix: string, name: string, parentModifierId?: string) =>
+    ({ modifierId: id(suffix), name, quantity: 1, unitPriceMinor: 0, ...(parentModifierId === undefined ? {} : { parentModifierId }) });
+  const detail = parseOrderDetailV1(JSON.parse(JSON.stringify({
+    ...order,
+    items: [{
+      ...item("9544c299-d25b-44ce-98ed-d30116610887", "sent", "Mini Paquete"),
+      modifiers: [
+        modifier("01", "Mini Pizza"), modifier("02", "Porcion de papas"), modifier("03", "Aderezo"),
+        modifier("04", "Mini Coca-Cola"), modifier("05", "Champiñones", id("01")), modifier("06", "Peperonni", id("01")),
+      ],
+    }],
+  })));
+  assert.ok(detail);
+  const lines = buildKitchenDocuments(detail)[0]!.lines;
+  assert.deepEqual(lines.slice(lines.indexOf("1 × Mini Paquete")), [
+    "1 × Mini Paquete", "  1 × Mini Pizza", "      1 × Champiñones", "      1 × Peperonni",
+    "  1 × Porcion de papas", "  1 × Aderezo", "  1 × Mini Coca-Cola",
+  ]);
 });

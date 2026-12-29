@@ -1,6 +1,9 @@
 @import url("https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap");
 @import "tailwindcss";
 
+/* Short mouse-driven desktop screens (operator laptops); touch screens keep their full-size targets. */
+@custom-variant short-desk (@media (min-width: 1024px) and (max-height: 760px) and (pointer: fine));
+
 /*
  * Design tokens for the "Operational Crisp" direction chosen for FE-0
  * (superRestaurant FE-0 Login y Shell mockup). Tailwind v4 turns each

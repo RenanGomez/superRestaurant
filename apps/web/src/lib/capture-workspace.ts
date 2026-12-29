@@ -82,15 +82,17 @@ export function shortCaptureDraftId(captureDraftId: string): string {
  * No current tray summary proves a draft is empty: V1 carries no content facts at all, and in V2 a
  * null customer only means none was frozen while `totalMinor === null` only means the server could
  * not price the selection (no plan, stale catalog, or missing `catalog.read`). Hide a row only when
- * the server explicitly reports zero lines; otherwise keeping it is the safe choice.
+ * the server explicitly reports zero lines and no customer; otherwise keeping it is the safe choice.
  */
 export function isRecoverableCaptureDraft(item: CaptureDraftSummaryV1 | CaptureTrayItemV2): boolean {
-  return (item as { readonly lineCount?: unknown }).lineCount !== 0;
+  return (item as { readonly lineCount?: unknown }).lineCount !== 0
+    || !("customer" in item) || item.customer !== null;
 }
 export function shouldRenewLease(now: number, lastInteractionAt: number, visible: boolean, expiresAt: string): boolean {
   const expiry = Date.parse(expiresAt);
-  return visible && Number.isFinite(expiry) && expiry > now && lastInteractionAt <= now
-    && now - lastInteractionAt <= 120_000;
+  // Keep the attention lease alive while the workspace is visible, even during idle pauses; an
+  // expired lease can still be renewed by its own holder if no other station took it over.
+  return visible && Number.isFinite(expiry) && lastInteractionAt <= now;
 }
 const deviceKey = "superrestaurant.capture.device.v1";
 const canonicalUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;

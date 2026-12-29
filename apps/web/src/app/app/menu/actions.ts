@@ -7,14 +7,18 @@ import { redirect } from "next/navigation";
 import {
   MENU_IMAGE_PATH_PATTERN,
   parseCopyMenuImageCommandV1,
+  parseMenuProductsOrderUsageQueryV1,
+  parseMenuProductsOrderUsageResultV1,
   parseUploadMenuImageCommandV1,
+  type MenuCatalogDraftV1,
+  type MenuCatalogStateV1,
   type MenuImageUploadResultV1,
 } from "@super-restaurant/shared-types";
 
 import { getServerEnv } from "../../../env";
 import { authorizeBranch } from "../../../lib/branch-selection";
 import { DEFAULT_PESO_CURRENCY } from "../../../lib/capture-payment";
-import { getMenuCatalog, saveMenuCatalog } from "../../../lib/menu-catalog";
+import { getMenuCatalog, publishMenuCatalogDraft, saveMenuCatalog, saveMenuCatalogDraft } from "../../../lib/menu-catalog";
 import { isMenuImageContentType, isNextRedirectError, menuUploadErrorMessage, type MenuImageAttempt } from "../../../lib/menu-images";
 import {
   BRANCH_PREFERENCE_COOKIE,
@@ -28,7 +32,7 @@ const DEVICE_COOKIE = "sr-device-id";
 const MAXIMUM_DRAFT_LENGTH = 2_000_000;
 
 export async function uploadMenuImageAction(
-  target: "category" | "option" | "product",
+  target: "category" | "group" | "option" | "product",
   targetId: string,
   file: MenuImageAttempt,
 ): Promise<{ readonly imagePath?: string; readonly error?: string }> {
@@ -43,7 +47,7 @@ export async function uploadMenuImageAction(
 }
 
 export async function copyMenuImageAction(
-  target: "category" | "option" | "product",
+  target: "category" | "group" | "option" | "product",
   targetId: string,
   sourceImagePath: string,
 ): Promise<{ readonly imagePath?: string; readonly error?: string }> {
@@ -84,7 +88,7 @@ export async function copyMenuImageAction(
       return { error: menuUploadErrorMessage(response.status, code) };
     }
     const copy = result as Partial<MenuImageUploadResultV1>;
-    const segment = target === "product" ? "products" : target === "category" ? "categories" : "options";
+    const segment = target === "product" ? "products" : target === "category" ? "categories" : target === "group" ? "groups" : "options";
     if (
       copy.schemaVersion !== 1
       || typeof copy.imagePath !== "string"
@@ -100,7 +104,7 @@ export async function copyMenuImageAction(
 }
 
 async function uploadMenuImage(
-  target: "category" | "option" | "product",
+  target: "category" | "group" | "option" | "product",
   targetId: string,
   file: MenuImageAttempt,
 ): Promise<{ readonly imagePath?: string; readonly error?: string }> {
@@ -146,6 +150,143 @@ async function uploadMenuImage(
     return { error: "El servidor devolvió una ruta de foto inválida." };
   }
   return { imagePath: upload.imagePath };
+}
+
+export async function menuProductUsageAction(
+  input: unknown,
+): Promise<{ readonly ok: true; readonly usedProductIds: readonly string[] } | { readonly ok: false }> {
+  const query = parseMenuProductsOrderUsageQueryV1(input);
+  if (query === undefined) return { ok: false };
+  const context = await getAuthorizedContext();
+  if (context.scope.restaurantId !== query.scope.restaurantId || context.scope.branchId !== query.scope.branchId) {
+    return { ok: false };
+  }
+  let response: Response;
+  try {
+    response = await fetch(`${context.apiBaseUrl}/api/v1/catalog/menu/order-usage`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { authorization: `Bearer ${context.accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ ...query, scope: context.scope }),
+    });
+  } catch {
+    return { ok: false };
+  }
+  if (!response.ok) return { ok: false };
+  try {
+    const parsed = parseMenuProductsOrderUsageResultV1(await response.json());
+    if (parsed === undefined) return { ok: false };
+    return { ok: true, usedProductIds: parsed.usedProductIds };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export type SaveMenuDraftActionResult =
+  | Readonly<{ ok: true; draft: MenuCatalogDraftV1 }>
+  | Readonly<{ ok: false; code: "invalid_draft" | "unavailable"; message: string }>;
+
+export type PublishMenuDraftActionResult =
+  | Readonly<{ ok: true; state: MenuCatalogStateV1 }>
+  | Readonly<{ ok: false; code: "invalid_draft" | "unavailable"; message: string }>;
+
+/** Persists the editable draft on the server. It never publishes and never discards local UI state on failure. */
+export async function saveMenuDraftAction(input: unknown): Promise<SaveMenuDraftActionResult> {
+  const parsed = readDraftInput(input, true);
+  if (parsed === undefined) {
+    return { ok: false, code: "invalid_draft", message: "El borrador contiene datos inválidos. Revisa los campos e inténtalo de nuevo." };
+  }
+  const context = await getAuthorizedContext();
+  const current = await getMenuCatalog(context.accessToken, context.apiBaseUrl, context.scope);
+  if (current === undefined) {
+    return { ok: false, code: "unavailable", message: "No se pudo guardar el borrador: el servidor no responde. Tus cambios siguen en esta pantalla; inténtalo de nuevo." };
+  }
+  const saved = await saveMenuCatalogDraft(context.accessToken, context.apiBaseUrl, {
+    catalogVersion: randomUUID(),
+    categories: parsed.draft.categories,
+    currency: current.catalog?.currency ?? DEFAULT_PESO_CURRENCY,
+    deviceId: await getOrCreateDeviceId(),
+    eventId: randomUUID(),
+    expectedRevision: parsed.expectedRevision,
+    idempotencyKey: randomUUID(),
+    modifierGroups: parsed.draft.modifierGroups,
+    occurredAt: new Date().toISOString(),
+    products: parsed.draft.products,
+    schemaVersion: 1,
+    scope: context.scope,
+    sizePresets: parsed.draft.sizePresets,
+  });
+  if (saved === undefined || saved.draft === null) {
+    return { ok: false, code: "unavailable", message: "No se pudo guardar el borrador en el servidor. Tus cambios siguen en esta pantalla; inténtalo de nuevo." };
+  }
+  revalidatePath("/app/menu");
+  return { ok: true, draft: saved.draft };
+}
+
+/** Publishes the last server-saved draft. Never wipes the editor state on error. */
+export async function publishMenuDraftAction(expectedRevision: number): Promise<PublishMenuDraftActionResult> {
+  if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) {
+    return { ok: false, code: "invalid_draft", message: "Primero guarda los cambios antes de publicar." };
+  }
+  const context = await getAuthorizedContext();
+  const published = await publishMenuCatalogDraft(context.accessToken, context.apiBaseUrl, {
+    catalogVersion: randomUUID(),
+    deviceId: await getOrCreateDeviceId(),
+    eventId: randomUUID(),
+    expectedRevision,
+    idempotencyKey: randomUUID(),
+    occurredAt: new Date().toISOString(),
+    schemaVersion: 1,
+    scope: context.scope,
+  });
+  if (published === undefined) {
+    return { ok: false, code: "unavailable", message: "No se pudo publicar el borrador. Tus cambios guardados siguen intactos; vuelve a intentarlo." };
+  }
+  revalidatePath("/app/menu");
+  return { ok: true, state: published };
+}
+
+function readDraftInput(input: unknown, requireRevision: true): Readonly<{
+  draft: Readonly<Record<"categories" | "modifierGroups" | "products" | "sizePresets", unknown>>;
+  expectedRevision: number;
+}> | undefined;
+function readDraftInput(input: unknown, requireRevision: false): Readonly<{
+  draft: Readonly<Record<"categories" | "modifierGroups" | "products" | "sizePresets", unknown>>;
+}> | undefined;
+function readDraftInput(input: unknown, requireRevision: boolean): Readonly<{
+  draft: Readonly<Record<"categories" | "modifierGroups" | "products" | "sizePresets", unknown>>;
+  expectedRevision?: number;
+}> | undefined {
+  if (typeof input !== "object" || input === null) return undefined;
+  let rawDraft: unknown;
+  let rawRevision: unknown = 0;
+  try {
+    if (!("draft" in input)) return undefined;
+    rawDraft = (input as { readonly draft: unknown }).draft;
+    if (requireRevision) {
+      if (!("expectedRevision" in input)) return undefined;
+      rawRevision = (input as { readonly expectedRevision: unknown }).expectedRevision;
+    }
+  } catch {
+    return undefined;
+  }
+  if (typeof rawDraft !== "string" || rawDraft.length === 0 || rawDraft.length > MAXIMUM_DRAFT_LENGTH) return undefined;
+  let pending: unknown;
+  try { pending = JSON.parse(rawDraft); } catch { return undefined; }
+  if (!isDraftRecord(pending)) return undefined;
+  if (requireRevision) {
+    if (typeof rawRevision !== "number" || !Number.isSafeInteger(rawRevision) || rawRevision < 0) return undefined;
+    return {
+      draft: {
+        categories: pending.categories,
+        modifierGroups: pending.modifierGroups,
+        products: pending.products,
+        sizePresets: pending.sizePresets,
+      },
+      expectedRevision: rawRevision,
+    };
+  }
+  return { draft: { categories: pending.categories, modifierGroups: pending.modifierGroups, products: pending.products, sizePresets: pending.sizePresets } };
 }
 
 export async function saveMenuCatalogAction(formData: FormData): Promise<void> {

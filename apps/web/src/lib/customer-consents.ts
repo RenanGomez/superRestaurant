@@ -23,7 +23,7 @@ export const CONSENT_STATE_LABELS = Object.freeze({ granted: "Autorizado", revok
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const CONTROL_PATTERN = /[\x00-\x1f\x7f]/u;
 
-export type CustomerConsentFailure = "conflict" | "denied" | "invalid" | "unavailable";
+export type CustomerConsentFailure = "conflict" | "denied" | "disabled" | "invalid" | "unavailable";
 
 export type CustomerConsentReadResult =
   | Readonly<{ readonly ok: true; readonly value: CustomerConsentStateV1 }>
@@ -37,6 +37,7 @@ export interface CustomerConsentChannelView {
   readonly channel: CustomerConsentChannelV1["channel"];
   readonly label: string;
   readonly statusLabel: string;
+  readonly state: CustomerConsentEventV1["state"] | null;
   readonly contactable: boolean;
   readonly lastEventAt: string;
   readonly text: string;
@@ -44,7 +45,9 @@ export interface CustomerConsentChannelView {
 
 export interface CustomerConsentEventView {
   readonly id: string;
+  readonly channel: CustomerConsentChannelV1["channel"];
   readonly channelLabel: string;
+  readonly state: CustomerConsentEventV1["state"];
   readonly stateLabel: string;
   readonly registeredAt: string;
   readonly textLabel: string;
@@ -75,18 +78,23 @@ export function buildConsentView(page: CustomerConsentStateV1, timeZone?: string
       contactable: entry?.allowed === true,
       label: CONSENT_CHANNEL_LABELS[channel],
       lastEventAt: formatConsentDateTime(entry?.receivedAt ?? null, timeZone),
+      state,
       statusLabel: state === null ? "Sin consentimiento" : CONSENT_STATE_LABELS[state],
       text: CUSTOMER_CONSENT_TEXTS[channel].text,
     });
   });
-  const events = page.events.map((entry: CustomerConsentEventV1) => Object.freeze({
-    channelLabel: CONSENT_CHANNEL_LABELS[entry.channel],
-    id: entry.id,
-    reason: entry.reason,
-    registeredAt: formatConsentDateTime(entry.receivedAt, timeZone),
-    stateLabel: CONSENT_STATE_LABELS[entry.state],
-    textLabel: `Texto v${entry.textVersion}`,
-  }));
+  const events = [...page.events]
+    .sort((left, right) => Date.parse(right.receivedAt) - Date.parse(left.receivedAt))
+    .map((entry: CustomerConsentEventV1) => Object.freeze({
+      channel: entry.channel,
+      channelLabel: CONSENT_CHANNEL_LABELS[entry.channel],
+      id: entry.id,
+      reason: entry.reason,
+      registeredAt: formatConsentDateTime(entry.receivedAt, timeZone),
+      state: entry.state,
+      stateLabel: CONSENT_STATE_LABELS[entry.state],
+      textLabel: `Texto v${entry.textVersion}`,
+    }));
   return Object.freeze({
     channels: Object.freeze(channels),
     empty: events.length === 0,
@@ -132,6 +140,18 @@ export function buildConsentCommand(input: {
     textHash: text.sha256,
     textVersion: text.version,
   });
+}
+
+/** A 409 with `CUSTOMER_CONSENT_DISABLED` means the restaurant switched consent off, not a conflict. */
+export async function consentFailureFrom(response: Response): Promise<CustomerConsentFailure> {
+  if (response.status !== 409) return failure(response.status);
+  try {
+    const body: unknown = await response.json();
+    return typeof body === "object" && body !== null && "code" in body && body.code === "CUSTOMER_CONSENT_DISABLED"
+      ? "disabled" : "conflict";
+  } catch {
+    return "conflict";
+  }
 }
 
 function failure(status: number): CustomerConsentFailure {
@@ -204,7 +224,7 @@ export async function recordCustomerConsent(
   } catch {
     return Object.freeze({ error: "unavailable", ok: false });
   }
-  if (!response.ok) return Object.freeze({ error: failure(response.status), ok: false });
+  if (!response.ok) return Object.freeze({ error: await consentFailureFrom(response), ok: false });
 
   try {
     const value = parseCustomerConsentMutationResultV1(await response.json());

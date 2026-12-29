@@ -61,6 +61,12 @@ export class DeliveriesController {
     return this.map(() => this.deliveries.fail(getAuthenticatedPrincipal(request), body));
   }
 
+  @RateLimited({ limit: 60, windowMs: 60_000 }) @Post("move")
+  @Header("Cache-Control", "private, no-store")
+  public move(@Req() request: unknown, @Body() body: unknown): Promise<OrderDeliveryResultV1> {
+    return this.map(() => this.deliveries.move(getAuthenticatedPrincipal(request), body));
+  }
+
   @RateLimited({ limit: 60, windowMs: 60_000 }) @Post("settle")
   @Header("Cache-Control", "private, no-store")
   public settle(@Req() request: unknown, @Body() body: unknown): Promise<SettleDeliveryResultV1> {

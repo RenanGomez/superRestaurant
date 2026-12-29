@@ -173,6 +173,16 @@ test("the same key with a different target or bytes derives a different object, 
   assert.equal(new Set([first.imagePath, otherTarget.imagePath, otherBytes.imagePath]).size, 3);
 });
 
+test("the same photo bytes always use the same content-addressed file name", async () => {
+  const storage: CatalogImageStoragePort = { get: async () => undefined, put: async () => "created" };
+  const service = serviceFor(["manager"], storage);
+  const first = await service.upload(principal, command());
+  const otherKey = await service.upload(principal, command({ idempotencyKey: "9e113c0b-9f7f-4e8d-8d1e-9b6a7c1b0099" }));
+  assert.equal(otherKey.imagePath, first.imagePath);
+  const otherEntity = await service.upload(principal, command({ targetId: "c483b6e7-e102-4cc5-a887-d30712c85e52" }));
+  assert.equal(otherEntity.imagePath.slice(otherEntity.imagePath.lastIndexOf("/") + 1), first.imagePath.slice(first.imagePath.lastIndexOf("/") + 1));
+});
+
 test("without Storage configuration the service reports unconfigured instead of failing", async () => {
   const storage: CatalogImageStoragePort = { get: async () => undefined, put: async () => "created" };
   const service = serviceFor(["manager"], storage, () => { throw new CatalogImageStorageConfigurationError(); });
@@ -187,6 +197,7 @@ test("copies an existing image into the target-owned path and preserves its exte
   };
   const result = await serviceFor(["manager"], storage).copy(principal, copyCommand());
   assert.match(result.imagePath, new RegExp(`^${scope.restaurantId}/products/${targetId}/[0-9a-f]{32}\\.jpg$`));
+  assert.ok(result.imagePath.endsWith("/00000000000000000000000000000000.jpg"), "copy keeps the source file name so recent photos can dedupe it");
   assert.equal(puts[0]?.path, result.imagePath);
   assert.equal(puts[0]?.contentType, "image/jpeg");
   assert.deepEqual(puts[0]?.bytes, JPEG_MAGIC);
@@ -239,4 +250,13 @@ test("copy applies catalog.manage before reading the source", async () => {
   };
   await assert.rejects(serviceFor(["viewer"], storage).copy(principal, copyCommand()), code("authorization"));
   assert.equal(read, false);
+});
+
+test("uploads a modifier group image under the groups segment", async () => {
+  const storage: CatalogImageStoragePort = { get: async () => undefined, put: async () => "created" };
+  const service = serviceFor(["manager"], storage);
+  const result = await service.upload(principal, command({
+    target: "group", contentType: "image/png", dataBase64: PNG_MAGIC.toString("base64"),
+  }));
+  assert.match(result.imagePath, new RegExp(`^${scope.restaurantId}/groups/${targetId}/[0-9a-f]{32}\\.png$`));
 });

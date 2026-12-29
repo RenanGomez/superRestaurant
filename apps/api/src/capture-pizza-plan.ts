@@ -20,6 +20,7 @@ export interface CapturePizzaHalfV2 {
   readonly productId: string;
   /** `null` for a product sold without sizes, exactly like the V1 line. */
   readonly variantId: string | null;
+  /** An id repeated here or in `extraOptionIds` is one more portion of that option. */
   readonly ingredientOptionIds: readonly string[];
   readonly extraOptionIds: readonly string[];
   readonly removedIngredientOptionIds: readonly string[];
@@ -43,10 +44,10 @@ function record(value: unknown, keys: readonly string[]): Record<string, unknown
   return value as Record<string, unknown>;
 }
 
-function uuidList(value: unknown): readonly string[] | undefined {
+function uuidList(value: unknown, repeatable: boolean): readonly string[] | undefined {
   if (!Array.isArray(value) || value.length > MAX_OPTIONS_PER_ROLE) return undefined;
   const ids = value.map((entry) => (typeof entry === "string" && UUID.test(entry) ? entry.toLowerCase() : undefined));
-  if (ids.some((id) => id === undefined) || new Set(ids).size !== ids.length) return undefined;
+  if (ids.some((id) => id === undefined) || (!repeatable && new Set(ids).size !== ids.length)) return undefined;
   return ids as string[];
 }
 
@@ -57,13 +58,13 @@ function parseHalf(value: unknown): CapturePizzaHalfV2 | undefined {
   if ((fraction !== "half-a" && fraction !== "half-b")
     || typeof productId !== "string" || !UUID.test(productId)
     || (variantId !== null && (typeof variantId !== "string" || !UUID.test(variantId)))) return undefined;
-  const ingredientOptionIds = uuidList(half.ingredientOptionIds);
-  const extraOptionIds = uuidList(half.extraOptionIds);
-  const removedIngredientOptionIds = uuidList(half.removedIngredientOptionIds);
+  const ingredientOptionIds = uuidList(half.ingredientOptionIds, true);
+  const extraOptionIds = uuidList(half.extraOptionIds, true);
+  const removedIngredientOptionIds = uuidList(half.removedIngredientOptionIds, false);
   if (ingredientOptionIds === undefined || extraOptionIds === undefined || removedIngredientOptionIds === undefined) return undefined;
   // An option is one role per half: it cannot be both an ingredient and an extra, nor added and removed.
   const all = [...ingredientOptionIds, ...extraOptionIds];
-  if (new Set(all).size !== all.length || removedIngredientOptionIds.some((id) => all.includes(id))) return undefined;
+  if (ingredientOptionIds.some((id) => extraOptionIds.includes(id)) || removedIngredientOptionIds.some((id) => all.includes(id))) return undefined;
   return { extraOptionIds, fraction, ingredientOptionIds, productId: productId.toLowerCase(), removedIngredientOptionIds, variantId: variantId === null ? null : variantId.toLowerCase() };
 }
 

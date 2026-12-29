@@ -338,6 +338,22 @@ function stripOuterTransactionWrapper(sql: string): string {
   return sql.slice(first.end, last.start).trim();
 }
 
+const STAGED_OPENING_BEGIN_RE = /^\s*begin\s*;\s*/iu;
+const STAGED_CLOSING_COMMIT_RE = /\s*commit\s*;\s*$/iu;
+
+/**
+ * Self-host init stages migrations with their outer wrapper already removed, and
+ * existing installations recorded checksums over those staged bytes. The pair is
+ * removed only when both ends match; otherwise (for example, comments before
+ * BEGIN) the file is left whole for `stripOuterTransactionWrapper`, because
+ * dropping just the COMMIT would leave an orphan BEGIN.
+ */
+export function stageMigrationSql(raw: string): string {
+  const sql = raw.replace(/^\uFEFF/u, "");
+  if (!STAGED_OPENING_BEGIN_RE.test(sql) || !STAGED_CLOSING_COMMIT_RE.test(sql)) return sql;
+  return sql.replace(STAGED_OPENING_BEGIN_RE, "").replace(STAGED_CLOSING_COMMIT_RE, "");
+}
+
 async function destroyClient(client: MigrationClient, file?: string): Promise<void> {
   const release = typeof client.release === "function" ? client.release.bind(client) : undefined;
   const end = typeof client.end === "function" ? client.end.bind(client) : undefined;

@@ -1,6 +1,8 @@
 import {
+  CUSTOMER_OPEN_CAPTURE_SCHEMA_VERSION,
   CUSTOMER_ORDER_HISTORY_SCHEMA_VERSION,
   CUSTOMER_RECENT_ORDER_LIMIT,
+  parseCustomerOpenCaptureListV1,
   parseCustomerRecentOrderListV1,
   parseCustomerRecentOrdersQueryV1,
   parseCustomerRepeatOrderPreviewQueryV1,
@@ -18,6 +20,54 @@ const branchId = "22222222-2222-4222-8222-222222222222";
 const customerId = "33333333-3333-4333-8333-333333333333";
 const orderId = "44444444-4444-4444-8444-444444444444";
 const orderItemId = "55555555-5555-4555-8555-555555555555";
+
+const openCaptureItem = {
+  address: {
+    label: "Casa",
+    locality: "Navojoa",
+    neighborhood: "Centro",
+    postalCode: "85800",
+    region: "Sonora",
+    streetLine: "Calle 5 123",
+    unit: "B",
+  },
+  attentionStatus: "unclaimed",
+  captureDraftId: orderId,
+  createdAt: "2026-09-23T11:59:00.000Z",
+  folio: "CAP-1",
+  fulfillmentChannel: "delivery",
+  ownerMembershipId: null,
+  phoneDisplayValue: "644 123 4567",
+  schemaVersion: 1,
+  scope: { branchId, restaurantId },
+  sourceChannel: "phone",
+  status: "draft",
+  updatedAt: "2026-09-23T12:00:00.000Z",
+  version: 2,
+};
+const parsedOpenCaptures = parseCustomerOpenCaptureListV1({
+  items: [openCaptureItem],
+  schemaVersion: CUSTOMER_OPEN_CAPTURE_SCHEMA_VERSION,
+});
+expect(parsedOpenCaptures?.items[0]?.phoneDisplayValue === "644 123 4567"
+  && parsedOpenCaptures.items[0]?.address?.streetLine === "Calle 5 123"
+  && parsedOpenCaptures.items[0]?.createdAt === "2026-09-23T11:59:00.000Z",
+  "open captures carry bounded snapshot phone, address and creation time");
+expect(Object.isFrozen(parsedOpenCaptures) && Object.isFrozen(parsedOpenCaptures?.items)
+  && Object.isFrozen(parsedOpenCaptures?.items[0]?.address),
+  "open captures result is deeply frozen");
+expect(parseCustomerOpenCaptureListV1({
+  items: [{ ...openCaptureItem, phoneDisplayValue: "x".repeat(81) }],
+  schemaVersion: 1,
+}) === undefined, "open captures reject oversized phone values");
+expect(parseCustomerOpenCaptureListV1({
+  items: [{ ...openCaptureItem, createdAt: "2026-09-23T12:01:00.000Z" }],
+  schemaVersion: 1,
+}) === undefined, "open captures reject updatedAt before createdAt");
+expect(parseCustomerOpenCaptureListV1({
+  items: [{ ...openCaptureItem, address: { ...openCaptureItem.address, extra: true } }],
+  schemaVersion: 1,
+}) === undefined, "open capture address rejects unknown keys");
 const productId = "66666666-6666-4666-8666-666666666666";
 const groupId = "77777777-7777-4777-8777-777777777777";
 const modifierId = "88888888-8888-4888-8888-888888888888";

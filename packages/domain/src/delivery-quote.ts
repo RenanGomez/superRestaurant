@@ -100,6 +100,9 @@ export interface DeliveryQuote {
   readonly override: DeliveryQuoteOverride | null;
 }
 
+/** Synthetic zone id used when the branch has delivery coverage validation disabled. */
+export const DELIVERY_COVERAGE_DISABLED_ZONE_ID = "00000000-0000-4000-8000-000000000000" as const;
+
 export interface QuoteDeliveryInput {
   readonly quoteId: string;
   readonly restaurantId: string;
@@ -115,6 +118,8 @@ export interface QuoteDeliveryInput {
   /** `null` requests the soonest possible window; otherwise the desired window start. */
   readonly scheduledFor: string | null;
   readonly version: number;
+  /** When true the branch ignores its zones: every address is covered and the fee is zero. */
+  readonly coverageDisabled?: boolean;
 }
 
 /**
@@ -146,8 +151,8 @@ export function quoteDelivery(input: QuoteDeliveryInput): DeliveryQuote {
   // ASAP: vigencia propia desde quotedAt; programada: expira cuando inicia la ventana prometida.
   const expiresAtMs = input.scheduledFor === null ? quotedAtMs + DELIVERY_ASAP_QUOTE_TTL_MS : promiseStartMs;
 
-  const zone = findDeliveryZone(input.zones, input.address);
-  const coverageStatus: DeliveryQuoteCoverageStatus = zone === undefined ? "not_covered" : "covered";
+  const zone = input.coverageDisabled === true ? undefined : findDeliveryZone(input.zones, input.address);
+  const coverageStatus: DeliveryQuoteCoverageStatus = input.coverageDisabled === true || zone !== undefined ? "covered" : "not_covered";
   const feeMinor = zone === undefined ? new Money(0, currency) : matchCurrency(zone.feeMinor, currency);
 
   return Object.freeze({
@@ -157,7 +162,7 @@ export function quoteDelivery(input: QuoteDeliveryInput): DeliveryQuote {
     captureDraftId: input.captureDraftId,
     addressSnapshotRef: input.addressSnapshotRef,
     coverageStatus,
-    zoneId: zone?.zoneId ?? null,
+    zoneId: input.coverageDisabled === true ? DELIVERY_COVERAGE_DISABLED_ZONE_ID : (zone?.zoneId ?? null),
     feeMinor,
     currency,
     promiseStart: serializeTimestamp(promiseStartMs, "promiseStart"),

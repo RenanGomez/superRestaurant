@@ -58,3 +58,22 @@ test("category images are collected after products and options and belong to the
   assert.deepEqual(paths, ["r/products/p/a.png", path]);
   assert.deepEqual(imagePathsOfEntity(paths, category), [path]);
 });
+
+test("the same photo copied to other entities appears once in recent photos", () => {
+  const file = "0123456789abcdef0123456789abcdef.jpg";
+  const productPath = `r/products/${P1}/${file}`;
+  const copiedForOption = `r/options/${O1}/${file}`;
+  const copiedForGroup = `r/groups/${P2}/${file}`;
+  const paths = collectUsedImagePaths(
+    [{ imagePath: productPath }, { imagePath: copiedForOption }],
+    [{ imagePath: copiedForGroup, options: [option(null)] }],
+  );
+  assert.deepEqual(paths, [productPath]);
+  assert.deepEqual(retainImagePaths([productPath], [copiedForOption, copiedForGroup]), [productPath]);
+});
+
+test("a different photo with another content hash is still listed next to the first", () => {
+  const first = "r/products/p1/11111111111111111111111111111111.jpg";
+  const second = "r/products/p2/22222222222222222222222222222222.jpg";
+  assert.deepEqual(collectUsedImagePaths([{ imagePath: first }, { imagePath: second }], []), [first, second]);
+});

@@ -1,7 +1,11 @@
 import {
   CUSTOMER_SEGMENTS_LIMIT_DEFAULT,
+  parseCustomerDirectorySegmentPageV1,
   parseCustomerSegmentsV1,
   type BranchScope,
+  type CustomerDirectorySegmentCodeV1,
+  type CustomerDirectorySegmentPageSizeV1,
+  type CustomerDirectorySegmentPageV1,
   type CustomerSegmentCodeV1,
   type CustomerSegmentsV1,
 } from "@super-restaurant/shared-types";
@@ -214,6 +218,104 @@ function stripPhoneFromRawSegments(raw: unknown): unknown {
     return copy;
   });
   return { ...record, items: cleanedItems };
+}
+
+// --- Paginated all-history directory segmentation -------------------------------------------
+
+export const DIRECTORY_SEGMENT_LABELS: Readonly<Record<CustomerDirectorySegmentCodeV1, string>> = Object.freeze({
+  inactive: "Inactivo",
+  new: "Nuevo",
+  none: "Sin segmento",
+  recurring: "Recurrente",
+});
+
+export interface CustomerDirectoryRowView {
+  readonly customerId: string;
+  readonly name: string;
+  readonly segment: string;
+  readonly orders: number;
+  readonly spent: string;
+  readonly lastPurchase: string;
+  readonly channel: string;
+}
+
+export interface CustomerDirectoryPageView {
+  readonly empty: boolean;
+  readonly rows: readonly CustomerDirectoryRowView[];
+  readonly totals: readonly CustomerSegmentTotalView[];
+}
+
+export function buildDirectoryPageView(page: CustomerDirectorySegmentPageV1): CustomerDirectoryPageView {
+  const totals = page.totalsBySegment.map((entry) => Object.freeze({
+    customers: entry.customers,
+    label: SEGMENT_TOTAL_LABELS[entry.segment],
+    segment: entry.segment,
+  }));
+  const rows = page.items.map((item) => Object.freeze({
+    channel: item.dominantChannel === null ? "—" : channelLabel(item.dominantChannel),
+    customerId: item.customerId,
+    lastPurchase: item.lastPurchaseAt === null ? "—" : formatSegmentDateTime(item.lastPurchaseAt, page.timeZone),
+    name: item.displayName,
+    orders: item.ordersCount,
+    segment: DIRECTORY_SEGMENT_LABELS[item.segment],
+    spent: item.spentMinor === null ? "—" : formatMinorUnits(item.spentMinor, page.currency),
+  }));
+  return Object.freeze({ empty: rows.length === 0, rows: Object.freeze(rows), totals: Object.freeze(totals) });
+}
+
+export function directorySegmentsQuery(
+  scope: BranchScope,
+  segment: CustomerSegmentCodeV1 | null,
+  page: number,
+  pageSize: CustomerDirectorySegmentPageSizeV1,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set("restaurantId", scope.restaurantId);
+  params.set("branchId", scope.branchId);
+  params.set("page", String(page));
+  params.set("pageSize", String(pageSize));
+  if (segment !== null) params.set("segment", segment);
+  return params;
+}
+
+export type CustomerDirectoryPageFailure = "invalid" | "denied" | "unavailable";
+export type CustomerDirectoryPageResult =
+  | Readonly<{ readonly ok: true; readonly value: CustomerDirectorySegmentPageV1 }>
+  | Readonly<{ readonly ok: false; readonly error: CustomerDirectoryPageFailure }>;
+
+/** Server-only read of `GET /api/v1/customers/segments-page`. Never exposes tokens. */
+export async function readCustomerDirectoryPage(
+  token: string,
+  baseUrl: string,
+  scope: BranchScope,
+  query: URLSearchParams,
+): Promise<CustomerDirectoryPageResult> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/v1/customers/segments-page?${query.toString()}`, {
+      cache: "no-store",
+      headers: { authorization: `Bearer ${token}` },
+      method: "GET",
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    return Object.freeze({ error: "unavailable", ok: false });
+  }
+  if (!response.ok) {
+    const error: CustomerDirectoryPageFailure = response.status === 400
+      ? "invalid" : response.status === 401 || response.status === 403 ? "denied" : "unavailable";
+    return Object.freeze({ error, ok: false });
+  }
+  try {
+    const raw: unknown = await response.json();
+    const value = parseCustomerDirectorySegmentPageV1(raw);
+    if (value === undefined || value.restaurantId !== scope.restaurantId || value.branchId !== scope.branchId) {
+      return Object.freeze({ error: "unavailable", ok: false });
+    }
+    return Object.freeze({ ok: true, value });
+  } catch {
+    return Object.freeze({ error: "unavailable", ok: false });
+  }
 }
 
 /** Server-only read of `GET /api/v1/customers/segments`. Never exposes `phone` or tokens. */

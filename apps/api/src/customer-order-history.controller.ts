@@ -17,7 +17,7 @@ import {
 } from "@nestjs/common";
 import type {
   CustomerRecentOrderListV1,
-  CaptureWorkTrayResultV1,
+  CustomerOpenCaptureListV1,
   CustomerRepeatOrderCaptureResultV1,
   CustomerRepeatOrderPreviewV1,
 } from "@super-restaurant/shared-types";
@@ -43,7 +43,7 @@ export class CustomerOrderHistoryController {
   @Get(":customerId/captures/open")
   @Header("Cache-Control", "private, no-store")
   public listOpenCaptures(@Req() request: unknown, @Param("customerId") customerId: unknown,
-    @Query("restaurantId") restaurantId: unknown, @Query("branchId") branchId: unknown): Promise<CaptureWorkTrayResultV1> {
+    @Query("restaurantId") restaurantId: unknown, @Query("branchId") branchId: unknown): Promise<CustomerOpenCaptureListV1> {
     return this.execute(() => this.openCaptures.list(getAuthenticatedPrincipal(request), { restaurantId, branchId, customerId }));
   }
 

@@ -180,6 +180,18 @@ export function deriveConnectivityState(input: DeriveConnectivityInput): SyncCon
   return "online";
 }
 
+/** Whether the navigation must flag the connection: no network, unreachable server, blocked sync or review items. */
+export function needsConnectionAttention(input: {
+  readonly connectivityState: SyncConnectivityStateV1;
+  readonly serverReachable: boolean | null;
+  readonly attentionTotal: number;
+}): boolean {
+  return input.connectivityState === "offline"
+    || input.connectivityState === "sync_blocked"
+    || input.serverReachable === false
+    || input.attentionTotal > 0;
+}
+
 export interface SyncStatusCounts {
   readonly total: number;
   readonly pendingCount: number;

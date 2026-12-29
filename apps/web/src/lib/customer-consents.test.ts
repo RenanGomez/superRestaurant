@@ -198,3 +198,16 @@ test("recordCustomerConsent posts the command and maps conflicts", async () => {
     assert.deepEqual(await recordCustomerConsent("tok", "http://127.0.0.1:4000", command), { error: "conflict", ok: false });
   } finally { conflict(); }
 });
+
+test("recordCustomerConsent tells a switched-off restaurant apart from a conflict", async () => {
+  const command = buildConsentCommand({
+    channel: "marketing_email", customerId: CUSTOMER_ID, deviceId: EVENT_ID, idempotencyKey: EVENT_ID,
+    occurredAt: "2026-12-12T10:00:00.000Z", scope: SCOPE, state: "granted",
+  });
+  for (const [code, error] of [["CUSTOMER_CONSENT_DISABLED", "disabled"], ["CUSTOMER_CONSENT_CONFLICT", "conflict"]] as const) {
+    const restore = stubFetch(() => new Response(JSON.stringify({ code }), { status: 409 }));
+    try {
+      assert.deepEqual(await recordCustomerConsent("tok", "http://127.0.0.1:4000", command), { error, ok: false });
+    } finally { restore(); }
+  }
+});

@@ -610,7 +610,7 @@ export class InvalidModifierGroupBoundsError extends DomainError {
   public readonly code = "INVALID_MODIFIER_GROUP_BOUNDS";
 
   public constructor(groupId: string, minimum: number, maximum: number) {
-    super("Modifier group minimum and maximum quantities must be safe non-negative integers with minimum not greater than maximum.");
+    super("Modifier group minimum and maximum quantities must be safe non-negative integers; maximum 0 means no maximum, otherwise minimum must not be greater than maximum.");
     this.groupId = groupId;
     this.minimum = minimum;
     this.maximum = maximum;

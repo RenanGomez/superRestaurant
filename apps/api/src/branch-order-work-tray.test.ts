@@ -185,7 +185,7 @@ test("the adapter rejects a malformed unassignedDeliveriesOnly before touching t
   assert.equal(queried, false);
 });
 
-test("service projects a delivery order's totals, masked customer, address and payment intent", async () => {
+test("service projects a delivery order's totals, customer phone, address and payment intent", async () => {
   const envelope = {
     schemaVersion: 1, scope, next: null,
     orders: [{
@@ -202,12 +202,30 @@ test("service projects a delivery order's totals, masked customer, address and p
   assert.equal(item?.timeZone, "America/Hermosillo");
   assert.equal(item?.fulfillmentChannel, "delivery");
   assert.equal(item?.createdAt, "2026-09-26T12:00:00.000Z");
-  assert.equal(item?.customerLabel, "Ana Pérez · ****78");
+  assert.equal(item?.customerLabel, "Ana Pérez · 55 1234 5678");
   assert.equal(item?.addressLabel, "Casa · Av. Obregón 123");
   assert.equal(item?.hasNotes, true);
   assert.equal(item?.lineCount, 1);
   assert.deepEqual(item?.paymentIntent, { method: "cash", tenderedAmountMinor: 20_000, tipMinor: 1_000 });
   assert.deepEqual(item?.totals, { currency: "MXN", deliveryChargeMinor: 3_000, itemsTotalMinor: 10_000, tipMinor: 0, totalMinor: 13_000 });
+});
+
+test("service keeps the full customer phone when the name is at its maximum length", async () => {
+  const name = "N".repeat(120);
+  const phone = "9".repeat(80);
+  const base = deliverySnapshot();
+  const snapshot = { ...base, partySnapshot: { ...base.partySnapshot, displayName: name, phoneDisplayValue: phone } };
+  const envelope = {
+    schemaVersion: 1, scope, next: null,
+    orders: [{
+      orderId, channel: "delivery", status: "draft", version: 1, createdAt: "2026-09-26T11:55:00.000Z",
+      updatedAt: "2026-09-26T12:05:00.000Z",
+      confirmedAt: "2026-09-26T12:00:00.000Z", order: encodeOrderRecord(deliveryOrder()), snapshot,
+    }],
+  };
+  const result = await service(envelope).list({ actorId } as never, { channel: null, cursor: null, limit: 25, schemaVersion: 1, scope });
+  assert.equal(result.items[0]?.customerLabel, `${name} · ${phone}`);
+  assert.equal(result.items[0]?.customerLabel?.endsWith(phone), true);
 });
 
 test("service nulls customer/address labels for a role with orders.read but no customers.read", async () => {

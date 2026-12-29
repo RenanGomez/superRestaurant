@@ -80,7 +80,6 @@ for (const route of APP_ROUTES) {
     const mainTextLength = await assertBranchState(page, route.path);
     const total = Math.min(found, MAX_ELEMENTS);
     const records: ElementRecord[] = [];
-    const branch = await page.locator("header").first().innerText({ timeout: 2_000 }).then((t) => t.replace(/\s+/g, " ").trim().slice(0, 80)).catch(() => "?");
 
     for (let i = 0; i < total; i += 1) {
       const el = page.locator(SELECTOR).nth(i);
@@ -113,6 +112,8 @@ for (const route of APP_ROUTES) {
             record.reason = "cambio de sucursal (descarta el alcance)";
           } else if (!SAFE_NAMES.some((re) => re.test(info.name)) && (isDestructive(info.name) || (info.href !== null && isDestructive(info.href)))) {
             record.reason = "destructivo";
+          } else if ((await el.getAttribute("role")) === "switch") {
+            record.reason = "interruptor (cambia la configuración)";
           } else if (externalHref || otherOrigin || (info.href?.includes("/logout") ?? false)) {
             record.reason = "href externo o logout";
           } else if (info.type === "file") {
@@ -162,7 +163,7 @@ for (const route of APP_ROUTES) {
       if (r.result === "skipped") skippedByReason[r.reason ?? "?"] = (skippedByReason[r.reason ?? "?"] ?? 0) + 1;
     }
     console.log(
-      `[dom] ${route.path}: encontrados=${found} pulsados=${count("clicked")} llenados=${count("filled")} saltados=${count("skipped")} errores=${count("error")} mainTextLength=${mainTextLength} sucursal="${branch}" skippedByReason=${JSON.stringify(skippedByReason)}`,
+      `[dom] ${route.path}: encontrados=${found} pulsados=${count("clicked")} llenados=${count("filled")} saltados=${count("skipped")} errores=${count("error")} mainTextLength=${mainTextLength} skippedByReason=${JSON.stringify(skippedByReason)}`,
     );
 
     const project = testInfo.project.name;

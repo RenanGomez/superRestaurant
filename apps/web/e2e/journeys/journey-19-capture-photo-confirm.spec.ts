@@ -40,7 +40,8 @@ test("journey 19: captura con foto de menú y confirmación desde la UI", async 
   // En móvil la sección «Confirmar» vive en el último paso; en escritorio se ve completa.
   await goToCaptureStep(page, "delivery");
 
-  // Confirmación desde la UI: el servidor vuelve a cotizar y crea la orden.
+  // Confirmación desde la UI: Confirmar inicia colapsado; se expande para convertir.
+  await page.getByTestId("capture-confirmation").locator("summary").click();
   const convert = page.getByRole("button", { name: "Convertir captura en orden", exact: true });
   await expect(convert).toBeEnabled({ timeout: 20_000 });
   await convert.click();

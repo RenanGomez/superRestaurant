@@ -8,6 +8,8 @@ import {
   CUSTOMER_SEGMENTS_SCHEMA_VERSION,
   CUSTOMER_SEGMENT_CHANNELS,
   CUSTOMER_SEGMENT_CODES,
+  parseCustomerDirectorySegmentPageV1,
+  parseCustomerDirectorySegmentQueryV1,
   parseCustomerSegmentsRequestV1,
   parseCustomerSegmentsV1,
   rolesSeeCustomerSegmentMoney,
@@ -271,3 +273,31 @@ expect(parseCustomerSegmentsV1({ ...hiddenResponse, moneyVisible: true }) === un
 expect(parseCustomerSegmentsV1(validResponse, { moneyVisible: false }) === undefined, "expectation enforced");
 expect(!rolesSeeCustomerSegmentMoney(["viewer", "auditor"]) && rolesSeeCustomerSegmentMoney(["manager"]), "roles restrict money");
 expect(!rolesSeeCustomerSegmentMoney(null) && !rolesSeeCustomerSegmentMoney(new Proxy([], { get() { throw new Error("hostile"); } })), "hostile roles fail closed");
+
+// --- Paginated all-history directory segmentation ---
+const pageQuery = parseCustomerDirectorySegmentQueryV1({
+  schemaVersion: 1, restaurantId, branchId, segment: "recurring", page: 2, pageSize: 20,
+});
+expect(pageQuery?.page === 2 && pageQuery.pageSize === 20 && pageQuery.segment === "recurring", "directory page query parses");
+expect(parseCustomerDirectorySegmentQueryV1({ schemaVersion: 1, restaurantId, branchId, pageSize: 15 }) === undefined,
+  "directory page query rejects unsupported page size");
+expect(parseCustomerDirectorySegmentQueryV1({ schemaVersion: 1, restaurantId, branchId, page: 0 }) === undefined,
+  "directory page query rejects page 0");
+const directoryItem = {
+  customerId: c1, displayName: "Ana", segment: "new", ordersCount: 1,
+  spentMinor: 10_000, averageMinor: 10_000, lastPurchaseAt: "2026-12-01T18:00:00.000Z", dominantChannel: "delivery",
+};
+const directoryPage = {
+  moneyVisible: true, schemaVersion: 1, restaurantId, branchId, currency: "MXN", timeZone: "America/Hermosillo",
+  page: 1, pageSize: 10, totalItems: 1, totalPages: 1, items: [directoryItem],
+  totalsBySegment: [
+    { segment: "new", customers: 1 }, { segment: "recurring", customers: 0 }, { segment: "inactive", customers: 0 },
+  ],
+};
+const parsedDirectoryPage = parseCustomerDirectorySegmentPageV1(directoryPage);
+expect(parsedDirectoryPage?.items.length === 1 && parsedDirectoryPage.page === 1, "directory page parses");
+expect(parseCustomerDirectorySegmentPageV1({ ...directoryPage, totalPages: 2 }) === undefined,
+  "directory page rejects totalPages mismatch");
+const noneItem = { ...directoryItem, segment: "none", ordersCount: 0, spentMinor: 0, averageMinor: null, lastPurchaseAt: null, dominantChannel: null };
+expect(parseCustomerDirectorySegmentPageV1({ ...directoryPage, items: [noneItem] })?.items[0]?.segment === "none",
+  "directory page accepts unclassified customer");

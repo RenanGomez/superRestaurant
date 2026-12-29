@@ -90,6 +90,7 @@ test.describe("ol-81 día completo sobre el paquete", () => {
 
     // 4. Convert the capture into an order from the UI.
     await goToCaptureStep(page, "delivery");
+    await page.getByTestId("capture-confirmation").locator("summary").click();
     const convert = page.getByRole("button", { name: "Convertir captura en orden", exact: true });
     await expect(convert).toBeEnabled({ timeout: 30_000 });
     await convert.click();

@@ -17,7 +17,6 @@ import { getCashRegisterReport, type FinancialApiResult } from "../../../lib/fin
 import { BRANCH_PREFERENCE_COOKIE, findMembership, parseBranchPreference } from "../../../lib/memberships";
 import { currencyFractionDigits } from "../../../lib/money-scale";
 import { getRequestSession, getRequestMemberships, getRequestAuthorizedBranch } from "../../../lib/request-context";
-import { uiButton } from "../../../lib/ui-classes";
 import { COBRAR_PATH, CORTE_PATH } from "./caja-view";
 import { CASH_REGISTER_COOKIE, CASH_REGISTER_SESSION_COOKIE, DEVICE_COOKIE } from "./context";
 
@@ -76,31 +75,64 @@ export async function loadCajaContext(searchParams: SearchParams): Promise<CajaC
   return { accessToken: session.access_token, canOperate, cookieStore, deviceId, env, membership, params, registerId, report, scope, userId: session.user.id };
 }
 
-export function CajaHeader({ active, membership, registerStatus }: {
+const tabBase = "inline-flex min-h-11 items-center gap-2 border-b-2 px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+function CashRegisterIcon(): ReactNode {
+  return <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16l1 4H3l1-4Z" /><path d="M5 11v8h14v-8M8 7V4h8v3M8 15h8M10 15v2M14 15v2" /></svg>;
+}
+
+function StoreIcon(): ReactNode {
+  return <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 10h16M5 10v10h14V10M4 10l1.5-6h13L20 10M9 20v-6h6v6" /></svg>;
+}
+
+function WalletIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a2 2 0 0 1 2 2v2" /><path d="M4 7.5V18a2 2 0 0 0 2 2h13a1 1 0 0 0 1-1v-9H6.5A2.5 2.5 0 0 1 4 7.5Z" /><path d="M16 14h2" /></svg>;
+}
+
+function ReceiptListIcon(): ReactNode {
+  return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M5 3h14v18l-2.5-1.7L14 21l-2-1.7L10 21l-2.5-1.7L5 21V3Z" /><path d="M9 8h6M9 12h4M9 16h3" /></svg>;
+}
+
+export function CajaHeader({ active, membership, registerStatus, openedAt }: {
   readonly active: "cobrar" | "corte";
   readonly membership: BranchMembershipSummaryV1;
   readonly registerStatus: "open" | "closed" | "none";
+  readonly openedAt?: string | undefined;
 }): ReactNode {
+  const statusLabel = registerStatus === "open" ? "Caja abierta" : registerStatus === "closed" ? "Caja cerrada" : "Sin caja";
+  const statusTone = registerStatus === "open" ? "bg-success-bg text-success" : "bg-bg text-text-muted";
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">Operación financiera</p>
-          <h1 className="break-words font-heading text-[22px] font-bold text-text">Caja · {membership.branchName}</h1>
-          <p className="mt-1 text-[13px] text-text-muted">{membership.restaurantName} · Importes en pesos.</p>
+    <header className="flex min-w-0 flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-4 shadow-sm sm:px-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-3 sm:gap-4">
+          <span aria-hidden="true" className="shrink-0 text-[oklch(38%_0.08_205)]"><CashRegisterIcon /></span>
+          <span aria-hidden="true" className="hidden h-10 w-px bg-border sm:block" />
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h1 className="break-words font-heading text-xl font-bold leading-tight text-text sm:text-2xl">Caja · {membership.branchName}</h1>
+              <span className="text-sm text-text-muted">{membership.restaurantName} · Importes en pesos.</span>
+            </div>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2">
-          <span className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${registerStatus === "open" ? "bg-[oklch(94%_0.04_155)] text-[oklch(38%_0.1_155)]" : "bg-bg text-text-muted"}`}>
-            {registerStatus === "open" ? "Caja abierta" : registerStatus === "closed" ? "Caja cerrada" : "Sin caja"}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <span className={`inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full px-3 text-xs font-semibold ${statusTone}`}>
+            <span className={registerStatus === "open" ? "h-2 w-2 rounded-full bg-success" : "h-2 w-2 rounded-full bg-text-muted"} />
+            <span>{statusLabel}</span>
           </span>
-          <Link href="/app?change=1" className={uiButton("secondary", "inline-flex items-center px-3 text-[13px]")}>Cambiar sucursal</Link>
+          {registerStatus === "open" && openedAt !== undefined && <>
+            <span aria-hidden="true" className="hidden h-6 w-px bg-border sm:block" />
+            <span className="whitespace-nowrap text-sm tabular-nums text-text-muted">Desde {formatTime(openedAt)}</span>
+          </>}
+          <Link href="/app?change=1" className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3 text-sm font-semibold text-text transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"><StoreIcon />Cambiar sucursal</Link>
         </div>
       </div>
-      <nav aria-label="Secciones de caja" className="flex flex-wrap gap-2">
-        <Link href={COBRAR_PATH} aria-current={active === "cobrar" ? "page" : undefined} className={uiButton(active === "cobrar" ? "selected" : "secondary", "inline-flex items-center rounded-full px-4 text-[13px]")}>Cobrar</Link>
-        <Link href={CORTE_PATH} aria-current={active === "corte" ? "page" : undefined} className={uiButton(active === "corte" ? "selected" : "secondary", "inline-flex items-center rounded-full px-4 text-[13px]")}>{active === "cobrar" ? "Ver corte de caja" : "Corte de caja"}</Link>
+      <nav aria-label="Secciones de caja" className="flex min-w-0 gap-2 border-b border-border">
+        <Link href={COBRAR_PATH} aria-current={active === "cobrar" ? "page" : undefined}
+          className={`${tabBase} ${active === "cobrar" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}><WalletIcon />Cobrar</Link>
+        <Link href={CORTE_PATH} aria-current={active === "corte" ? "page" : undefined} aria-label={active === "cobrar" ? "Ver corte de caja" : undefined}
+          className={`${tabBase} ${active === "corte" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"}`}><ReceiptListIcon />Corte de caja</Link>
       </nav>
-    </div>
+    </header>
   );
 }
 
@@ -117,7 +149,7 @@ export function MoneyField({ currency, defaultValue, hint, label, name, positive
   const basePattern = digits === 0 ? "[0-9]+" : digits === null ? "(?!)" : `[0-9]+([.,][0-9]{1,${digits}})?`;
   const zeroPattern = digits === 0 ? "(?!0+$)" : `(?!0+(?:[.,]0{1,${digits ?? 2}})?$)`;
   const pattern = positive ? `${zeroPattern}${basePattern}` : basePattern;
-  return <div className="grid gap-1.5 text-[12px] font-semibold text-text"><Field id={`${name}-input`} className="grid gap-1.5" hint={hint} label={label}><input id={`${name}-input`} required disabled={digits === null} name={name} type="text" inputMode="decimal" pattern={pattern} defaultValue={defaultValue} aria-describedby={`${name}-hint`} className="min-h-12 min-w-0 rounded-xl border border-border bg-surface px-3 py-2.5 text-[14px] font-normal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" /></Field>
+  return <div className="grid gap-1.5"><Field id={`${name}-input`} className="grid gap-1.5 text-[12px] font-semibold text-text" hint={hint} label={label}><input id={`${name}-input`} required disabled={digits === null} name={name} type="text" inputMode="decimal" pattern={pattern} defaultValue={defaultValue} aria-describedby={`${name}-hint`} className="min-h-11 w-full max-w-[10rem] min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-normal tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9" /></Field>
     <span id={`${name}-hint`} className="text-[11px] font-normal text-text-muted">{currency === undefined
       ? "Por ejemplo 130; si la moneda admite centavos, también 130.50."
       : digits === null ? decimals : `Por ejemplo 130${digits === 0 ? "" : " o 130.50"}; ${decimals}.`}</span>
@@ -125,11 +157,11 @@ export function MoneyField({ currency, defaultValue, hint, label, name, positive
 }
 
 export function Metric({ emphasis = false, label, value }: { readonly emphasis?: boolean; readonly label: string; readonly value: string }): ReactNode {
-  return <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">{label}</p><p className={`mt-1 break-words font-heading text-[15px] ${emphasis ? "text-accent" : "text-text"}`}>{value}</p></div>;
+  return <div className="min-w-0"><p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-text-muted">{label}</p><p className={`mt-0.5 break-words font-heading text-[15px] font-semibold tabular-nums ${emphasis ? "text-accent" : "text-text"}`}>{value}</p></div>;
 }
 
 export function EmptyState({ action, body, title }: { readonly action?: ReactNode; readonly body: string; readonly title: string }): ReactNode {
-  return <div className="flex flex-1 items-center justify-center p-4"><div className="flex max-w-md flex-col items-center gap-3 rounded-2xl border border-border bg-surface p-6 text-center"><h2 className="font-heading text-[18px] font-semibold">{title}</h2><p className="text-[13px] leading-relaxed text-text-muted">{body}</p>{action}</div></div>;
+  return <div className="flex flex-1 items-center justify-center p-4"><div className="flex max-w-md flex-col items-center gap-3 rounded-xl border border-border bg-surface p-5 text-center"><h2 className="font-heading text-[17px] font-semibold">{title}</h2><p className="text-[13px] leading-relaxed text-text-muted">{body}</p>{action}</div></div>;
 }
 
 export function ErrorBanner({ code }: { readonly code: string }): ReactNode {
@@ -143,12 +175,12 @@ export function ErrorBanner({ code }: { readonly code: string }): ReactNode {
           : code === "invalid_input" ? "Hay datos inválidos o incompletos. Revisa importes y evidencia externa."
           : code === "context_invalid" ? "Este dispositivo perdió el contexto de caja. Actualiza para recuperarlo."
             : "No se completó la operación. Actualiza el estado y vuelve a intentarlo.";
-  return <div role="alert" className="rounded-[10px] border border-[oklch(85%_0.06_25)] bg-error-bg px-3.5 py-2.5 text-[13px] text-[oklch(35%_0.1_25)]">{message}</div>;
+  return <div role="alert" className="rounded-lg border border-border bg-error-bg px-3 py-2 text-[13px] text-error">{message}</div>;
 }
 
 export function SuccessBanner({ code }: { readonly code: string }): ReactNode {
   const message = code === "opened" ? "Caja abierta y lista para cobrar." : code === "closed" ? "Caja cerrada. El corte operativo quedó congelado." : "Cobro registrado sin duplicados.";
-  return <div role="status" className="rounded-[10px] border border-[oklch(84%_0.08_155)] bg-[oklch(96%_0.03_155)] px-3.5 py-2.5 text-[13px] text-[oklch(38%_0.1_155)]">{message}</div>;
+  return <div role="status" className="rounded-lg border border-border bg-success-bg px-3 py-2 text-[13px] text-text">{message}</div>;
 }
 
 export function AuditFields({ audit }: { readonly audit: ReturnType<typeof newAudit> }): ReactNode {

@@ -12,7 +12,7 @@ import { getDiningLayout } from "../../lib/dining-layout";
 import { selectBranchAction } from "./actions";
 import { DashboardToday } from "./dashboard-today";
 import { FocusRevalidate } from "./focus-revalidate";
-import { DiningZone } from "./dining-zone";
+import { DiningEditor } from "./dining-editor";
 import { SelectBranchSubmitButton } from "./select-branch-submit-button";
 
 export const dynamic = "force-dynamic";
@@ -127,20 +127,12 @@ function CurrentBranchView({ membership, layout, layoutError, layoutStatus }: {
   const canManage = membership.roles.some((role) => role === "owner" || role === "admin" || role === "manager");
   if (layout === undefined) return <NoticeState title="No se pudo cargar el plano" body="La configuración de mesas no está disponible en este momento. Vuelve a intentarlo." />;
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5 p-5 lg:p-8">
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-accent">Mesas y layout</p>
-          <h1 className="break-words font-heading text-[22px] font-bold text-text">{membership.restaurantName} · {membership.branchName}</h1>
-          <p className="mt-1 text-[13px] text-text-muted">Plano en cuadrícula de 24 columnas. Los cambios se validan y versionan en el servidor.</p>
-        </div>
-        <div className="flex gap-2"><Link href="/app/tables" prefetch className="inline-flex min-h-11 items-center rounded-lg border border-border bg-surface px-3 py-2 text-[13px] font-medium link-text">Volver a mesas</Link></div>
-      </div>
-      {layoutError !== undefined && <NoticeBanner text={layoutError === "update_failed" ? "No se guardó el cambio. El plano pudo cambiar en otro dispositivo; recarga e inténtalo de nuevo." : "No se pudo crear la mesa. Revisa los datos y que el nombre sea único."} />}
-      {layoutStatus !== undefined && <div role="status" className="rounded-[10px] border border-[oklch(84%_0.08_155)] bg-[oklch(96%_0.03_155)] px-3.5 py-2.5 text-[13px] text-[oklch(38%_0.1_155)]">{layoutStatus === "table_created" ? "Mesa creada." : "Layout guardado."}</div>}
-      {layout.zones.length === 0 ? (
-        <NoticeState title="Aún no hay zonas" body="Crea primero una zona del restaurante para poder agregar y acomodar mesas." />
-      ) : layout.zones.map((zone) => <DiningZone key={zone.zoneId} zone={zone} canManage={canManage} />)}
+    <div className="flex min-w-0 flex-1 flex-col">
+      {(layoutError !== undefined || layoutStatus !== undefined) && <div className="flex flex-col gap-2 px-4 pt-4 sm:px-5 lg:px-6">
+        {layoutError !== undefined && <NoticeBanner text={layoutError === "update_failed" ? "No se guardó el cambio. El plano pudo cambiar en otro dispositivo; recarga e inténtalo de nuevo." : "No se pudo crear la mesa. Revisa los datos y que el nombre sea único."} />}
+        {layoutStatus !== undefined && <div role="status" className="rounded-xl border border-[oklch(84%_0.08_155)] bg-[oklch(96%_0.03_155)] px-3.5 py-2.5 text-sm text-[oklch(38%_0.1_155)]">{layoutStatus === "table_created" ? "Mesa creada." : "Layout guardado."}</div>}
+      </div>}
+      <DiningEditor layout={layout} restaurantName={membership.restaurantName} branchName={membership.branchName} canManage={canManage} />
     </div>
   );
 }
@@ -216,7 +208,7 @@ function BranchSelector({
           {memberships.map((membership, index) => (
             <label
               key={encodeScope(membership.scope)}
-              className="flex cursor-pointer items-start gap-3 rounded-[10px] border border-border bg-surface p-3.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent has-[:checked]:border-accent"
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-surface p-3.5 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent has-[:checked]:border-accent"
             >
               <input
                 type="radio"
@@ -243,7 +235,7 @@ function BranchSelector({
 
 function NoticeBanner({ text }: { readonly text: string }): ReactNode {
   return (
-    <div role="alert" className="rounded-[10px] border border-[oklch(85%_0.06_25)] bg-error-bg px-3.5 py-2.5 text-[13px] text-[oklch(35%_0.1_25)]">
+    <div role="alert" className="rounded-lg border border-[oklch(85%_0.06_25)] bg-error-bg px-3.5 py-2.5 text-[13px] text-[oklch(35%_0.1_25)]">
       {text}
     </div>
   );

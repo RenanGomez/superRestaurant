@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CaptureLineQuoteResultV1 } from "@super-restaurant/shared-types";
-import { quoteLinePrice, visibleLineEstimate } from "./capture-quote.js";
+import { lineQuoteRejectionMessage, RECIPE_CHOICE_MISSING_MESSAGE, quoteLinePrice, visibleLineEstimate } from "./capture-quote.js";
 
 const quote: CaptureLineQuoteResultV1 = {
   schemaVersion: 1,
@@ -47,5 +47,19 @@ test("line quote uses the scoped read endpoint and rejects a stale catalog respo
       { ok: false, error: "conflict", code: "catalog_version_mismatch" });
     globalThis.fetch = async () => new Response(null, { status: 409 });
     assert.deepEqual(await quoteLinePrice("token", "https://api.example", request), { ok: false, error: "conflict" });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("a quote rejected for a missing recipe choice carries its reason and a Spanish message", async () => {
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => Response.json({ code: "CAPTURE_LINE_QUOTE_REJECTED", reason: "recipe_choice_missing" }, { status: 409 });
+    const result = await quoteLinePrice("token", "https://api.example", { schemaVersion: 1,
+      scope: { restaurantId: "22222222-2222-4222-8222-222222222222", branchId: "33333333-3333-4333-8333-333333333333" },
+      catalogVersion: quote.catalogVersion, productId: "44444444-4444-4444-8444-444444444444", variantId: null,
+      modifierGroups: [], fraction: null, quantity: 1 });
+    assert.deepEqual(result, { ok: false, error: "conflict", code: "recipe_choice_missing" });
+    assert.equal(lineQuoteRejectionMessage("recipe_choice_missing"), RECIPE_CHOICE_MISSING_MESSAGE);
+    assert.equal(lineQuoteRejectionMessage("catalog_version_mismatch"), undefined);
   } finally { globalThis.fetch = originalFetch; }
 });

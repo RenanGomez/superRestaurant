@@ -501,7 +501,7 @@ export const SETTLEMENT_SEARCH_MAX_LIMIT = 50;
 export interface SettlementSearchRequestV1 {
   readonly schemaVersion: typeof DELIVERY_ZONE_SCHEMA_VERSION;
   readonly scope: DeliveryZoneBranchScopeV1;
-  /** Prefijo de colonia; exactamente uno de query/postalCode. */
+  /** Nombre parcial de colonia (coincide en cualquier parte del nombre); exactamente uno de query/postalCode. */
   readonly query: string | null;
   readonly postalCode: string | null;
   readonly limit: number;
@@ -724,6 +724,86 @@ function parseCaptureDeliveryManualFee(value: unknown): CaptureDeliveryManualFee
 function manualFeeRole(value: unknown): DeliveryManualFeeRoleCodeV1 | undefined {
   return typeof value === "string" && (DELIVERY_MANUAL_FEE_ROLES_V1 as readonly string[]).includes(value)
     ? value as DeliveryManualFeeRoleCodeV1 : undefined;
+}
+
+// --- Branch delivery coverage setting ---------------------------------------
+
+export interface ReadDeliveryCoverageSettingQueryV1 {
+  readonly schemaVersion: typeof DELIVERY_ZONE_SCHEMA_VERSION;
+  readonly scope: DeliveryZoneBranchScopeV1;
+}
+
+export interface DeliveryCoverageSettingV1 {
+  readonly schemaVersion: typeof DELIVERY_ZONE_SCHEMA_VERSION;
+  readonly scope: DeliveryZoneBranchScopeV1;
+  readonly enabled: boolean;
+}
+
+export interface SetDeliveryCoverageSettingCommandV1 {
+  readonly schemaVersion: typeof DELIVERY_ZONE_SCHEMA_VERSION;
+  readonly scope: DeliveryZoneBranchScopeV1;
+  readonly enabled: boolean;
+  readonly eventId: string;
+  readonly idempotencyKey: string;
+  readonly deviceId: string;
+  readonly occurredAt: string;
+}
+
+export interface SetDeliveryCoverageSettingResultV1 extends DeliveryCoverageSettingV1 {
+  readonly replayed: boolean;
+}
+
+export function parseReadDeliveryCoverageSettingQueryV1(value: unknown): ReadDeliveryCoverageSettingQueryV1 | undefined {
+  return safely(() => {
+    const record = exactRecord(value, ["schemaVersion", "scope"]);
+    if (record === undefined || own(record, "schemaVersion") !== DELIVERY_ZONE_SCHEMA_VERSION) return undefined;
+    const scope = parseBranchScope(own(record, "scope"));
+    if (scope === undefined) return undefined;
+    return Object.freeze({ schemaVersion: DELIVERY_ZONE_SCHEMA_VERSION, scope });
+  });
+}
+
+export function parseDeliveryCoverageSettingV1(value: unknown): DeliveryCoverageSettingV1 | undefined {
+  return safely(() => {
+    const record = exactRecord(value, ["schemaVersion", "scope", "enabled"]);
+    if (record === undefined || own(record, "schemaVersion") !== DELIVERY_ZONE_SCHEMA_VERSION) return undefined;
+    const scope = parseBranchScope(own(record, "scope"));
+    const enabled = own(record, "enabled");
+    if (scope === undefined || typeof enabled !== "boolean") return undefined;
+    return Object.freeze({ schemaVersion: DELIVERY_ZONE_SCHEMA_VERSION, scope, enabled });
+  });
+}
+
+export function parseSetDeliveryCoverageSettingCommandV1(value: unknown): SetDeliveryCoverageSettingCommandV1 | undefined {
+  return safely(() => {
+    const record = exactRecord(value, [
+      "schemaVersion", "scope", "enabled", "eventId", "idempotencyKey", "deviceId", "occurredAt",
+    ]);
+    if (record === undefined || own(record, "schemaVersion") !== DELIVERY_ZONE_SCHEMA_VERSION) return undefined;
+    const scope = parseBranchScope(own(record, "scope"));
+    const enabled = own(record, "enabled");
+    const eventId = uuid(own(record, "eventId"));
+    const idempotencyKey = uuid(own(record, "idempotencyKey"));
+    const deviceId = uuid(own(record, "deviceId"));
+    const occurredAt = timestamp(own(record, "occurredAt"));
+    if (scope === undefined || typeof enabled !== "boolean" || eventId === undefined
+      || idempotencyKey === undefined || deviceId === undefined || occurredAt === undefined) return undefined;
+    return Object.freeze({
+      schemaVersion: DELIVERY_ZONE_SCHEMA_VERSION, scope, enabled, eventId, idempotencyKey, deviceId, occurredAt,
+    });
+  });
+}
+
+export function parseSetDeliveryCoverageSettingResultV1(value: unknown): SetDeliveryCoverageSettingResultV1 | undefined {
+  return safely(() => {
+    const record = exactRecord(value, ["schemaVersion", "scope", "enabled", "replayed"]);
+    if (record === undefined || own(record, "schemaVersion") !== DELIVERY_ZONE_SCHEMA_VERSION) return undefined;
+    const scope = parseBranchScope(own(record, "scope"));
+    const enabled = own(record, "enabled");
+    const replayed = own(record, "replayed");
+    if (scope === undefined || typeof enabled !== "boolean" || typeof replayed !== "boolean") return undefined;
+    return Object.freeze({ schemaVersion: DELIVERY_ZONE_SCHEMA_VERSION, scope, enabled, replayed });
+  });
 }
 
 function parseListDeliveryZonesScope(value: unknown): ListDeliveryZonesScopeV1 | undefined {

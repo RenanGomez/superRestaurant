@@ -28,12 +28,15 @@ export interface CaptureTrayCustomerV2 {
  * `totalMinor`/`currency` are server-computed (tax-inclusive items total priced against the
  * published catalog exactly like the workspace projection); both are `null` when the draft has
  * no priced selection (no plan, repeat-order plan, stale catalog) or the actor lacks `catalog.read`.
+ * `lineCount` is optional for backwards compatibility and only accompanies drafts whose stored
+ * customer is null; unlike the priced total, it does not depend on catalog access.
  * `attentionLeaseExpiresAt` never carries the lease id itself.
  */
 export interface CaptureTrayItemV2 extends Omit<CaptureDraftSummaryV1, "schemaVersion"> {
   readonly attentionLeaseExpiresAt: string | null;
   readonly currency: string | null;
   readonly customer: CaptureTrayCustomerV2 | null;
+  readonly lineCount?: number;
   readonly schemaVersion: typeof CAPTURE_TRAY_V2_SCHEMA_VERSION;
   readonly totalMinor: number | null;
 }
@@ -70,6 +73,7 @@ const SUMMARY_KEYS = [
 const ITEM_KEYS = [
   "schemaVersion", ...SUMMARY_KEYS, "customer", "totalMinor", "currency", "attentionLeaseExpiresAt",
 ] as const;
+const ITEM_KEYS_WITH_LINE_COUNT = [...ITEM_KEYS, "lineCount"] as const;
 
 export function parseCaptureWorkTrayRequestV2(value: unknown): CaptureWorkTrayRequestV2 | undefined {
   return safely(() => {
@@ -85,7 +89,9 @@ export function parseCaptureWorkTrayRequestV2(value: unknown): CaptureWorkTrayRe
 
 export function parseCaptureTrayItemV2(value: unknown): CaptureTrayItemV2 | undefined {
   return safely(() => {
-    const record = exactRecord(value, ITEM_KEYS);
+    const hasLineCount = typeof value === "object" && value !== null
+      && Object.prototype.hasOwnProperty.call(value, "lineCount");
+    const record = exactRecord(value, hasLineCount ? ITEM_KEYS_WITH_LINE_COUNT : ITEM_KEYS);
     if (record === undefined || own(record, "schemaVersion") !== CAPTURE_TRAY_V2_SCHEMA_VERSION) return undefined;
     const summaryInput: Record<string, unknown> = { schemaVersion: 1 };
     for (const key of SUMMARY_KEYS) summaryInput[key] = own(record, key);
@@ -93,10 +99,12 @@ export function parseCaptureTrayItemV2(value: unknown): CaptureTrayItemV2 | unde
     const customer = parseCustomer(own(record, "customer"));
     const totalMinor = own(record, "totalMinor") === null ? null : integer(own(record, "totalMinor"), 0, Number.MAX_SAFE_INTEGER);
     const currency = own(record, "currency") === null ? null : currencyCode(own(record, "currency"));
+    const lineCount = hasLineCount ? integer(own(record, "lineCount"), 0, Number.MAX_SAFE_INTEGER) : undefined;
     const leaseExpiresAt = own(record, "attentionLeaseExpiresAt") === null
       ? null : timestamp(own(record, "attentionLeaseExpiresAt"));
     if (summary === undefined || customer === undefined || totalMinor === undefined || currency === undefined
-      || leaseExpiresAt === undefined || (totalMinor === null) !== (currency === null)
+      || (hasLineCount && lineCount === undefined) || leaseExpiresAt === undefined
+      || (totalMinor === null) !== (currency === null)
       || (summary.attentionStatus === "claimed") !== (leaseExpiresAt !== null)) return undefined;
     return Object.freeze({
       attentionLeaseExpiresAt: leaseExpiresAt,
@@ -106,6 +114,7 @@ export function parseCaptureTrayItemV2(value: unknown): CaptureTrayItemV2 | unde
       customer,
       folio: summary.folio,
       fulfillmentChannel: summary.fulfillmentChannel,
+      ...(lineCount === undefined ? {} : { lineCount }),
       ownerMembershipId: summary.ownerMembershipId,
       schemaVersion: CAPTURE_TRAY_V2_SCHEMA_VERSION,
       scope: summary.scope,

@@ -46,6 +46,8 @@ export interface ModifierOptionCatalog {
   readonly unitPrice: Money;
   readonly active: boolean;
   readonly maximumQuantity?: number;
+  /** Never free: it neither uses nor receives the group's free quota. */
+  readonly alwaysCharged?: boolean;
 }
 
 /** One selected catalog option. Repeating an option is forbidden; increase quantity instead. */
@@ -125,6 +127,8 @@ function validateModifierGroupCatalogCanonical(group: ModifierGroupCatalog): Val
       throw new InvalidModifierOptionMaximumError(option.id, option.maximumQuantity);
     }
 
+    if (option.alwaysCharged !== undefined) assertBoolean(option.alwaysCharged, "modifier option alwaysCharged");
+
     const unitPrice = new Money(option.unitPrice.amountMinor, option.unitPrice.currency);
     if (unitPrice.amountMinor < 0) {
       throw new NegativeMoneyAmountError("modifier unit price");
@@ -141,6 +145,7 @@ function validateModifierGroupCatalogCanonical(group: ModifierGroupCatalog): Val
       unitPrice,
       active: option.active,
       ...(option.maximumQuantity === undefined ? {} : { maximumQuantity: option.maximumQuantity }),
+      ...(option.alwaysCharged === true ? { alwaysCharged: true } : {}),
     });
   });
 
@@ -168,11 +173,13 @@ export function createModifierSelectionSnapshot(
   group: ModifierGroupCatalog,
   context: ModifierSelectionContext,
   selections: readonly ModifierOptionSelection[],
+  freeQuantity = 0,
 ): ModifierSelectionSnapshot {
   return atModifierBoundary("modifier selection", () => createModifierSelectionSnapshotCanonical(
     normalizeModifierGroupCatalog(group),
     normalizeModifierSelectionContext(context),
     normalizeModifierOptionSelections(selections),
+    freeQuantity,
   ));
 }
 
@@ -180,7 +187,11 @@ function createModifierSelectionSnapshotCanonical(
   group: ModifierGroupCatalog,
   context: ModifierSelectionContext,
   selections: readonly ModifierOptionSelection[],
+  freeQuantity: number,
 ): ModifierSelectionSnapshot {
+  if (!Number.isSafeInteger(freeQuantity) || freeQuantity < 0) {
+    throw new InvalidSnapshotError("modifier free quantity");
+  }
   const catalog = validateModifierGroupCatalogCanonical(group);
   assertText(context.restaurantId, "selected restaurant id");
   assertText(context.productId, "selected product id");
@@ -222,24 +233,52 @@ function createModifierSelectionSnapshotCanonical(
   if (selectedQuantity < BigInt(catalog.minimumQuantity)) {
     throw new ModifierGroupMinimumNotMetError(catalog.id, catalog.minimumQuantity, selectedQuantity);
   }
-  if (selectedQuantity > BigInt(catalog.maximumQuantity)) {
+  if (catalog.maximumQuantity !== 0 && selectedQuantity > BigInt(catalog.maximumQuantity)) {
     throw new ModifierGroupMaximumExceededError(catalog.id, catalog.maximumQuantity, selectedQuantity);
   }
 
-  const modifiers = resolved
-    .sort((left, right) => compareCodeUnits(left.option.id, right.option.id))
-    .map(({ option, quantity }) => Object.freeze({
-      groupId: catalog.id,
-      groupName: catalog.name,
-      groupCatalogVersion: catalog.catalogVersion,
-      modifierId: option.id,
-      name: option.name,
-      unitPrice: new Money(option.unitPrice.amountMinor, option.unitPrice.currency),
-      quantity,
-    }));
+  // Quota allocation is deterministic and shared with the SQL confirmation recheck: the cheapest
+  // selected units of the group are free first (ties by option id), and extra units keep their price. Always charged options
+  // stay out of the quota.
+  const freeByOption = new Map<string, { free: number; paid: number }>();
+  if (freeQuantity > 0) {
+    let remaining = freeQuantity;
+    const cheapestFirst = resolved.filter(({ option }) => option.alwaysCharged !== true).sort((left, right) =>
+      left.option.unitPrice.amountMinor - right.option.unitPrice.amountMinor
+      || compareCodeUnits(left.option.id, right.option.id));
+    for (const { option, quantity } of cheapestFirst) {
+      const free = Math.min(quantity, remaining);
+      remaining -= free;
+      freeByOption.set(option.id, { free, paid: quantity - free });
+    }
+  }
+  const modifier = (
+    option: ModifierOptionCatalog,
+    quantity: number,
+    unitPrice: Money,
+  ): ModifierSelectionPriceSnapshot => Object.freeze({
+    groupId: catalog.id,
+    groupName: catalog.name,
+    groupCatalogVersion: catalog.catalogVersion,
+    modifierId: option.id,
+    name: option.name,
+    unitPrice,
+    quantity,
+  });
+  const zero = new Money(0, catalog.options[0]!.unitPrice.currency);
+  const modifiers: ModifierSelectionPriceSnapshot[] = [];
+  for (const { option, quantity } of [...resolved].sort((left, right) => compareCodeUnits(left.option.id, right.option.id))) {
+    const split = freeByOption.get(option.id) ?? { free: 0, paid: quantity };
+    if (option.unitPrice.amountMinor === 0) {
+      modifiers.push(modifier(option, quantity, option.unitPrice));
+      continue;
+    }
+    if (split.free > 0) modifiers.push(modifier(option, split.free, zero));
+    if (split.paid > 0) modifiers.push(modifier(option, split.paid, option.unitPrice));
+  }
   const total = modifiers.reduce(
-    (sum, modifier) => sum.add(modifier.unitPrice.multiplyRatio(BigInt(modifier.quantity), 1n)),
-    new Money(0, catalog.options[0]!.unitPrice.currency),
+    (sum, entry) => sum.add(entry.unitPrice.multiplyRatio(BigInt(entry.quantity), 1n)),
+    zero,
   );
 
   return deepFreeze({
@@ -288,12 +327,14 @@ function normalizeModifierOptionCatalog(value: unknown): ModifierOptionCatalog {
   const name = ownData(option, "name", "modifier option name");
   const active = ownData(option, "active", "modifier option active");
   const maximumQuantity = optionalOwnData(option, "maximumQuantity", "modifier option maximumQuantity");
+  const alwaysCharged = optionalOwnData(option, "alwaysCharged", "modifier option alwaysCharged");
   return deepFreeze({
     id: id as string,
     name: name as string,
     unitPrice: normalizeMoney(ownData(option, "unitPrice", "modifier unit price"), "modifier unit price"),
     active: active as boolean,
     ...(maximumQuantity === undefined ? {} : { maximumQuantity: maximumQuantity as number }),
+    ...(alwaysCharged === undefined ? {} : { alwaysCharged: alwaysCharged as boolean }),
   });
 }
 
@@ -378,7 +419,7 @@ function assertBounds(group: ModifierGroupCatalog): void {
     || !Number.isSafeInteger(group.maximumQuantity)
     || group.minimumQuantity < 0
     || group.maximumQuantity < 0
-    || group.minimumQuantity > group.maximumQuantity
+    || (group.maximumQuantity !== 0 && group.minimumQuantity > group.maximumQuantity)
   ) {
     throw new InvalidModifierGroupBoundsError(group.id, group.minimumQuantity, group.maximumQuantity);
   }

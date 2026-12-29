@@ -133,6 +133,27 @@ test("an option cannot be a recipe ingredient and a charged extra at the same ti
   })), InvalidSnapshotError);
 });
 
+test("recipe choices of a specialty are validated against its base groups and left out when empty", () => {
+  const choices = (optionIds: readonly string[], pick = 1) => [{ optionIds, pick, required: true }];
+  const setup = (extra: Partial<MenuProductCatalog>) => validateMenuCatalog(wideCatalog(1, 4, 2, { baseGroupIds: ["base"], pizzaMode: "specialty", ...extra })).products[0]!;
+  const pair = ["base-opt-0", "base-opt-1"];
+  assert.deepEqual(setup({ recipeChoices: choices(pair) }).recipeChoices, choices(pair));
+  assert.equal(Object.hasOwn(setup({ recipeChoices: [] }), "recipeChoices"), false);
+  assert.equal(Object.hasOwn(setup({}), "recipeChoices"), false);
+  // The legacy expansion of extra groups skips the options of a choice.
+  assert.deepEqual(setup({ extraGroupIds: ["base"], recipeChoices: choices(pair) }).extraOptionIds, ["base-opt-2", "base-opt-3"]);
+  for (const extra of [
+    { recipeChoices: choices(["base-opt-0", "extra-1-opt-0"]) },
+    { defaultIngredientOptionIds: ["base-opt-0"], recipeChoices: choices(pair) },
+    { extraOptionIds: ["base-opt-1"], recipeChoices: choices(pair) },
+    { recipeChoices: choices(pair, 2) },
+    { recipeChoices: choices(["base-opt-0"]) },
+    { recipeChoices: [...choices(pair), ...choices(["base-opt-1", "base-opt-2"])] },
+    { pizzaMode: "custom", recipeChoices: choices(pair) },
+  ] as const) assert.throws(() => setup(extra), InvalidSnapshotError, JSON.stringify(extra));
+  assert.throws(() => validateMenuCatalog(catalog({ recipeChoices: choices(pair) })), InvalidSnapshotError);
+});
+
 test("invalid Pizza V2 setups are rejected", () => {
   const rejected: readonly [string, Partial<MenuProductCatalog>][] = [
     ["a V2 field without pizzaMode", { freeIngredientCount: 1 }],
@@ -163,4 +184,33 @@ test("a pizza V2 product cannot be sold as a plain catalog product (fail closed)
     assert.throws(() => createMenuProductPriceSnapshot(catalog(extra), context), MenuPizzaProductRequiresHalvesRuleError);
   }
   assert.equal(createMenuProductPriceSnapshot(catalog(), context).unitPrice.amountMinor, 12_000);
+});
+
+test("per-group free quotas work on regular products: cheapest selected units are free first", () => {
+  const base = catalog({}, ["base"]);
+  const group = {
+    ...base.modifierGroups[0]!,
+    maximumQuantity: 5,
+    options: [
+      { id: "base-1", name: "Tomate", unitPrice: new Money(1_500, "MXN"), active: true },
+      { id: "base-2", name: "Queso", unitPrice: new Money(2_000, "MXN"), active: true },
+    ],
+  };
+  const product = { ...base.products[0]!, freeModifierGroupCounts: [{ freeQuantity: 2, groupId: "base" }] };
+  const selections = [{ groupId: "base", selections: [{ optionId: "base-1", quantity: 1 }, { optionId: "base-2", quantity: 2 }] }];
+  const context = { restaurantId: R, productId: "pizza", currency: "MXN" } as const;
+  const priced = createMenuProductPriceSnapshot({ ...base, modifierGroups: [group], products: [product] }, context, selections);
+  assert.deepEqual(priced.modifiers.map((modifier) => [
+    modifier.modifierId, modifier.quantity, modifier.unitPrice.amountMinor,
+  ]), [
+    ["base-1", 1, 0],
+    ["base-2", 1, 0],
+    ["base-2", 1, 2_000],
+  ]);
+  assert.equal(priced.unitPrice.amountMinor, 12_000);
+  const noQuota = createMenuProductPriceSnapshot({ ...base, modifierGroups: [group], products: [base.products[0]!] }, context, selections);
+  assert.equal(noQuota.modifiers.reduce((total, modifier) => total + modifier.unitPrice.amountMinor * modifier.quantity, 0), 5_500);
+  assert.throws(() => validateMenuCatalog(catalog({
+    freeModifierGroupCounts: [{ freeQuantity: 1, groupId: "ghost" }],
+  })), InvalidSnapshotError, "a quota must name an assigned group");
 });

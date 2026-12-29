@@ -15,6 +15,17 @@ import {
   type RecipeLineDraft,
 } from "../../../lib/inventory-ui";
 import { uiButton } from "../../../lib/ui-classes";
+import {
+  Badge,
+  MobileLabel,
+  tableBodyClass,
+  tableClass,
+  tableContainerClass,
+  tableHeadClass,
+  tdClass,
+  thClass,
+  trClass,
+} from "./inventory-table";
 import { InventoryModal } from "./inventory-modal";
 import type {
   InventoryActionResult,
@@ -25,6 +36,13 @@ import type {
 } from "./actions";
 
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const numericInputClass = `${inputClass} max-w-[8rem]`;
+const editRowClass = "grid grid-cols-1 gap-2 border-b border-border/70 py-3 last:border-b-0 sm:table-row sm:py-2";
+const editCellClass = "min-w-0 align-top sm:px-3 sm:py-2";
+const compactBase = "relative inline-flex h-8 min-h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70";
+const compactPrimary = `${compactBase} border-accent bg-accent text-white hover:border-accent-hover hover:bg-accent-hover`;
+const compactSecondary = `${compactBase} border-border bg-surface text-text hover:bg-bg`;
+const compactDanger = `${compactBase} border-error bg-surface text-error hover:bg-error-bg`;
 
 type LoadStatus = "idle" | "loading" | "error" | "ready";
 
@@ -207,8 +225,9 @@ export function RecipesPanel({
         <p role="status" className="rounded-lg border border-success bg-success-bg px-3 py-2 text-sm">{notice}</p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field className="grid gap-1 text-sm" hint="Escribe parte del nombre o de la clave para filtrar productos." label="Buscar producto">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+        <Field className="grid w-full gap-1 text-sm sm:max-w-sm"
+          hint="Escribe parte del nombre o de la clave para filtrar productos." label="Buscar producto">
           {(id) => (
             <input
               id={id}
@@ -221,7 +240,8 @@ export function RecipesPanel({
             />
           )}
         </Field>
-        <Field className="grid gap-1 text-sm" hint="Producto del menú cuya receta quieres consultar o cambiar." label="Producto">
+        <Field className="grid w-full gap-1 text-sm sm:max-w-sm"
+          hint="Producto del menú cuya receta quieres consultar o cambiar." label="Producto">
           {(id) => (
             <select
               id={id}
@@ -242,37 +262,37 @@ export function RecipesPanel({
       </div>
 
       {products === undefined && productsError === undefined && (
-        <p role="status" className="text-sm text-text-muted">Cargando productos del menú…</p>
+        <p role="status" className="text-[13px] text-text-muted">Cargando productos del menú…</p>
       )}
       {productsError !== undefined && (
         <LoadError message={LIST_ERRORS[productsError]} onRetry={() => setProductsReload((current) => current + 1)} />
       )}
       {products !== undefined && products.length === 0 && (
-        <p className="text-sm text-text-muted">Aún no hay productos en el menú. Crea uno en Menú para asignarle una receta.</p>
+        <p role="status" className="text-[13px] text-text-muted">
+          Aún no hay productos en el menú. Crea uno en Menú para asignarle una receta.
+        </p>
       )}
       {products !== undefined && products.length > 0 && selectableProducts.length === 0 && (
-        <p className="text-sm text-text-muted">No hay productos que coincidan con «{productQuery.trim()}».</p>
+        <p role="status" className="text-[13px] text-text-muted">No hay productos que coincidan con «{productQuery.trim()}».</p>
       )}
 
       {productId !== "" && (
         <>
           {sortedVersions === undefined && versionsError === undefined && (
-            <p role="status" className="text-sm text-text-muted">Cargando versiones de la receta…</p>
+            <p role="status" className="text-[13px] text-text-muted">Cargando versiones de la receta…</p>
           )}
           {versionsError !== undefined && (
             <LoadError message={LIST_ERRORS[versionsError]} onRetry={() => setVersionsReload((current) => current + 1)} />
           )}
           {sortedVersions !== undefined && sortedVersions.length === 0 && (
-            <p className="text-sm text-text-muted">Este producto aún no tiene receta.</p>
+            <p role="status" className="text-[13px] text-text-muted">Este producto aún no tiene receta.</p>
           )}
 
           {activeSummary !== undefined && (
             <section className="rounded-xl border border-accent bg-surface p-4">
               <span className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="break-words text-base">{formatRecipeVersionLabel(activeSummary.version)}</strong>
-                <span className="inline-flex min-h-6 items-center rounded-full border border-success px-2 text-xs font-semibold">
-                  {recipeVersionStateLabel(true)}
-                </span>
+                <Badge tone="success">{recipeVersionStateLabel(true)}</Badge>
               </span>
               <span className="mt-1 block text-sm text-text-muted">
                 Publicada el {formatInventoryTimestamp(activeSummary.createdAt, timeZone)}
@@ -281,7 +301,7 @@ export function RecipesPanel({
                 <span className="mt-1 block break-words text-sm text-text-muted">Notas: {activeSummary.notes}</span>
               )}
               {activeVersion === undefined && detailError === undefined && (
-                <p role="status" className="mt-2 text-sm text-text-muted">Cargando líneas de la receta…</p>
+                <p role="status" className="mt-2 text-[13px] text-text-muted">Cargando líneas de la receta…</p>
               )}
               {detailError !== undefined && (
                 <LoadError message={LIST_ERRORS[detailError]} onRetry={() => setVersionsReload((current) => current + 1)} />
@@ -315,7 +335,7 @@ export function RecipesPanel({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="font-heading text-base font-semibold">Receta en edición</h3>
                 {canManage && (
-                  <button type="button" className={uiButton()} disabled={itemsStatus !== "ready"}
+                  <button type="button" className={compactSecondary} disabled={itemsStatus !== "ready"}
                     onClick={addLine}>
                     Agregar insumo
                   </button>
@@ -323,7 +343,7 @@ export function RecipesPanel({
               </div>
 
               {itemsStatus === "loading" || itemsStatus === "idle" ? (
-                <p role="status" className="text-sm text-text-muted">Cargando insumos…</p>
+                <p role="status" className="text-[13px] text-text-muted">Cargando insumos…</p>
               ) : itemsStatus === "error" ? (
                 <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
                   <p>No se pudieron cargar los insumos.</p>
@@ -332,66 +352,88 @@ export function RecipesPanel({
               ) : null}
 
               {draftLines.length === 0 && (
-                <p className="text-sm text-text-muted">Agrega al menos un insumo para armar la receta.</p>
+                <p role="status" className="text-[13px] text-text-muted">Agrega al menos un insumo para armar la receta.</p>
               )}
 
               {draftLines.length > 0 && (
-                <ul className="grid gap-2">
-                  {draftLines.map((line, index) => {
-                    const selectedItem = items.find((item) => item.id === line.itemId);
-                    return (
-                      <li key={index} className="grid gap-2 rounded-xl border border-border bg-surface p-3 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
-                        <Field className="grid gap-1 text-sm" hint="Insumo que se descuenta al vender este producto." label={`Insumo ${index + 1}`}>
-                          {(id) => (
-                            <select
-                              id={id}
-                              className={inputClass}
-                              value={line.itemId}
-                              disabled={!canManage}
-                              onChange={(event) => {
-                                const item = items.find((candidate) => candidate.id === event.target.value);
-                                updateLine(index, {
-                                  itemId: event.target.value,
-                                  unitCode: item === undefined ? line.unitCode : item.unitCode,
-                                });
-                              }}
-                            >
-                              <option value="">Elige un insumo</option>
-                              {items.map((item) => (
-                                <option key={item.id} value={item.id}>{item.name}</option>
-                              ))}
-                            </select>
-                          )}
-                        </Field>
-                        <Field className="grid gap-1 text-sm" hint="Cantidad entera positiva en la unidad del insumo." label="Cantidad">
-                          {(id) => (
-                            <input
-                              id={id}
-                              className={inputClass}
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              autoComplete="off"
-                              value={line.quantity}
-                              disabled={!canManage}
-                              onChange={(event) => updateLine(index, { quantity: event.target.value })}
-                            />
-                          )}
-                        </Field>
-                        <div className="flex items-center justify-between gap-2 sm:flex-col sm:items-stretch">
-                          <span className="text-sm text-text-muted">
-                            {selectedItem === undefined ? "Unidad del insumo" : inventoryUnitLabel(selectedItem.unitCode)}
-                          </span>
-                          {canManage && (
-                            <button type="button" className={uiButton("danger")}
-                              onClick={() => removeLine(index)}>
-                              Quitar
-                            </button>
-                          )}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div className={tableContainerClass}>
+                  <table className={tableClass}>
+                    <caption className="sr-only">Insumos de la receta en edición</caption>
+                    <thead className={tableHeadClass}>
+                      <tr>
+                        <th scope="col" className={thClass}>Insumo</th>
+                        <th scope="col" className={thClass}>Cantidad</th>
+                        <th scope="col" className={thClass}>Unidad</th>
+                        {canManage && <th scope="col" className={`${thClass} text-right`}>Acción</th>}
+                      </tr>
+                    </thead>
+                    <tbody className={tableBodyClass}>
+                      {draftLines.map((line, index) => {
+                        const selectedItem = items.find((item) => item.id === line.itemId);
+                        return (
+                          <tr key={index} className={editRowClass}>
+                            <td className={editCellClass}>
+                              <Field className="grid gap-1 text-sm"
+                                hint="Insumo que se descuenta al vender este producto." label={`Insumo ${index + 1}`}>
+                                {(id) => (
+                                  <select
+                                    id={id}
+                                    className={`${inputClass} sm:min-w-[12rem]`}
+                                    value={line.itemId}
+                                    disabled={!canManage}
+                                    onChange={(event) => {
+                                      const item = items.find((candidate) => candidate.id === event.target.value);
+                                      updateLine(index, {
+                                        itemId: event.target.value,
+                                        unitCode: item === undefined ? line.unitCode : item.unitCode,
+                                      });
+                                    }}
+                                  >
+                                    <option value="">Elige un insumo</option>
+                                    {items.map((item) => (
+                                      <option key={item.id} value={item.id}>{item.name}</option>
+                                    ))}
+                                  </select>
+                                )}
+                              </Field>
+                            </td>
+                            <td className={editCellClass}>
+                              <Field className="grid gap-1 text-sm"
+                                hint="Cantidad entera positiva en la unidad del insumo." label="Cantidad">
+                                {(id) => (
+                                  <input
+                                    id={id}
+                                    className={numericInputClass}
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    autoComplete="off"
+                                    value={line.quantity}
+                                    disabled={!canManage}
+                                    onChange={(event) => updateLine(index, { quantity: event.target.value })}
+                                  />
+                                )}
+                              </Field>
+                            </td>
+                            <td className={editCellClass}>
+                              <MobileLabel>Unidad</MobileLabel>
+                              <span className="block text-sm text-text-muted">
+                                {selectedItem === undefined ? "Unidad del insumo" : inventoryUnitLabel(selectedItem.unitCode)}
+                              </span>
+                            </td>
+                            {canManage && (
+                              <td className={`${editCellClass} text-right`}>
+                                <button type="button" className={compactDanger}
+                                  onClick={() => removeLine(index)}>
+                                  Quitar
+                                </button>
+                              </td>
+                            )}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               )}
 
               {editorError !== undefined && (
@@ -400,7 +442,7 @@ export function RecipesPanel({
 
               {canManage && (
                 <div className="flex flex-wrap justify-end gap-2">
-                  <button type="button" className={uiButton("primary")} disabled={itemsStatus !== "ready"}
+                  <button type="button" className={compactPrimary} disabled={itemsStatus !== "ready"}
                     onClick={openPublish}>
                     Publicar versión
                   </button>
@@ -429,18 +471,35 @@ function RecipeLines({ items, lines }: {
   readonly items: readonly InventoryItemV1[];
   readonly lines: readonly RecipeLineV1[];
 }): ReactNode {
-  if (lines.length === 0) return <p className="mt-2 text-sm text-text-muted">Esta versión no tiene líneas.</p>;
+  if (lines.length === 0) return <p className="mt-2 text-[13px] text-text-muted">Esta versión no tiene líneas.</p>;
   return (
-    <ul className="mt-2 grid gap-1">
-      {lines.map((line, index) => (
-        <li key={`${line.itemId}-${index}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-          <span className="break-words">{itemName(items, line.itemId)}</span>
-          <span className="font-semibold">
-            {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <div className={`${tableContainerClass} mt-2`}>
+      <table className={tableClass}>
+        <caption className="sr-only">Líneas de la receta</caption>
+        <thead className={tableHeadClass}>
+          <tr>
+            <th scope="col" className={thClass}>Insumo</th>
+            <th scope="col" className={`${thClass} text-right`}>Cantidad</th>
+          </tr>
+        </thead>
+        <tbody className={tableBodyClass}>
+          {lines.map((line, index) => (
+            <tr key={`${line.itemId}-${index}`} className={trClass}>
+              <td className={tdClass}>
+                <MobileLabel>Insumo</MobileLabel>
+                <span className="min-w-0 break-words text-text">{itemName(items, line.itemId)}</span>
+              </td>
+              <td className={`${tdClass} sm:justify-end`}>
+                <MobileLabel>Cantidad</MobileLabel>
+                <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+                  {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
+                </span>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -485,7 +544,7 @@ function HistoricalVersion({ action, items, summary, timeZone }: {
         </span>
       </summary>
       {open && version === undefined && error === undefined && (
-        <p role="status" className="mt-2 text-sm text-text-muted">Cargando líneas…</p>
+        <p role="status" className="mt-2 text-[13px] text-text-muted">Cargando líneas…</p>
       )}
       {open && error !== undefined && (
         <LoadError message={LIST_ERRORS[error]} onRetry={() => setReload((current) => current + 1)} />
@@ -538,20 +597,37 @@ function PublishDialog({ action, items, lines, product, onClose, onPublished }: 
           Se publicará una nueva versión activa de <strong>{product.name}</strong> con {lines.length}
           {lines.length === 1 ? " insumo" : " insumos"}. La versión actual quedará como histórica.
         </p>
-        <ul className="grid gap-1 rounded-lg border border-border bg-bg p-3">
-          {lines.map((line, index) => (
-            <li key={`${line.itemId}-${index}`} className="flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span className="break-words">{itemName(items, line.itemId)}</span>
-              <span className="font-semibold">
-                {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className={tableContainerClass}>
+          <table className={tableClass}>
+            <caption className="sr-only">Insumos de la nueva versión</caption>
+            <thead className={tableHeadClass}>
+              <tr>
+                <th scope="col" className={thClass}>Insumo</th>
+                <th scope="col" className={`${thClass} text-right`}>Cantidad</th>
+              </tr>
+            </thead>
+            <tbody className={tableBodyClass}>
+              {lines.map((line, index) => (
+                <tr key={`${line.itemId}-${index}`} className={trClass}>
+                  <td className={tdClass}>
+                    <MobileLabel>Insumo</MobileLabel>
+                    <span className="min-w-0 break-words text-text">{itemName(items, line.itemId)}</span>
+                  </td>
+                  <td className={`${tdClass} sm:justify-end`}>
+                    <MobileLabel>Cantidad</MobileLabel>
+                    <span className="whitespace-nowrap font-semibold tabular-nums text-text">
+                      {formatInventoryNumber(line.quantity)} {inventoryUnitLabel(line.unitCode)}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
         {error !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={uiButton()} onClick={close} disabled={saving}>Cancelar</button>
-          <button type="submit" className={uiButton("primary")} disabled={saving}>
+          <button type="submit" className={compactPrimary} disabled={saving}>
             {saving ? "Publicando…" : "Publicar versión"}
           </button>
         </div>

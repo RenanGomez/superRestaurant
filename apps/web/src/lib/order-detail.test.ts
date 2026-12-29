@@ -9,6 +9,7 @@ import {
   captureKitchenSend,
   chunkOrderItemIds,
   groupItemsByStatus,
+  groupItemModifiers,
   hasAction,
   hasItemAction,
   nextFocusIndex,
@@ -209,4 +210,17 @@ test("actionLabel covers every action the server can send", () => {
     assert.equal(typeof actionLabel(action), "string");
     assert.ok(actionLabel(action).length > 0);
   }
+});
+
+test("groupItemModifiers nests a package component's own modifiers under their parent", () => {
+  const component = { modifierId: "comp", name: "Mini Paquete", quantity: 1, unitPriceMinor: 0 };
+  const drink = { modifierId: "drink", name: "Refresco", quantity: 1, unitPriceMinor: 0, parentModifierId: "comp" };
+  const side = { modifierId: "side", name: "Papas", quantity: 1, unitPriceMinor: 0, parentModifierId: "comp" };
+  const extra = { modifierId: "extra", name: "Extra queso", quantity: 2, unitPriceMinor: 1000 };
+  const orphan = { modifierId: "orphan", name: "Salsa", quantity: 1, unitPriceMinor: 0, parentModifierId: "missing" };
+  assert.deepEqual(groupItemModifiers([component, drink, side, extra, orphan]), [
+    { children: [drink, side], modifier: component },
+    { children: [], modifier: extra },
+    { children: [], modifier: orphan },
+  ]);
 });

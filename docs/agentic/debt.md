@@ -436,3 +436,48 @@ Barrido: 2026-11-26 (Ola 4, nivel D). Las entradas resueltas por los PR de la Ol
 - P3: endpoint `@Public` solo protegido por loopback + rate limit; no valida `Host`/`Origin` (DNS rebinding). Considerar token de setup.
 - P3: tras puerto publicado en Docker `remoteAddress` no es loopback (403 posible en OL-73/OL-33): verificar.
 - P3: mutex/latch por proceso; prueba SQL no aserta `membership.status` activo; `must_change_password` sin lector.
+
+## Rediseño UX/UI de apps/web (2026-12-19, rama `feat/ui-redesign-2026-12-19`)
+
+- P2: `capture/capture-workspace.tsx` sigue en ~1660 líneas (objetivo ≲900); la extracción de UX-41a/41a2 quedó parcial.
+- P2: `capture/capture-origin-chooser.tsx` quedó sin uso (hay un selector de origen en línea en `capture-workspace.tsx`); eliminar o reutilizar.
+- P2: verificación visual y E2E autenticadas pendientes: la sesión guardada de Playwright expiró (`pnpm e2e:auth` manual en `apps/web`). Specs a correr: `e2e/smoke.spec.ts`, `e2e/visual/*`, journeys 7, 17, 20 y 21, `dom-exhaustive`, proyecto mobile 390×844.
+- P3: `menu/menu-catalog-editor.tsx`: clave/versión/tasa se movieron a «Avanzado» y se quitó el importe formateado bajo cada precio y `ACTIVE_HINT`; confirmar con el operador.
+- P3: `navigation-trail.tsx` oculta la miga cuando solo tiene una entrada.
+- P3: `menu-fields.test.ts` se ajustó a las nuevas clases del editor; revisar que siga cubriendo el contrato y no solo el estilo.
+
+## CI de la PR 274 — fallos heredados de la rama base (2026-12-19)
+- **PostgreSQL verification** («open capture snapshot details missing»): viene de `apps/api` y `supabase` de la rama `fix/smoke-2026-12-15-notes`, no de `apps/web`. Fuera del alcance del rediseño (nivel C no toca API/SQL); requieren tarea propia de nivel A/B.
+- Journeys 2/3/4/5/23 fallaban desde el commit 6ba9f2d9 (tarjeta intermedia de captura); UX-61 actualiza el fixture `startDeliveryCapture`.
+- **Compose smoke**: además del 404 en `/api/sync/devices`, `e2e/compose-smoke/run.mjs` esperaba el encabezado «Nueva captura» que la rama base ya había quitado; UX-62 lo alinea con `openCapture`. Si sigue en rojo, revisar el resto del paso de captura y el 404 de sync en la imagen del API.
+- Journey 21 (repartidor) falló una vez en escritorio y pasó al reejecutar: posible flake del tablero del repartidor.
+- Órdenes (UX-72, P3): el motivo de «Cobrar en caja» deshabilitado queda en `title` y `sr-only`, sin foco por teclado ni tooltip táctil; el select de Modalidad repite `label` y `aria-label`.
+
+## Captura y entregas (2026-12-23)
+- P2: la mesa elegida en Captura solo vive en sessionStorage; se pierde en otra pestaña o dispositivo.
+- P2: idempotencia de `move_delivery` ante colisión concurrente entre órdenes distintas, sin probar.
+- P3: reasignar repartidor desde Fallidas se oculta a partir de dos intentos.
+
+## Configuración y consentimiento (2026-12-28)
+- P2 aceptado: `authenticated` puede leer `app.restaurants.marketing_consent_enabled` por la Data API dentro de su restaurante (mismo caso que `branches.delivery_coverage_enabled`); no puede escribirlo ni expone datos de clientes.
+- P3: `marketing_consent_setting_events` admite `occurred_at` posterior a `received_at` a propósito, para no fallar con relojes adelantados.
+- P3: la guarda E2E `ensureBranchSelected` ya no comprueba «Sucursal activa», que desapareció con la barra superior.
+- P3 (anterior a la ficha en columnas): con un solo teléfono, la etiqueta «Otro» vuelve a «Principal» (`changePhoneLabel` y `ensureOnePrimary` en `customer-editor.tsx`).
+
+## Configurador de pizza en tres pasos (2026-12-28)
+- P3: al editar una línea guardada cuya mitad usa una pizza ya inactiva, `ingredientGroupIds` (`capture/product-sheet.tsx`) no la considera y podría tratar sus ingredientes como adicionales de toda la pizza. Incluir los productos de `draft.a`/`draft.b`. Sin reproducir.
+- P3 (previo): en `addFromSheet`, un conflicto al guardar puede mostrar el mensaje genérico de reintento porque `error` es el del render anterior.
+
+## Correcciones de CI del PR 275 (2026-12-28) — P3
+
+- `apps/local-host/src/migrate.ts` (`stageMigrationSql`): la expresión del `COMMIT` final no distingue comentarios. Una migración futura que termine en `-- … commit;` se prepararía mal. Ninguna de las 119 actuales lo hace.
+- `supabase/tests/pizza_model_v2_invariants.sql`: el vector sin cargos ya no distingue `charges: []` de `charges: null` o ausente. Se cierra con una aserción de `jsonb_typeof(vector->'charges') = 'array'`.
+- `supabase/tests/order_deliveries_invariants.sql`: elige el flujo según si `courier_user_id` admite nulos. Si una migración futura volviera a exigir repartidor, la prueba usaría el flujo antiguo en vez de fallar.
+- `e2e/compose-smoke/run.mjs`: el cierre acepta «Recibo no disponible» como cobro válido (ya era así).
+- `infra/docker/Caddyfile`: todo `/api/*` va al API, también las rutas de la web `/api/sync/*` y `/api/reports/*`. Leído en el código, sin probar con Caddy real. Propuesto como tarea aparte.
+- P3: `lineHalvesView` compara las mitades por nombre porque el detalle de orden no trae `flavorOptionId`; dos pizzas distintas con el mismo nombre e ingredientes iguales se verían como una entera.
+- `journey-7`: sin repartidores ya no se comprueba que la pantalla explique el motivo, y se salta si el tablero de entregas no carga (se vería verde). «Entrega movida.» es un aviso genérico; el estado se confirma por API sólo en el 7.
+- `goToCaptureStep` (`journey-test.ts`) detecta las capturas de dos pasos buscando «de 2» en el texto.
+- `seed-journeys.mjs` sólo siembra un producto legado: el configurador de pizza de tres pasos no tiene E2E.
+- Sin comprobar: si la base tarda más de 5 s, la API responde 403 de permisos en vez de un error de disponibilidad.
+- Leído en el código: el detalle de la orden no pasa `catalogGroups` a `ProductSheet`, así que una pizza V2 abriría ahí la hoja genérica.

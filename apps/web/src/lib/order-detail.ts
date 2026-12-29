@@ -7,6 +7,7 @@ import {
   type AddOrderItemCommandV1,
   type OrderDetailActionV1,
   type OrderDetailItemV1,
+  type OrderDetailModifierV1,
   type OrderDetailV1,
 } from "@super-restaurant/shared-types";
 import type { SelectionPlanModifierGroupDraft } from "./capture-selection.js";
@@ -264,6 +265,26 @@ export function groupItemsByStatus(
   const groups = new Map<OrderItemStatusGroup, OrderDetailItemV1[]>(STATUS_GROUPS.map((status) => [status, []]));
   for (const item of items) groups.get(item.status)?.push(item);
   return groups;
+}
+
+export interface GroupedOrderItemModifier {
+  readonly modifier: OrderDetailModifierV1;
+  readonly children: readonly OrderDetailModifierV1[];
+}
+
+/**
+ * Nests a line's modifiers exactly like the kitchen comanda: a package component's own modifiers
+ * (those carrying `parentModifierId` of another modifier in the same line) sit under their parent.
+ * A modifier whose parent is missing stays a root so nothing is hidden.
+ */
+export function groupItemModifiers(modifiers: readonly OrderDetailModifierV1[]): readonly GroupedOrderItemModifier[] {
+  const ids = new Set(modifiers.map((modifier) => modifier.modifierId));
+  const isChild = (modifier: OrderDetailModifierV1) =>
+    modifier.parentModifierId !== undefined && ids.has(modifier.parentModifierId);
+  return modifiers.filter((modifier) => !isChild(modifier)).map((modifier) => ({
+    children: modifiers.filter((child) => isChild(child) && child.parentModifierId === modifier.modifierId),
+    modifier,
+  }));
 }
 
 /**

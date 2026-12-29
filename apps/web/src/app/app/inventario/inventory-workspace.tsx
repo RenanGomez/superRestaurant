@@ -28,15 +28,37 @@ import {
 import { uiButton } from "../../../lib/ui-classes";
 import { AlertsPanel } from "./alerts-panel";
 import { InventoryModal } from "./inventory-modal";
+import {
+  Badge,
+  MobileLabel,
+  TablePagination,
+  tableBodyClass,
+  tableClass,
+  tableContainerClass,
+  tableHeadClass,
+  tdClass,
+  thClass,
+  trClass,
+  useClientPagination,
+} from "./inventory-table";
 import { MovementsPanel } from "./movements-panel";
 import { PurchasingPanel } from "./purchasing-panel";
 import { RecipesPanel } from "./recipes-panel";
 import { useInventoryDevice } from "./use-inventory-device";
 import type { InventoryActionResult, InventoryError, InventoryOperation } from "./actions";
 
-const panelClass = "rounded-xl border border-border bg-surface p-4 sm:p-5";
+const panelClass = "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4";
 const inputClass = "min-h-11 w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
+const numericInputClass = `${inputClass} max-w-[10rem]`;
 const checkboxClass = "h-5 w-5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const tabBaseClass = "inline-flex h-11 min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const tabSelectedClass = "border-accent text-accent";
+const tabIdleClass = "border-transparent text-text-muted hover:text-text";
+const countClass = "rounded-full bg-bg px-1.5 text-[11px] font-semibold tabular-nums text-text-muted";
+const compactBase = "relative inline-flex h-8 min-h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70";
+const compactSecondary = `${compactBase} border-border bg-surface text-text hover:bg-bg`;
+const fieldsetClass = "grid min-w-0 gap-3 rounded-lg border border-border p-3";
+const legendClass = "px-1 text-xs font-semibold text-text-muted";
 
 const LIST_ERRORS: Readonly<Record<InventoryError, string>> = {
   conflict: "El inventario cambió en otro dispositivo. Actualiza la lista.",
@@ -216,12 +238,25 @@ export function InventoryWorkspace({ action, actorId, canManage, canRead, initia
   }
 
   const filteredItems = items.status === "ready" ? filterInventoryItems(items.value, query) : [];
+  const itemsPage = useClientPagination(filteredItems);
+  const warehousesPage = useClientPagination(
+    warehouses.status === "ready" ? warehouses.value : undefined,
+  );
+  const resetItemsPage = itemsPage.setPage;
+  useEffect(() => {
+    resetItemsPage(1);
+  }, [query, resetItemsPage]);
+  const tabCounts: Partial<Record<InventoryTab, number>> = {
+    ...(warehouses.status === "ready" ? { almacenes: warehouses.value.length } : {}),
+    ...(items.status === "ready" ? { insumos: items.value.length } : {}),
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div role="tablist" aria-label="Secciones de inventario" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Secciones de inventario" className="flex min-w-0 flex-wrap gap-1 border-b border-border">
         {INVENTORY_TABS.map((tab) => {
           const selected = activeTab === tab;
+          const count = tabCounts[tab];
           return (
             <button
               key={tab}
@@ -229,14 +264,16 @@ export function InventoryWorkspace({ action, actorId, canManage, canRead, initia
               type="button"
               role="tab"
               id={tabButtonIds[tab]}
+              aria-label={INVENTORY_TAB_LABELS[tab]}
               aria-selected={selected}
               aria-controls={tabPanelIds[tab]}
               tabIndex={selected ? 0 : -1}
-              className={uiButton(selected ? "selected" : "secondary", "rounded-full")}
+              className={`${tabBaseClass} ${selected ? tabSelectedClass : tabIdleClass}`}
               onClick={() => selectTab(tab)}
               onKeyDown={(event) => onTabKeyDown(event, tab)}
             >
               {INVENTORY_TAB_LABELS[tab]}
+              {count !== undefined && <span aria-hidden="true" className={countClass}>{count}</span>}
             </button>
           );
         })}
@@ -249,7 +286,7 @@ export function InventoryWorkspace({ action, actorId, canManage, canRead, initia
       {activeTab === "insumos" && (
         <section role="tabpanel" id={insumosPanelId} aria-labelledby={insumosTabId} tabIndex={0} className={panelClass}>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 sm:max-w-sm">
               <Field
                 className="grid gap-1 text-sm"
                 hint="Escribe parte del nombre o de la clave interna para filtrar la lista."
@@ -276,26 +313,93 @@ export function InventoryWorkspace({ action, actorId, canManage, canRead, initia
             )}
           </div>
 
-          {items.status === "loading" && <p role="status" className="mt-4 text-sm text-text-muted">Cargando insumos…</p>}
+          {items.status === "loading" && <p role="status" className="text-[13px] text-text-muted">Cargando insumos…</p>}
           {items.status === "error" && (
             <LoadError message={LIST_ERRORS[items.error]} onRetry={() => void loadItems()} />
           )}
           {items.status === "ready" && items.value.length === 0 && (
-            <p className="mt-4 text-sm text-text-muted">
+            <p role="status" className="text-[13px] text-text-muted">
               Aún no hay insumos registrados en esta sucursal.{canManage ? " Crea el primero." : ""}
             </p>
           )}
           {items.status === "ready" && items.value.length > 0 && filteredItems.length === 0 && (
-            <p className="mt-4 text-sm text-text-muted">No hay insumos que coincidan con «{query.trim()}».</p>
+            <p role="status" className="text-[13px] text-text-muted">No hay insumos que coincidan con «{query.trim()}».</p>
           )}
           {items.status === "ready" && filteredItems.length > 0 && (
-            <ul className="mt-4 grid gap-2">
-              {filteredItems.map((item) => (
-                <li key={item.id}>
-                  <ItemRow item={item} canManage={canManage} onEdit={() => setDialog({ item, kind: "item" })} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className={tableContainerClass}>
+                <table className={tableClass}>
+                  <caption className="sr-only">Insumos de la sucursal</caption>
+                  <thead className={tableHeadClass}>
+                    <tr>
+                      <th scope="col" className={thClass}>Insumo</th>
+                      <th scope="col" className={thClass}>Clave interna</th>
+                      <th scope="col" className={thClass}>Unidad</th>
+                      <th scope="col" className={`${thClass} text-right`}>Factor de compra</th>
+                      <th scope="col" className={`${thClass} text-right`}>Mínimo</th>
+                      <th scope="col" className={thClass}>Estado</th>
+                      {canManage && <th scope="col" className={`${thClass} text-right`}>Acción</th>}
+                    </tr>
+                  </thead>
+                  <tbody className={tableBodyClass}>
+                    {itemsPage.items.map((item) => {
+                      const unit = inventoryUnitLabel(item.unitCode);
+                      return (
+                        <tr key={item.id} className={trClass}>
+                          <td className={tdClass}>
+                            <MobileLabel>Insumo</MobileLabel>
+                            <strong className="min-w-0 break-words text-text">{item.name}</strong>
+                          </td>
+                          <td className={tdClass}>
+                            <MobileLabel>Clave interna</MobileLabel>
+                            <span className={item.sku === null ? "break-words text-text-muted" : "break-words text-text"}>
+                              {item.sku ?? "Sin clave"}
+                            </span>
+                          </td>
+                          <td className={tdClass}>
+                            <MobileLabel>Unidad</MobileLabel>
+                            <span className="text-text">{unit}</span>
+                          </td>
+                          <td className={`${tdClass} sm:justify-end`}>
+                            <MobileLabel>Factor de compra</MobileLabel>
+                            <span className="whitespace-nowrap tabular-nums text-text">
+                              {formatInventoryNumber(item.purchaseUnitFactor)}
+                            </span>
+                          </td>
+                          <td className={`${tdClass} sm:justify-end`}>
+                            <MobileLabel>Mínimo</MobileLabel>
+                            <span className="whitespace-nowrap tabular-nums text-text">
+                              {formatInventoryNumber(item.minQuantity)} {unit}
+                            </span>
+                          </td>
+                          <td className={tdClass}>
+                            <MobileLabel>Estado</MobileLabel>
+                            <Badge tone={item.active ? "success" : "neutral"}>{item.active ? "Activo" : "Inactivo"}</Badge>
+                          </td>
+                          {canManage && (
+                            <td className={`${tdClass} sm:justify-end`}>
+                              <MobileLabel>Acción</MobileLabel>
+                              <button type="button" className={compactSecondary}
+                                onClick={() => setDialog({ item, kind: "item" })}>
+                                Editar
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                page={itemsPage.page}
+                pageSize={itemsPage.pageSize}
+                total={itemsPage.total}
+                totalPages={itemsPage.totalPages}
+                onChangePage={itemsPage.setPage}
+                onChangePageSize={itemsPage.changePageSize}
+              />
+            </>
           )}
         </section>
       )}
@@ -324,24 +428,69 @@ export function InventoryWorkspace({ action, actorId, canManage, canRead, initia
             )}
           </div>
 
-          {warehouses.status === "loading" && <p role="status" className="mt-4 text-sm text-text-muted">Cargando almacenes…</p>}
+          {warehouses.status === "loading" && <p role="status" className="text-[13px] text-text-muted">Cargando almacenes…</p>}
           {warehouses.status === "error" && (
             <LoadError message={LIST_ERRORS[warehouses.error]} onRetry={() => void loadWarehouses()} />
           )}
           {warehouses.status === "ready" && warehouses.value.length === 0 && (
-            <p className="mt-4 text-sm text-text-muted">
+            <p role="status" className="text-[13px] text-text-muted">
               Aún no hay almacenes registrados en esta sucursal.{canManage ? " Crea el primero." : ""}
             </p>
           )}
           {warehouses.status === "ready" && warehouses.value.length > 0 && (
-            <ul className="mt-4 grid gap-2">
-              {warehouses.value.map((warehouse) => (
-                <li key={warehouse.id}>
-                  <WarehouseRow warehouse={warehouse} canManage={canManage}
-                    onEdit={() => setDialog({ kind: "warehouse", warehouse })} />
-                </li>
-              ))}
-            </ul>
+            <>
+              <div className={tableContainerClass}>
+                <table className={tableClass}>
+                  <caption className="sr-only">Almacenes de la sucursal</caption>
+                  <thead className={tableHeadClass}>
+                    <tr>
+                      <th scope="col" className={thClass}>Almacén</th>
+                      <th scope="col" className={thClass}>Estado</th>
+                      {canManage && <th scope="col" className={`${thClass} text-right`}>Acción</th>}
+                    </tr>
+                  </thead>
+                  <tbody className={tableBodyClass}>
+                    {warehousesPage.items.map((warehouse) => {
+                      const defaultLabel = warehouseDefaultLabel(warehouse.isDefault);
+                      return (
+                        <tr key={warehouse.id} className={trClass}>
+                          <td className={tdClass}>
+                            <MobileLabel>Almacén</MobileLabel>
+                            <strong className="min-w-0 break-words text-text">{warehouse.name}</strong>
+                          </td>
+                          <td className={tdClass}>
+                            <MobileLabel>Estado</MobileLabel>
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              {defaultLabel !== null && <Badge tone="success">{defaultLabel}</Badge>}
+                              <Badge tone={warehouse.active ? "success" : "neutral"}>
+                                {warehouse.active ? "Activo" : "Inactivo"}
+                              </Badge>
+                            </span>
+                          </td>
+                          {canManage && (
+                            <td className={`${tdClass} sm:justify-end`}>
+                              <MobileLabel>Acción</MobileLabel>
+                              <button type="button" className={compactSecondary}
+                                onClick={() => setDialog({ kind: "warehouse", warehouse })}>
+                                Editar
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <TablePagination
+                page={warehousesPage.page}
+                pageSize={warehousesPage.pageSize}
+                total={warehousesPage.total}
+                totalPages={warehousesPage.totalPages}
+                onChangePage={warehousesPage.setPage}
+                onChangePageSize={warehousesPage.changePageSize}
+              />
+            </>
           )}
         </section>
       )}
@@ -403,92 +552,9 @@ export function InventoryWorkspace({ action, actorId, canManage, canRead, initia
   );
 }
 
-function ItemRow({ item, canManage, onEdit }: {
-  readonly item: InventoryItemV1;
-  readonly canManage: boolean;
-  readonly onEdit: () => void;
-}): ReactNode {
-  if (!canManage) {
-    return <div className="rounded-xl border border-border bg-surface p-4"><ItemSummary item={item} /></div>;
-  }
-  return (
-    <button
-      type="button"
-      onClick={onEdit}
-      className="flex min-h-11 w-full flex-col rounded-xl border border-border bg-surface p-4 text-left hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      <ItemSummary item={item} />
-      <span className="mt-2 text-xs font-semibold text-accent">Editar insumo</span>
-    </button>
-  );
-}
-
-function ItemSummary({ item }: { readonly item: InventoryItemV1 }): ReactNode {
-  const unit = inventoryUnitLabel(item.unitCode);
-  return (
-    <>
-      <span className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="break-words text-base">{item.name}</strong>
-        <StatusBadge active={item.active} />
-      </span>
-      {item.sku !== null && <span className="block break-words text-sm text-text-muted">Clave interna: {item.sku}</span>}
-      <span className="mt-1 block text-sm">
-        Unidad: {unit} · Factor de compra: {formatInventoryNumber(item.purchaseUnitFactor)}
-      </span>
-      <span className="block text-sm text-text-muted">Mínimo: {formatInventoryNumber(item.minQuantity)} {unit}</span>
-    </>
-  );
-}
-
-function WarehouseRow({ warehouse, canManage, onEdit }: {
-  readonly warehouse: InventoryWarehouseV1;
-  readonly canManage: boolean;
-  readonly onEdit: () => void;
-}): ReactNode {
-  const defaultLabel = warehouseDefaultLabel(warehouse.isDefault);
-  const content = (
-    <>
-      <span className="flex flex-wrap items-center justify-between gap-2">
-        <strong className="break-words text-base">{warehouse.name}</strong>
-        <span className="flex flex-wrap items-center gap-2">
-          {defaultLabel !== null && (
-            <span className="inline-flex min-h-6 items-center rounded-full border border-accent px-2 text-xs font-semibold text-accent">
-              {defaultLabel}
-            </span>
-          )}
-          <StatusBadge active={warehouse.active} />
-        </span>
-      </span>
-      {canManage && <span className="mt-2 text-xs font-semibold text-accent">Editar almacén</span>}
-    </>
-  );
-  if (!canManage) {
-    return <div className="rounded-xl border border-border bg-surface p-4">{content}</div>;
-  }
-  return (
-    <button
-      type="button"
-      onClick={onEdit}
-      className="flex min-h-11 w-full flex-col rounded-xl border border-border bg-surface p-4 text-left hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-    >
-      {content}
-    </button>
-  );
-}
-
-function StatusBadge({ active }: { readonly active: boolean }): ReactNode {
-  return (
-    <span className={`inline-flex min-h-6 items-center rounded-full border px-2 text-xs font-semibold ${
-      active ? "border-success text-text" : "border-border text-text-muted"
-    }`}>
-      {active ? "Activo" : "Inactivo"}
-    </span>
-  );
-}
-
 function LoadError({ message, onRetry }: { readonly message: string; readonly onRetry: () => void }): ReactNode {
   return (
-    <div role="alert" className="mt-4 rounded-lg border border-error bg-error-bg p-3 text-sm">
+    <div role="alert" className="rounded-lg border border-error bg-error-bg p-3 text-sm">
       <p>{message}</p>
       <button type="button" className={`${uiButton()} mt-2`} onClick={onRetry}>Reintentar</button>
     </div>
@@ -547,46 +613,52 @@ function ItemDialog({ action, item, onClose, onSaved }: {
   return (
     <InventoryModal title={editing ? "Editar insumo" : "Nuevo insumo"} onClose={close}>
       <form onSubmit={submit} className="mt-4 grid gap-3" aria-busy={saving}>
-        <Field className="grid gap-1 text-sm" hint="Nombre con el que el equipo reconoce el insumo." label="Nombre">
-          {(id) => <input id={id} name="name" className={inputClass} defaultValue={item?.name ?? ""} maxLength={160}
-            required autoComplete="off" disabled={saving} />}
-        </Field>
-        <Field className="grid gap-1 text-sm" hint="Clave del proveedor o interna. Puede quedar vacía." label="Clave interna (opcional)">
-          {(id) => <input id={id} name="sku" className={inputClass} defaultValue={item?.sku ?? ""} maxLength={100}
-            autoComplete="off" disabled={saving} />}
-        </Field>
-        {editing ? (
-          <p className="text-sm text-text-muted">
-            Unidad: {inventoryUnitLabel(item.unitCode)}. No se puede cambiar después de crear el insumo.
-          </p>
-        ) : (
-          <Field className="grid gap-1 text-sm" hint="Unidad base con la que se descuenta el inventario." label="Unidad base">
-            {(id) => (
-              <select id={id} name="unitCode" className={inputClass} defaultValue="g" disabled={saving}>
-                {INVENTORY_UNITS.map((unit) => (
-                  <option key={unit} value={unit}>{inventoryUnitLabel(unit)}</option>
-                ))}
-              </select>
-            )}
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Datos del insumo</legend>
+          <Field className="grid gap-1 text-sm" hint="Nombre con el que el equipo reconoce el insumo." label="Nombre">
+            {(id) => <input id={id} name="name" className={inputClass} defaultValue={item?.name ?? ""} maxLength={160}
+              required autoComplete="off" disabled={saving} />}
           </Field>
-        )}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field className="grid gap-1 text-sm"
-            hint="Cuántas unidades base trae una unidad de compra. Por ejemplo, 1000 si compras por kilo y usas gramos."
-            label="Factor de compra">
-            {(id) => <input id={id} name="purchaseUnitFactor" className={inputClass} inputMode="numeric" pattern="[0-9]*"
-              defaultValue={item === undefined ? "1" : String(item.purchaseUnitFactor)} required disabled={saving} />}
+          <Field className="grid gap-1 text-sm" hint="Clave del proveedor o interna. Puede quedar vacía." label="Clave interna (opcional)">
+            {(id) => <input id={id} name="sku" className={inputClass} defaultValue={item?.sku ?? ""} maxLength={100}
+              autoComplete="off" disabled={saving} />}
           </Field>
-          <Field className="grid gap-1 text-sm"
-            hint="Cantidad mínima antes de avisar que hace falta comprar." label="Mínimo">
-            {(id) => <input id={id} name="minQuantity" className={inputClass} inputMode="numeric" pattern="[0-9]*"
-              defaultValue={item === undefined ? "0" : String(item.minQuantity)} required disabled={saving} />}
-          </Field>
-        </div>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" name="active" className={checkboxClass} defaultChecked={item?.active ?? true} disabled={saving} />
-          <span>Insumo activo</span>
-        </label>
+          {editing ? (
+            <p className="text-sm text-text-muted">
+              Unidad: {inventoryUnitLabel(item.unitCode)}. No se puede cambiar después de crear el insumo.
+            </p>
+          ) : (
+            <Field className="grid gap-1 text-sm" hint="Unidad base con la que se descuenta el inventario." label="Unidad base">
+              {(id) => (
+                <select id={id} name="unitCode" className={`${inputClass} max-w-xs`} defaultValue="g" disabled={saving}>
+                  {INVENTORY_UNITS.map((unit) => (
+                    <option key={unit} value={unit}>{inventoryUnitLabel(unit)}</option>
+                  ))}
+                </select>
+              )}
+            </Field>
+          )}
+        </fieldset>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Compra y control</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field className="grid gap-1 text-sm"
+              hint="Cuántas unidades base trae una unidad de compra. Por ejemplo, 1000 si compras por kilo y usas gramos."
+              label="Factor de compra">
+              {(id) => <input id={id} name="purchaseUnitFactor" className={numericInputClass} inputMode="numeric" pattern="[0-9]*"
+                defaultValue={item === undefined ? "1" : String(item.purchaseUnitFactor)} required disabled={saving} />}
+            </Field>
+            <Field className="grid gap-1 text-sm"
+              hint="Cantidad mínima antes de avisar que hace falta comprar." label="Mínimo">
+              {(id) => <input id={id} name="minQuantity" className={numericInputClass} inputMode="numeric" pattern="[0-9]*"
+                defaultValue={item === undefined ? "0" : String(item.minQuantity)} required disabled={saving} />}
+            </Field>
+          </div>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" name="active" className={checkboxClass} defaultChecked={item?.active ?? true} disabled={saving} />
+            <span>Insumo activo</span>
+          </label>
+        </fieldset>
         {error !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={uiButton()} onClick={close} disabled={saving}>Cancelar</button>
@@ -647,25 +719,31 @@ function WarehouseDialog({ action, warehouse, onClose, onSaved }: {
   return (
     <InventoryModal title={editing ? "Editar almacén" : "Nuevo almacén"} onClose={close}>
       <form onSubmit={submit} className="mt-4 grid gap-3" aria-busy={saving}>
-        <Field className="grid gap-1 text-sm" hint="Nombre del almacén dentro de esta sucursal, por ejemplo Bodega o Cámara fría." label="Nombre">
-          {(id) => <input id={id} name="name" className={inputClass} defaultValue={warehouse?.name ?? ""} maxLength={160}
-            required autoComplete="off" disabled={saving} />}
-        </Field>
-        <label className="flex min-h-11 items-center gap-2 text-sm">
-          <input type="checkbox" name="active" className={checkboxClass} defaultChecked={warehouse?.active ?? true} disabled={saving} />
-          <span>Almacén activo</span>
-        </label>
-        <div className="flex min-h-11 items-center gap-2 text-sm">
-          <input id={defaultId} type="checkbox" name="isDefault" className={checkboxClass}
-            defaultChecked={warehouse?.isDefault ?? false} disabled={saving} />
-          <label htmlFor={defaultId} className="flex min-h-11 flex-1 items-center">
-            Almacén predeterminado para consumo por venta
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Datos del almacén</legend>
+          <Field className="grid gap-1 text-sm" hint="Nombre del almacén dentro de esta sucursal, por ejemplo Bodega o Cámara fría." label="Nombre">
+            {(id) => <input id={id} name="name" className={inputClass} defaultValue={warehouse?.name ?? ""} maxLength={160}
+              required autoComplete="off" disabled={saving} />}
+          </Field>
+        </fieldset>
+        <fieldset className={fieldsetClass}>
+          <legend className={legendClass}>Estado y consumo</legend>
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" name="active" className={checkboxClass} defaultChecked={warehouse?.active ?? true} disabled={saving} />
+            <span>Almacén activo</span>
           </label>
-          <FieldHint
-            label="Almacén predeterminado para consumo por venta"
-            text="Solo puede haber uno por sucursal. Al marcarlo, el almacén anterior deja de serlo y el consumo por venta descuenta de este."
-          />
-        </div>
+          <div className="flex min-h-11 items-center gap-2 text-sm">
+            <input id={defaultId} type="checkbox" name="isDefault" className={checkboxClass}
+              defaultChecked={warehouse?.isDefault ?? false} disabled={saving} />
+            <label htmlFor={defaultId} className="flex min-h-11 flex-1 items-center">
+              Almacén predeterminado para consumo por venta
+            </label>
+            <FieldHint
+              label="Almacén predeterminado para consumo por venta"
+              text="Solo puede haber uno por sucursal. Al marcarlo, el almacén anterior deja de serlo y el consumo por venta descuenta de este."
+            />
+          </div>
+        </fieldset>
         {error !== undefined && <p role="alert" className="rounded-lg bg-error-bg p-3 text-sm">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
           <button type="button" className={uiButton()} onClick={close} disabled={saving}>Cancelar</button>

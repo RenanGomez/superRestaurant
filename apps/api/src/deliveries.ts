@@ -6,6 +6,7 @@ import {
   parseCompleteDeliveryCommandV1,
   parseDispatchDeliveryCommandV1,
   parseFailDeliveryCommandV1,
+  parseMoveDeliveryCommandV1,
   parseOrderDeliveryResultV1,
   parseOrderDeliveryV1,
   parseOrderDetailRequestV1,
@@ -54,13 +55,14 @@ const SQL = {
   complete: "select app_private.complete_delivery($1::uuid, $2::jsonb) as result",
   dispatch: "select app_private.dispatch_delivery($1::uuid, $2::jsonb) as result",
   fail: "select app_private.fail_delivery($1::uuid, $2::jsonb) as result",
+  move: "select app_private.move_delivery($1::uuid, $2::jsonb) as result",
   list: "select app_private.list_branch_deliveries($1::uuid, $2::uuid, $3::uuid) as result",
   settlePrepaid: "select app_private.settle_prepaid_delivery($1::uuid, $2::jsonb) as result",
   replaySettle: "select app_private.replay_delivery_settlement($1::uuid, $2::jsonb) as result",
   settle: "select app_private.settle_delivery($1::uuid, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, $6::jsonb, $7::bigint, $8::bigint) as result",
 } as const;
 
-export type DeliveryTransitionKind = "assign" | "complete" | "dispatch" | "fail";
+export type DeliveryTransitionKind = "assign" | "complete" | "dispatch" | "fail" | "move";
 export type DeliveryApplicationErrorCode = "authorization" | "conflict" | "not_found" | "request" | "unavailable";
 
 export class DeliveryApplicationError extends Error {
@@ -230,6 +232,13 @@ export class DeliveryService {
     if (command === undefined) throw applicationError("request");
     const { actorId } = await this.authorize(principal, command.scope, "deliveries.update.own");
     return this.transition(actorId, "fail", command);
+  }
+
+  public async move(principal: AuthenticatedPrincipal, input: unknown): Promise<OrderDeliveryResultV1> {
+    const command = parseMoveDeliveryCommandV1(input);
+    if (command === undefined) throw applicationError("request");
+    const { actorId } = await this.authorize(principal, command.scope, "deliveries.manage");
+    return this.transition(actorId, "move", command);
   }
 
   /**

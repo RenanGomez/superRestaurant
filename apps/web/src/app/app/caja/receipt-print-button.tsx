@@ -12,7 +12,7 @@ export function ReceiptPrintButton({ order, payment, header }: {
 }) {
   const [open, setOpen] = useState(false);
   return <>
-    <button type="button" className="min-h-11 rounded-xl bg-accent px-4 text-sm font-semibold text-white focus-visible:outline-2" onClick={() => setOpen(true)}>Imprimir ticket</button>
+    <button type="button" className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 text-[13px] font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9" onClick={() => setOpen(true)}>Imprimir ticket</button>
     {open && <PrintPreview documents={[buildCustomerTicket(order, [payment], header)]} onClose={() => setOpen(false)} />}
   </>;
 }

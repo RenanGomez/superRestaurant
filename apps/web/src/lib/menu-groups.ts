@@ -62,9 +62,26 @@ export function duplicateGroup(group: MenuModifierGroupV1, newId: () => string, 
     ...group,
     displayOrder,
     groupId,
+    imagePath: null,
     name: `${group.name.slice(0, GROUP_NAME_MAX - GROUP_COPY_SUFFIX.length)}${GROUP_COPY_SUFFIX}`,
     options: group.options.map((option) => ({ ...option, imagePath: null, optionId: newId() })),
     productId: null,
+  };
+}
+
+/** True when the group requires exactly one choice and every option is free (e.g. a flavor). */
+export function isIncludedChoiceGroup(group: MenuModifierGroupV1): boolean {
+  return group.minimumQuantity === 1 && group.maximumQuantity === 1
+    && group.options.length > 0 && group.options.every((option) => option.unitPriceMinor === 0);
+}
+
+/** Preset for a flavor/choice group: choose exactly one option and none of them adds cost. */
+export function makeIncludedChoiceGroup(group: MenuModifierGroupV1): MenuModifierGroupV1 {
+  return {
+    ...group,
+    minimumQuantity: 1,
+    maximumQuantity: 1,
+    options: group.options.map((option) => option.unitPriceMinor === 0 ? option : { ...option, unitPriceMinor: 0 }),
   };
 }
 
@@ -81,4 +98,20 @@ export function toggleGroupAssignment(
     ? (current.includes(groupId) ? current : [...current, groupId])
     : current.filter((id) => id !== groupId);
   return { ...product, modifierGroupIds: next };
+}
+
+/** Assigns every catalog group to the product in one step, preserving existing ids and order. */
+export function assignAllGroups(
+  product: MenuProductV1,
+  groups: readonly MenuModifierGroupV1[],
+): MenuProductV1 {
+  const current = product.modifierGroupIds ?? groupsForProduct(product, groups).map((group) => group.groupId);
+  const next = [...current];
+  let changed = false;
+  for (const group of groups) {
+    if (next.includes(group.groupId)) continue;
+    next.push(group.groupId);
+    changed = true;
+  }
+  return changed ? { ...product, modifierGroupIds: next } : product;
 }

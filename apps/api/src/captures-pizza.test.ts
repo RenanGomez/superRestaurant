@@ -6,12 +6,13 @@ import { parseBranchScope, parseConfirmCaptureDraftCommandV2, type MembershipRol
 import { MembershipAuthorizationService } from "./auth/membership-authorization.js";
 import { parseCapturePizzaLineV2 } from "./capture-pizza-plan.js";
 import { materializeCaptureOrder, materializeCaptureSelectionOrder } from "./capture-repeat-order-plan.js";
-import { encodeOrderRecord } from "./persistence/order-persistence-codec.js";
+import { decodeOrderRecord, encodeOrderRecord } from "./persistence/order-persistence-codec.js";
 import { pricePizzaLineSnapshot, PizzaLinePricingError } from "./capture-pizza-pricing.js";
 import {
   CaptureApplicationError, CaptureLineQuoteRejectedError, CaptureSelectionPlanService, CaptureService,
   type CaptureConfirmationPort, type CaptureCreationPort, type CaptureSelectionPlanPort,
 } from "./captures.js";
+import { describeHalves } from "./fraction-halves.js";
 import { toDomainMenuCatalog } from "./menu-catalog-domain.js";
 
 const principal = { actorId: "8cc7eb84-af2a-4e84-95de-967c39af86ab" };
@@ -30,6 +31,7 @@ const CHEESE = "9d405f61-7283-4d94-9ea5-c6d7e8f90a11";
 const BACON = "9d405f61-7283-4d94-9ea5-c6d7e8f90a12";
 const ONION = "9d405f61-7283-4d94-9ea5-c6d7e8f90a13";
 const PINEAPPLE = "9d405f61-7283-4d94-9ea5-c6d7e8f90a14";
+const MUSHROOM = "9d405f61-7283-4d94-9ea5-c6d7e8f90a15";
 const UNKNOWN = "9d405f61-7283-4d94-9ea5-c6d7e8f90aff";
 const LINE = "00000000-0000-4000-8000-000000000011";
 const VERSION = "47f7f293-b155-42b9-bdc7-f9be3846f44e";
@@ -117,6 +119,170 @@ test("several base groups share one N and an extra offered by a base group is al
     ["extra", ["half-a", "half-b"], PINEAPPLE, VEGGIES_GROUP, 3_000],
   ]);
   assert.equal(snapshot.pizzaHalves?.total.amountMinor, 14_000);
+});
+
+test("an ingredient the specialty half already brings is quoted at zero on the other half and spends no free slot", async () => {
+  const SPECIALTY = "ec5e7c30-edac-4b79-bf8c-e363b041c5a0";
+  const [custom] = catalog.products;
+  const quoteWith = async (freeQuantity: number, ingredientOptionIds: readonly string[], removedIngredientOptionIds: readonly string[] = []) => {
+    const live = {
+      ...catalog,
+      modifierGroups: catalog.modifierGroups.map((group) => ({
+        ...group, productId: null, options: group.options.map((entry) => ({ ...entry, unitPriceMinor: 1_500 })),
+      })),
+      products: [
+        { ...custom, freeModifierGroupCounts: freeQuantity === 0 ? [] : [{ freeQuantity, groupId: BASE_GROUP }], freeIngredientCount: 0, extraOptionIds: [],
+          baseGroupIds: [BASE_GROUP], modifierGroupIds: [BASE_GROUP] },
+        { ...custom, productId: SPECIALTY, name: "Conse", sku: "PZ-2", displayOrder: 1, unitPriceMinor: 15_000, pizzaMode: "specialty",
+          baseGroupIds: [BASE_GROUP], defaultIngredientOptionIds: [HAM], customizeAtOrder: true, extraOptionIds: [], freeIngredientCount: 0,
+          modifierGroupIds: [BASE_GROUP] },
+      ],
+    } as unknown as MenuCatalogV1;
+    const service = new CaptureService(auth(), { createDraft: async () => { throw new Error("must not create"); } }, noConfirmation,
+      { ...catalogPort, read: async () => ({ schemaVersion: 1 as const, scope, catalog: live }) });
+    const quote = await service.quoteLinePrice(principal, quoteRequest({ productId: SPECIALTY, pizza: pizzaLine(
+      { ingredientOptionIds: [], productId: SPECIALTY, removedIngredientOptionIds }, { ingredientOptionIds },
+    ) }));
+    return quote.lineTotalMinor;
+  };
+  assert.equal(await quoteWith(1, [HAM, CHEESE]), 15_000); // Jamon covered, the slot goes to Queso
+  assert.equal(await quoteWith(0, [HAM, CHEESE]), 16_500); // only Queso, at its full price on one half
+  assert.equal(await quoteWith(0, [HAM, CHEESE], [HAM]), 18_000); // "Sin Jamon": charged normally
+});
+
+test("specialty halves: the other recipe pays what the base lacks, removals need no customizeAtOrder and swaps are free", async () => {
+  const [custom] = catalog.products;
+  const CONSE = "ec5e7c30-edac-4b79-bf8c-e363b041c5a0";
+  const HAWAIANA = "ec5e7c30-edac-4b79-bf8c-e363b041c5a1";
+  const specialty = (productId: string, name: string, unitPriceMinor: number, recipe: readonly string[]) => ({
+    ...custom, baseGroupIds: [BASE_GROUP], customizeAtOrder: false, defaultIngredientOptionIds: recipe, displayOrder: 1, extraOptionIds: [CHEESE, BACON],
+    freeIngredientCount: 0, modifierGroupIds: [BASE_GROUP, EXTRA_GROUP], name, pizzaMode: "specialty", productId, sku: productId.slice(-4), unitPriceMinor,
+  });
+  const live = {
+    ...catalog,
+    modifierGroups: catalog.modifierGroups.map((group) => ({ ...group, options: [
+      ...group.options.map((entry) => ({ ...entry, unitPriceMinor: 1_500 })),
+      ...(group.groupId === BASE_GROUP ? [option(MUSHROOM, "Champiñon", 1_500)] : []),
+    ], productId: null })),
+    products: [specialty(CONSE, "Conse", 15_000, [HAM]), specialty(HAWAIANA, "Hawaiana", 14_000, [HAM, MUSHROOM])],
+  } as unknown as MenuCatalogV1;
+  const price = (a: Record<string, unknown>, b: Record<string, unknown>) => {
+    const pizza = parseCapturePizzaLineV2(pizzaLine({ ingredientOptionIds: [], productId: CONSE, ...a }, { ingredientOptionIds: [], productId: HAWAIANA, ...b }));
+    assert.ok(pizza);
+    return pricePizzaLineSnapshot(toDomainMenuCatalog(live, scope.restaurantId), scope.restaurantId,
+      { modifierGroups: [], productId: CONSE, variantId: null }, pizza);
+  };
+  const mixed = price({}, {});
+  assert.equal(mixed.pizzaHalves?.total.amountMinor, 16_500);
+  assert.deepEqual(mixed.modifiers.map((modifier) => [modifier.modifierId, modifier.groupId, modifier.groupName, modifier.unitPrice.amountMinor]),
+    [[`pizza-recipe:half-b:${MUSHROOM}`, "pizza-extra", "recipe:half-b", 1_500]]);
+  // The kitchen reads it as part of the flavor, not as something added.
+  assert.deepEqual(describeHalves(mixed).map((half) => half.extras), [[], []]);
+  const whole = (picks: Record<string, unknown>) => price(picks, { productId: CONSE, ...picks }).pizzaHalves?.total.amountMinor;
+  assert.equal(whole({ removedIngredientOptionIds: [HAM] }), 15_000);
+  assert.equal(whole({ extraOptionIds: [CHEESE], removedIngredientOptionIds: [HAM] }), 15_000); // swap
+  assert.equal(whole({ extraOptionIds: [CHEESE] }), 16_500);
+  assert.equal(whole({ extraOptionIds: [BACON], removedIngredientOptionIds: [HAM] }), 16_500); // not an ingredient group
+  assert.equal(price({ extraOptionIds: [BACON] }, { extraOptionIds: [BACON] }).pizzaHalves?.total.amountMinor, 18_000); // the extra once, plus the mushroom
+});
+
+test("a recipe choice is included in the specialty, shown to the kitchen and required when configured", async () => {
+  const [custom] = catalog.products;
+  const CONSE = "ec5e7c30-edac-4b79-bf8c-e363b041c5a0";
+  const liveWith = (required: boolean, groupMaximum = 4) => ({
+    ...catalog,
+    modifierGroups: catalog.modifierGroups.map((group) => ({ ...group, productId: null, ...(group.groupId === BASE_GROUP ? { maximumQuantity: groupMaximum } : {}) })),
+    products: [
+      { ...custom, extraOptionIds: [], modifierGroupIds: [BASE_GROUP, VEGGIES_GROUP] },
+      { ...custom, productId: CONSE, name: "Conse", sku: "PZ-2", displayOrder: 1, unitPriceMinor: 15_000, pizzaMode: "specialty", baseGroupIds: [BASE_GROUP, VEGGIES_GROUP],
+        defaultIngredientOptionIds: [PINEAPPLE], recipeChoices: [{ optionIds: [HAM, CHEESE], pick: 1, required }], extraOptionIds: [], freeIngredientCount: 0,
+        modifierGroupIds: [BASE_GROUP, VEGGIES_GROUP] },
+    ],
+  }) as unknown as MenuCatalogV1;
+  const conse = (ingredientOptionIds: readonly string[]) => ({ ingredientOptionIds, productId: CONSE });
+  const price = (live: MenuCatalogV1, a: Record<string, unknown>, b: Record<string, unknown>) => pricePizzaLineSnapshot(
+    toDomainMenuCatalog(live, scope.restaurantId), scope.restaurantId, { modifierGroups: [], productId: CONSE, variantId: null }, parseCapturePizzaLineV2(pizzaLine(a, b))!);
+  const missing = (error: unknown) => error instanceof PizzaLinePricingError && error.reason === "recipe_choice_missing";
+
+  const whole = price(liveWith(true), conse([CHEESE]), conse([CHEESE]));
+  assert.equal(whole.pizzaHalves?.total.amountMinor, 15_000);
+  assert.deepEqual(describeHalves(whole).map((half) => half.extras), [["Queso"], ["Queso"]]);
+  assert.deepEqual(whole.modifiers.map((modifier) => [modifier.modifierId, modifier.groupId, modifier.unitPrice.amountMinor]), [[`pizza-ingredient:both:${CHEESE}`, "pizza-ingredient", 0]]);
+  // Both options: Jamon (2_000) is included and Queso (1_000) charged; the group's maximum does not limit the recipe.
+  assert.equal(price(liveWith(true, 1), conse([HAM, CHEESE]), conse([HAM, CHEESE])).pizzaHalves?.total.amountMinor, 16_000);
+  // The custom half still has its own free ingredient, and Queso comes with the base's recipe.
+  assert.equal(price(liveWith(true), conse([CHEESE]), { ingredientOptionIds: [CHEESE, HAM] }).pizzaHalves?.total.amountMinor, 15_000);
+  assert.throws(() => price(liveWith(true), conse([CHEESE]), conse([])), missing);
+  assert.throws(() => price(liveWith(true), conse([]), { ingredientOptionIds: [] }), missing);
+  assert.equal(price(liveWith(false), conse([]), conse([])).pizzaHalves?.total.amountMinor, 15_000);
+  // Retired options: nothing is required when none is on sale; the one left is still required.
+  const retire = (groupActive: boolean, ...ids: readonly string[]) => {
+    const live = liveWith(true);
+    return { ...live, modifierGroups: live.modifierGroups.map((group) => ({ ...group, active: group.groupId !== BASE_GROUP || groupActive,
+      options: group.options.map((entry) => ({ ...entry, active: !ids.includes(entry.optionId) })) })) } as MenuCatalogV1;
+  };
+  assert.equal(price(retire(true, HAM, CHEESE), conse([]), conse([])).pizzaHalves?.total.amountMinor, 15_000);
+  assert.equal(price(retire(false), conse([]), conse([])).pizzaHalves?.total.amountMinor, 15_000);
+  assert.throws(() => price(retire(true, HAM), conse([]), conse([])), missing);
+  assert.equal(price(retire(true, HAM), conse([CHEESE]), conse([CHEESE])).pizzaHalves?.total.amountMinor, 15_000);
+  // Neither removable nor open to the rest of the base group.
+  assert.throws(() => price(liveWith(false), { ...conse([]), removedIngredientOptionIds: [HAM] }, conse([])), PizzaLinePricingError);
+  assert.throws(() => price(liveWith(false), conse([ONION]), conse([])), PizzaLinePricingError);
+
+  const service = new CaptureService(auth(), { createDraft: async () => { throw new Error("must not create"); } }, noConfirmation,
+    { ...catalogPort, read: async () => ({ schemaVersion: 1 as const, scope, catalog: liveWith(true) }) });
+  await assert.rejects(service.quoteLinePrice(principal, quoteRequest({ productId: CONSE, pizza: pizzaLine(conse([]), conse([])) })),
+    (error: unknown) => error instanceof CaptureLineQuoteRejectedError && error.reason === "recipe_choice_missing");
+});
+
+test("repeated portions: they use the free slots, honor the maximums, freeze their count and reach the kitchen", async () => {
+  const withOptions = (change: (entry: { readonly optionId: string }) => Record<string, unknown>) => ({
+    ...catalog, modifierGroups: catalog.modifierGroups.map((group) => ({ ...group, options: group.options.map((entry) => ({ ...entry, ...change(entry) })) })),
+  }) as unknown as MenuCatalogV1;
+  const price = (live: MenuCatalogV1, a: Record<string, unknown>, b: Record<string, unknown> = a) => pricePizzaLineSnapshot(
+    toDomainMenuCatalog(live, scope.restaurantId), scope.restaurantId, { modifierGroups: [], productId: PIZZA, variantId: null }, parseCapturePizzaLineV2(pizzaLine(a, b))!);
+  const picks = (...ids: readonly string[]) => ({ ingredientOptionIds: ids });
+  const invalid = (reason: string) => (error: unknown) => error instanceof PizzaLinePricingError && error.reason === reason;
+
+  const whole = price(catalog, picks(CHEESE, CHEESE, CHEESE)); // one free, two charged
+  assert.equal(whole.pizzaHalves?.total.amountMinor, 12_000);
+  assert.deepEqual(whole.pizzaHalves?.charges[0]?.quantities, [3, 3]);
+  const uneven = price(catalog, picks(HAM, HAM), picks(HAM)); // max(2, 1): one free, one charged
+  assert.equal(uneven.pizzaHalves?.total.amountMinor, 12_000);
+  assert.deepEqual(uneven.modifiers.map((modifier) => [modifier.modifierId, modifier.name, modifier.quantity, modifier.unitPrice.amountMinor]),
+    [[`pizza-ingredient:both:${HAM}`, "Jamon x2", 1, 2_000]]);
+  assert.deepEqual(describeHalves(uneven).map((half) => half.extras), [["Jamon x2"], ["Jamon"]]);
+
+  assert.equal(price(withOptions((entry) => ({ alwaysCharged: entry.optionId === CHEESE })), picks(CHEESE, HAM)).pizzaHalves?.total.amountMinor, 11_000);
+  assert.throws(() => price(catalog, picks(CHEESE, CHEESE, CHEESE, HAM, HAM)), invalid("ingredient_quantity")); // the group allows 4 portions
+  const capped = withOptions((entry) => (entry.optionId === HAM || entry.optionId === BACON ? { maximumQuantity: 1 } : {}));
+  assert.throws(() => price(capped, picks(HAM, HAM)), invalid("ingredient_quantity"));
+  assert.throws(() => price(capped, { ...picks(), extraOptionIds: [BACON, BACON] }), invalid("extra_quantity"));
+
+  // The stored order keeps the count: encode, decode and encode again are identical.
+  const pizza = parseCapturePizzaLineV2(pizzaLine(picks(HAM, HAM), picks(HAM)));
+  assert.ok(pizza && confirmCommand);
+  const encoded = encodeOrderRecord(materializeCaptureSelectionOrder(confirmCommand, principal.actorId, "counter", wirePlan, catalog, null, new Map([[LINE, pizza]])).order);
+  assert.deepEqual(encodeOrderRecord(decodeOrderRecord(JSON.parse(JSON.stringify(encoded)))), encoded);
+
+  const { persisted, service } = planHarness();
+  const result = await service.replace(principal, planCommand([planLine({ pizza: pizzaLine(picks(HAM, HAM), picks(HAM)) })]));
+  assert.deepEqual((persisted() as { plan: { lines: { pizza: { halves: { ingredientOptionIds: string[] }[] } }[] } }).plan.lines[0]?.pizza.halves[0]?.ingredientOptionIds, [HAM, HAM]);
+  assert.deepEqual(result.selectionProjection?.lines[0]?.pizza, pizza);
+});
+
+test("a specialty charges more of an ingredient its recipe keeps, without offering it as an extra", () => {
+  const [custom] = catalog.products;
+  const CONSE = "ec5e7c30-edac-4b79-bf8c-e363b041c5a0";
+  const live = { ...catalog, modifierGroups: catalog.modifierGroups.map((group) => ({ ...group, productId: null })), products: [
+    { ...custom, baseGroupIds: [BASE_GROUP], customizeAtOrder: false, defaultIngredientOptionIds: [HAM], extraOptionIds: [], freeIngredientCount: 0,
+      modifierGroupIds: [BASE_GROUP], pizzaMode: "specialty", productId: CONSE, unitPriceMinor: 15_000 }] } as unknown as MenuCatalogV1;
+  const price = (half: Record<string, unknown>) => pricePizzaLineSnapshot(toDomainMenuCatalog(live, scope.restaurantId), scope.restaurantId,
+    { modifierGroups: [], productId: CONSE, variantId: null },
+    parseCapturePizzaLineV2(pizzaLine({ ingredientOptionIds: [], productId: CONSE, ...half }, { ingredientOptionIds: [], productId: CONSE, ...half }))!);
+  assert.equal(price({ extraOptionIds: [HAM] }).pizzaHalves?.total.amountMinor, 17_000);
+  assert.equal(price({ extraOptionIds: [HAM, HAM] }).pizzaHalves?.total.amountMinor, 19_000);
+  assert.throws(() => price({ extraOptionIds: [CHEESE] }), PizzaLinePricingError);
 });
 
 test("line quote of a pizza V2 line charges exactly the frozen pizzaHalves total", async () => {

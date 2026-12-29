@@ -20,8 +20,8 @@ const categoryItem = (active: boolean, color: string | null | undefined) => {
 };
 const categoryThumb = "flex h-14 w-full shrink-0 items-center justify-center rounded-lg text-lg font-bold text-text sm:h-7 sm:w-7 sm:text-xs";
 const input = "min-h-11 rounded-lg border border-border bg-bg px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-accent";
-const productCard = `group relative flex flex-col overflow-hidden rounded-xl border border-border bg-surface text-left ${focusRing} disabled:cursor-not-allowed disabled:opacity-60`;
-const cardMedia = "flex aspect-[16/10] w-full items-center justify-center text-4xl font-bold text-text sm:aspect-auto sm:h-24 sm:text-3xl";
+const productCard = `group relative flex min-h-11 items-center gap-3 overflow-hidden rounded-lg border border-border bg-surface text-left ${focusRing} disabled:cursor-not-allowed disabled:opacity-60`;
+const cardMedia = "flex h-16 w-16 shrink-0 items-center justify-center text-xl font-bold text-text";
 const badge = "absolute right-2 top-2 rounded-full bg-error-bg px-2 py-0.5 text-xs font-semibold text-error";
 const countBadge = "absolute left-2 top-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-white";
 const emptyAction = `min-h-11 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold hover:bg-bg ${focusRing}`;
@@ -64,7 +64,7 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
     ? grouped.flatMap((entry) => entry.products).filter((product) => product.name.toLowerCase().includes(normalizedQuery))
     : activeCategory?.products ?? [];
 
-  const scrollToTop = (): void => { listRef.current?.scrollTo({ top: 0 }); };
+  const scrollToTop = (): void => { listRef.current?.scrollIntoView({ block: "start" }); };
   const clearSearch = (): void => { setQuery(""); scrollToTop(); searchInputRef?.current?.focus(); };
   const emptyMessage = normalizedQuery !== ""
     ? `No encontramos productos para «${query.trim()}».`
@@ -74,7 +74,7 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
     return <p role="alert" className="p-4 text-sm text-text-muted">No fue posible leer el catálogo de esta sucursal. Recarga antes de continuar.</p>;
   }
 
-  return <div className="grid min-h-0 flex-1 grid-rows-[auto_auto_minmax(0,1fr)] sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_minmax(0,1fr)]" data-testid="capture-menu">
+  return <div className="grid min-w-0 flex-1 grid-rows-[auto_auto_auto] sm:grid-cols-[11rem_minmax(0,1fr)] sm:grid-rows-[auto_auto]" data-testid="capture-menu">
     <div className="col-start-1 row-start-1 px-3 pb-2 pt-3 sm:col-start-2 sm:row-start-1">
       <label className="sr-only" htmlFor="capture-product-search">Buscar producto</label>
       <div className="relative">
@@ -105,14 +105,14 @@ export function CaptureMenu({ catalog, currency, lineQuantities, busy, searchInp
         </button>;
       })}
     </nav>
-    <div ref={listRef} className="col-start-1 row-start-3 min-h-0 overflow-y-auto p-3 sm:col-start-2 sm:row-start-2">
+    <div ref={listRef} className="col-start-1 row-start-3 min-w-0 p-3 sm:col-start-2 sm:row-start-2">
       <div className="mb-2 flex items-baseline justify-between gap-2">
         <h2 className="font-heading text-base font-semibold">
           {normalizedQuery !== "" ? `Resultados para "${query.trim()}"` : activeCategory?.category.name ?? "Menú"}
         </h2>
         <span className="shrink-0 text-xs text-text-muted">{products.length} producto{products.length === 1 ? "" : "s"}</span>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
         {products.map((product) => {
           const groups = groupsForProduct(product, catalog.modifierGroups).filter((group) => group.active);
           const count = lineQuantities.get(product.productId) ?? 0;

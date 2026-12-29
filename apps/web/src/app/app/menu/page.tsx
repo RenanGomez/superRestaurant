@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { getServerEnv } from "../../../env";
-import { getMenuCatalog } from "../../../lib/menu-catalog";
+import { getMenuCatalog, getMenuCatalogDraft } from "../../../lib/menu-catalog";
 import { parseMenuTab } from "../../../lib/menu-tabs";
 import {
   BRANCH_PREFERENCE_COOKIE,
@@ -35,7 +35,10 @@ export default async function MenuPage({ searchParams }: MenuPageProps): Promise
     redirect("/app?branchError=not_authorized");
   }
 
-  const state = await getMenuCatalog(session.access_token, env.apiBaseUrl, scope);
+  const [state, draftState] = await Promise.all([
+    getMenuCatalog(session.access_token, env.apiBaseUrl, scope),
+    getMenuCatalogDraft(session.access_token, env.apiBaseUrl, scope),
+  ]);
   const resolvedSearchParams = await searchParams;
   const canManage = membership.roles.some((role) => role === "owner" || role === "admin" || role === "manager");
 
@@ -72,7 +75,7 @@ export default async function MenuPage({ searchParams }: MenuPageProps): Promise
           <p className="mt-2 text-[13px] text-text-muted">Vuelve a intentarlo en unos segundos.</p>
         </div>
       ) : (
-        <MenuCatalogEditor branchId={scope.branchId} canManage={canManage} initialTab={parseMenuTab(resolvedSearchParams.tab)} restaurantId={scope.restaurantId} state={state} supabaseUrl={env.supabaseUrl} />
+        <MenuCatalogEditor branchId={scope.branchId} canManage={canManage} initialDraft={draftState?.draft ?? null} initialTab={parseMenuTab(resolvedSearchParams.tab)} restaurantId={scope.restaurantId} state={state} supabaseUrl={env.supabaseUrl} />
       )}
     </div>
   );

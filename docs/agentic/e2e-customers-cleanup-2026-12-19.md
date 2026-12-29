@@ -1,0 +1,8 @@
+# Limpieza de clientes de prueba E2E `journey-*` (2026-12-19)
+
+- **Motivo:** el usuario pidió remover de Clientes los registros de prueba generados por la app (`E2E journey-2-iniciar-y-recuperar-una-orden-*`, `journey-3`, `journey-4`, `journey-5`); eran datos de prueba y aparecían en la tabla/segmentación de la sucursal real.
+- **Alcance:** 26 filas de `app.customers` con `deleted_at is null` y `display_name like 'E2E journey-%'` del restaurante `c2c29112-fc67-410b-bba9-0b15cb1f2114` (Vittorinos Pizza / Sucursal Navojoa).
+- **Respaldo verificable previo:** exportadas las 26 filas completas de `app.customers` (todas las columnas, incluyendo `deleted_at`, `deleted_by`, `version`, `updated_at`) a `.harness/state/backups/e2e-customers-cleanup-2026-12-19.backup.json`; SHA-256 `d50fe3f4c0e40833918ac3f6d8038292141b421d747e06ca226c16c62c8192e6`.
+- **Método:** soft-delete en una única transacción con bloqueo `FOR UPDATE` y validación de que los 26 IDs seguían activos y con nombre `E2E journey-*`: `deleted_at = updated_at = clock_timestamp()`, `deleted_by = updated_by`, `version = version + 1`. No se borraron filas ni se tocaron teléfonos, direcciones, snapshots, capturas, órdenes o auditoría; las consultas de directorio, búsqueda y segmentos excluyen `deleted_at is not null`.
+- **Postcheck:** 26 filas actualizadas; `active_e2e = 0`; `invalid_deleted = 0`; quedan 5 clientes activos reales (`3216549879`, `Carolina`, `Denisse Gomez`, `Emmanuel Gomez`, `Melissa Gomez`). Commit y hash posteriores del respaldo local; sin secretos impresos ni cambios de esquema/migraciones.
+- **Reversa:** restaurar `deleted_at = null`, `deleted_by = null`, `version` y `updated_at` originales de los IDs desde el respaldo local en una transacción acotada.

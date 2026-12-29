@@ -3,13 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { CaptureSelectionPlanProjectionV1, MenuCatalogV1 } from "@super-restaurant/shared-types";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
-import { halfTicketLines } from "../../../lib/line-halves";
+import { orderTicketModifiers } from "../../../lib/capture-ticket-order";
+import { lineHalvesView } from "../../../lib/line-halves";
 import { variantNameFor } from "../../../lib/menu-variants";
 import { uiButton } from "../../../lib/ui-classes";
 
 const button = uiButton();
 const dangerButton = uiButton("danger");
-const qtyButton = "min-h-10 min-w-10 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
+// Line actions share one row: tight padding, and each text button grows to fill the width.
+const lineButton = uiButton("secondary", "min-w-11 grow px-2");
+const lineDangerButton = uiButton("danger", "min-w-11 grow px-2");
+const qtyButton = "min-h-11 min-w-11 rounded-lg border border-border bg-surface text-lg font-bold hover:bg-bg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50";
 
 interface CaptureTicketProps {
   readonly projection: CaptureSelectionPlanProjectionV1 | null;
@@ -25,10 +29,11 @@ interface CaptureTicketProps {
   readonly onNoSale: () => void;
   /** Mobile only: leaves the ticket sheet and continues with the customer step. */
   readonly onContinue?: () => void;
+  readonly continueLabel?: string;
 }
 
 /** Fixed ticket (desktop sidebar) / bottom sheet (mobile) painting only server-priced amounts. */
-export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncrement, onDecrement, onRemove, onEditNote, onEdit, onHold, onNoSale, onContinue }: CaptureTicketProps) {
+export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncrement, onDecrement, onRemove, onEditNote, onEdit, onHold, onNoSale, onContinue, continueLabel = "Continuar con cliente" }: CaptureTicketProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -66,42 +71,49 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
     <div className="min-h-0 flex-1 overflow-auto p-3">
       {projection === null || projection.lines.length === 0
         ? <p className="p-4 text-center text-sm text-text-muted">Toca un producto del menú para agregarlo.</p>
-        : <ul className="grid gap-3">{projection.lines.map((line) => <li key={line.lineId}
-          className="grid gap-1 border-b border-dashed border-border pb-3">
-          <div className="flex items-start justify-between gap-2">
-            <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
-            <span className="shrink-0 whitespace-nowrap font-semibold">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
+        : <ul className="grid gap-2">{projection.lines.map((line) => {
+          const product = catalog?.products.find((candidate) => candidate.productId === line.productId);
+          const orderedModifiers = orderTicketModifiers(product, catalog, line.modifiers);
+          const halves = lineHalvesView(line.halves ?? [], line.productName);
+          return <li key={line.lineId} className="border-b border-dashed border-border pb-2">
+          <div className="flex items-start gap-2">
+            <span className="shrink-0 pt-2 text-sm font-semibold tabular-nums">{line.quantity} ×</span>
+            <div className="min-w-0 flex-1 pt-2">
+              <span className="float-right ml-2 whitespace-nowrap font-semibold tabular-nums">{formatMinorUnits(line.lineTotalMinor, projection.currency)}</span>
+              <span className="font-semibold">{line.productName}{line.variantId === null ? "" : ` · ${variantNameFor(catalog, line.productId, line.variantId)}`}</span>
+              {halves.sections.length > 0 && <ul className="grid gap-1 text-sm" aria-label={halves.whole ? undefined : "Mitades"}>
+                {halves.sections.map((section, index) => <li key={index}>
+                  {section.title !== null && <span className="font-semibold">{section.title}</span>}
+                  {section.details.length > 0 && <ul className="text-xs text-text-muted">{section.details.map((detail, position) => <li key={position}>{detail}</li>)}</ul>}
+                </li>)}
+              </ul>}
+              {orderedModifiers.length > 0 && <>{" "}<span className="text-xs text-text-muted">
+                {orderedModifiers.map(({ modifier, colon }, index) => <span key={`${modifier.groupId}:${modifier.optionId}:${index}`}>
+                  {index > 0 ? (orderedModifiers[index - 1]?.colon === true ? " " : " · ") : ""}{modifier.quantity} × {modifier.name}{colon ? ":" : ""}
+                </span>)}
+              </span></>}
+              {line.note !== null && <span className="block text-xs font-semibold text-accent">Nota: {line.note}</span>}
+            </div>
           </div>
-          {(line.halves ?? []).length > 0 && <ul className="grid gap-1 text-sm" aria-label="Mitades">
-            {(line.halves ?? []).map((half) => {
-              const lines = halfTicketLines(half);
-              return <li key={half.fraction}><span className="font-semibold">{lines.title}</span>
-                {lines.details.length > 0 && <ul className="text-xs text-text-muted">{lines.details.map((detail) => <li key={detail}>{detail}</li>)}</ul>}
-              </li>;
-            })}
-          </ul>}
-          {line.modifiers.length > 0 && <span className="text-xs text-text-muted">
-            {line.modifiers.map((modifier) => `${modifier.quantity} × ${modifier.name}`).join(" · ")}
-          </span>}
-          {line.note !== null && <span className="text-xs font-semibold text-accent">Nota: {line.note}</span>}
-          <div className="mt-1 flex flex-wrap items-center gap-2">
-            <button type="button" className={button} disabled={locked || busyLineId === line.lineId}
+          <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-1">
+            <button type="button" className={lineButton} disabled={locked || busyLineId === line.lineId}
               onClick={() => { setMobileOpen(false); onEdit(line.lineId); }}>Editar</button>
-            <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
-              disabled={locked || busyLineId === line.lineId} onClick={() => onDecrement(line.lineId)}>−</button>
-            <span className="min-w-8 text-center font-semibold">{line.quantity}</span>
-            <button type="button" className={qtyButton} aria-label={`Más ${line.productName}`}
-              disabled={locked || busyLineId === line.lineId} onClick={() => onIncrement(line.lineId)}>+</button>
-            <button type="button" className={button} aria-label={`Nota para ${line.productName}`}
+            <div className="flex shrink-0 items-center">
+              <button type="button" className={qtyButton} aria-label={`Menos ${line.productName}`}
+                disabled={locked || busyLineId === line.lineId} onClick={() => onDecrement(line.lineId)}>−</button>
+              <span className="min-w-7 text-center font-semibold">{line.quantity}</span>
+              <button type="button" className={qtyButton} aria-label={`Más ${line.productName}`}
+                disabled={locked || busyLineId === line.lineId} onClick={() => onIncrement(line.lineId)}>+</button>
+            </div>
+            <button type="button" className={lineButton} aria-label={`Nota para ${line.productName}`}
+              title={line.note !== null ? "Editar nota" : "Agregar nota"}
               disabled={locked || busyLineId === line.lineId}
-              onClick={() => { setMobileOpen(false); onEditNote(line.lineId, line.note); }}>
-              {line.note !== null ? "Editar nota" : "Nota"}
-            </button>
-            <span className="grow basis-0" />
-            <button type="button" className={dangerButton} aria-label={`Quitar línea de ${line.productName}`}
+              onClick={() => { setMobileOpen(false); onEditNote(line.lineId, line.note); }}>Nota</button>
+            <button type="button" className={lineDangerButton} aria-label={`Quitar línea de ${line.productName}`}
               disabled={locked || busyLineId === line.lineId} onClick={() => onRemove(line.lineId)}>Quitar</button>
           </div>
-        </li>)}</ul>}
+        </li>;
+        })}</ul>}
     </div>
     <div className="grid gap-1 border-t border-border p-3 text-sm">
       <div className="flex justify-between"><span>Subtotal</span><span>{projection === null ? formatMinorUnits(0, "MXN") : formatMinorUnits(projection.subtotalMinor, projection.currency)}</span></div>
@@ -116,7 +128,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
   </>;
 
   return <>
-    <aside aria-label="Resumen del pedido" className="hidden min-h-0 w-full flex-col border-l border-border bg-surface sm:flex sm:w-90 sm:max-w-90 sm:shrink-0">
+    <aside aria-label="Resumen del pedido" className="hidden min-h-0 w-full min-w-0 flex-col bg-surface sm:flex">
       {body}
     </aside>
     {/* Floats above the R1 bottom nav (4rem) plus its safe-area inset. */}
@@ -141,7 +153,7 @@ export function CaptureTicket({ projection, catalog, busyLineId, locked, onIncre
         {body}
         {onContinue !== undefined && <div className="border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
           <button type="button" className={`${button} w-full`} disabled={locked || lineCount === 0}
-            onClick={() => { setMobileOpen(false); onContinue(); }}>Continuar con cliente</button>
+            onClick={() => { setMobileOpen(false); onContinue(); }}>{continueLabel}</button>
         </div>}
       </div>
     </div>}

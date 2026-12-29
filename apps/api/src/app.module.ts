@@ -28,8 +28,8 @@ import { DATABASE_CLIENT, PostgresDatabaseClient, readDatabaseConfig } from "./d
 import { HealthController } from "./health.controller.js";
 import { CapturesController } from "./captures.controller.js";
 import { CustomerDirectoryController } from "./customer-directory.controller.js";
-import { CustomerConsentsController } from "./customer-consents.controller.js";
-import { CustomerConsentsService } from "./customer-consents.js";
+import { CustomerConsentsController, MarketingConsentSettingController } from "./customer-consents.controller.js";
+import { CustomerConsentsService, MarketingConsentSettingService } from "./customer-consents.js";
 import { CustomerOrderHistoryController } from "./customer-order-history.controller.js";
 import { CustomerSegmentsController } from "./customer-segments.controller.js";
 import {
@@ -129,6 +129,7 @@ import {
 } from "./branch-order-work-tray.js";
 import { DeliveryZonesController } from "./delivery-zones.controller.js";
 import {
+  DELIVERY_ZONE_COVERAGE_SETTING_PORT,
   DELIVERY_ZONE_LIST_PORT,
   DELIVERY_ZONE_MANUAL_FEE_PORT,
   DELIVERY_ZONE_QUOTE_FACTS_PORT,
@@ -207,6 +208,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     CapturesController,
     CustomerDirectoryController,
     CustomerConsentsController,
+    MarketingConsentSettingController,
     CustomerSegmentsController,
     CustomerOrderHistoryController,
     SessionController,
@@ -305,6 +307,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     CustomerOrderRepeatPreviewService,
     CustomerOrderRepeatCaptureService,
     CustomerConsentsService,
+    MarketingConsentSettingService,
     PostgresBranchOperationalContext,
     { provide: BRANCH_OPERATIONAL_CONTEXT_PORT, useExisting: PostgresBranchOperationalContext },
     PostgresDiningZoneCreator,
@@ -389,6 +392,7 @@ function localCatalogImageStorage(environment: NodeJS.ProcessEnv): CatalogImageS
     { provide: SERVER_CLOCK_PORT, useClass: SystemClock },
     PostgresDeliveryZoneStore,
     { provide: DELIVERY_ZONE_LIST_PORT, useExisting: PostgresDeliveryZoneStore },
+    { provide: DELIVERY_ZONE_COVERAGE_SETTING_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_UPSERT_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_QUOTE_FACTS_PORT, useExisting: PostgresDeliveryZoneStore },
     { provide: DELIVERY_ZONE_SETTLEMENT_SEARCH_PORT, useExisting: PostgresDeliveryZoneStore },

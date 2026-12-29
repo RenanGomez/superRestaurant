@@ -21,16 +21,16 @@ test("journey 2: iniciar y recuperar una orden de teléfono a domicilio", async 
   await waitForNewDraft(api, before, matches);
   await goToCaptureStep(page, "customer");
 
-  await expect(page.getByTestId("rehydrated-customer-snapshot")).toContainText(customer.name);
-  await expect(page.getByTestId("capture-customer-card")).toContainText(customer.phone);
-  await expect(page.getByLabel("Origen", { exact: true })).toHaveValue("phone");
-  await expect(page.getByLabel("Cumplimiento", { exact: true })).toHaveValue("delivery");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(customer.name);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(customer.phone);
+  await expect(page.getByTestId("capture-customer-card")).toContainText("Direcciones");
+  await expect(page.getByLabel("Cumplimiento", { exact: true })).toHaveCount(0);
 
   // Recover the same draft after a full page reload: it must come back from the server tray,
   // not from local component state.
   await openCapture(page);
   await recoverDraftRow(page, new RegExp(customer.name));
   await goToCaptureStep(page, "customer");
-  await expect(page.getByTestId("rehydrated-customer-snapshot")).toContainText(customer.name);
-  await expect(page.getByLabel("Cumplimiento", { exact: true })).toHaveValue("delivery");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(customer.name);
+  await expect(page.getByText("Borrador abierto.", { exact: true })).toBeVisible();
 });

@@ -13,8 +13,8 @@ import {
   writeStoredMenuTab,
 } from "./menu-tabs.js";
 
-test("MENU_TABS contains all four required sections", () => {
-  assert.deepEqual(MENU_TABS, ["categorias", "productos", "modificadores", "tamanos"]);
+test("MENU_TABS contains the three remaining sections", () => {
+  assert.deepEqual(MENU_TABS, ["categorias", "productos", "modificadores"]);
   assert.equal(DEFAULT_MENU_TAB, "categorias");
   for (const tab of MENU_TABS) {
     assert.equal(typeof MENU_TAB_LABELS[tab], "string");
@@ -26,7 +26,7 @@ test("isMenuTab validates tab strings", () => {
   assert.equal(isMenuTab("categorias"), true);
   assert.equal(isMenuTab("productos"), true);
   assert.equal(isMenuTab("modificadores"), true);
-  assert.equal(isMenuTab("tamanos"), true);
+  assert.equal(isMenuTab("tamanos"), false);
 
   assert.equal(isMenuTab(""), false);
   assert.equal(isMenuTab("other"), false);
@@ -39,8 +39,8 @@ test("parseMenuTab parses valid tab strings and ignores case or whitespace", () 
   assert.equal(parseMenuTab("categorias"), "categorias");
   assert.equal(parseMenuTab("PRODUCTOS"), "productos");
   assert.equal(parseMenuTab("  modificadores  "), "modificadores");
-  assert.equal(parseMenuTab("tamanos"), "tamanos");
-  assert.equal(parseMenuTab("  TAMANOS  "), "tamanos");
+  assert.equal(parseMenuTab("tamanos"), undefined);
+  assert.equal(parseMenuTab("  TAMANOS  "), undefined);
 
   assert.equal(parseMenuTab("invalid"), undefined);
   assert.equal(parseMenuTab(""), undefined);
@@ -51,7 +51,7 @@ test("parseMenuTab parses valid tab strings and ignores case or whitespace", () 
 
 test("resolveMenuTab falls back to default or custom fallback", () => {
   assert.equal(resolveMenuTab("productos"), "productos");
-  assert.equal(resolveMenuTab("tamanos"), "tamanos");
+  assert.equal(resolveMenuTab("tamanos"), "categorias");
   assert.equal(resolveMenuTab("unknown"), "categorias");
   assert.equal(resolveMenuTab(undefined), "categorias");
   assert.equal(resolveMenuTab("invalid", "modificadores"), "modificadores");
@@ -60,9 +60,8 @@ test("resolveMenuTab falls back to default or custom fallback", () => {
 test("menuTabHref generates URLs setting or updating the tab query parameter", () => {
   assert.equal(menuTabHref("categorias"), "/app/menu?tab=categorias");
   assert.equal(menuTabHref("productos"), "/app/menu?tab=productos");
-  assert.equal(menuTabHref("tamanos"), "/app/menu?tab=tamanos");
   assert.equal(menuTabHref("modificadores", "?foo=bar"), "/app/menu?foo=bar&tab=modificadores");
-  assert.equal(menuTabHref("tamanos", "tab=categorias&branch=centro"), "/app/menu?tab=tamanos&branch=centro");
+  assert.equal(menuTabHref("productos", "tab=categorias&branch=centro"), "/app/menu?tab=productos&branch=centro");
 
   const searchParams = new URLSearchParams("menuStatus=published&tab=productos");
   assert.equal(menuTabHref("categorias", searchParams), "/app/menu?menuStatus=published&tab=categorias");
@@ -91,9 +90,9 @@ test("readStoredMenuTab and writeStoredMenuTab safely interact with storage", ()
   writeStoredMenuTab(mockStorage, "modificadores");
   assert.equal(readStoredMenuTab(mockStorage), "modificadores");
 
-  writeStoredMenuTab(mockStorage, "tamanos");
-  assert.equal(store.get(MENU_TAB_STORAGE_KEY), "tamanos");
-  assert.equal(readStoredMenuTab(mockStorage), "tamanos");
+  writeStoredMenuTab(mockStorage, "categorias");
+  assert.equal(store.get(MENU_TAB_STORAGE_KEY), "categorias");
+  assert.equal(readStoredMenuTab(mockStorage), "categorias");
 
   // Invalid value stored in storage defaults to null
   store.set(MENU_TAB_STORAGE_KEY, "corrupt_data");

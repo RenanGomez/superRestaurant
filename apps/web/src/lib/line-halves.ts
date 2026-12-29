@@ -308,3 +308,33 @@ export function halfTicketLines(half: OrderDetailFractionHalfV1): { readonly tit
     title: `${halfLabel(half.fraction)}: ${half.flavorName}`,
   };
 }
+
+export interface LineHalvesSection { readonly title: string | null; readonly details: readonly string[] }
+
+export interface LineHalvesView {
+  /** Both halves are equivalent: the line is a whole pizza and no half is named. */
+  readonly whole: boolean;
+  readonly sections: readonly LineHalvesSection[];
+}
+
+/** Same entries with the same repetitions, whatever their order. */
+function sameEntries(left: readonly string[], right: readonly string[]): boolean {
+  const sorted = [...right].sort();
+  return left.length === right.length && [...left].sort().every((entry, index) => entry === sorted[index]);
+}
+
+/**
+ * What every view shows under a line. A whole pizza travels as two identical halves, so its picks are listed once
+ * (with the flavor only when the line name does not already say it); otherwise each half is listed apart.
+ */
+export function lineHalvesView(
+  halves: readonly (OrderDetailFractionHalfV1 & { readonly flavorOptionId?: string | null })[], lineName: string,
+): LineHalvesView {
+  const [a, b] = halves;
+  const whole = halves.length === 2 && a !== undefined && b !== undefined && a.flavorName === b.flavorName
+    && a.flavorOptionId === b.flavorOptionId && sameEntries(a.extras, b.extras) && sameEntries(a.exclusions, b.exclusions);
+  if (!whole) return { sections: halves.map(halfTicketLines), whole };
+  const title = a.flavorName === lineName ? null : a.flavorName;
+  const details = [...a.extras.map((name) => `+ ${name}`), ...a.exclusions.map((name) => `Sin ${name}`)];
+  return { sections: title === null && details.length === 0 ? [] : [{ details, title }], whole };
+}

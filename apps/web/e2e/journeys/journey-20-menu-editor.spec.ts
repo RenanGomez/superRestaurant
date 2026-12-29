@@ -12,7 +12,7 @@ test("journey 20: editor de menú publica un producto nuevo con su foto @desktop
   await assertAppPage(page, "/app/menu");
 
   // La foto que ya publica el catálogo se ve en la tarjeta del producto.
-  const existing = page.locator("article[data-product-id]").filter({ hasText: "Pizza Personalizada" }).first();
+  const existing = page.locator("article[data-product-id]").filter({ has: page.getByLabel("Producto", { exact: true }).and(page.locator('input[value="Pizza Personalizada"]')) }).first();
   await expect(existing.locator('img[src*="/storage/v1/object/public/catalog-images/"]').first()).toBeVisible({ timeout: 20_000 });
 
   // Agregar producto: el editor lo agrega al final del borrador con categoría, unidad y precio.
@@ -23,8 +23,11 @@ test("journey 20: editor de menú publica un producto nuevo con su foto @desktop
   await card.getByLabel("Precio", { exact: true }).fill("99.00");
   await expect(card.getByLabel("Producto", { exact: true })).toHaveValue(name);
 
-  await page.getByRole("button", { name: "Publicar nueva versión", exact: true }).click();
-  await expect(page.getByText("Menú publicado correctamente.", { exact: false })).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+  await expect(page.getByText("Cambios guardados en el servidor.", { exact: false })).toBeVisible({ timeout: 40_000 });
+  await page.getByRole("button", { name: "Publicar", exact: true }).click();
+  // After the reload Next can briefly keep a second, hidden copy while it streams HTML: require one visible message.
+  await expect(page.getByText("Menú publicado correctamente.", { exact: false }).filter({ visible: true })).toHaveCount(1, { timeout: 40_000 });
 
   // El servidor devuelve la versión publicada con el producto y su precio en unidades menores.
   const catalog = (await api.menuCatalog()).catalog;

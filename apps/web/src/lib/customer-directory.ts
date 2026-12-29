@@ -205,3 +205,21 @@ export async function requestCustomerDirectory<K extends keyof typeof customerOp
     return { ok: true, value } as CustomerRequestResult<NonNullable<ReturnType<(typeof customerOperations)[K]["output"]>>>;
   } catch { return { ok: false, error: "unavailable" }; }
 }
+
+/**
+ * In the two-column address list, which rows take the whole width: the open ones, and a closed one left
+ * alone before an open one (or before the new-address form), so there is no gap and order stays as read.
+ */
+export function getFullRowAddressIds(addressIds: readonly string[], expandedIds: ReadonlySet<string>, followedByFullRow: boolean): ReadonlySet<string> {
+  const full = new Set<string>();
+  let alone: string | undefined;
+  for (const id of addressIds) {
+    if (expandedIds.has(id)) {
+      full.add(id);
+      if (alone !== undefined) full.add(alone);
+      alone = undefined;
+    } else alone = alone === undefined ? id : undefined;
+  }
+  if (followedByFullRow && alone !== undefined) full.add(alone);
+  return full;
+}

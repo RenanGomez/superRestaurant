@@ -1,5 +1,5 @@
 import {
-  parseCaptureWorkTrayResultV1,
+  parseCustomerOpenCaptureListV1,
   parseCustomerRecentOrderListV1,
   parseCustomerRecentOrdersQueryV1,
   parseCustomerRepeatOrderCaptureResultV1,
@@ -8,7 +8,7 @@ import {
   parseRepeatCustomerOrderIntoCaptureCommandV1,
   type CaptureFulfillmentChannelV1,
   type CaptureSourceChannelV1,
-  type CaptureWorkTrayResultV1,
+  type CustomerOpenCaptureListV1,
   type CustomerRecentOrderListV1,
   type CustomerRecentOrderItemV1,
   type CustomerRepeatOrderCaptureResultV1,
@@ -25,7 +25,7 @@ export function countOrderArticles(items: readonly Pick<CustomerRecentOrderItemV
   return items.reduce((total, item) => total + item.quantity, 0);
 }
 
-export type CustomerOpenCapturesResult = Readonly<{ ok: true; value: CaptureWorkTrayResultV1 }>
+export type CustomerOpenCapturesResult = Readonly<{ ok: true; value: CustomerOpenCaptureListV1 }>
   | Readonly<{ ok: false; error: "denied" | "invalid" | "unavailable" }>;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
@@ -64,7 +64,7 @@ export async function requestCustomerOpenCaptures(
     const response = await get(token, url);
     if (!response.ok) return { error: response.status === 400 ? "invalid"
       : response.status === 401 || response.status === 403 ? "denied" : "unavailable", ok: false };
-    const value = parseCaptureWorkTrayResultV1(await response.json());
+    const value = parseCustomerOpenCaptureListV1(await response.json());
     if (value === undefined || value.items.length > 50
       || value.items.some((item) => !sameScope(item.scope, scope))) return { error: "unavailable", ok: false };
     return { ok: true, value };

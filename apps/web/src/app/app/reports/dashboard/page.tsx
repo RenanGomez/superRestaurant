@@ -121,30 +121,27 @@ export default async function ReportsDashboardPage(): Promise<ReactNode> {
           Aún no hay ventas en este periodo
         </p>
       )}
-      {/* shortcut: delta de periodo pendiente (debt) */}
-      <section aria-label="Comparativa semanal" className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <section aria-label="Comparativa semanal" className="grid min-w-0 grid-cols-1 gap-3 lg:grid-cols-2">
         {columns.map((column) => (
-          <article key={column.key} className="flex flex-col gap-4 rounded-2xl border border-border bg-surface p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
-              <h2 className="font-heading text-[18px] font-semibold text-text">{column.title}</h2>
-              <p className="text-[13px] text-text-muted">{column.from} a {column.to}</p>
+          <article key={column.key} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-surface p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-2">
+              <h2 className="font-heading text-[16px] font-semibold text-text">{column.title}</h2>
+              <p className="text-xs tabular-nums text-text-muted">{column.from} a {column.to}</p>
             </div>
-            <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <dl className="min-w-0">
               {column.rows.map((row) => (
-                <div key={row.key} className="rounded-xl border border-border bg-bg p-4">
-                  <dt className="text-[12px] font-semibold uppercase tracking-[0.1em] text-text-muted">{row.label}</dt>
-                  <dd className="mt-1 font-heading text-[24px] font-bold text-text">{row.value}</dd>
+                <div key={row.key} className="flex min-h-11 items-center justify-between gap-2 border-b border-border/70 last:border-b-0">
+                  <dt className="text-xs text-text-muted">{row.label}</dt>
+                  <dd className="font-heading text-[16px] font-bold tabular-nums text-text">{row.value}</dd>
                 </div>
               ))}
             </dl>
-            <div className="mt-auto pt-1">
-              <Link
-                href={rangeQuery({ from: column.from, to: column.to })}
-                className={`inline-flex min-h-11 items-center rounded-xl border border-border bg-bg px-4 text-[14px] font-semibold text-accent hover:bg-surface ${FOCUS}`}
-              >
-                Ver resumen del día
-              </Link>
-            </div>
+            <Link
+              href={rangeQuery({ from: column.from, to: column.to })}
+              className={`inline-flex min-h-11 items-center self-start rounded-lg border border-border bg-bg px-3 text-[13px] font-semibold text-accent hover:bg-surface ${FOCUS}`}
+            >
+              Ver resumen del día
+            </Link>
           </article>
         ))}
       </section>

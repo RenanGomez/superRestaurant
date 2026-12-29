@@ -6,12 +6,16 @@ import {
   ForbiddenException,
   ServiceUnavailableException,
 } from "@nestjs/common";
-import { CUSTOMER_CONSENT_TEXTS } from "@super-restaurant/shared-types";
+import { Test } from "@nestjs/testing";
+import { CUSTOMER_CONSENT_TEXTS, type MembershipRoleCode } from "@super-restaurant/shared-types";
 
-import { SupabaseAuthGuard, type AuthenticatedPrincipal } from "./auth/authentication.js";
-import { CustomerConsentError, CustomerConsentsService } from "./customer-consents.js";
+import { AppModule } from "./app.module.js";
+import { AUTH_PRINCIPAL_VERIFIER, SupabaseAuthGuard, type AuthenticatedPrincipal } from "./auth/authentication.js";
+import { MembershipAuthorizationService } from "./auth/membership-authorization.js";
+import { CustomerConsentError, CustomerConsentsService, MarketingConsentSettingService } from "./customer-consents.js";
 import { CustomerConsentsController } from "./customer-consents.controller.js";
-import type { DatabaseClientPort } from "./database.js";
+import { DATABASE_CLIENT, type DatabaseClientPort } from "./database.js";
+import { SyncCursor } from "./sync/sync-cursor.js";
 
 const restaurantId = "1e37ae13-8507-484c-969f-2176f77b7000";
 const customerId = "ee50f0f6-746f-47cb-8383-ad7834ef3ef0";
@@ -166,4 +170,113 @@ test("controller maps errors to HTTP statuses and converts the limit query", asy
   const recorded = await new CustomerConsentsController(new CustomerConsentsService(fakeDatabase(event)))
     .record(request, customerId, command);
   assert.equal(recorded.eventId, eventId);
+});
+
+const scope = { restaurantId, branchId: "7d3f2c7e-3a52-4d0e-9a0c-0f7b6a1f5c11" };
+const settingQuery = { schemaVersion: 1, scope };
+const setCommand = {
+  ...settingQuery, enabled: true, eventId, idempotencyKey: customerId, deviceId: actorId,
+  occurredAt: "2026-12-28T10:00:00.000Z",
+};
+
+function authorizationFor(roles: () => readonly MembershipRoleCode[]): MembershipAuthorizationService {
+  return new MembershipAuthorizationService({
+    findActiveMembership: async (_principal, requested) =>
+      requested.restaurantId === scope.restaurantId && requested.branchId === scope.branchId
+        ? { roles: roles(), scope: requested } : undefined,
+  });
+}
+
+test("record maps the disabled switch to its own error and 409 code", async () => {
+  await assert.rejects(new CustomerConsentsService(fakeDatabase(undefined, "disabled")).record(principal, command, customerId),
+    isError("disabled"));
+});
+
+test("consent setting: role matrix is enforced before the database", async () => {
+  const readers: readonly MembershipRoleCode[] = ["owner", "admin", "manager", "supervisor", "cashier", "waiter"];
+  const writers: readonly MembershipRoleCode[] = ["owner", "admin", "manager"];
+  for (const role of [...readers, "viewer", "kitchen", "courier", "auditor"] as const) {
+    const reads = fakeDatabase({ ...settingQuery, enabled: false });
+    const read = new MarketingConsentSettingService(authorizationFor(() => [role]), reads).read(principal, settingQuery);
+    if (readers.includes(role)) assert.equal((await read).enabled, false);
+    else await assert.rejects(read, isError("authorization"));
+    assert.equal(reads.calls.length, readers.includes(role) ? 1 : 0, role);
+
+    const writes = fakeDatabase({ ...settingQuery, enabled: true, replayed: false });
+    const set = new MarketingConsentSettingService(authorizationFor(() => [role]), writes).set(principal, setCommand);
+    if (writers.includes(role)) assert.equal((await set).enabled, true);
+    else await assert.rejects(set, isError("authorization"));
+    assert.equal(writes.calls.length, writers.includes(role) ? 1 : 0, role);
+  }
+});
+
+test("consent setting: forwards exact commands and refuses foreign or inconsistent results", async () => {
+  const owner = authorizationFor(() => ["owner"]);
+  const database = fakeDatabase({ ...settingQuery, enabled: true, replayed: true });
+  const replay = await new MarketingConsentSettingService(owner, database).set(principal, setCommand);
+  assert.deepEqual(replay, { ...settingQuery, enabled: true, replayed: true });
+  assert.match(String(database.calls[0]?.[0]), /set_marketing_consent_setting/);
+  assert.equal(database.calls[0]?.[1], actorId);
+  assert.deepEqual(JSON.parse(String(database.calls[0]?.[2])), setCommand);
+
+  const service = (result: unknown, status?: string) => new MarketingConsentSettingService(owner, fakeDatabase(result, status));
+  await assert.rejects(service({ ...settingQuery, enabled: false, replayed: false }).set(principal, setCommand), isError("unavailable"));
+  await assert.rejects(service({ schemaVersion: 1, scope: { ...scope, restaurantId: eventId }, enabled: false }).read(principal, settingQuery),
+    isError("unavailable"));
+  await assert.rejects(service(undefined, "conflict").set(principal, setCommand), isError("conflict"));
+  await assert.rejects(service(undefined, "denied").set(principal, setCommand), isError("authorization"));
+  await assert.rejects(service(undefined, "rejected").read(principal, settingQuery), isError("request"));
+  await assert.rejects(service(undefined).read(principal, { ...settingQuery, extra: true }), isError("request"));
+  await assert.rejects(service(undefined).read(principal, { ...settingQuery, scope: { ...scope, branchId: eventId } }),
+    isError("authorization"));
+});
+
+test("HTTP: consent-setting routes do not collide with :customerId and errors keep their codes", async () => {
+  let roles: readonly MembershipRoleCode[] = ["manager"];
+  let result: unknown;
+  let sql = "";
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(SyncCursor).useValue(new SyncCursor("test-cursor-secret-only-for-tests-12345"))
+    .overrideProvider(DATABASE_CLIENT).useValue({ query: async (text: string) => { sql = text; return { rows: [{ result }] }; } })
+    .overrideProvider(MembershipAuthorizationService).useValue(authorizationFor(() => roles))
+    .overrideProvider(AUTH_PRINCIPAL_VERIFIER).useValue({ verifyAccessToken: async () => principal })
+    .compile();
+  const app = module.createNestApplication({ logger: false });
+  app.setGlobalPrefix("api/v1");
+  await app.listen(0, "127.0.0.1");
+  const base = `${await app.getUrl()}/api/v1/customers`;
+  const send = async (path: string, body: unknown, authenticated = true) => {
+    const response = await fetch(`${base}/${path}`, {
+      method: "POST", body: JSON.stringify(body),
+      headers: { "content-type": "application/json", ...(authenticated ? { authorization: "Bearer consent-setting-fixture-token" } : {}) },
+    });
+    return { status: response.status, cache: response.headers.get("cache-control"), body: await response.json() as Record<string, unknown> };
+  };
+  try {
+    assert.equal((await send("consent-setting/read", settingQuery, false)).status, 401);
+    result = { ...settingQuery, enabled: false };
+    assert.deepEqual(await send("consent-setting/read", settingQuery), { status: 200, cache: "private, no-store", body: result });
+    assert.match(sql, /read_marketing_consent_setting/);
+    result = { ...settingQuery, enabled: true, replayed: false };
+    assert.deepEqual(await send("consent-setting/set", setCommand), { status: 200, cache: "private, no-store", body: result });
+    assert.match(sql, /set_marketing_consent_setting/);
+
+    const invalid = await send("consent-setting/set", { ...setCommand, enabled: "true" });
+    assert.deepEqual([invalid.status, invalid.body.code], [400, "CUSTOMER_CONSENT_REQUEST_REJECTED"]);
+    result = { status: "conflict" };
+    const conflict = await send("consent-setting/set", setCommand);
+    assert.deepEqual([conflict.status, conflict.body.code], [409, "CUSTOMER_CONSENT_CONFLICT"]);
+    roles = ["cashier"];
+    const denied = await send("consent-setting/set", setCommand);
+    assert.deepEqual([denied.status, denied.body.code], [403, "ACTION_NOT_AUTHORIZED"]);
+
+    result = { status: "disabled" };
+    const disabled = await send(`${customerId}/consents`, command);
+    assert.deepEqual([disabled.status, disabled.body.code], [409, "CUSTOMER_CONSENT_DISABLED"]);
+    result = { status: "conflict" };
+    const consentConflict = await send(`${customerId}/consents`, command);
+    assert.deepEqual([consentConflict.status, consentConflict.body.code], [409, "CUSTOMER_CONSENT_CONFLICT"]);
+  } finally {
+    await app.close();
+  }
 });

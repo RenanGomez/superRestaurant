@@ -8,10 +8,11 @@ import { trapFocusIndex } from "../../../lib/focus-trap";
  * In-app dialog shared by the inventory screens: Escape closes it, Tab stays inside, focus returns to
  * the opener on close and the page behind it cannot scroll while it is open.
  */
-export function InventoryModal({ children, onClose, title }: {
+export function InventoryModal({ children, onClose, title, wide = false }: {
   readonly children: ReactNode;
   readonly onClose: () => void;
   readonly title: string;
+  readonly wide?: boolean | undefined;
 }): ReactNode {
   const headingId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -63,7 +64,7 @@ export function InventoryModal({ children, onClose, title }: {
       aria-modal="true"
       aria-labelledby={headingId}
     >
-      <div ref={dialogRef} className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border border-border bg-surface p-4 sm:p-5">
+      <div ref={dialogRef} className={`max-h-[90dvh] w-full overflow-y-auto rounded-xl border border-border bg-surface p-4 sm:p-5 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
         <h2 id={headingId} className="font-heading text-lg font-semibold">{title}</h2>
         {children}
       </div>

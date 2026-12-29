@@ -8,6 +8,7 @@ import {
   parseCompleteDeliveryCommandV1,
   parseDispatchDeliveryCommandV1,
   parseFailDeliveryCommandV1,
+  parseMoveDeliveryCommandV1,
   parseOrderDeliveryResultV1,
   parseOrderDeliveryV1,
   parseOrderDetailV1,
@@ -42,12 +43,24 @@ expect(parseAssignDeliveryCommandV1({ ...base, courierUserId: courierId }) !== u
 expect(parseAssignDeliveryCommandV1({ ...base, courierUserId: "x" }) === undefined, "assign rejects a non-UUID courier");
 expect(parseAssignDeliveryCommandV1({ ...base }) === undefined, "assign requires a courier");
 expect(parseAssignDeliveryCommandV1({ ...base, courierUserId: courierId, extra: 1 }) === undefined, "assign is exact");
-expect(parseDispatchDeliveryCommandV1({ ...base, expectedVersion: 0 }) === undefined, "dispatch needs an existing row");
+expect(parseDispatchDeliveryCommandV1({ ...base, expectedVersion: 0 }) !== undefined, "dispatch accepts pending");
 expect(parseDispatchDeliveryCommandV1({ ...base, expectedVersion: 1 }) !== undefined, "dispatch parses");
+expect(parseCompleteDeliveryCommandV1({ ...base, expectedVersion: 0 }) === undefined, "complete requires a row");
 expect(parseCompleteDeliveryCommandV1({ ...base, expectedVersion: 2 }) !== undefined, "complete parses");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2, reason: "Nadie abrio" }) !== undefined, "fail parses");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2, reason: " " }) === undefined, "fail requires a reason");
 expect(parseFailDeliveryCommandV1({ ...base, expectedVersion: 2 }) === undefined, "fail requires the reason key");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "en_route" }) !== undefined, "move parses a forward target");
+expect(parseMoveDeliveryCommandV1({ ...base, expectedVersion: 2, targetState: "assigned" }) !== undefined, "move accepts an existing row");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "delivered" }) !== undefined, "move accepts delivery without a row");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "failed", reason: "Nadie abrio" }) !== undefined, "move to failed parses with a reason");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "failed" }) === undefined, "move to failed requires a reason key");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "failed", reason: " " }) === undefined, "move to failed rejects a blank reason");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "delivered", reason: "Nadie abrio" }) === undefined, "move rejects a reason on other targets");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "settled" }) === undefined, "move never reaches settled");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "pending" }) === undefined, "move never targets pending");
+expect(parseMoveDeliveryCommandV1({ ...base, targetState: "en_route", extra: 1 }) === undefined, "move is exact");
+expect(parseMoveDeliveryCommandV1({ ...base, expectedVersion: -1, targetState: "en_route" }) === undefined, "move rejects a negative version");
 
 const settle = {
   ...base,
@@ -82,6 +95,7 @@ const delivery = {
   state: "assigned",
   version: 1,
 };
+expect(parseOrderDeliveryV1({ ...delivery, state: "en_route", courierUserId: null, assignedAt: null, attemptCount: 1, dispatchedAt: "2026-10-06T18:10:00.000Z" }) !== undefined, "delivery without courier parses");
 expect(parseOrderDeliveryV1(delivery) !== undefined, "assigned delivery parses");
 expect(parseOrderDeliveryV1({ ...delivery, state: "pending", version: 0, courierUserId: null, assignedAt: null }) !== undefined, "virtual pending parses");
 expect(parseOrderDeliveryV1({ ...delivery, state: "pending" }) === undefined, "pending with a version is invalid");

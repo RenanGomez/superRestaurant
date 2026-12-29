@@ -22,9 +22,9 @@ test("journey 3: cliente, teléfono, dirección y verificación de cobertura", a
   await waitForNewDraft(api, before, matches);
   await goToCaptureStep(page, "customer");
 
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(customer.name);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(customer.phone);
   const card = page.getByTestId("capture-customer-card");
-  await expect(card).toContainText(customer.name);
-  await expect(card).toContainText(customer.phone);
   await expect(card).toContainText("Casa");
   await expect(card).toContainText("Validada para esta sucursal");
 
@@ -33,5 +33,7 @@ test("journey 3: cliente, teléfono, dirección y verificación de cobertura", a
   await expect(coverage).toContainText("no está en ninguna zona de la sucursal", { timeout: 20_000 });
   await expect(coverage).toContainText("cuota manual");
   await goToCaptureStep(page, "delivery");
+  // «Confirmar» stays collapsed until the capture is ready, so the operator opens it to see why not.
+  await page.getByTestId("capture-confirmation").locator("summary").click();
   await expect(page.getByText(/Falta guardar una dirección validada/u)).toBeVisible();
 });

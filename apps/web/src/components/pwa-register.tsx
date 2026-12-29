@@ -45,6 +45,21 @@ export function PwaRegister(): ReactNode {
       return;
     }
 
+    if (process.env.NODE_ENV === "development") {
+      // Local development must always serve fresh chunks; remove any stale PWA worker/cache left by earlier builds.
+      void (async () => {
+        try {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(registrations.map((registration) => registration.unregister()));
+        } catch { /* ignore */ }
+        try {
+          const keys = await caches.keys();
+          await Promise.all(keys.filter((key) => key.startsWith("sr-pwa-")).map((key) => caches.delete(key)));
+        } catch { /* ignore */ }
+      })();
+      return;
+    }
+
     let cancelled = false;
     let trackedRegistration: ServiceWorkerRegistration | null = null;
     let trackedInstalling: ServiceWorker | null = null;

@@ -5,6 +5,8 @@ import {
   MENU_CATEGORY_COLORS,
   parseMenuCatalogStateV1,
   parseMenuCatalogV1,
+  parseMenuProductsOrderUsageQueryV1,
+  parseMenuProductsOrderUsageResultV1,
   parseMenuSizePresetV1,
   parseSaveMenuCatalogCommandV1,
   parseUploadMenuImageCommandV1,
@@ -131,6 +133,16 @@ invalidBounds.modifierGroups = [{
   maximumQuantity: 2,
 }];
 expectRejected(invalidBounds, "invalid modifier bounds are rejected");
+
+const unlimitedBounds = command();
+unlimitedBounds.modifierGroups = [{
+  ...(unlimitedBounds.modifierGroups as readonly Record<string, unknown>[])[0],
+  minimumQuantity: 2,
+  maximumQuantity: 0,
+}];
+const parsedUnlimited = parseSaveMenuCatalogCommandV1(unlimitedBounds);
+expectDefined(parsedUnlimited, "maximum 0 is accepted as unlimited");
+expect(parsedUnlimited.modifierGroups[0]?.maximumQuantity === 0, "maximum 0 is preserved as unlimited");
 
 const groupTemplate = (command().modifierGroups as readonly Record<string, unknown>[])[0];
 if (groupTemplate === undefined) throw new Error("TEST_GROUP_TEMPLATE_MISSING");
@@ -512,3 +524,35 @@ const catalogWithPresets = parseMenuCatalogV1({
 });
 expectDefined(catalogWithPresets, "catalog with sizePresets parses");
 expect(catalogWithPresets.sizePresets?.length === 3, "catalog sizePresets preserved");
+
+// --- Product order usage ---
+const usageQuery = parseMenuProductsOrderUsageQueryV1({
+  schemaVersion: MENU_CATALOG_SCHEMA_VERSION,
+  scope: { restaurantId, branchId },
+  productIds: [productId],
+});
+expectDefined(usageQuery, "menu product usage query parses");
+expect(parseMenuProductsOrderUsageQueryV1({
+  schemaVersion: MENU_CATALOG_SCHEMA_VERSION, scope: { restaurantId, branchId }, productIds: [productId, productId],
+}) === undefined, "usage query rejects duplicate ids");
+const usageResult = parseMenuProductsOrderUsageResultV1({ schemaVersion: MENU_CATALOG_SCHEMA_VERSION, usedProductIds: [productId] });
+expectDefined(usageResult, "menu product usage result parses");
+expect(parseMenuProductsOrderUsageResultV1({ schemaVersion: MENU_CATALOG_SCHEMA_VERSION, usedProductIds: [] })?.usedProductIds.length === 0,
+  "usage result accepts empty list");
+
+// Modifier group imagePath round-trips and rejects wrong segment.
+const groupImagePath = `${restaurantId}/groups/${groupId}/22222222222222222222222222222222.jpg`;
+const grouped = command();
+grouped.modifierGroups = [{
+  ...((grouped.modifierGroups as readonly Record<string, unknown>[])[0] ?? {}),
+  imagePath: groupImagePath,
+}];
+const parsedGroupImage = parseSaveMenuCatalogCommandV1(grouped);
+expectDefined(parsedGroupImage, "modifier group imagePath parses");
+expect(parsedGroupImage.modifierGroups[0]?.imagePath === groupImagePath, "modifier group imagePath round-trips");
+const wrongGroupImage = command();
+wrongGroupImage.modifierGroups = [{
+  ...((wrongGroupImage.modifierGroups as readonly Record<string, unknown>[])[0] ?? {}),
+  imagePath: `${restaurantId}/options/${groupId}/22222222222222222222222222222222.jpg`,
+}];
+expectRejected(wrongGroupImage, "a group imagePath must use the groups segment");

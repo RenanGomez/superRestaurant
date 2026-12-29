@@ -32,7 +32,7 @@ const deliveryItem = {
   addressLabel: "Casa · Col. Centro",
   channel: "delivery",
   createdAt: "2026-09-26T18:00:00.000Z",
-  customerLabel: "Ana ****1234",
+  customerLabel: "Ana Pérez · 55 1234 5678",
   fulfillmentChannel: "delivery",
   hasNotes: true,
   lineCount: 3,

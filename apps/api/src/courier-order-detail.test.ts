@@ -161,7 +161,7 @@ test("a manager delegates to the normal detail (orders.read path), unchanged", a
   const detail = await service.orderDetail(principal, request);
   assert.deepEqual(calls, ["read", "readReceiptData"]);
   assert.ok(detail.availableActions.length > 0);
-  assert.equal(detail.fulfillment.customerLabel, "Ana Pérez · ****78");
+  assert.equal(detail.fulfillment.customerLabel, "Ana Pérez · 55 1234 5678");
   assert.equal(detail.fulfillment.deliveryInstructions ?? null, null);
 });
 

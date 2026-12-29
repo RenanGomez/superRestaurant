@@ -12,7 +12,7 @@ export function SelectBranchSubmitButton(): ReactNode {
       type="submit"
       disabled={pending}
       aria-busy={pending}
-      className="h-11 rounded-[10px] bg-accent px-5 text-[14px] font-semibold text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
+      className="h-11 rounded-lg bg-accent px-4 text-[14px] font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-70"
     >
       {pending ? "Confirmando…" : "Confirmar sucursal"}
     </button>

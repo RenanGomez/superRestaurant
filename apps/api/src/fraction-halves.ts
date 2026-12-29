@@ -37,8 +37,12 @@ function plainSnapshotValue(value: unknown): unknown {
 function describePizzaHalves(snapshot: OrderItemPriceSnapshot, pizza: PizzaHalvesPriceSnapshotV2): readonly OrderDetailFractionHalfV1[] {
   return pizza.halves.map((half) => {
     const labels = pizza.charges
-      .filter((charge) => charge.fractions.includes(half.fraction))
-      .map((charge) => charge.name);
+      // A `recipe` charge is part of the flavor itself, not something added to it.
+      .filter((charge) => charge.role !== "recipe" && charge.fractions.includes(half.fraction))
+      .map((charge) => {
+        const portions = charge.quantities?.[charge.fractions.indexOf(half.fraction)] ?? 1;
+        return portions > 1 ? `${charge.name} x${portions}` : charge.name;
+      });
     const exclusions = half.removedIngredientOptionIds.map((optionId) => {
       const modifier = snapshot.modifiers.find((entry) =>
         entry.groupId === "fraction-exclusion" && entry.modifierId === `exclude:${half.fraction}:${optionId}`);
@@ -58,8 +62,8 @@ function describePizzaHalves(snapshot: OrderItemPriceSnapshot, pizza: PizzaHalve
  * Per-half view of a frozen half-and-half snapshot: flavor name and price, the extras charged on
  * that half and the ingredients excluded from it. Reads only the snapshot, never the live catalog.
  * A Pizza V2 snapshot (`pizzaHalves`) is read first: `amountMinor` is the half's own whole-pizza
- * price, `extras` lists every charged ingredient or extra that applies to the half (a `both` charge
- * appears on both) and `exclusions` the removed ingredients.
+ * price, `extras` lists every added ingredient or extra that applies to the half (a `both` charge
+ * appears on both; two or more portions on that half read "Tomate x2") and `exclusions` the removed ingredients.
  */
 export function describeHalves(snapshot: OrderItemPriceSnapshot): readonly OrderDetailFractionHalfV1[] {
   const pizza = readStoredPizzaHalves(snapshot);

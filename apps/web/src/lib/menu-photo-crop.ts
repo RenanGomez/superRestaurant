@@ -3,7 +3,8 @@
  * loses the least when it is cropped again by `object-cover`.
  */
 export const MENU_PHOTO_CARD_ASPECT = 16 / 9;
-export const MENU_PHOTO_MIN_ZOOM = 1;
+/** 100% fills the frame with the image (cover). Smaller values zoom out until the whole image fits. */
+export const MENU_PHOTO_DEFAULT_ZOOM = 1;
 export const MENU_PHOTO_MAX_ZOOM = 4;
 export const MENU_PHOTO_ZOOM_STEP = 0.1;
 export const MENU_PHOTO_PAN_STEP = 0.1;
@@ -22,13 +23,47 @@ export interface MenuPhotoCropInput {
   readonly panY: number;
   readonly sourceHeight: number;
   readonly sourceWidth: number;
-  /** 1 fills the frame with the image; larger values zoom in. */
+  /** 1 fills the frame with the image (cover); smaller values zoom out, larger values zoom in. */
   readonly zoom: number;
 }
 
-export function clampMenuPhotoZoom(value: number): number {
-  if (!Number.isFinite(value)) return MENU_PHOTO_MIN_ZOOM;
-  return Math.min(MENU_PHOTO_MAX_ZOOM, Math.max(MENU_PHOTO_MIN_ZOOM, value));
+export interface MenuPhotoDrawRect {
+  readonly height: number;
+  readonly width: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+function safeSource(value: number): number {
+  return Number.isFinite(value) ? Math.max(1, value) : 1;
+}
+
+function safeAspect(aspect: number | undefined): number {
+  return aspect !== undefined && Number.isFinite(aspect) && aspect > 0 ? aspect : MENU_PHOTO_CARD_ASPECT;
+}
+
+/**
+ * Smallest zoom that keeps the whole source image inside the frame. For images whose aspect
+ * differs from the frame this is below 1 (e.g. 0.5625 for a square in a 16:9 frame); the frame
+ * then shows white bars on the shorter axis instead of cropping the photo.
+ */
+export function menuPhotoFitZoom(
+  sourceWidth: number,
+  sourceHeight: number,
+  aspect: number = MENU_PHOTO_CARD_ASPECT,
+): number {
+  const sourceW = safeSource(sourceWidth);
+  const sourceH = safeSource(sourceHeight);
+  const frameAspect = safeAspect(aspect);
+  const baseHeight = Math.min(sourceH, sourceW / frameAspect);
+  const baseWidth = baseHeight * frameAspect;
+  return Math.min(baseWidth / sourceW, baseHeight / sourceH);
+}
+
+export function clampMenuPhotoZoom(value: number, minimum: number = MENU_PHOTO_DEFAULT_ZOOM): number {
+  const lower = Number.isFinite(minimum) && minimum > 0 ? Math.min(minimum, MENU_PHOTO_MAX_ZOOM) : MENU_PHOTO_DEFAULT_ZOOM;
+  if (!Number.isFinite(value)) return lower;
+  return Math.min(MENU_PHOTO_MAX_ZOOM, Math.max(lower, value));
 }
 
 export function clampMenuPhotoPan(value: number): number {
@@ -39,12 +74,15 @@ export function clampMenuPhotoPan(value: number): number {
 /**
  * Source-pixel rectangle that the frame shows. Zoom 1 is the largest rectangle with the
  * requested aspect that fits inside the image, so panning can never expose an empty edge.
+ * Below 1 the rectangle grows beyond the image on the shorter axis; that slack is the white
+ * margin drawn around the whole photo at the minimum (fit) zoom.
  */
 export function menuPhotoCropRect({ aspect, panX, panY, sourceHeight, sourceWidth, zoom }: MenuPhotoCropInput): MenuPhotoCropRect {
-  const sourceW = Number.isFinite(sourceWidth) ? Math.max(1, sourceWidth) : 1;
-  const sourceH = Number.isFinite(sourceHeight) ? Math.max(1, sourceHeight) : 1;
-  const frameAspect = aspect !== undefined && Number.isFinite(aspect) && aspect > 0 ? aspect : MENU_PHOTO_CARD_ASPECT;
-  const safeZoom = clampMenuPhotoZoom(zoom);
+  const sourceW = safeSource(sourceWidth);
+  const sourceH = safeSource(sourceHeight);
+  const frameAspect = safeAspect(aspect);
+  const fitZoom = menuPhotoFitZoom(sourceW, sourceH, frameAspect);
+  const safeZoom = clampMenuPhotoZoom(zoom, fitZoom);
   const baseHeight = Math.min(sourceH, sourceW / frameAspect);
   const baseWidth = baseHeight * frameAspect;
   const width = baseWidth / safeZoom;
@@ -56,5 +94,32 @@ export function menuPhotoCropRect({ aspect, panX, panY, sourceHeight, sourceWidt
     width,
     x: slackX * (1 + clampMenuPhotoPan(panX)),
     y: slackY * (1 + clampMenuPhotoPan(panY)),
+  };
+}
+
+/**
+ * Where the whole source image lands inside a frame of frameWidth × frameHeight. The canvas is
+ * painted white first; for zoom >= 1 the image overflows (crops), and for zoom < 1 white bars
+ * remain around the part shorter than the frame without cutting the photo.
+ */
+export function menuPhotoDrawRect(
+  input: MenuPhotoCropInput,
+  frameWidth: number,
+  frameHeight: number,
+): MenuPhotoDrawRect {
+  const sourceW = safeSource(input.sourceWidth);
+  const sourceH = safeSource(input.sourceHeight);
+  const frameW = safeSource(frameWidth);
+  const frameH = safeSource(frameHeight);
+  const rect = menuPhotoCropRect(input);
+  const scaleX = frameW / rect.width;
+  const scaleY = frameH / rect.height;
+  const x = -rect.x * scaleX;
+  const y = -rect.y * scaleY;
+  return {
+    height: sourceH * scaleY,
+    width: sourceW * scaleX,
+    x: x === 0 ? 0 : x,
+    y: y === 0 ? 0 : y,
   };
 }

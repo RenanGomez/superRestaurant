@@ -1,10 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { BrandMark } from "../../components/brand-mark";
+import type { BranchScope } from "@super-restaurant/shared-types";
+
+import { useSyncStatus } from "../../components/use-sync-status";
+import { isUnderPath, resolveBackTarget, SETTINGS_PATH, SETTINGS_SECTION_PATHS, type BackTarget } from "../../lib/back-target";
+import { needsConnectionAttention } from "../../lib/sync-ui";
+import { NAV_COLLAPSED_VALUE, NAV_EXPANDED_VALUE, NAV_PREFERENCE_COOKIE } from "../../lib/nav-preference";
+import { hasUnsavedChanges } from "../../lib/unsaved-changes";
+import { useNavigationTrail } from "./navigation-trail";
+import { uiButton } from "../../lib/ui-classes";
 
 const links = [
   { href: "/app/tables", label: "Mesas", icon: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M8 4v16M16 4v16M3 10h18" /></> },
@@ -18,32 +26,100 @@ const links = [
   { href: "/app/delivery-zones", label: "Zonas de entrega", icon: <><path d="M12 21s7-6.2 7-11a7 7 0 0 0-14 0c0 4.8 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></> },
   { href: "/app/reports/dashboard", label: "Tablero", icon: <><rect x="3" y="3" width="7" height="9" rx="1" /><rect x="14" y="3" width="7" height="5" rx="1" /><rect x="14" y="12" width="7" height="9" rx="1" /><rect x="3" y="16" width="7" height="5" rx="1" /></> },
   { href: "/app/reports/day", label: "Resumen del día", icon: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></> },
-  { href: "/app/sync", label: "Sincronización", icon: <><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></> },
-  { href: "/app/system-admin/restaurants", label: "Administración del sistema", icon: <text x="4" y="19" stroke="none" fill="currentColor" fontSize="20">⚙</text> },
+  { href: SETTINGS_PATH, label: "Configuración", icon: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" /></> },
 ] as const;
 
 /** Visible label under (narrow) or beside (wide) the icon; the full name stays in title/aria-label. */
 const SHORT_LABELS: Readonly<Record<string, string>> = {
-  "/app/capture": "Captura", "/app/delivery-zones": "Zonas", "/app/reports/day": "Resumen", "/app/sync": "Conexión", "/app/system-admin/restaurants": "Sistema",
+  "/app/capture": "Captura", "/app/delivery-zones": "Zonas", "/app/reports/day": "Resumen", [SETTINGS_PATH]: "Ajustes",
 };
 
 /** Hottest operational routes for the mobile bottom bar; everything else lives behind «Más». */
 const MOBILE_PRIMARY: readonly string[] = ["/app/tables", "/app/capture", "/app/orders", "/app/caja"];
 
+/** Tiempo sin uso antes de colapsar la barra lateral de escritorio. */
+const AUTO_COLLAPSE_DELAY_MS = 1500;
+
 function NavIcon({ children }: { readonly children: ReactNode }): ReactNode {
-  return <svg aria-hidden="true" className="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
+  return <svg aria-hidden="true" className="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>;
 }
 
-export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { readonly canAccessSystemAdmin: boolean; readonly canReadReports: boolean; readonly branchName?: string | undefined }): ReactNode {
+/** Dot over an icon; the accessible text travels with the control that shows it. */
+function AttentionDot({ className }: { readonly className: string }): ReactNode {
+  return <span aria-hidden="true" data-connection-attention className={`absolute h-2.5 w-2.5 rounded-full bg-error ring-2 ring-nav ${className}`} />;
+}
+
+const BACK_ICON = <path d="M19 12H5M11 6l-6 6 6 6" />;
+
+export function AppNav({ canReadReports, defaultExpanded, syncScope, initialServerReachable }: {
+  readonly canReadReports: boolean;
+  readonly defaultExpanded: boolean;
+  readonly syncScope?: BranchScope | undefined;
+  readonly initialServerReachable: boolean | null;
+}): ReactNode {
   const pathname = usePathname();
+  const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
-  const initial = branchName?.trim().charAt(0).toLocaleUpperCase("es-MX") ?? "";
-  const visibleLinks = links.filter((link) => (canAccessSystemAdmin || link.href !== "/app/system-admin/restaurants") && (canReadReports || (link.href !== "/app/reports/day" && link.href !== "/app/reports/dashboard")));
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [hovered, setHovered] = useState(false);
+  const [keyboardFocus, setKeyboardFocus] = useState(false);
+  const [pendingNav, setPendingNav] = useState<{ readonly run: () => void }>();
+  const stayRef = useRef<HTMLButtonElement>(null);
+  const buttonClass = uiButton();
+  const { trail, markResetNavigation, collapseTrailToCurrent, navigateToTrailEntry } = useNavigationTrail();
+  // Two arrows, one per layout (CSS picks which shows): Configuración goes back differently in each.
+  const narrowBack = resolveBackTarget(pathname, trail, "narrow");
+  const wideBack = resolveBackTarget(pathname, trail, "wide");
+  const backLabel = (target: BackTarget): string => `Volver a ${target.entry.label}`;
+  // The only probe of the shell: desktop and mobile navigation share it.
+  const needsAttention = needsConnectionAttention(useSyncStatus({ scope: syncScope, initialServerReachable, initialConfirmedAt: null }));
+  const goBack = (backTarget: BackTarget): void => {
+    const run = (): void => navigateToTrailEntry(backTarget.entry, backTarget.index);
+    setMoreOpen(false);
+    if (hasUnsavedChanges()) setPendingNav({ run });
+    else run();
+  };
+  const guardNavigation = (event: React.MouseEvent<HTMLAnchorElement>, href: string): void => {
+    if (href === pathname && href !== "/app/capture") {
+      collapseTrailToCurrent();
+      return;
+    }
+    if (!hasUnsavedChanges()) {
+      markResetNavigation();
+      if (href === "/app/capture" && pathname === href) { event.preventDefault(); window.location.assign(href); }
+      return;
+    }
+    event.preventDefault();
+    setMoreOpen(false);
+    setPendingNav({ run: () => {
+      markResetNavigation();
+      if (href === "/app/capture" && pathname === href) window.location.assign(href);
+      else router.push(href);
+    } });
+  };
+  const visibleLinks = links.filter((link) => canReadReports || (link.href !== "/app/reports/day" && link.href !== "/app/reports/dashboard"));
   const mobilePrimary = MOBILE_PRIMARY.flatMap((href) => visibleLinks.filter((link) => link.href === href));
   const mobileMore = visibleLinks.filter((link) => !MOBILE_PRIMARY.includes(link.href));
-  const isActive = (href: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
+  const settingsLink = links.find((link) => link.href === SETTINGS_PATH);
+  const isActive = (href: string): boolean => isUnderPath(pathname, href)
+    || (href === SETTINGS_PATH && SETTINGS_SECTION_PATHS.some((path) => isUnderPath(pathname, path)));
+  const hasAttention = (href: string): boolean => href === SETTINGS_PATH && needsAttention;
+  const linkName = (link: { readonly href: string; readonly label: string }): string =>
+    hasAttention(link.href) ? `${link.label}: la conexión requiere atención` : link.label;
   const moreActive = mobileMore.some((link) => isActive(link.href));
 
+  const applyExpanded = (next: boolean): void => {
+    setExpanded(next);
+    document.cookie = `${NAV_PREFERENCE_COOKIE}=${next ? NAV_EXPANDED_VALUE : NAV_COLLAPSED_VALUE}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  };
+  const toggleExpanded = (): void => { applyExpanded(!expanded); };
+  const toggleLabel = expanded ? "Colapsar barra lateral" : "Expandir barra lateral";
+
+  useEffect(() => {
+    if (!expanded || hovered || keyboardFocus) return undefined;
+    const timer = window.setTimeout(() => { applyExpanded(false); }, AUTO_COLLAPSE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [expanded, hovered, keyboardFocus]);
   useEffect(() => { setMoreOpen(false); }, [pathname]);
   useEffect(() => {
     if (!moreOpen) return undefined;
@@ -51,27 +127,75 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [moreOpen]);
+  useEffect(() => { setPendingNav(undefined); }, [pathname]);
+  useEffect(() => {
+    if (pendingNav === undefined) return undefined;
+    stayRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent): void => { if (event.key === "Escape") { event.preventDefault(); setPendingNav(undefined); } };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingNav]);
+
+  const sidebarLink = (link: (typeof links)[number]): ReactNode => {
+    const active = isActive(link.href);
+    const shortLabel = SHORT_LABELS[link.href] ?? link.label;
+    return (
+      <Link key={link.href} href={link.href} prefetch title={linkName(link)} aria-label={linkName(link)} aria-current={active ? "page" : undefined}
+        onClick={(event) => guardNavigation(event, link.href)}
+        className={`nav-link relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${expanded ? "lg:flex-row lg:justify-start lg:gap-3 lg:px-3" : ""} ${active ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
+        {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r bg-white" />}
+        <span className="relative flex"><NavIcon>{link.icon}</NavIcon>{hasAttention(link.href) && <AttentionDot className="-right-1 -top-1" />}</span>
+        {link.href === SETTINGS_PATH
+          // «Configuración» does not fit the narrow column; the expanded bar shows it in full.
+          ? <><span className="max-w-full truncate text-[10px] font-medium leading-tight lg:hidden">{shortLabel}</span>
+            {expanded && <span className="hidden truncate text-sm font-medium leading-tight lg:inline">{link.label}</span>}</>
+          : <span className={`max-w-full truncate text-[10px] font-medium leading-tight ${expanded ? "lg:text-sm" : "lg:hidden"}`}>{shortLabel}</span>}
+      </Link>
+    );
+  };
 
   return (
     <>
-      <nav aria-label="Navegación principal" className="hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:w-56 lg:self-start lg:overflow-x-hidden lg:overflow-y-auto">
-        {branchName !== undefined && initial !== "" ? (
-          <div className="mb-3 flex flex-col items-center gap-1 lg:flex-row lg:gap-3" title={`Sucursal activa: ${branchName}`}>
-            <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/15 text-base font-bold text-white">{initial}</span>
-            <span className="line-clamp-2 break-words text-center text-[10px] font-semibold leading-tight text-white lg:text-left lg:text-sm"><span className="sr-only">Sucursal activa: </span>{branchName}</span>
-          </div>
-        ) : <div className="mb-3 flex justify-center lg:justify-start"><BrandMark size={36} /></div>}
-        {visibleLinks.map((link) => {
-          const active = isActive(link.href);
-          return (
-            <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined}
-              className={`nav-link relative flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex-row lg:justify-start lg:gap-3 lg:px-3 ${active ? "bg-white/15 font-semibold" : "hover:bg-white/10"}`}>
-              {active && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-1 rounded-r bg-white" />}
-              <NavIcon>{link.icon}</NavIcon>
-              <span className="max-w-full truncate text-[10px] font-medium leading-tight lg:text-sm">{SHORT_LABELS[link.href] ?? link.label}</span>
-            </Link>
-          );
+      {narrowBack !== undefined && (
+        <div className="px-3 pt-2 sm:hidden">
+          <button type="button" onClick={() => goBack(narrowBack)} aria-label={backLabel(narrowBack)} title={backLabel(narrowBack)}
+            className="inline-flex min-h-11 min-w-11 items-center gap-2 rounded-xl px-2 text-sm font-medium text-text hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+            <NavIcon>{BACK_ICON}</NavIcon>
+            <span>Atrás</span>
+          </button>
+        </div>
+      )}
+      <nav id="app-sidebar" aria-label="Navegación principal"
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        onFocus={(event) => { if (event.target instanceof Element && event.target.matches(":focus-visible")) setKeyboardFocus(true); }}
+        onBlur={(event) => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false); }}
+        className={`hidden w-[76px] shrink-0 flex-col items-stretch gap-2 bg-nav px-2 py-4 sm:flex sm:sticky sm:top-0 sm:h-[100dvh] sm:self-start sm:overflow-x-hidden sm:overflow-y-auto sm:[scrollbar-width:thin] ${expanded ? "lg:w-56" : ""}`}>
+        <button type="button" onClick={toggleExpanded} aria-expanded={expanded} aria-controls="app-sidebar" aria-label={toggleLabel} title={toggleLabel}
+          className={`hidden min-h-11 min-w-11 shrink-0 items-center justify-center gap-3 rounded-xl text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white lg:flex ${expanded ? "lg:justify-start lg:px-3" : ""}`}>
+          <NavIcon><rect x="3" y="4" width="18" height="16" rx="2" /><path d={expanded ? "M9 4v16M16 9l-3 3 3 3" : "M9 4v16M13 9l3 3-3 3"} /></NavIcon>
+          {expanded && <span className="text-sm font-medium">Colapsar</span>}
+        </button>
+        {wideBack !== undefined && (
+          <button type="button" onClick={() => goBack(wideBack)} aria-label={backLabel(wideBack)} title={backLabel(wideBack)}
+            className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-3 rounded-xl text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${expanded ? "lg:justify-start lg:px-3" : ""}`}>
+            <NavIcon>{BACK_ICON}</NavIcon>
+            {expanded && <span className="hidden text-sm font-medium lg:inline">Atrás</span>}
+          </button>
+        )}
+        {[
+          { label: "Operación", hrefs: ["/app/tables", "/app/caja", "/app/orders", "/app/deliveries", "/app/customers", "/app/capture"] },
+          { label: "Catálogo", hrefs: ["/app/menu", "/app/inventario", "/app/delivery-zones"] },
+          { label: "Gestión", hrefs: ["/app/reports/dashboard", "/app/reports/day"] },
+        ].map((group) => {
+          const groupLinks = group.hrefs.flatMap((href) => visibleLinks.filter((link) => link.href === href));
+          if (groupLinks.length === 0) return null;
+          return <div key={group.label} className={expanded ? undefined : "lg:border-t lg:border-white/10 lg:pt-2"}>
+            {expanded && <div className="hidden px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-white/60 lg:block">{group.label}</div>}
+            {groupLinks.map(sidebarLink)}
+          </div>;
         })}
+        {settingsLink !== undefined && <div className="mt-auto border-t border-white/10 pt-2">{sidebarLink(settingsLink)}</div>}
       </nav>
 
       <nav aria-label="Navegación principal" className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-nav pb-[env(safe-area-inset-bottom)] sm:hidden">
@@ -88,10 +212,11 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
               {mobileMore.map((link) => {
                 const active = isActive(link.href);
                 return (
-                  <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined} onClick={() => setMoreOpen(false)}
+                  <Link key={link.href} href={link.href} prefetch title={linkName(link)} aria-label={linkName(link)} aria-current={active ? "page" : undefined}
+                    onClick={(event) => { guardNavigation(event, link.href); setMoreOpen(false); }}
                     className={`flex min-h-11 items-center gap-2 rounded-xl px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${active ? "bg-white/15 font-semibold text-white" : "text-white/75 hover:bg-white/10"}`}>
-                    <NavIcon>{link.icon}</NavIcon>
-                    <span className="min-w-0 truncate text-[13px] font-medium">{SHORT_LABELS[link.href] ?? link.label}</span>
+                    <span className="relative flex"><NavIcon>{link.icon}</NavIcon>{hasAttention(link.href) && <AttentionDot className="-right-1 -top-1" />}</span>
+                    <span className="min-w-0 truncate text-[13px] font-medium">{link.href === SETTINGS_PATH ? link.label : SHORT_LABELS[link.href] ?? link.label}</span>
                   </Link>
                 );
               })}
@@ -103,6 +228,7 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
             const active = isActive(link.href);
             return (
               <Link key={link.href} href={link.href} prefetch title={link.label} aria-label={link.label} aria-current={active ? "page" : undefined}
+                onClick={(event) => guardNavigation(event, link.href)}
                 className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${active ? "font-semibold text-white" : "text-white/70 hover:bg-white/10"}`}>
                 <NavIcon>{link.icon}</NavIcon>
                 <span className="max-w-full truncate text-[10px] font-medium leading-tight">{SHORT_LABELS[link.href] ?? link.label}</span>
@@ -111,13 +237,32 @@ export function AppNav({ canAccessSystemAdmin, canReadReports, branchName }: { r
           })}
           {mobileMore.length > 0 && (
             <button type="button" onClick={() => setMoreOpen((open) => !open)} aria-expanded={moreOpen} aria-controls="mobile-more-menu" aria-current={moreActive ? "page" : undefined} title="Más secciones"
-              className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${moreActive || moreOpen ? "font-semibold text-white" : "text-white/70 hover:bg-white/10"}`}>
+              className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white ${moreActive || moreOpen ? "font-semibold text-white" : "text-white/70 hover:bg-white/10"}`}>
               <NavIcon><circle cx="5" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.5" fill="currentColor" stroke="none" /></NavIcon>
               <span className="text-[10px] font-medium leading-tight">Más</span>
+              {needsAttention && <><AttentionDot className="right-[calc(50%-1rem)] top-2" /><span className="sr-only">: la conexión requiere atención en Configuración</span></>}
             </button>
           )}
         </div>
       </nav>
+      {pendingNav !== undefined && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[oklch(10%_0.02_250_/_.45)] sm:items-center"
+          role="dialog" aria-modal="true" aria-labelledby="nav-unsaved-title"
+          onClick={(event) => { if (event.target === event.currentTarget) setPendingNav(undefined); }}>
+          <div className="grid w-full max-w-md gap-3 rounded-t-2xl bg-surface p-4 sm:rounded-2xl">
+            <h2 id="nav-unsaved-title" className="font-heading text-lg font-semibold">Hay cambios sin guardar</h2>
+            <p className="text-sm text-text-muted">Si sales de esta página ahora, se perderán los cambios que no has guardado.</p>
+            <div className="flex justify-end gap-2">
+              <button ref={stayRef} type="button" className={buttonClass} onClick={() => setPendingNav(undefined)}>Quedarme</button>
+              <button type="button" className={buttonClass} onClick={() => {
+                const { run } = pendingNav;
+                setPendingNav(undefined);
+                run();
+              }}>Salir</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

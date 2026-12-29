@@ -79,7 +79,10 @@ export interface CaptureSelectionPlanProjectionModifierV1 {
   readonly unitPriceMinor: number;
 }
 
-/** One half of a pizza V2 line as picked (ids only, never prices); mirrors the wire `pizza` of a replace command. */
+/**
+ * One half of a pizza V2 line as picked (ids only, never prices); mirrors the wire `pizza` of a replace command.
+ * An id repeated in `ingredientOptionIds` or `extraOptionIds` is one more portion of that option.
+ */
 export interface CaptureSelectionPlanProjectionPizzaHalfV1 {
   readonly fraction: "half-a" | "half-b";
   readonly productId: string;
@@ -373,12 +376,12 @@ function parseProjectionLine(value: unknown): CaptureSelectionPlanProjectionLine
 
 const MAX_PIZZA_OPTIONS_PER_ROLE = 60;
 
-function uuidList(value: unknown): readonly string[] | undefined {
+function uuidList(value: unknown, repeatable: boolean): readonly string[] | undefined {
   const items = exactArray(value, MAX_PIZZA_OPTIONS_PER_ROLE);
   if (items === undefined) return undefined;
   const ids = items.map((item) => uuid(item));
-  // Same rule as the API input parser (apps/api capture-pizza-plan.ts): no duplicate ids inside a role.
-  return ids.every((id) => id !== undefined) && new Set(ids).size === ids.length ? (ids as string[]) : undefined;
+  // Same rule as the API input parser (apps/api capture-pizza-plan.ts): a repeated id is one more portion.
+  return ids.every((id) => id !== undefined) && (repeatable || new Set(ids).size === ids.length) ? (ids as string[]) : undefined;
 }
 
 function parseProjectionPizza(value: unknown): CaptureSelectionPlanProjectionPizzaV1 | undefined {
@@ -395,16 +398,16 @@ function parseProjectionPizza(value: unknown): CaptureSelectionPlanProjectionPiz
     const fraction = index === 0 ? "half-a" : "half-b";
     const productId = uuid(own(half, "productId"));
     const variantId = nullableUuid(own(half, "variantId"));
-    const ingredientOptionIds = uuidList(own(half, "ingredientOptionIds"));
-    const extraOptionIds = uuidList(own(half, "extraOptionIds"));
-    const removedIngredientOptionIds = uuidList(own(half, "removedIngredientOptionIds"));
+    const ingredientOptionIds = uuidList(own(half, "ingredientOptionIds"), true);
+    const extraOptionIds = uuidList(own(half, "extraOptionIds"), true);
+    const removedIngredientOptionIds = uuidList(own(half, "removedIngredientOptionIds"), false);
     if (own(half, "fraction") !== fraction || productId === undefined || variantId === undefined
       || ingredientOptionIds === undefined || extraOptionIds === undefined || removedIngredientOptionIds === undefined) {
       return undefined;
     }
     // One role per option in a half: not both ingredient and extra, nor added and removed.
     const added = [...ingredientOptionIds, ...extraOptionIds];
-    if (new Set(added).size !== added.length || removedIngredientOptionIds.some((id) => added.includes(id))) return undefined;
+    if (ingredientOptionIds.some((id) => extraOptionIds.includes(id)) || removedIngredientOptionIds.some((id) => added.includes(id))) return undefined;
     halves.push({ extraOptionIds, fraction, ingredientOptionIds, productId, removedIngredientOptionIds, variantId });
   }
   const [first, second] = halves;

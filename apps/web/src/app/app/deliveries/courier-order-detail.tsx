@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import type { OrderDetailV1 } from "@super-restaurant/shared-types";
 import { formatMinorUnits } from "../../../lib/branch-order-work-tray";
 import { courierCollectionMessage, paymentMethodLabel } from "../../../lib/delivery-board";
-import { halfTicketLines } from "../../../lib/line-halves";
+import { lineHalvesView } from "../../../lib/line-halves";
 import { nextFocusIndex } from "../../../lib/order-detail";
 import { courierOrderDetailAction, type CourierOrderDetailResult } from "./actions";
 
@@ -68,7 +68,7 @@ export function CourierOrderDetail({ orderId }: { readonly orderId: string }) {
 
   return <>
     <button ref={triggerRef} type="button" onClick={() => void load()}
-      className="inline-flex min-h-11 items-center rounded-xl border border-border bg-surface px-4 text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
+      className="inline-flex min-h-11 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-surface px-3 text-xs font-semibold transition-colors hover:bg-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9">
       Ver pedido
     </button>
     {open && createPortal(<div className="fixed inset-0 z-50 flex justify-end bg-black/40" role="presentation" onClick={close}>
@@ -77,14 +77,14 @@ export function CourierOrderDetail({ orderId }: { readonly orderId: string }) {
         className="flex h-[100dvh] w-full min-w-0 flex-col bg-surface shadow-xl sm:max-w-2xl">
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-border p-4">
           <h2 id={titleId} className="font-heading text-lg font-bold">Detalle del pedido</h2>
-          <button type="button" onClick={close} className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-accent">Cerrar</button>
+          <button type="button" onClick={close} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9">Cerrar</button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
           {loading && <p role="status">Cargando pedido…</p>}
           {!loading && result !== undefined && (result.ok
             ? <Detail detail={result.detail} capturedMinor={result.capturedMinor} remainingMinor={result.remainingMinor} />
             : <div role="alert" className="grid gap-3"><p>{errors[result.error]}</p><button type="button" onClick={() => void load()}
-                className="min-h-11 rounded-xl border border-border px-4 text-sm font-semibold">Reintentar</button></div>)}
+                className="inline-flex min-h-11 items-center justify-center justify-self-start rounded-lg border border-border px-3 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent lg:min-h-9">Reintentar</button></div>)}
         </div>
       </div>
     </div>, document.body)}
@@ -112,10 +112,8 @@ function Detail({ detail, capturedMinor, remainingMinor }: {
       {deliverableItems.length === 0 ? <p className="mt-2 text-text-muted">Sin productos para entregar.</p> : <ul className="mt-2 grid gap-2">{deliverableItems.map((item) =>
         <li key={item.orderItemId} className="rounded-xl border border-border p-3">
           <div className="flex justify-between gap-3"><p className="font-semibold">{item.quantity} × {item.name}{item.variantName ? ` · ${item.variantName}` : ""}</p><span className="shrink-0">{money(item.lineTotalMinor)}</span></div>
-          {(item.fractionBreakdown ?? []).length > 0 && <ul className="mt-1 text-text-muted">{item.fractionBreakdown?.map((half) => {
-            const lines = halfTicketLines(half);
-            return <li key={half.fraction}>{lines.title}{lines.details.length > 0 ? ` · ${lines.details.join(" · ")}` : ""}</li>;
-          })}</ul>}
+          {(item.fractionBreakdown ?? []).length > 0 && <ul className="mt-1 text-text-muted">{lineHalvesView(item.fractionBreakdown ?? [], item.name).sections.map((section, index) =>
+            <li key={index}>{[...(section.title === null ? [] : [section.title]), ...section.details].join(" · ")}</li>)}</ul>}
           {item.modifiers.length > 0 && <ul className="mt-1 text-text-muted">{item.modifiers.map((modifier) => <li key={modifier.modifierId}>{modifier.name} × {modifier.quantity}</li>)}</ul>}
           {item.note && <p className="mt-1 break-words text-text-muted">Nota: {item.note}</p>}
         </li>)}</ul>}

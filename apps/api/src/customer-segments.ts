@@ -3,9 +3,12 @@ import {
   CUSTOMER_SEGMENTS_MAX_DAYS,
   CUSTOMER_SEGMENTS_SCHEMA_VERSION,
   parseBranchScope,
+  parseCustomerDirectorySegmentPageV1,
+  parseCustomerDirectorySegmentQueryV1,
   parseCustomerSegmentsV1,
   rolesGrantPermission,
   rolesSeeCustomerSegmentMoney,
+  type CustomerDirectorySegmentPageV1,
   type CustomerSegmentsV1,
 } from "@super-restaurant/shared-types";
 
@@ -14,6 +17,7 @@ import { MembershipAuthorizationService } from "./auth/membership-authorization.
 import { DATABASE_CLIENT, type DatabaseClientPort } from "./database.js";
 
 const customerSegmentsSql = "select app_private.list_customer_segments($1::uuid, $2::jsonb) as result";
+const customerDirectorySegmentsSql = "select app_private.list_customer_directory_segments($1::uuid, $2::jsonb) as result";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 export type CustomerSegmentsErrorCode = "authorization" | "range" | "request" | "unavailable";
@@ -39,6 +43,7 @@ export class CustomerSegmentsError extends Error {
 
 export interface CustomerSegmentsPort {
   segments(actorId: string, request: Record<string, unknown>): Promise<unknown>;
+  segmentPage?(actorId: string, request: Record<string, unknown>): Promise<unknown>;
 }
 
 export const CUSTOMER_SEGMENTS_PORT = Symbol("CUSTOMER_SEGMENTS_PORT");
@@ -48,10 +53,18 @@ export class PostgresCustomerSegments implements CustomerSegmentsPort {
   public constructor(@Inject(DATABASE_CLIENT) private readonly database: DatabaseClientPort) {}
 
   public async segments(actorId: string, request: Record<string, unknown>): Promise<unknown> {
+    return this.singleResult(actorId, customerSegmentsSql, request);
+  }
+
+  public async segmentPage(actorId: string, request: Record<string, unknown>): Promise<unknown> {
+    return this.singleResult(actorId, customerDirectorySegmentsSql, request);
+  }
+
+  private async singleResult(actorId: string, sql: string, request: Record<string, unknown>): Promise<unknown> {
     if (!UUID_PATTERN.test(actorId)) throw new CustomerSegmentsError("unavailable");
     let rows: readonly unknown[];
     try {
-      rows = (await this.database.query(customerSegmentsSql, [actorId, JSON.stringify(request)])).rows;
+      rows = (await this.database.query(sql, [actorId, JSON.stringify(request)])).rows;
     } catch {
       throw new CustomerSegmentsError("unavailable");
     }
@@ -83,6 +96,8 @@ export interface CustomerSegmentsQuery {
   readonly segment?: unknown;
   readonly limit?: unknown;
   readonly cursor?: unknown;
+  readonly page?: unknown;
+  readonly pageSize?: unknown;
 }
 
 @Injectable()
@@ -91,6 +106,74 @@ export class CustomerSegmentsService {
     @Inject(MembershipAuthorizationService) private readonly authorization: MembershipAuthorizationService,
     @Inject(CUSTOMER_SEGMENTS_PORT) private readonly port: CustomerSegmentsPort,
   ) {}
+
+  /** Paginated all-history directory segmentation (no date window). */
+  public async segmentPage(principal: AuthenticatedPrincipal, query: CustomerSegmentsQuery): Promise<CustomerDirectorySegmentPageV1> {
+    const restaurantId = typeof query.restaurantId === "string" && UUID_PATTERN.test(query.restaurantId)
+      ? query.restaurantId.toLowerCase() : undefined;
+    const branchId = typeof query.branchId === "string" && UUID_PATTERN.test(query.branchId)
+      ? query.branchId.toLowerCase() : undefined;
+    if (restaurantId === undefined || branchId === undefined) throw new CustomerSegmentsError("request");
+    const scope = parseBranchScope({ restaurantId, branchId });
+    if (scope === undefined) throw new CustomerSegmentsError("request");
+
+    let actorId: string;
+    let moneyVisible: boolean;
+    try {
+      const authorized = await this.authorization.authorizeBranch(principal, scope, "reports.read");
+      actorId = authorized.principal.actorId;
+      moneyVisible = rolesSeeCustomerSegmentMoney(authorized.roles);
+    } catch {
+      throw new CustomerSegmentsError("authorization");
+    }
+
+    const page = typeof query.page === "string" && /^\d+$/u.test(query.page) ? Number(query.page) : query.page;
+    const pageSize = typeof query.pageSize === "string" && /^\d+$/u.test(query.pageSize) ? Number(query.pageSize) : query.pageSize;
+    const request: Record<string, unknown> = {
+      schemaVersion: CUSTOMER_SEGMENTS_SCHEMA_VERSION,
+      restaurantId: scope.restaurantId,
+      branchId: scope.branchId,
+      segment: query.segment ?? null,
+      page: page ?? 1,
+      pageSize: pageSize ?? 10,
+    };
+    const validatedRequest = parseCustomerDirectorySegmentQueryV1(request);
+    if (validatedRequest === undefined) throw new CustomerSegmentsError("request");
+    if (this.port.segmentPage === undefined) throw new CustomerSegmentsError("unavailable");
+
+    let raw: unknown;
+    try {
+      raw = await this.port.segmentPage(actorId, {
+        schemaVersion: validatedRequest.schemaVersion,
+        restaurantId: validatedRequest.restaurantId,
+        branchId: validatedRequest.branchId,
+        segment: validatedRequest.segment ?? null,
+        page: validatedRequest.page,
+        pageSize: validatedRequest.pageSize,
+      });
+    } catch {
+      throw new CustomerSegmentsError("unavailable");
+    }
+    const status = statusOf(raw);
+    if (status !== undefined) {
+      if (status.status === "denied") throw new CustomerSegmentsError("authorization");
+      if (status.status === "rejected") throw new CustomerSegmentsError("request");
+      throw new CustomerSegmentsError("unavailable");
+    }
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw)) throw new CustomerSegmentsError("unavailable");
+    const validated = parseCustomerDirectorySegmentPageV1({ ...(raw as Record<string, unknown>), moneyVisible: true });
+    if (validated === undefined) throw new CustomerSegmentsError("unavailable");
+    const redacted = moneyVisible ? validated : {
+      ...validated,
+      moneyVisible: false,
+      items: validated.items.map((item) => ({ ...item, spentMinor: null, averageMinor: null })),
+    };
+    const parsed = parseCustomerDirectorySegmentPageV1(redacted, { moneyVisible });
+    if (parsed === undefined || parsed.restaurantId !== scope.restaurantId || parsed.branchId !== scope.branchId) {
+      throw new CustomerSegmentsError("unavailable");
+    }
+    return parsed;
+  }
 
   /** `reports.read` in the exact Branch; SQL revalidates scope, permissions, phone visibility, and request bounds. */
   public async segments(principal: AuthenticatedPrincipal, query: CustomerSegmentsQuery): Promise<CustomerSegmentsV1> {

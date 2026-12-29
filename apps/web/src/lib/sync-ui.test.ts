@@ -15,6 +15,7 @@ import {
   buildSyncBannerMessage,
   canRetrySyncEvent,
   deriveConnectivityState,
+  needsConnectionAttention,
   describeSyncOutcomeForOperator,
   EMPTY_WEB_SYNC_SNAPSHOT,
   filterSyncEvents,
@@ -517,4 +518,18 @@ test("tryGenerateSyncId fails closed without returning a static all-zeros UUID (
     }),
     null,
   );
+});
+
+test("needsConnectionAttention flags only real connection problems or review items", () => {
+  const quiet = { connectivityState: "online", serverReachable: true, attentionTotal: 0 } as const;
+  assert.equal(needsConnectionAttention(quiet), false);
+  // Initial load: the server has not been probed yet.
+  assert.equal(needsConnectionAttention({ ...quiet, serverReachable: null }), false);
+  // A retry in flight with a reachable server is not a problem the operator has to act on.
+  assert.equal(needsConnectionAttention({ ...quiet, connectivityState: "degraded" }), false);
+  assert.equal(needsConnectionAttention({ ...quiet, connectivityState: "reconnecting" }), false);
+  assert.equal(needsConnectionAttention({ ...quiet, connectivityState: "offline" }), true);
+  assert.equal(needsConnectionAttention({ ...quiet, connectivityState: "sync_blocked" }), true);
+  assert.equal(needsConnectionAttention({ ...quiet, connectivityState: "degraded", serverReachable: false }), true);
+  assert.equal(needsConnectionAttention({ ...quiet, attentionTotal: 2 }), true);
 });

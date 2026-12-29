@@ -5,8 +5,8 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { shrinkMenuImage } from "../../../lib/menu-image-resize";
 import { fitMenuImageWithin, MENU_IMAGE_MAX_SIDE_PX } from "../../../lib/menu-images";
 import {
-  clampMenuPhotoPan, clampMenuPhotoZoom, MENU_PHOTO_CARD_ASPECT, MENU_PHOTO_MAX_ZOOM, MENU_PHOTO_MIN_ZOOM, MENU_PHOTO_PAN_STEP,
-  MENU_PHOTO_ZOOM_STEP, menuPhotoCropRect,
+  clampMenuPhotoPan, clampMenuPhotoZoom, MENU_PHOTO_CARD_ASPECT, MENU_PHOTO_DEFAULT_ZOOM, MENU_PHOTO_MAX_ZOOM, MENU_PHOTO_PAN_STEP,
+  MENU_PHOTO_ZOOM_STEP, menuPhotoCropRect, menuPhotoDrawRect, menuPhotoFitZoom,
 } from "../../../lib/menu-photo-crop";
 
 const PREVIEW_WIDTH = 640;
@@ -18,9 +18,20 @@ export interface CroppedMenuPhoto {
   readonly contentType: "image/jpeg";
 }
 
+function paintPhotoFrame(canvas: HTMLCanvasElement, bitmap: ImageBitmap, panX: number, panY: number, zoom: number): boolean {
+  const context = canvas.getContext("2d");
+  if (context === null) return false;
+  const draw = menuPhotoDrawRect({ panX, panY, sourceHeight: bitmap.height, sourceWidth: bitmap.width, zoom }, canvas.width, canvas.height);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, draw.x, draw.y, draw.width, draw.height);
+  return true;
+}
+
 /**
- * Modal framing step shown before a menu photo is uploaded. The frame matches the card aspect;
- * zoom and pan are clamped so the crop never shows an empty edge. Confirming returns the JPEG.
+ * Modal framing step shown before a menu photo is uploaded. The frame matches the card aspect.
+ * Zoom starts at cover (100%) and can go down to fit, where the whole photo is visible with
+ * white bars instead of being cropped. Confirming returns the JPEG.
  */
 export function PhotoCropDialog({ file, label, onCancel, onConfirm }: {
   readonly file: File;
@@ -32,7 +43,8 @@ export function PhotoCropDialog({ file, label, onCancel, onConfirm }: {
   const drag = useRef<{ readonly panX: number; readonly panY: number; readonly pointerId: number; readonly x: number; readonly y: number } | null>(null);
   const active = useRef(true);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
-  const [zoom, setZoom] = useState(MENU_PHOTO_MIN_ZOOM);
+  const [zoom, setZoom] = useState(MENU_PHOTO_DEFAULT_ZOOM);
+  const fitZoom = bitmap === null ? MENU_PHOTO_DEFAULT_ZOOM : menuPhotoFitZoom(bitmap.width, bitmap.height, MENU_PHOTO_CARD_ASPECT);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
@@ -64,21 +76,16 @@ export function PhotoCropDialog({ file, label, onCancel, onConfirm }: {
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
       const factor = event.deltaY < 0 ? 1 + MENU_PHOTO_ZOOM_STEP : 1 - MENU_PHOTO_ZOOM_STEP;
-      setZoom((current) => clampMenuPhotoZoom(current * factor));
+      setZoom((current) => clampMenuPhotoZoom(current * factor, fitZoom));
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => canvas.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [fitZoom]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null || bitmap === null) return;
-    const context = canvas.getContext("2d");
-    if (context === null) return;
-    const rect = menuPhotoCropRect({ panX, panY, sourceHeight: bitmap.height, sourceWidth: bitmap.width, zoom });
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, canvas.width, canvas.height);
+    paintPhotoFrame(canvas, bitmap, panX, panY, zoom);
   }, [bitmap, panX, panY, zoom]);
 
   const startDrag = (event: ReactPointerEvent<HTMLCanvasElement>): void => {
@@ -105,11 +112,11 @@ export function PhotoCropDialog({ file, label, onCancel, onConfirm }: {
     switch (event.key) {
       case "+":
       case "=":
-        setZoom((current) => clampMenuPhotoZoom(current + MENU_PHOTO_ZOOM_STEP));
+        setZoom((current) => clampMenuPhotoZoom(current + MENU_PHOTO_ZOOM_STEP, fitZoom));
         break;
       case "-":
       case "_":
-        setZoom((current) => clampMenuPhotoZoom(current - MENU_PHOTO_ZOOM_STEP));
+        setZoom((current) => clampMenuPhotoZoom(current - MENU_PHOTO_ZOOM_STEP, fitZoom));
         break;
       case "ArrowLeft":
         setPanX((current) => clampMenuPhotoPan(current - MENU_PHOTO_PAN_STEP));
@@ -144,11 +151,7 @@ export function PhotoCropDialog({ file, label, onCancel, onConfirm }: {
       const canvas = document.createElement("canvas");
       canvas.width = output.width;
       canvas.height = output.height;
-      const context = canvas.getContext("2d");
-      if (context === null) { setMessage("Este navegador no pudo recortar la foto."); return; }
-      context.fillStyle = "#ffffff";
-      context.fillRect(0, 0, output.width, output.height);
-      context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, output.width, output.height);
+      if (!paintPhotoFrame(canvas, bitmap, panX, panY, zoom)) { setMessage("Este navegador no pudo recortar la foto."); return; }
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
       if (!active.current) return;
       if (blob === null || blob.size === 0) { setMessage("Este navegador no pudo recortar la foto."); return; }
@@ -178,14 +181,14 @@ export function PhotoCropDialog({ file, label, onCancel, onConfirm }: {
         onKeyDown={onKeyDown} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}
         className={`w-full cursor-move touch-none rounded-xl border border-border bg-bg ${FOCUS}`} />
       <p id={instructionsId} className="text-[12px] text-text-muted">
-        Arrastra la foto o usa las flechas para moverla; con + y − o con la rueda ajustas el acercamiento.
+        Arrastra la foto o usa las flechas para moverla; con + y − o con la rueda ajustas el acercamiento. Puedes alejar hasta ver la foto completa.
       </p>
       <div className="flex items-center gap-2">
-        <button type="button" disabled={!ready || saving} aria-label="Alejar" onClick={() => setZoom((current) => clampMenuPhotoZoom(current - MENU_PHOTO_ZOOM_STEP))}
+        <button type="button" disabled={!ready || saving || zoom <= fitZoom + 1e-9} aria-label="Alejar" onClick={() => setZoom((current) => clampMenuPhotoZoom(current - MENU_PHOTO_ZOOM_STEP, fitZoom))}
           className={`inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface text-[18px] font-bold ${FOCUS}`}>−</button>
-        <input type="range" aria-label="Zoom" min={MENU_PHOTO_MIN_ZOOM} max={MENU_PHOTO_MAX_ZOOM} step={0.05} value={zoom}
-          disabled={!ready || saving} onChange={(event) => setZoom(clampMenuPhotoZoom(Number(event.target.value)))} className="min-h-11 w-full" />
-        <button type="button" disabled={!ready || saving} aria-label="Acercar" onClick={() => setZoom((current) => clampMenuPhotoZoom(current + MENU_PHOTO_ZOOM_STEP))}
+        <input type="range" aria-label="Zoom" min={fitZoom} max={MENU_PHOTO_MAX_ZOOM} step={0.05} value={zoom}
+          disabled={!ready || saving} onChange={(event) => setZoom(clampMenuPhotoZoom(Number(event.target.value), fitZoom))} className="min-h-11 w-full" />
+        <button type="button" disabled={!ready || saving || zoom >= MENU_PHOTO_MAX_ZOOM - 1e-9} aria-label="Acercar" onClick={() => setZoom((current) => clampMenuPhotoZoom(current + MENU_PHOTO_ZOOM_STEP, fitZoom))}
           className={`inline-flex size-11 min-h-11 min-w-11 items-center justify-center rounded-lg border border-border bg-surface text-[18px] font-bold ${FOCUS}`}>+</button>
         <span aria-live="polite" className="w-12 shrink-0 text-right text-[12px] font-semibold text-text-muted">{zoomPercent}</span>
       </div>

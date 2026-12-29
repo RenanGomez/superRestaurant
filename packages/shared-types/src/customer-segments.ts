@@ -383,6 +383,205 @@ function isStableOrder(prev: CustomerSegmentItemV1, next: CustomerSegmentItemV1)
   return prev.customerId < next.customerId;
 }
 
+// --- Paginated directory segmentation (no date window, pages of 10/20/50) ------------------
+
+export const CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES = Object.freeze([10, 20, 50] as const);
+export type CustomerDirectorySegmentPageSizeV1 = (typeof CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES)[number];
+export const CUSTOMER_DIRECTORY_SEGMENT_CODES = Object.freeze(["new", "recurring", "inactive", "none"] as const);
+export type CustomerDirectorySegmentCodeV1 = (typeof CUSTOMER_DIRECTORY_SEGMENT_CODES)[number];
+
+export interface CustomerDirectorySegmentQueryV1 {
+  readonly schemaVersion: typeof CUSTOMER_SEGMENTS_SCHEMA_VERSION;
+  readonly restaurantId: string;
+  readonly branchId: string;
+  readonly segment?: CustomerSegmentCodeV1 | null;
+  readonly page: number;
+  readonly pageSize: CustomerDirectorySegmentPageSizeV1;
+}
+
+export interface CustomerDirectorySegmentItemV1 {
+  readonly customerId: string;
+  readonly displayName: string;
+  readonly segment: CustomerDirectorySegmentCodeV1;
+  readonly ordersCount: number;
+  readonly spentMinor: number | null;
+  readonly averageMinor: number | null;
+  readonly lastPurchaseAt: string | null;
+  readonly dominantChannel: CustomerSegmentChannelV1 | null;
+}
+
+export interface CustomerDirectorySegmentPageV1 {
+  readonly moneyVisible: boolean;
+  readonly schemaVersion: typeof CUSTOMER_SEGMENTS_SCHEMA_VERSION;
+  readonly restaurantId: string;
+  readonly branchId: string;
+  readonly currency: string;
+  readonly timeZone: string;
+  readonly page: number;
+  readonly pageSize: CustomerDirectorySegmentPageSizeV1;
+  readonly totalItems: number;
+  readonly totalPages: number;
+  readonly items: readonly CustomerDirectorySegmentItemV1[];
+  readonly totalsBySegment: readonly CustomerSegmentTotalV1[];
+}
+
+export function parseCustomerDirectorySegmentQueryV1(value: unknown): CustomerDirectorySegmentQueryV1 | undefined {
+  const record = plainRecord(
+    value,
+    ["schemaVersion", "restaurantId", "branchId"],
+    ["schemaVersion", "restaurantId", "branchId", "segment", "page", "pageSize"],
+  );
+  if (record === undefined || own(record, "schemaVersion") !== CUSTOMER_SEGMENTS_SCHEMA_VERSION) return undefined;
+  const restaurantId = uuid(own(record, "restaurantId"));
+  const branchId = uuid(own(record, "branchId"));
+  if (restaurantId === undefined || branchId === undefined) return undefined;
+
+  let segment: CustomerSegmentCodeV1 | null = null;
+  if (Object.hasOwn(record, "segment")) {
+    const raw = own(record, "segment");
+    if (raw !== null && raw !== undefined) {
+      const parsed = member(raw, CUSTOMER_SEGMENT_CODES);
+      if (parsed === undefined) return undefined;
+      segment = parsed;
+    }
+  }
+  let page = 1;
+  if (Object.hasOwn(record, "page")) {
+    const parsed = boundedInt(own(record, "page"), 1, 1_000_000);
+    if (parsed === undefined) return undefined;
+    page = parsed;
+  }
+  let pageSize: CustomerDirectorySegmentPageSizeV1 = 10;
+  if (Object.hasOwn(record, "pageSize")) {
+    const parsed = boundedInt(own(record, "pageSize"), 1, 50);
+    if (parsed === undefined || !(CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES as readonly number[]).includes(parsed)) return undefined;
+    pageSize = parsed as CustomerDirectorySegmentPageSizeV1;
+  }
+  return Object.freeze({ schemaVersion: CUSTOMER_SEGMENTS_SCHEMA_VERSION, restaurantId, branchId, segment, page, pageSize });
+}
+
+export function parseCustomerDirectorySegmentPageV1(
+  value: unknown,
+  options?: { readonly moneyVisible?: boolean },
+): CustomerDirectorySegmentPageV1 | undefined {
+  const record = exactRecord(value, [
+    "moneyVisible", "schemaVersion", "restaurantId", "branchId", "currency", "timeZone",
+    "page", "pageSize", "totalItems", "totalPages", "items", "totalsBySegment",
+  ]);
+  if (record === undefined || own(record, "schemaVersion") !== CUSTOMER_SEGMENTS_SCHEMA_VERSION) return undefined;
+  const moneyVisible = own(record, "moneyVisible");
+  if (typeof moneyVisible !== "boolean" || (options?.moneyVisible !== undefined && options.moneyVisible !== moneyVisible)) return undefined;
+  const restaurantId = uuid(own(record, "restaurantId"));
+  const branchId = uuid(own(record, "branchId"));
+  const rawCurrency = own(record, "currency");
+  const currency = typeof rawCurrency === "string" && /^[A-Z]{3}$/u.test(rawCurrency) ? rawCurrency : undefined;
+  const timeZone = timeZoneId(own(record, "timeZone"));
+  const page = boundedInt(own(record, "page"), 1, 1_000_000);
+  const pageSize = boundedInt(own(record, "pageSize"), 1, 50);
+  const totalItems = nonNegInt(own(record, "totalItems"));
+  const totalPages = boundedInt(own(record, "totalPages"), 1, 1_000_000);
+  if (
+    restaurantId === undefined || branchId === undefined || currency === undefined || timeZone === undefined
+    || page === undefined || pageSize === undefined || !(CUSTOMER_DIRECTORY_SEGMENT_PAGE_SIZES as readonly number[]).includes(pageSize)
+    || totalItems === undefined || totalPages === undefined
+    || page > totalPages || totalPages !== Math.max(1, Math.ceil(totalItems / pageSize))
+  ) return undefined;
+
+  const totalsBySegment = parseTotalsBySegment(own(record, "totalsBySegment"));
+  if (totalsBySegment === undefined) return undefined;
+  const rawItems = denseArray(own(record, "items"), pageSize);
+  if (rawItems === undefined) return undefined;
+  const items: CustomerDirectorySegmentItemV1[] = [];
+  const seen = new Set<string>();
+  for (const rawItem of rawItems) {
+    const item = parseDirectorySegmentItem(rawItem, moneyVisible);
+    if (item === undefined || seen.has(item.customerId)) return undefined;
+    if (items.length > 0) {
+      const prev = items[items.length - 1] as CustomerDirectorySegmentItemV1;
+      if (!isStableDirectoryOrder(prev, item)) return undefined;
+    }
+    seen.add(item.customerId);
+    items.push(item);
+  }
+  if (items.length > pageSize || totalItems < items.length) return undefined;
+  if (page < totalPages && items.length !== pageSize) return undefined;
+
+  return Object.freeze({
+    branchId,
+    currency,
+    items: Object.freeze(items),
+    moneyVisible,
+    page,
+    pageSize: pageSize as CustomerDirectorySegmentPageSizeV1,
+    restaurantId,
+    schemaVersion: CUSTOMER_SEGMENTS_SCHEMA_VERSION,
+    timeZone,
+    totalItems,
+    totalPages,
+    totalsBySegment,
+  });
+}
+
+function parseDirectorySegmentItem(
+  value: unknown,
+  moneyVisible: boolean,
+): CustomerDirectorySegmentItemV1 | undefined {
+  const record = exactRecord(value, [
+    "customerId", "displayName", "segment", "ordersCount", "spentMinor", "averageMinor", "lastPurchaseAt", "dominantChannel",
+  ]);
+  if (record === undefined) return undefined;
+  const customerId = uuid(own(record, "customerId"));
+  const displayName = text(own(record, "displayName"), 1, 120);
+  const segment = member(own(record, "segment"), CUSTOMER_DIRECTORY_SEGMENT_CODES);
+  const ordersCount = nonNegInt(own(record, "ordersCount"));
+  const rawSpent = own(record, "spentMinor");
+  const spentMinor = rawSpent === null ? null : nonNegInt(rawSpent);
+  const rawAverage = own(record, "averageMinor");
+  const averageMinor = rawAverage === null ? null : nonNegInt(rawAverage);
+  const rawLastPurchase = own(record, "lastPurchaseAt");
+  const lastPurchaseAt = rawLastPurchase === null ? null : timestamp(rawLastPurchase);
+  const rawChannel = own(record, "dominantChannel");
+  const dominantChannel = rawChannel === null ? null : member(rawChannel, CUSTOMER_SEGMENT_CHANNELS);
+  if (
+    customerId === undefined || displayName === undefined || segment === undefined || ordersCount === undefined
+    || spentMinor === undefined || averageMinor === undefined || lastPurchaseAt === undefined || dominantChannel === undefined
+  ) return undefined;
+
+  if (ordersCount === 0 && lastPurchaseAt !== null) return undefined;
+  if (ordersCount > 0 && (lastPurchaseAt === null || dominantChannel === null)) return undefined;
+  if (segment === "new" && ordersCount !== 1) return undefined;
+  if (segment === "recurring" && ordersCount < CUSTOMER_SEGMENTS_MIN_ORDERS_MIN) return undefined;
+  if (segment === "inactive" && ordersCount < 1) return undefined;
+
+  if (!moneyVisible) {
+    if (spentMinor !== null || averageMinor !== null) return undefined;
+  } else if (spentMinor === null) {
+    return undefined;
+  } else if (ordersCount === 0) {
+    if (spentMinor !== 0 || averageMinor !== null) return undefined;
+  } else {
+    if (spentMinor < 1 || averageMinor === null) return undefined;
+    const expected = (2n * BigInt(spentMinor) + BigInt(ordersCount)) / (2n * BigInt(ordersCount));
+    if (expected > MAX_SAFE_BIGINT || averageMinor !== Number(expected)) return undefined;
+  }
+
+  return Object.freeze({
+    averageMinor, customerId, displayName, dominantChannel, lastPurchaseAt, ordersCount, segment, spentMinor,
+  });
+}
+
+function isStableDirectoryOrder(prev: CustomerDirectorySegmentItemV1, next: CustomerDirectorySegmentItemV1): boolean {
+  if (prev.lastPurchaseAt === null && next.lastPurchaseAt === null) {
+    if (prev.displayName !== next.displayName) return prev.displayName < next.displayName;
+    return prev.customerId < next.customerId;
+  }
+  if (prev.lastPurchaseAt === null) return false;
+  if (next.lastPurchaseAt === null) return true;
+  if (prev.lastPurchaseAt !== next.lastPurchaseAt) return prev.lastPurchaseAt > next.lastPurchaseAt;
+  if (prev.displayName !== next.displayName) return prev.displayName < next.displayName;
+  return prev.customerId < next.customerId;
+}
+
 type PlainRecord = Record<string, unknown>;
 
 function exactRecord(value: unknown, keys: readonly string[]): PlainRecord | undefined {

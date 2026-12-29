@@ -13,6 +13,7 @@ import type { CaptureSelectionPlanV1, ConfirmCaptureDraftCommandV2, LineFraction
 
 import { NO_PIZZA_LINES, type CapturePizzaByLineId, type CapturePizzaLineV2 } from "./capture-pizza-plan.js";
 import { pricePizzaLineSnapshot } from "./capture-pizza-pricing.js";
+import { resolvePackageLinePricing } from "./capture-package-pricing.js";
 import { toDomainMenuCatalog } from "./menu-catalog-domain.js";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -77,7 +78,7 @@ export function materializeCaptureOrder(
     throw new Error("CAPTURE_REPEAT_CATALOG_CONFLICT");
   }
   const domainCatalog = toDomainMenuCatalog(catalog, command.scope.restaurantId);
-  return appendMaterializedItems(base, command, actorId, domainCatalog, plan.lines.map((line) => ({
+  return appendMaterializedItems(base, command, actorId, domainCatalog, catalog, plan.lines.map((line) => ({
     identity: line.sourceOrderItemId,
     modifierGroups: line.modifierGroups,
     // A repeated order never carries forward a prior line's kitchen note.
@@ -113,7 +114,7 @@ export function materializeCaptureSelectionOrder(
     throw new Error("CAPTURE_SELECTION_CATALOG_CONFLICT");
   }
   const domainCatalog = toDomainMenuCatalog(catalog, command.scope.restaurantId);
-  return appendMaterializedItems(base, command, actorId, domainCatalog, plan.lines.map((line) => ({
+  return appendMaterializedItems(base, command, actorId, domainCatalog, catalog, plan.lines.map((line) => ({
     identity: line.lineId,
     modifierGroups: line.modifierGroups,
     note: line.note,
@@ -166,6 +167,7 @@ function appendMaterializedItems(
   command: ConfirmCaptureDraftCommandV2,
   actorId: string,
   domainCatalog: ReturnType<typeof toDomainMenuCatalog>,
+  catalog: MenuCatalogV1,
   lines: readonly MaterializableLine[],
   namespace: "capture-repeat" | "capture-selection",
 ): CaptureOrderMaterialization {
@@ -179,9 +181,12 @@ function appendMaterializedItems(
       && domainCatalog.products.some((product) => product.id === line.productId && product.pizzaMode !== undefined)) {
       throw new Error("CAPTURE_PIZZA_LINE_REQUIRED");
     }
+    const lineCatalog = line.pizza !== undefined
+      ? domainCatalog
+      : resolvePackageLinePricing(catalog, domainCatalog, line);
     const snapshot = line.pizza !== undefined
       ? pricePizzaLineSnapshot(domainCatalog, command.scope.restaurantId, line, line.pizza)
-      : createMenuProductPriceSnapshot(domainCatalog, {
+      : createMenuProductPriceSnapshot(lineCatalog, {
         currency: command.currency,
         productId: line.productId,
         restaurantId: command.scope.restaurantId,

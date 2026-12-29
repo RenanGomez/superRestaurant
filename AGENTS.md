@@ -320,6 +320,8 @@ Una vulnerabilidad crítica o fuga entre restaurantes bloquea la entrega.
 - proteger el área operativa principal de overlays innecesarios;
 - mostrar sucursal, turno, caja, conexión y pendientes de sync cuando correspondan.
 
+- no agregar inputs gigantes o de ancho completo para un solo número o dato corto; el control debe tener el ancho de su dato y ubicarse en el encabezado o fila que le corresponde (por ejemplo, cupos numéricos en el header del grupo);
+
 Todo cambio visual se verifica en navegador real y en breakpoints relevantes. Mobile se verifica en los sistemas objetivo o se documenta la limitación.
 
 ---
